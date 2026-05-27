@@ -1,0 +1,80 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#ifndef MINIBAR_INI_H_
+#define MINIBAR_INI_H_
+
+#include <stdbool.h>
+
+struct ini_s;
+typedef struct ini_s ini_t;
+
+/// @brief Opens an INI file and initializes the internal state.
+/// @param filename The path to the INI file.
+/// @return a pointer to the initialized object, or NULL on failure.
+ini_t* ini_open(const char* filename);
+
+/// @brief Performs cleanup to free resources associated with an opened INI object.
+///
+/// This function must be called when the INI object is no longer needed to prevent memory leaks.
+///
+/// @param ini The INI object to close and free.
+void ini_close(ini_t* ini);
+
+/// @brief Reads the next line from the INI file.
+/// @param ini Pointer to the initialized INI object.
+/// @return true if a line was successfully read, false otherwise (EOF or error).
+bool ini_next(ini_t* ini);
+
+/// @brief Checks if the current line parsed by ini_next is a valid key/value pair.
+/// @param ini Pointer to the INI object.
+/// @return true if a valid key was found.
+bool ini_has_key_value(const ini_t* ini);
+
+/// @brief Checks if the current line parsed by ini_next matches the given key.
+/// @param ini Pointer to the INI object.
+/// @param key Full key name on the form "section.key".
+/// @return true if the current element matches the given key.
+bool ini_is_key(const ini_t* ini, const char* key);
+
+/// @brief Retrieves the key name from the currently parsed INI element.
+/// @param ini Pointer to the INI object.
+/// @return a pointer to the stored key string, or NULL on failure.
+const char* ini_get_key(const ini_t* ini);
+
+/// @brief Retrieves the raw string value from the currently parsed INI element.
+///
+/// This function returns the value as a string pointer. The returned pointer is owned by the INI
+/// object and must not be freed.
+///
+/// @param ini Pointer to the INI object.
+/// @return a pointer to the stored value string, or NULL on failure.
+const char* ini_as_str(const ini_t* ini);
+
+/// @brief Converts the raw string value to an integer.
+/// @param ini Pointer to the INI object.
+/// @return the integer value, or 0 on failure.
+int ini_as_int(const ini_t* ini);
+
+/// @brief Converts the raw string value to a double-precision floating-point number.
+/// @param ini Pointer to the INI object.
+/// @return the double value, or 0.0 on failure.
+double ini_as_double(const ini_t* ini);
+
+#endif  // MINIBAR_INI_H_

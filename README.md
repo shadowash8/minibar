@@ -1,0 +1,32 @@
+# minibar
+
+A lightweight and minimalist status bar application for Wayland compositors
+implementing the layer-shell protocol (most wlroots-based compositors,
+including Sway, labwc, etc).
+
+## Requirements
+
+### Runtime
+
+* wayland (_client_ and _cursor_ libraries)
+* freetype2
+
+### Compile time
+
+* Development packages for all the libraries listed under _runtime_.
+* wayland-protocols
+
+## Building
+
+```sh
+meson --buildtype=release build
+ninja -C build
+sudo ninja -C build install
+```
+
+## License
+
+minibar is released under the [MIT license](LICENSE).
+
+minibar was originally forked from [wbg](https://codeberg.org/dnkl/wbg)
+by Daniel Eklöf.

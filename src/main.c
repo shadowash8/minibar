@@ -1,0 +1,743 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2020-2025 Daniel Eklöf
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#include <assert.h>
+#include <errno.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include <sys/signalfd.h>
+
+#include <wayland-client.h>
+
+#include <tllist.h>
+#include <wlr-layer-shell-unstable-v1.h>
+#include <wlr-output-management-unstable-v1.h>
+
+#include "bar.h"
+#include "config.h"
+#include "shm.h"
+#include "version.h"
+
+#define LOG_MODULE "minibar"
+#define LOG_ENABLE_DBG 0
+#include "log.h"
+
+// Top-level globals.
+static config_t* s_cfg;
+static struct wl_display* s_display;
+static struct wl_registry* s_registry;
+static struct wl_compositor* s_compositor;
+static struct wl_shm* s_shm;
+static struct zwlr_layer_shell_v1* s_layer_shell;
+
+static bool s_have_xrgb8888 = false;
+static struct zwlr_output_manager_v1* s_output_manager;
+
+typedef struct {
+  struct wl_output* wl_output;
+  uint32_t wl_name;
+
+  char* make;
+  char* model;
+
+  int scale;
+  int width;
+  int height;
+
+  int render_width;
+  int render_height;
+
+  struct wl_surface* surf;
+  struct zwlr_layer_surface_v1* layer;
+  bool configured;
+
+  struct wl_callback* frame_callback;
+
+  char* wlr_name;                    // from wl_output.name (v4)
+  struct zwlr_output_head_v1* head;  // linked zwlr_output_head_v1
+  bool is_primary;                   // primary display flag
+
+  bar_t* bar;
+  shm_pool_t* shm_pool;
+  int pool_width;
+  int pool_height;
+} output_t;
+
+static tll(output_t) s_outputs;
+
+static output_t* get_primary_output(void) {
+  tll_foreach(s_outputs, it) {
+    if (it->item.is_primary) {
+      return &it->item;
+    }
+  }
+  return (tll_length(s_outputs) > 0) ? &tll_front(s_outputs) : NULL;
+}
+
+static bool is_primary_output(const output_t* output) {
+  return (output != NULL) && (output == get_primary_output());
+}
+
+static void render(output_t* output);
+
+static void frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
+  output_t* output = data;
+  wl_callback_destroy(cb);
+  output->frame_callback = NULL;
+  render(output);
+}
+
+static const struct wl_callback_listener frame_listener = {
+    .done = &frame_callback,
+};
+
+static void render(output_t* output) {
+  const int width = output->render_width;
+  const int height = output->render_height;
+  const int scale = output->scale;
+  const int buf_width = width * scale;
+  const int buf_height = height * scale;
+
+  if (output->shm_pool == NULL || output->pool_width != buf_width ||
+      output->pool_height != buf_height) {
+    shm_pool_destroy(output->shm_pool);
+    output->shm_pool = shm_pool_create(s_shm, buf_width, buf_height);
+    output->pool_width = buf_width;
+    output->pool_height = buf_height;
+  }
+
+  shm_buffer_t* buf = shm_pool_acquire(output->shm_pool, (uintptr_t)output);
+  if (buf == NULL) {
+    return;
+  }
+
+  wl_surface_set_buffer_scale(output->surf, scale);
+  wl_surface_attach(output->surf, buf->wl_buf, 0, 0);
+
+  // Redraw the output if necessary.
+  bool redraw = (output->bar != NULL) && bar_maybe_redraw(output->bar, buf->img, scale);
+  if (redraw) {
+    wl_surface_damage_buffer(output->surf, 0, 0, buf_width, buf_height);
+    wl_surface_commit(output->surf);
+
+    struct wl_callback* cb = wl_surface_frame(output->surf);
+    wl_callback_add_listener(cb, &frame_listener, output);
+    output->frame_callback = cb;
+  }
+}
+
+static void layer_surface_configure(void* data,
+                                    struct zwlr_layer_surface_v1* surface,
+                                    uint32_t serial,
+                                    uint32_t w,
+                                    uint32_t h) {
+  output_t* output = data;
+  zwlr_layer_surface_v1_ack_configure(surface, serial);
+
+  output->render_width = w;
+  output->render_height = h;
+  output->configured = true;
+
+  render(output);
+}
+
+static void output_layer_destroy(output_t* output) {
+  if (output->frame_callback != NULL) {
+    wl_callback_destroy(output->frame_callback);
+    output->frame_callback = NULL;
+  }
+
+  if (output->shm_pool != NULL) {
+    shm_pool_destroy(output->shm_pool);
+    output->shm_pool = NULL;
+  }
+
+  if (output->layer != NULL) {
+    zwlr_layer_surface_v1_destroy(output->layer);
+    output->layer = NULL;
+  }
+  if (output->surf != NULL) {
+    wl_surface_destroy(output->surf);
+    output->surf = NULL;
+  }
+  if (output->bar != NULL) {
+    bar_destroy(output->bar);
+    output->bar = NULL;
+  }
+
+  output->configured = false;
+}
+
+static void layer_surface_closed(void* data, struct zwlr_layer_surface_v1* surface) {
+  output_t* output = data;
+
+  // Don’t trust ‘output’ to be valid, in case compositor destroyed
+  // if before calling closed()
+  tll_foreach(s_outputs, it) {
+    if (&it->item == output) {
+      output_layer_destroy(output);
+      break;
+    }
+  }
+}
+
+static const struct zwlr_layer_surface_v1_listener layer_surface_listener = {
+    .configure = &layer_surface_configure,
+    .closed = &layer_surface_closed,
+};
+
+static void output_destroy(output_t* output) {
+  output_layer_destroy(output);
+
+  if (output->wl_output != NULL) {
+    wl_output_release(output->wl_output);
+  }
+  output->wl_output = NULL;
+
+  free(output->make);
+  free(output->model);
+  free(output->wlr_name);
+}
+
+static void output_geometry(void* data,
+                            struct wl_output* wl_output,
+                            int32_t x,
+                            int32_t y,
+                            int32_t physical_width,
+                            int32_t physical_height,
+                            int32_t subpixel,
+                            const char* make,
+                            const char* model,
+                            int32_t transform) {
+  output_t* output = data;
+
+  free(output->make);
+  free(output->model);
+
+  output->make = make != NULL ? strdup(make) : NULL;
+  output->model = model != NULL ? strdup(model) : NULL;
+}
+
+static void output_mode(void* data,
+                        struct wl_output* wl_output,
+                        uint32_t flags,
+                        int32_t width,
+                        int32_t height,
+                        int32_t refresh) {
+  if ((flags & WL_OUTPUT_MODE_CURRENT) == 0) {
+    return;
+  }
+
+  output_t* output = data;
+  output->width = width;
+  output->height = height;
+}
+
+static void output_done(void* data, struct wl_output* wl_output) {
+  output_t* output = data;
+  const int width = output->width;
+  const int height = output->height;
+  const int scale = output->scale;
+
+  LOG_INFO("output: %s %s (%dx%d, scale=%d)", output->make, output->model, width, height, scale);
+}
+
+static void output_scale(void* data, struct wl_output* wl_output, int32_t factor) {
+  output_t* output = data;
+  output->scale = factor;
+
+  if (output->configured) {
+    render(output);
+  }
+}
+
+static void output_name(void* data, struct wl_output* wl_output, const char* name) {
+  output_t* output = data;
+  free(output->wlr_name);
+  output->wlr_name = name != NULL ? strdup(name) : NULL;
+}
+
+static void output_description(void* data, struct wl_output* wl_output, const char* description) {
+  (void)data;
+  (void)wl_output;
+  (void)description;
+}
+
+static const struct wl_output_listener output_listener = {
+    .geometry = &output_geometry,
+    .mode = &output_mode,
+    .done = &output_done,
+    .scale = &output_scale,
+    .name = &output_name,
+    .description = &output_description,
+};
+
+static void shm_format(void* data, struct wl_shm* wl_shm, uint32_t format) {
+  if (format == WL_SHM_FORMAT_XRGB8888) {
+    s_have_xrgb8888 = true;
+  }
+}
+
+static const struct wl_shm_listener shm_listener = {
+    .format = &shm_format,
+};
+
+static void add_surface_to_output(output_t* output) {
+  if (s_compositor == NULL || s_layer_shell == NULL) {
+    return;
+  }
+
+  if (output->surf != NULL) {
+    return;
+  }
+
+  if (!is_primary_output(output)) {
+    return;
+  }
+
+  if (output->bar == NULL) {
+    output->bar = bar_create(s_cfg);
+    if (output->bar == NULL) {
+      LOG_WARN("failed to create the bar");
+      return;
+    }
+  }
+
+  struct wl_surface* surf = wl_compositor_create_surface(s_compositor);
+
+  // Default input region is 'infinite', while we want it to be empty
+  struct wl_region* empty_region = wl_compositor_create_region(s_compositor);
+  wl_surface_set_input_region(surf, empty_region);
+  wl_region_destroy(empty_region);
+
+  // Surface is fully opaque (i.e. non-transparent)
+  struct wl_region* opaque_region = wl_compositor_create_region(s_compositor);
+  wl_surface_set_opaque_region(surf, opaque_region);
+  wl_region_destroy(opaque_region);
+
+  struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
+      s_layer_shell, surf, output->wl_output, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "minibar");
+
+  const int bar_height = bar_unscaled_height(output->bar);
+  zwlr_layer_surface_v1_set_anchor(layer,
+                                   ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+                                       ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT |
+                                       ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
+  zwlr_layer_surface_v1_set_size(layer, 0, bar_height);
+  zwlr_layer_surface_v1_set_exclusive_zone(layer, bar_height);
+
+  output->surf = surf;
+  output->layer = layer;
+
+  zwlr_layer_surface_v1_add_listener(layer, &layer_surface_listener, output);
+  wl_surface_commit(surf);
+}
+
+static void head_handle_name(void* data, struct zwlr_output_head_v1* head, const char* name) {
+  tll_foreach(s_outputs, it) {
+    if (it->item.wlr_name != NULL && strcmp(it->item.wlr_name, name) == 0) {
+      it->item.head = head;
+      return;
+    }
+  }
+}
+
+static void head_handle_finished(void* data, struct zwlr_output_head_v1* head) {
+  tll_foreach(s_outputs, it) {
+    if (it->item.head == head) {
+      it->item.head = NULL;
+      return;
+    }
+  }
+}
+
+static void head_handle_description(void* data,
+                                    struct zwlr_output_head_v1* head,
+                                    const char* description) {
+  (void)data;
+  (void)head;
+  (void)description;
+}
+
+static void head_handle_physical_size(void* data,
+                                      struct zwlr_output_head_v1* head,
+                                      int32_t width,
+                                      int32_t height) {
+  (void)data;
+  (void)head;
+  (void)width;
+  (void)height;
+}
+
+static void head_handle_mode(void* data,
+                             struct zwlr_output_head_v1* head,
+                             struct zwlr_output_mode_v1* mode) {
+  (void)data;
+  (void)head;
+  (void)mode;
+}
+
+static void head_handle_enabled(void* data, struct zwlr_output_head_v1* head, int32_t enabled) {
+  (void)data;
+  (void)head;
+  (void)enabled;
+}
+
+static void head_handle_current_mode(void* data,
+                                     struct zwlr_output_head_v1* head,
+                                     struct zwlr_output_mode_v1* mode) {
+  (void)data;
+  (void)head;
+  (void)mode;
+}
+
+static void head_handle_position(void* data,
+                                 struct zwlr_output_head_v1* head,
+                                 int32_t x,
+                                 int32_t y) {
+  (void)data;
+  (void)head;
+  (void)x;
+  (void)y;
+}
+
+static void head_handle_transform(void* data, struct zwlr_output_head_v1* head, int32_t transform) {
+  (void)data;
+  (void)head;
+  (void)transform;
+}
+
+static void head_handle_scale(void* data, struct zwlr_output_head_v1* head, wl_fixed_t scale) {
+  (void)data;
+  (void)head;
+  (void)scale;
+}
+
+static void head_handle_make(void* data, struct zwlr_output_head_v1* head, const char* make) {
+  (void)data;
+  (void)head;
+  (void)make;
+}
+
+static void head_handle_model(void* data, struct zwlr_output_head_v1* head, const char* model) {
+  (void)data;
+  (void)head;
+  (void)model;
+}
+
+static void head_handle_serial_number(void* data,
+                                      struct zwlr_output_head_v1* head,
+                                      const char* serial_number) {
+  (void)data;
+  (void)head;
+  (void)serial_number;
+}
+
+static const struct zwlr_output_head_v1_listener head_listener = {
+    .name = &head_handle_name,
+    .description = &head_handle_description,
+    .physical_size = &head_handle_physical_size,
+    .mode = &head_handle_mode,
+    .enabled = &head_handle_enabled,
+    .current_mode = &head_handle_current_mode,
+    .position = &head_handle_position,
+    .transform = &head_handle_transform,
+    .scale = &head_handle_scale,
+    .finished = &head_handle_finished,
+    .make = &head_handle_make,
+    .model = &head_handle_model,
+    .serial_number = &head_handle_serial_number,
+};
+
+static void manager_handle_head(void* data,
+                                struct zwlr_output_manager_v1* manager,
+                                struct zwlr_output_head_v1* head) {
+  zwlr_output_head_v1_add_listener(head, &head_listener, NULL);
+}
+
+static void manager_handle_done(void* data,
+                                struct zwlr_output_manager_v1* manager,
+                                uint32_t serial) {
+  (void)serial;
+}
+
+static void manager_handle_finished(void* data, struct zwlr_output_manager_v1* manager) {
+  s_output_manager = NULL;
+}
+
+static const struct zwlr_output_manager_v1_listener output_manager_listener = {
+    .head = &manager_handle_head,
+    .done = &manager_handle_done,
+    .finished = &manager_handle_finished,
+};
+
+static bool verify_iface_version(const char* iface, uint32_t version, uint32_t wanted) {
+  if (version >= wanted) {
+    return true;
+  }
+
+  LOG_ERR(
+      "%s: need interface version %u, but compositor only implements %u", iface, wanted, version);
+  return false;
+}
+
+static void handle_global(void* data,
+                          struct wl_registry* registry,
+                          uint32_t name,
+                          const char* interface,
+                          uint32_t version) {
+  if (strcmp(interface, wl_compositor_interface.name) == 0) {
+    const uint32_t required = 4;
+    if (!verify_iface_version(interface, version, required)) {
+      return;
+    }
+
+    s_compositor = wl_registry_bind(registry, name, &wl_compositor_interface, required);
+  }
+
+  else if (strcmp(interface, wl_shm_interface.name) == 0) {
+    const uint32_t required = 1;
+    if (!verify_iface_version(interface, version, required)) {
+      return;
+    }
+
+    s_shm = wl_registry_bind(registry, name, &wl_shm_interface, required);
+    wl_shm_add_listener(s_shm, &shm_listener, NULL);
+  }
+
+  else if (strcmp(interface, wl_output_interface.name) == 0) {
+    const uint32_t required = 4;
+
+    if (!verify_iface_version(interface, version, 3)) {
+      return;
+    }
+
+    struct wl_output* wl_output = wl_registry_bind(registry, name, &wl_output_interface, required);
+    tll_push_back(s_outputs,
+                  ((output_t){
+                      .wl_output = wl_output,
+                      .wl_name = name,
+                  }));
+
+    output_t* output = &tll_back(s_outputs);
+    wl_output_add_listener(wl_output, &output_listener, output);
+    add_surface_to_output(output);
+  }
+
+  else if (strcmp(interface, zwlr_layer_shell_v1_interface.name) == 0) {
+    const uint32_t required = 2;
+    if (!verify_iface_version(interface, version, required)) {
+      return;
+    }
+
+    s_layer_shell = wl_registry_bind(registry, name, &zwlr_layer_shell_v1_interface, required);
+  }
+
+  else if (strcmp(interface, zwlr_output_manager_v1_interface.name) == 0) {
+    const uint32_t required = 2;
+    if (!verify_iface_version(interface, version, required)) {
+      return;
+    }
+
+    s_output_manager =
+        wl_registry_bind(registry, name, &zwlr_output_manager_v1_interface, required);
+    zwlr_output_manager_v1_add_listener(s_output_manager, &output_manager_listener, NULL);
+  }
+}
+
+static void handle_global_remove(void* data, struct wl_registry* registry, uint32_t name) {
+  bool removed = false;
+  tll_foreach(s_outputs, it) {
+    if (it->item.wl_name == name) {
+      LOG_DBG("destroyed: %s %s", it->item.make, it->item.model);
+      output_destroy(&it->item);
+      tll_remove(s_outputs, it);
+      removed = true;
+      break;
+    }
+  }
+  if (removed && tll_length(s_outputs) > 0) {
+    add_surface_to_output(get_primary_output());
+  }
+}
+
+static const struct wl_registry_listener registry_listener = {
+    .global = &handle_global,
+    .global_remove = &handle_global_remove,
+};
+
+int main(int argc, char* const* argv) {
+  log_init(LOG_COLORIZE_AUTO, false, LOG_FACILITY_DAEMON, LOG_CLASS_WARNING);
+
+  LOG_INFO("%s", MINIBAR_VERSION);
+
+  int exit_code = EXIT_FAILURE;
+  int sig_fd = -1;
+
+  s_cfg = config_load(NULL);
+  if (s_cfg == NULL) {
+    LOG_ERR("failed to load the application configuraiton");
+    goto out;
+  }
+
+  s_display = wl_display_connect(NULL);
+  if (s_display == NULL) {
+    LOG_ERR("failed to connect to wayland; no compositor running?");
+    goto out;
+  }
+
+  s_registry = wl_display_get_registry(s_display);
+  if (s_registry == NULL) {
+    LOG_ERR("failed to get wayland registry");
+    goto out;
+  }
+
+  wl_registry_add_listener(s_registry, &registry_listener, NULL);
+  wl_display_roundtrip(s_display);
+
+  if (s_compositor == NULL) {
+    LOG_ERR("no compositor");
+    goto out;
+  }
+  if (s_shm == NULL) {
+    LOG_ERR("no shared memory buffers interface");
+    goto out;
+  }
+  if (s_layer_shell == NULL) {
+    LOG_ERR("no layer shell interface");
+    goto out;
+  }
+
+  if (tll_length(s_outputs) > 0) {
+    add_surface_to_output(get_primary_output());
+  }
+
+  wl_display_roundtrip(s_display);
+
+  if (!s_have_xrgb8888) {
+    LOG_ERR("shm: XRGB image format not available");
+    goto out;
+  }
+
+  sigset_t mask;
+  sigemptyset(&mask);
+  sigaddset(&mask, SIGINT);
+  sigaddset(&mask, SIGQUIT);
+
+  sigprocmask(SIG_BLOCK, &mask, NULL);
+
+  if ((sig_fd = signalfd(-1, &mask, 0)) < 0) {
+    LOG_ERRNO("failed to create signal FD");
+    goto out;
+  }
+
+  while (true) {
+    wl_display_flush(s_display);
+
+    struct pollfd fds[] = {
+        {.fd = wl_display_get_fd(s_display), .events = POLLIN},
+        {.fd = sig_fd, .events = POLLIN},
+    };
+    int ret = poll(fds, sizeof(fds) / sizeof(fds[0]), -1);
+
+    if (ret < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+
+      LOG_ERRNO("failed to poll");
+      break;
+    }
+
+    if (fds[0].revents & POLLHUP) {
+      LOG_WARN("disconnected by compositor");
+      break;
+    }
+
+    if (fds[0].revents & POLLIN) {
+      if (wl_display_dispatch(s_display) < 0) {
+        LOG_ERRNO("failed to dispatch Wayland events");
+        break;
+      }
+    }
+
+    if (fds[1].revents & POLLHUP) {
+      abort();
+    }
+
+    if (fds[1].revents & POLLIN) {
+      struct signalfd_siginfo info;
+      ssize_t count = read(sig_fd, &info, sizeof(info));
+      if (count < 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+
+        LOG_ERRNO("failed to read from signal FD");
+        break;
+      }
+
+      assert(count == sizeof(info));
+      assert(info.ssi_signo == SIGINT || info.ssi_signo == SIGQUIT);
+
+      LOG_INFO("goodbye");
+      exit_code = EXIT_SUCCESS;
+      break;
+    }
+  }
+
+out:
+  if (sig_fd >= 0) {
+    close(sig_fd);
+  }
+
+  tll_foreach(s_outputs, it) output_destroy(&it->item);
+  tll_free(s_outputs);
+
+  if (s_layer_shell != NULL) {
+    zwlr_layer_shell_v1_destroy(s_layer_shell);
+  }
+  if (s_output_manager != NULL) {
+    zwlr_output_manager_v1_destroy(s_output_manager);
+  }
+  if (s_shm != NULL) {
+    wl_shm_destroy(s_shm);
+  }
+  if (s_compositor != NULL) {
+    wl_compositor_destroy(s_compositor);
+  }
+  if (s_registry != NULL) {
+    wl_registry_destroy(s_registry);
+  }
+  if (s_display != NULL) {
+    wl_display_disconnect(s_display);
+  }
+  if (s_cfg != NULL) {
+    config_destroy(s_cfg);
+  }
+  log_deinit();
+  return exit_code;
+}

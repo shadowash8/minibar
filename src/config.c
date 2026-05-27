@@ -1,0 +1,199 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#include "config.h"
+
+#include "ini.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#define LOG_MODULE "config"
+#define LOG_ENABLE_DBG 0
+#include "log.h"
+
+static const char* DEFAULT_FONT = "DejaVu Sans";
+static const int DEFAULT_HEIGHT = 24;
+static const uint32_t DEFAULT_COLOR_BG1 = 0x000000ffU;
+static const uint32_t DEFAULT_COLOR_BG2 = 0x101018ffU;
+static const uint32_t DEFAULT_COLOR_FG = 0xffffffffU;
+
+static bool file_exists(const char* filename) {
+  if (filename == NULL) {
+    return false;
+  }
+  struct stat buf;
+  if (stat(filename, &buf) != 0) {
+    return false;
+  }
+  return S_ISREG(buf.st_mode);
+}
+
+static const char* concat_paths(const char* a, const char* b) {
+  static char s_buf[2048];
+  s_buf[0] = 0;
+  size_t a_len = strlen(a);
+  size_t b_len = strlen(b);
+  if ((a_len + b_len + 1) > sizeof(s_buf)) {
+    return NULL;
+  }
+  strcpy(s_buf, a);
+  strcat(s_buf, b);
+  return s_buf;
+}
+
+static const char* find_config_file(const char* requested_filename) {
+  const char* filename = requested_filename;
+  if (!file_exists(filename)) {
+    const char* dir_path = getenv("XDG_CONFIG_HOME");
+    if (dir_path != NULL) {
+      filename = concat_paths(dir_path, "/minibar/minibar.ini");
+    }
+  }
+  if (!file_exists(filename)) {
+    const char* dir_path = getenv("HOME");
+    if (dir_path != NULL) {
+      filename = concat_paths(dir_path, "/.config/minibar/minibar.ini");
+    }
+  }
+  return filename;
+}
+
+static uint32_t from_hex_nibble(char c) {
+  uint32_t c32 = (uint32_t)((uint8_t)c);
+  if ((c32 >= (uint32_t)'0') && (c32 <= (uint32_t)'9')) {
+    return c32 - (uint32_t)'0';
+  }
+  if ((c32 >= (uint32_t)'a') && (c32 <= (uint32_t)'f')) {
+    return (c32 - (uint32_t)'a') + 0x0aU;
+  }
+  if ((c32 >= (uint32_t)'A') && (c32 <= (uint32_t)'F')) {
+    return (c32 - (uint32_t)'A') + 0x0aU;
+  }
+  char str[2] = {c, 0};
+  LOG_WARN("invalid hexadecimal digit: %s", str);
+  return 0U;
+}
+
+static uint32_t str_to_color(const char* str) {
+  if (str == NULL) {
+    return 0x000000ffU;
+  }
+
+  size_t len = strlen(str);
+
+  // Drop 0x... prefix?
+  if (len > 2 && str[0] == '0' && (str[1] == 'x' || str[1] == 'X')) {
+    str += 2;
+    len -= 2;
+  }
+
+  uint32_t r;
+  uint32_t g;
+  uint32_t b;
+  uint32_t a;
+
+  if (len == 3 || len == 4) {
+    r = from_hex_nibble(str[0]) * 0x11U;
+    g = from_hex_nibble(str[1]) * 0x11U;
+    b = from_hex_nibble(str[2]) * 0x11U;
+    if (len == 4) {
+      a = from_hex_nibble(str[3]) * 0x11U;
+    } else {
+      a = 0xffU;
+    }
+  } else if (len == 6 || len == 8) {
+    r = (from_hex_nibble(str[0]) << 4) | from_hex_nibble(str[1]);
+    g = (from_hex_nibble(str[2]) << 4) | from_hex_nibble(str[3]);
+    b = (from_hex_nibble(str[4]) << 4) | from_hex_nibble(str[5]);
+    if (len == 8) {
+      a = (from_hex_nibble(str[6]) << 4) | from_hex_nibble(str[7]);
+    } else {
+      a = 0xffU;
+    }
+  } else {
+    LOG_WARN("invalid color specification: %s", str);
+    r = g = b = 0U;
+    a = 0xffU;
+  }
+
+  uint32_t col = (r << 24) | (g << 16) | (b << 8) | a;
+  return col;
+}
+
+config_t* config_load(const char* config_filename) {
+  // Create the config object.
+  config_t* cfg = (config_t*)malloc(sizeof(config_t));
+  if (cfg == NULL) {
+    return NULL;
+  }
+  *cfg = (config_t){
+      .font = strdup(DEFAULT_FONT),
+      .height = DEFAULT_HEIGHT,
+      .color_bg1 = DEFAULT_COLOR_BG1,
+      .color_bg2 = DEFAULT_COLOR_BG2,
+      .color_fg = DEFAULT_COLOR_FG,
+  };
+
+  // Load the config file.
+  const char* real_config_filename = find_config_file(config_filename);
+  ini_t* ini = ini_open(real_config_filename);
+  if (ini == NULL) {
+    LOG_WARN("unable to load configuration file %s", real_config_filename);
+    goto done;
+  }
+  LOG_INFO("loading configuration file %s", real_config_filename);
+
+  while (ini_next(ini)) {
+    if (!ini_has_key_value(ini)) {
+      continue;
+    }
+    if (ini_is_key(ini, "theme.font")) {
+      free((void*)cfg->font);
+      cfg->font = strdup(ini_as_str(ini));
+    } else if (ini_is_key(ini, "theme.height")) {
+      cfg->height = ini_as_int(ini);
+    } else if (ini_is_key(ini, "theme.color_bg1")) {
+      cfg->color_bg1 = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "theme.color_bg2")) {
+      cfg->color_bg2 = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "theme.color_fg")) {
+      cfg->color_fg = str_to_color(ini_as_str(ini));
+    } else {
+      LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
+    }
+  }
+
+  ini_close(ini);
+
+done:
+  return cfg;
+}
+
+void config_destroy(config_t* cfg) {
+  if (cfg == NULL) {
+    return;
+  }
+  free((void*)cfg->font);
+  free(cfg);
+}
