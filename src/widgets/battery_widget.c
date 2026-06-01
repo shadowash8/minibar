@@ -1,0 +1,244 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#include "battery_widget.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdlib.h>
+#ifdef __linux__
+#include <dirent.h>
+#include <stdio.h>
+#include <string.h>
+#endif  // __linux__
+
+#define LOG_MODULE "battery_widget"
+#define LOG_ENABLE_DBG 0
+#include "../log.h"
+
+#ifdef __linux__
+#define POWER_SUPPLY_DIR "/sys/class/power_supply"
+#define SYSFS_PATH_MAX 256
+#endif
+
+typedef struct {
+  bool present;   // true if a battery was detected
+  bool charging;  // true when status is "Charging" or "Full"
+  int percent;    // charge level 0-100 (valid only when present == true)
+} battery_status_t;
+
+typedef struct {
+  widget_t base;
+#ifdef __linux__
+  char path[SYSFS_PATH_MAX];  // sysfs directory for the battery, or "" if none found
+#endif
+  battery_status_t status;
+} battery_widget_t;
+
+//-------------------------------------------------------------------------------------------------
+// Helpers.
+//-------------------------------------------------------------------------------------------------
+
+#ifdef __linux__
+
+// Reads the first line of a sysfs file into buf (up to buf_size bytes, NUL-terminated).
+// Returns true on success.
+static bool read_sysfs_file(const char* dir, const char* filename, char* buf, size_t buf_size) {
+  char path[SYSFS_PATH_MAX];
+  if (snprintf(path, sizeof(path), "%s/%s", dir, filename) >= (int)sizeof(path)) {
+    return false;
+  }
+
+  FILE* f = fopen(path, "r");
+  if (f == NULL) {
+    return false;
+  }
+
+  bool ok = (fgets(buf, (int)buf_size, f) != NULL);
+  fclose(f);
+
+  if (ok) {
+    // Strip trailing newline.
+    size_t len = strlen(buf);
+    if (len > 0 && buf[len - 1] == '\n') {
+      buf[len - 1] = '\0';
+    }
+  }
+
+  return ok;
+}
+
+#endif  // __linux__
+
+battery_status_t get_battery_status(battery_widget_t* self) {
+  battery_status_t status = {.present = false, .charging = false, .percent = 0};
+
+#ifdef __linux__
+  if (self->path[0] == '\0') {
+    return status;
+  }
+
+  // Check whether the battery is physically present.
+  char buf[32];
+  if (read_sysfs_file(self->path, "present", buf, sizeof(buf))) {
+    if (strcmp(buf, "1") == 0) {
+      status.present = true;
+    }
+  }
+
+  // Read charge percentage.
+  if (read_sysfs_file(self->path, "capacity", buf, sizeof(buf))) {
+    int cap = atoi(buf);
+    if (cap < 0) {
+      cap = 0;
+    } else if (cap > 100) {
+      cap = 100;
+    }
+    status.percent = cap;
+  }
+
+  // Determine charging state.
+  if (read_sysfs_file(self->path, "status", buf, sizeof(buf))) {
+    status.charging = (strcmp(buf, "Charging") == 0 || strcmp(buf, "Full") == 0);
+  }
+#endif  // __linux__
+
+  return status;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Interface implementation.
+//-------------------------------------------------------------------------------------------------
+
+static void battery_widget_destroy(widget_t* base) {
+  battery_widget_t* self = (battery_widget_t*)base;
+  if (self == NULL) {
+    return;
+  }
+
+  LOG_INFO("battery widget destroyed");
+
+  free(self);
+}
+
+static bool battery_widget_update(widget_t* base) {
+  battery_widget_t* self = (battery_widget_t*)base;
+  if (self == NULL) {
+    return false;
+  }
+
+  battery_status_t status = get_battery_status(self);
+
+  // Check if the battery status has changed.
+  if (status.present != self->status.present || status.charging != self->status.charging ||
+      status.percent != self->status.percent) {
+    self->status = status;
+    return true;
+  }
+
+  return false;
+}
+
+static void battery_widget_draw(widget_t* base, image_t* img, int* right) {
+  battery_widget_t* self = (battery_widget_t*)base;
+  if (self == NULL || right == NULL) {
+    return;
+  }
+
+  // Don't draw the widget if the battery isn't present.
+  if (!self->status.present) {
+    return;
+  }
+
+  // Generate a battery percentage string.
+  // TODO(m): Draw the charging symbol as an image (procedurally?) rather than as a Unicode char.
+  char bat_str[128];
+  snprintf(bat_str,
+           sizeof(bat_str),
+           "%s%3d%%",
+           (self->status.charging ? "⚡" : " "),
+           self->status.percent);
+
+  // Draw the text right-aligned at the provided x position.
+  int x_pos = *right;
+  int y_pos = widget_text_base_y_pos((widget_t*)self, img);
+  text_draw_string(self->base.txt,
+                   img,
+                   bat_str,
+                   x_pos,
+                   y_pos,
+                   self->base.cfg->color_fg,
+                   TEXT_ANCHOR_RIGHT,
+                   right,
+                   NULL);
+
+  // Adjust the new rightmost position.
+  *right -= WIDGET_SPACING;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
+widget_t* battery_widget_create(const config_t* cfg, text_t* txt) {
+  battery_widget_t* self = (battery_widget_t*)malloc(sizeof(battery_widget_t));
+  if (self == NULL) {
+    return NULL;
+  }
+  *self = (battery_widget_t){.base = (widget_t){
+                                 .destroy = battery_widget_destroy,
+                                 .update = battery_widget_update,
+                                 .draw = battery_widget_draw,
+                                 .cfg = cfg,
+                                 .txt = txt,
+                             }};
+#ifdef __linux__
+  self->path[0] = '\0';
+
+  DIR* dir = opendir(POWER_SUPPLY_DIR);
+  if (dir == NULL) {
+    LOG_WARN("could not open " POWER_SUPPLY_DIR);
+    return (widget_t*)self;
+  }
+
+  struct dirent* entry;
+  while ((entry = readdir(dir)) != NULL) {
+    if (strncmp(entry->d_name, "BAT", 3) == 0) {
+      if (snprintf(self->path, sizeof(self->path), "%s/%s", POWER_SUPPLY_DIR, entry->d_name) >=
+          (int)sizeof(self->path)) {
+        self->path[0] = '\0';
+        LOG_WARN("battery sysfs path too long, ignoring");
+      } else {
+        LOG_DBG("found battery at %s", self->path);
+      }
+      break;
+    }
+  }
+
+  closedir(dir);
+
+  if (self->path[0] == '\0') {
+    LOG_WARN("no battery found in " POWER_SUPPLY_DIR);
+  }
+#endif  // __linux__
+
+  LOG_INFO("battery widget created");
+
+  return (widget_t*)self;
+}

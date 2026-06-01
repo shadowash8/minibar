@@ -141,12 +141,14 @@ static void render(output_t* output) {
   bool redraw = (output->bar != NULL) && bar_maybe_redraw(output->bar, buf->img, scale);
   if (redraw) {
     wl_surface_damage_buffer(output->surf, 0, 0, buf_width, buf_height);
-    wl_surface_commit(output->surf);
-
-    struct wl_callback* cb = wl_surface_frame(output->surf);
-    wl_callback_add_listener(cb, &frame_listener, output);
-    output->frame_callback = cb;
   }
+
+  wl_surface_commit(output->surf);
+
+  // Trigger the next frame callback.
+  struct wl_callback* cb = wl_surface_frame(output->surf);
+  wl_callback_add_listener(cb, &frame_listener, output);
+  output->frame_callback = cb;
 }
 
 static void layer_surface_configure(void* data,

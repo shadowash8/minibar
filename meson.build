@@ -103,7 +103,6 @@ executable(
     'minibar',
     'src/main.c',
     'src/bar.c', 'src/bar.h',
-    'src/battery.c', 'src/battery.h',
     'src/config.c', 'src/config.h',
     'src/gfx.c', 'src/gfx.h',
     'src/image.c', 'src/image.h',
@@ -111,6 +110,9 @@ executable(
     'src/log.c', 'src/log.h',
     'src/shm.c', 'src/shm.h',
     'src/text.c', 'src/text.h',
+    'src/widgets/battery_widget.c', 'src/widgets/battery_widget.h',
+    'src/widgets/clock_widget.c', 'src/widgets/clock_widget.h',
+    'src/widgets/widget.h',
     wl_proto_src + wl_proto_headers, version,
     dependencies: [freetype, wayland_client, tllist, math],
     install: true)

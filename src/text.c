@@ -54,6 +54,7 @@ struct text_t {
   FT_Face face;
   glyph_cache_entry_t glyph_cache[GLYPH_CACHE_SIZE];
   int glyph_cache_count;
+  int font_size;
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -390,10 +391,14 @@ text_t* text_create(const char* font_name, int font_size) {
   }
 
   char* resolved_path = NULL;
-  text_t* txt = calloc(1, sizeof(text_t));
+
+  text_t* txt = (text_t*)malloc(sizeof(text_t));
   if (txt == NULL) {
     goto err;
   }
+  *txt = (text_t){
+      .font_size = font_size,
+  };
 
   if (FT_Init_FreeType(&txt->library)) {
     LOG_ERR("failed to initialize FreeType");
@@ -534,4 +539,12 @@ void text_draw_string(text_t* txt,
       pen_x += e->advance;
     }
   }
+}
+
+int text_font_size(text_t* txt) {
+  if (txt == NULL) {
+    return 0;
+  }
+
+  return txt->font_size;
 }

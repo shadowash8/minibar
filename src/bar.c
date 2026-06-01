@@ -24,10 +24,12 @@
 #include <stdlib.h>
 #include <time.h>
 
-#include "battery.h"
 #include "gfx.h"
 #include "image.h"
 #include "text.h"
+
+#include "widgets/battery_widget.h"
+#include "widgets/clock_widget.h"
 
 #define LOG_MODULE "bar"
 #define LOG_ENABLE_DBG 0
@@ -39,7 +41,8 @@ struct bar_s {
   int scale;            // The scale factor.
   int width;            // Scaled bar width.
   int height;           // Scaled bar height.
-  battery_t* bat;       // Battery status interface.
+  widget_t* clock;      // The clock widget.
+  widget_t* battery;    // The battery widget.
   text_t* txt;          // FreeType text renderer.
   int font_size;        // Size of the font.
 };
@@ -64,53 +67,20 @@ void bar_refresh_font(bar_t* bar) {
     bar->txt = text_create(bar->cfg->font, bar->font_size);
     if (bar->txt == NULL) {
       LOG_WARN("failed to create text renderer");
+      return;
     }
+
+    // Recreate the widgets (they need the correct text renderer instance).
+    if (bar->clock != NULL) {
+      bar->clock->destroy(bar->clock);
+    }
+    bar->clock = clock_widget_create(bar->cfg, bar->txt);
+
+    if (bar->battery != NULL) {
+      bar->battery->destroy(bar->battery);
+    }
+    bar->battery = battery_widget_create(bar->cfg, bar->txt);
   }
-}
-
-static int bar_text_base_y_pos(bar_t* bar) {
-  // This magic tries to position the text at the vertical center of the bar.
-  return (bar->height * 4 + bar->font_size * 3) / 8;
-}
-
-static void bar_draw_clock(bar_t* bar, image_t* img) {
-  if (bar == NULL || bar->txt == NULL || img == NULL) {
-    return;
-  }
-
-  // Get the current time and format as a string.
-  time_t now = time(NULL);
-  struct tm tm = *localtime(&now);
-  char date_str[128];
-  if (strftime(date_str, sizeof(date_str), bar->cfg->date_fmt, &tm)) {
-    // Draw the text at the center of the bar.
-    int x_pos = bar->width / 2;
-    int y_pos = bar_text_base_y_pos(bar);
-    text_draw_string(
-        bar->txt, img, date_str, x_pos, y_pos, bar->cfg->color_fg, TEXT_ANCHOR_CENTER, NULL, NULL);
-  }
-}
-
-static void bar_draw_battery(bar_t* bar, image_t* img) {
-  if (bar == NULL || bar->txt == NULL || img == NULL) {
-    return;
-  }
-
-  battery_status_t status = battery_query(bar->bat);
-  if (!status.present) {
-    return;
-  }
-
-  // Generate a battery percentage string.
-  // TODO(m): Draw the charging symbol as an image (procedurally?) rather than as a Unicode char.
-  char bat_str[128];
-  snprintf(bat_str, sizeof(bat_str), "%s%3d%%", (status.charging ? "⚡" : " "), status.percent);
-
-  // Draw the text at the right end of the bar.
-  int x_pos = bar->width - 10;
-  int y_pos = bar_text_base_y_pos(bar);
-  text_draw_string(
-      bar->txt, img, bat_str, x_pos, y_pos, bar->cfg->color_fg, TEXT_ANCHOR_RIGHT, NULL, NULL);
 }
 
 static void bar_redraw(bar_t* bar, image_t* img) {
@@ -121,9 +91,14 @@ static void bar_redraw(bar_t* bar, image_t* img) {
   // Clear the background.
   gfx_fill_vertical_gradient(img, bar->cfg->color_bg1, bar->cfg->color_bg2);
 
-  // Draw info / widgets.
-  bar_draw_clock(bar, img);
-  bar_draw_battery(bar, img);
+  // Draw widgets.
+  int right = bar->width - WIDGET_SPACING;
+  if (bar->clock != NULL) {
+    bar->clock->draw(bar->clock, img, &right);
+  }
+  if (bar->battery != NULL) {
+    bar->battery->draw(bar->battery, img, &right);
+  }
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -150,14 +125,9 @@ bar_t* bar_create(const config_t* cfg) {
       .font_size = -1,
   };
 
-  bar->bat = battery_create();
-
   return bar;
 
 err:
-  if (bar != NULL) {
-    battery_destroy(bar->bat);
-  }
   free(bar);
   return NULL;
 }
@@ -167,8 +137,14 @@ void bar_destroy(bar_t* bar) {
     return;
   }
 
+  if (bar->clock != NULL) {
+    bar->clock->destroy(bar->clock);
+  }
+  if (bar->battery != NULL) {
+    bar->battery->destroy(bar->battery);
+  }
+
   text_destroy(bar->txt);
-  battery_destroy(bar->bat);
   free(bar);
 }
 
@@ -196,9 +172,13 @@ bool bar_maybe_redraw(bar_t* bar, image_t* img, int scale) {
     need_redraw = true;
   }
 
-  // Check if any of the state has changed.
-  // TODO(m): Implement me!
-  need_redraw = true;
+  // Update the widget state (and check if any of them need to be redrawn).
+  if (bar->clock != NULL) {
+    need_redraw |= bar->clock->update(bar->clock);
+  }
+  if (bar->battery != NULL) {
+    need_redraw |= bar->battery->update(bar->battery);
+  }
 
   // Redraw if necessary.
   if (need_redraw) {

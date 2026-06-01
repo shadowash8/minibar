@@ -42,4 +42,6 @@ void text_draw_string(text_t* txt,
                       int* left,
                       int* right);
 
+int text_font_size(text_t* txt);
+
 #endif  // MINIBAR_TEXT_H_

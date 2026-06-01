@@ -17,21 +17,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#ifndef MINIBAR_BATTERY_H_
-#define MINIBAR_BATTERY_H_
+#ifndef MINIBAR_WIDGETS_BATTERY_WIDGET_H_
+#define MINIBAR_WIDGETS_BATTERY_WIDGET_H_
 
-#include <stdbool.h>
+#include "widget.h"
 
-typedef struct battery_s battery_t;
+widget_t* battery_widget_create(const config_t* cfg, text_t* txt);
 
-typedef struct {
-  bool present;   // true if a battery was detected
-  bool charging;  // true when status is "Charging" or "Full"
-  int percent;    // charge level 0-100 (valid only when present == true)
-} battery_status_t;
-
-battery_t* battery_create(void);
-void battery_destroy(battery_t* bat);
-battery_status_t battery_query(battery_t* bat);
-
-#endif  // MINIBAR_BATTERY_H_
+#endif  // MINIBAR_WIDGETS_BATTERY_WIDGET_H_

@@ -21,6 +21,10 @@ Per-file debug logging is controlled by defining `LOG_ENABLE_DBG` before includi
 ## Architecture
 
 - **Entrypoint**: `src/main.c` — single-executable Wayland client using `wlr-layer-shell-unstable-v1`.
-- **Modules**: `bar` (bar rendering logic), `battery` (battery status), `config` (configuration parsing), `image` (pixel buffer wrapper), `ini` (INI file parser), `log` (stderr + syslog), `shm` (memfd-backed SHM buffers), `text` (FreeType-based text rendering).
+- **Core modules** (`src/`): infrastructure used throughout the codebase — e.g. `config` (INI-based configuration), `text` (FreeType text rendering), `image` (pixel buffer), `shm` (memfd-backed SHM buffers), `log` (stderr + syslog), `bar` (bar lifecycle and render loop).
+- **Widgets** (`src/widgets/`): self-contained UI components rendered by `bar.c`. `bar.c` holds a `widget_t*` for each active widget and calls these through the vtable without knowing the concrete type. To add a new widget, implement the three callbacks, embed `widget_t` as the first struct member, and register an instance in `bar.c`. Each widget is a heap-allocated struct whose first member is `widget_t` (defined in `src/widgets/widget.h`), giving C-style polymorphism via function pointers:
+  - `destroy()` — free resources.
+  - `update()` — poll state; returns `true` if a redraw is needed.
+  - `draw()` — paint the widget right-to-left into an image.
 - **Vendored libraries**: `tllist` (typed linked list, `third_party/tllist/`), `minitest` (unit test framework, `third_party/minitest/`).
-- **Tests**: `test/benchmark_text.c` — run with `meson test` or `ninja -C build test`.
+- **Tests**: run with `meson test` or `ninja -C build test`.
