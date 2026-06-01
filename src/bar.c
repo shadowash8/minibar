@@ -25,6 +25,7 @@
 #include <time.h>
 
 #include "battery.h"
+#include "gfx.h"
 #include "image.h"
 #include "text.h"
 
@@ -63,61 +64,6 @@ void bar_refresh_font(bar_t* bar) {
     bar->txt = text_create(bar->cfg->font, bar->font_size);
     if (bar->txt == NULL) {
       LOG_WARN("failed to create text renderer");
-    }
-  }
-}
-
-static void bar_fill_background(bar_t* bar, image_t* img) {
-  if (bar == NULL || img == NULL) {
-    return;
-  }
-
-  // Draw a vertical gradient from color_bg1 to color_bg2.
-  // TODO(m): Optimize this.
-  uint32_t r1 = (bar->cfg->color_bg1 >> 24) & 0xffU;
-  uint32_t g1 = (bar->cfg->color_bg1 >> 16) & 0xffU;
-  uint32_t b1 = (bar->cfg->color_bg1 >> 8) & 0xffU;
-  uint32_t a1 = (bar->cfg->color_bg1 >> 0) & 0xffU;
-  uint32_t r2 = (bar->cfg->color_bg2 >> 24) & 0xffU;
-  uint32_t g2 = (bar->cfg->color_bg2 >> 16) & 0xffU;
-  uint32_t b2 = (bar->cfg->color_bg2 >> 8) & 0xffU;
-  uint32_t a2 = (bar->cfg->color_bg2 >> 0) & 0xffU;
-  uint32_t denom = img->height > 1 ? (uint32_t)(img->height - 1U) : 1U;
-  for (int y = 0; y < img->height; ++y) {
-    uint32_t w2 = (y * 256U) / denom;
-    uint32_t w1 = 256U - w2;
-    uint32_t r = (r1 * w1 + r2 * w2) >> 8;
-    uint32_t g = (g1 * w1 + g2 * w2) >> 8;
-    uint32_t b = (b1 * w1 + b2 * w2) >> 8;
-    uint32_t a = (a1 * w1 + a2 * w2) >> 8;
-    uint8_t* pixel = img->pixels + img->byte_stride * y;
-    int x = 0;
-    // TODO(m): SIMD this.
-    for (; x <= (img->width - 4); x += 4) {
-      pixel[0] = b;
-      pixel[1] = g;
-      pixel[2] = r;
-      pixel[3] = a;
-      pixel[4] = b;
-      pixel[5] = g;
-      pixel[6] = r;
-      pixel[7] = a;
-      pixel[8] = b;
-      pixel[9] = g;
-      pixel[10] = r;
-      pixel[11] = a;
-      pixel[12] = b;
-      pixel[13] = g;
-      pixel[14] = r;
-      pixel[15] = a;
-      pixel += 4 * 4;
-    }
-    for (; x < img->width; ++x) {
-      pixel[0] = b;
-      pixel[1] = g;
-      pixel[2] = r;
-      pixel[3] = a;
-      pixel += 4;
     }
   }
 }
@@ -173,7 +119,7 @@ static void bar_redraw(bar_t* bar, image_t* img) {
   }
 
   // Clear the background.
-  bar_fill_background(bar, img);
+  gfx_fill_vertical_gradient(img, bar->cfg->color_bg1, bar->cfg->color_bg2);
 
   // Draw info / widgets.
   bar_draw_clock(bar, img);
