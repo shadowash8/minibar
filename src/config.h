@@ -23,11 +23,12 @@
 #include <stdint.h>
 
 typedef struct {
-  const char* font;    // Config: "theme.font"
-  int height;          // Config: "theme.height"
-  uint32_t color_bg1;  // Config: "theme.color_bg1"
-  uint32_t color_bg2;  // Config: "theme.color_bg2"
-  uint32_t color_fg;   // Config: "theme.color_fg"
+  const char* font;      // Config: "theme.font"
+  int height;            // Config: "theme.height"
+  uint32_t color_bg1;    // Config: "theme.color_bg1"
+  uint32_t color_bg2;    // Config: "theme.color_bg2"
+  uint32_t color_fg;     // Config: "theme.color_fg"
+  const char* date_fmt;  // Config: "clock.date_fmt"
 } config_t;
 
 config_t* config_load(const char* config_filename);

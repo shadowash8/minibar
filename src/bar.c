@@ -21,6 +21,7 @@
 
 #include <stddef.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include "image.h"
 #include "text.h"
@@ -49,7 +50,7 @@ void bar_refresh_font(bar_t* bar) {
   }
 
   // Calculate a suitable font size.
-  int font_size = bar->height - 8;
+  int font_size = ((bar->height * 14) + 16) / 32;
   if (font_size < 6) {
     font_size = 6;
   }
@@ -73,9 +74,11 @@ static void bar_fill_background(bar_t* bar, image_t* img) {
   uint32_t r1 = (bar->cfg->color_bg1 >> 24) & 0xffU;
   uint32_t g1 = (bar->cfg->color_bg1 >> 16) & 0xffU;
   uint32_t b1 = (bar->cfg->color_bg1 >> 8) & 0xffU;
+  uint32_t a1 = (bar->cfg->color_bg1 >> 0) & 0xffU;
   uint32_t r2 = (bar->cfg->color_bg2 >> 24) & 0xffU;
   uint32_t g2 = (bar->cfg->color_bg2 >> 16) & 0xffU;
   uint32_t b2 = (bar->cfg->color_bg2 >> 8) & 0xffU;
+  uint32_t a2 = (bar->cfg->color_bg2 >> 0) & 0xffU;
   uint32_t denom = img->height > 1 ? (uint32_t)(img->height - 1U) : 1U;
   for (int y = 0; y < img->height; ++y) {
     uint32_t w2 = (y * 256U) / denom;
@@ -83,14 +86,66 @@ static void bar_fill_background(bar_t* bar, image_t* img) {
     uint32_t r = (r1 * w1 + r2 * w2) >> 8;
     uint32_t g = (g1 * w1 + g2 * w2) >> 8;
     uint32_t b = (b1 * w1 + b2 * w2) >> 8;
+    uint32_t a = (a1 * w1 + a2 * w2) >> 8;
     uint8_t* pixel = img->pixels + img->byte_stride * y;
-    for (int x = 0; x < img->width; ++x) {
+    int x = 0;
+    // TODO(m): SIMD this.
+    for (; x <= (img->width - 4); x += 4) {
       pixel[0] = b;
       pixel[1] = g;
       pixel[2] = r;
-      pixel[3] = 255U;  // alpha
+      pixel[3] = a;
+      pixel[4] = b;
+      pixel[5] = g;
+      pixel[6] = r;
+      pixel[7] = a;
+      pixel[8] = b;
+      pixel[9] = g;
+      pixel[10] = r;
+      pixel[11] = a;
+      pixel[12] = b;
+      pixel[13] = g;
+      pixel[14] = r;
+      pixel[15] = a;
+      pixel += 4 * 4;
+    }
+    for (; x < img->width; ++x) {
+      pixel[0] = b;
+      pixel[1] = g;
+      pixel[2] = r;
+      pixel[3] = a;
       pixel += 4;
     }
+  }
+}
+
+static int bar_text_base_y_pos(bar_t* bar) {
+  // This magic tries to position the text at the vertical center of the bar.
+  return (bar->height * 4 + bar->font_size * 3) / 8;
+}
+
+static void bar_draw_clock(bar_t* bar, image_t* img) {
+  if (bar == NULL || bar->txt == NULL || img == NULL) {
+    return;
+  }
+
+  // Get the current time and format as a string.
+  time_t now = time(NULL);
+  struct tm tm = *localtime(&now);
+  char date_str[128];
+  if (strftime(date_str, sizeof(date_str), bar->cfg->date_fmt, &tm)) {
+    // Draw the text to the center of the bar.
+    int x_pos = bar->width / 2;
+    int y_pos = bar_text_base_y_pos(bar);
+    text_draw_string(bar->txt,
+                     img,
+                     date_str,
+                     x_pos,
+                     y_pos,
+                     bar->cfg->color_fg,
+                     TEXT_ANCHOR_CENTER,
+                     NULL,
+                     NULL);
   }
 }
 
@@ -99,21 +154,11 @@ static void bar_redraw(bar_t* bar, image_t* img) {
     return;
   }
 
+  // Clear the background.
   bar_fill_background(bar, img);
 
-  // Draw some text.
-  // TODO(m): Draw something more meaningful.
-  if (bar->txt != NULL) {
-    text_draw_string(bar->txt,
-                     img,
-                     "Hello world!",
-                     bar->width / 2,
-                     bar->font_size,
-                     bar->cfg->color_fg,
-                     TEXT_ANCHOR_CENTER,
-                     NULL,
-                     NULL);
-  }
+  // Draw info / widgets.
+  bar_draw_clock(bar, img);
 }
 
 //-------------------------------------------------------------------------------------------------

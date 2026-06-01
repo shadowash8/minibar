@@ -29,6 +29,10 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
+
 #define LOG_MODULE "text"
 #define LOG_ENABLE_DBG 0
 #include "log.h"
@@ -131,35 +135,93 @@ static void paint_glyph(image_t* img,
   int glyph_x = x + e->bitmap_left;
   int glyph_y = y - e->bitmap_top;
 
-  for (int row = 0; row < e->height; ++row) {
-    int py = glyph_y + row;
-    if (py < 0 || py >= img->height) {
-      continue;
+  // Clip the glyph bounding box to the image rectangle so that the inner loops
+  // need no per-pixel bounds checks.
+  int row_start = glyph_y < 0 ? -glyph_y : 0;
+  int row_end = glyph_y + e->height > img->height ? img->height - glyph_y : e->height;
+  int col_start = glyph_x < 0 ? -glyph_x : 0;
+  int col_end = glyph_x + e->width > img->width ? img->width - glyph_x : e->width;
+  if (row_start >= row_end || col_start >= col_end) {
+    return;
+  }
+
+#if defined(__SSE2__)
+  // SSE2 fast path: used when the glyph is not horizontally clipped, allowing
+  // us to process all e->width pixels per row with 4-pixel SIMD vectors.
+  if (col_start == 0 && col_end == e->width) {
+    // [r, g, b, a, r, g, b, a] as uint16 — broadcast color to two pixel slots.
+    const __m128i color_v = _mm_set_epi16(
+        (short)a, (short)b, (short)g, (short)r, (short)a, (short)b, (short)g, (short)r);
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i c255 = _mm_set1_epi16(255);
+    const int vec_end = e->width & ~3;  // largest multiple of 4 ≤ e->width
+
+    for (int row = row_start; row < row_end; ++row) {
+      const uint8_t* src = &e->pixels[row * e->width];
+      uint8_t* dst = &img->pixels[(glyph_y + row) * img->byte_stride + glyph_x * 4];
+
+      // 4-pixel SIMD loop.
+      for (int col = 0; col < vec_end; col += 4) {
+        // Load 4 glyph alpha bytes.
+        uint32_t alpha4;
+        memcpy(&alpha4, src + col, sizeof(alpha4));
+        __m128i src4 = _mm_cvtsi32_si128((int32_t)alpha4);
+
+        // Expand bytes to uint16: [w0, w1, w2, w3, 0, 0, 0, 0].
+        __m128i w8 = _mm_unpacklo_epi8(src4, zero);
+
+        // Replicate each weight across 4 channels (RGBA).
+        // [w0,w0,w1,w1, w2,w2,w3,w3] → [w0×4, w1×4] and [w2×4, w3×4].
+        __m128i wp = _mm_unpacklo_epi16(w8, w8);
+        __m128i w_lo = _mm_unpacklo_epi32(wp, wp);  // [w0,w0,w0,w0, w1,w1,w1,w1]
+        __m128i w_hi = _mm_unpackhi_epi32(wp, wp);  // [w2,w2,w2,w2, w3,w3,w3,w3]
+        __m128i iw_lo = _mm_sub_epi16(c255, w_lo);
+        __m128i iw_hi = _mm_sub_epi16(c255, w_hi);
+
+        // Load 4 destination pixels and expand to uint16.
+        __m128i dst4 = _mm_loadu_si128((const __m128i*)(dst + col * 4));
+        __m128i d_lo = _mm_unpacklo_epi8(dst4, zero);  // pixels 0,1
+        __m128i d_hi = _mm_unpackhi_epi8(dst4, zero);  // pixels 2,3
+
+        // Blend: (d * inv_w + color * w) >> 8.
+        // The sum fits in uint16 because inv_w + w = 255, so
+        // d*inv_w + color*w ≤ 255*255 = 65025 < 65536.
+        __m128i out_lo = _mm_srli_epi16(
+            _mm_add_epi16(_mm_mullo_epi16(d_lo, iw_lo), _mm_mullo_epi16(color_v, w_lo)), 8);
+        __m128i out_hi = _mm_srli_epi16(
+            _mm_add_epi16(_mm_mullo_epi16(d_hi, iw_hi), _mm_mullo_epi16(color_v, w_hi)), 8);
+
+        _mm_storeu_si128((__m128i*)(dst + col * 4), _mm_packus_epi16(out_lo, out_hi));
+      }
+
+      // Scalar tail for the remaining 0–3 pixels.
+      dst += vec_end * 4;
+      for (int col = vec_end; col < e->width; ++col) {
+        uint32_t w = (uint32_t)src[col];
+        uint32_t inv_w = 255U - w;
+        dst[0] = (uint8_t)(((uint32_t)dst[0] * inv_w + r * w) >> 8);
+        dst[1] = (uint8_t)(((uint32_t)dst[1] * inv_w + g * w) >> 8);
+        dst[2] = (uint8_t)(((uint32_t)dst[2] * inv_w + b * w) >> 8);
+        dst[3] = (uint8_t)(((uint32_t)dst[3] * inv_w + a * w) >> 8);
+        dst += 4;
+      }
     }
+    return;
+  }
+#endif  // __SSE2__
 
-    for (int col = 0; col < e->width; ++col) {
-      int px = glyph_x + col;
-      if (px < 0 || px >= img->width) {
-        continue;
-      }
-
-      // Get the glyph intensity value for this pixel.
-      uint32_t w = e->pixels[row * e->width + col];
-      if (w == 0U) {
-        continue;
-      }
-      w += w >> 7;  // Adjust range to 0 - 256
-
-      // Modulate the pixel value with the color alpha value.
-      w = (w * (a + (a >> 7))) >> 8;
-
-      // Blend the glyph pixel value with the pixel value in the image.
-      uint8_t* pixel = &img->pixels[py * img->byte_stride + px * 4];
-      uint32_t inv_w = 256U - w;
-      pixel[0] = (uint8_t)(((uint32_t)pixel[0] * inv_w + r * w) >> 8);
-      pixel[1] = (uint8_t)(((uint32_t)pixel[1] * inv_w + g * w) >> 8);
-      pixel[2] = (uint8_t)(((uint32_t)pixel[2] * inv_w + b * w) >> 8);
-      pixel[3] = 255U;
+  // Scalar fallback (also handles horizontally-clipped glyphs).
+  for (int row = row_start; row < row_end; ++row) {
+    const uint8_t* src = &e->pixels[row * e->width];
+    uint8_t* dst = &img->pixels[(glyph_y + row) * img->byte_stride + (glyph_x + col_start) * 4];
+    for (int col = col_start; col < col_end; ++col) {
+      uint32_t w = (uint32_t)src[col];
+      uint32_t inv_w = 255U - w;
+      dst[0] = (uint8_t)(((uint32_t)dst[0] * inv_w + r * w) >> 8);
+      dst[1] = (uint8_t)(((uint32_t)dst[1] * inv_w + g * w) >> 8);
+      dst[2] = (uint8_t)(((uint32_t)dst[2] * inv_w + b * w) >> 8);
+      dst[3] = (uint8_t)(((uint32_t)dst[3] * inv_w + a * w) >> 8);
+      dst += 4;
     }
   }
 }
@@ -168,13 +230,13 @@ static void paint_glyph(image_t* img,
 // Font discovery logic.
 //-------------------------------------------------------------------------------------------------
 
-static const char* const s_font_dirs[] = {
+static const char* const FONT_DIRS[] = {
     "/usr/share/fonts",
     "/usr/local/share/fonts",
     NULL,
 };
 
-static const char* const s_fallback_fonts[] = {
+static const char* const FALLBACK_FONTS[] = {
     "DejaVu Sans",
     "Noto Sans",
     "Liberation Sans",
@@ -249,8 +311,8 @@ static char* find_font_in_dir(const char* dir, const char* name, FT_Library lib,
 }
 
 static char* find_font(const char* name, FT_Library lib) {
-  for (int i = 0; s_font_dirs[i] != NULL; ++i) {
-    char* path = find_font_in_dir(s_font_dirs[i], name, lib, 0);
+  for (int i = 0; FONT_DIRS[i] != NULL; ++i) {
+    char* path = find_font_in_dir(FONT_DIRS[i], name, lib, 0);
     if (path != NULL) {
       return path;
     }
@@ -324,7 +386,7 @@ text_t* text_create(const char* font_name, int font_size) {
 
   // Use a default font name if none was given.
   if (font_name == NULL) {
-    font_name = s_fallback_fonts[0];
+    font_name = FALLBACK_FONTS[0];
   }
 
   char* resolved_path = NULL;
@@ -346,10 +408,10 @@ text_t* text_create(const char* font_name, int font_size) {
 
     // Fallback: try known sans-serif fonts.
     if (resolved_path == NULL) {
-      for (int i = 0; s_fallback_fonts[i] != NULL; ++i) {
-        resolved_path = find_font(s_fallback_fonts[i], txt->library);
+      for (int i = 0; FALLBACK_FONTS[i] != NULL; ++i) {
+        resolved_path = find_font(FALLBACK_FONTS[i], txt->library);
         if (resolved_path != NULL) {
-          LOG_WARN("font \"%s\" not found, falling back to \"%s\"", font_name, s_fallback_fonts[i]);
+          LOG_WARN("font \"%s\" not found, falling back to \"%s\"", font_name, FALLBACK_FONTS[i]);
           break;
         }
       }

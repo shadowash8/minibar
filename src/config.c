@@ -33,10 +33,11 @@
 #include "log.h"
 
 static const char* DEFAULT_FONT = "DejaVu Sans";
-static const int DEFAULT_HEIGHT = 24;
-static const uint32_t DEFAULT_COLOR_BG1 = 0x000000ffU;
-static const uint32_t DEFAULT_COLOR_BG2 = 0x101018ffU;
-static const uint32_t DEFAULT_COLOR_FG = 0xffffffffU;
+static const int DEFAULT_HEIGHT = 32;
+static const uint32_t DEFAULT_COLOR_BG1 = 0x111111ffU;
+static const uint32_t DEFAULT_COLOR_BG2 = 0x151515ffU;
+static const uint32_t DEFAULT_COLOR_FG = 0xeaeaeaffU;
+static const char* DEFAULT_DATE_FMT = "%Y-%m-%d %H:%M:%S";
 
 static bool file_exists(const char* filename) {
   if (filename == NULL) {
@@ -153,6 +154,7 @@ config_t* config_load(const char* config_filename) {
       .color_bg1 = DEFAULT_COLOR_BG1,
       .color_bg2 = DEFAULT_COLOR_BG2,
       .color_fg = DEFAULT_COLOR_FG,
+      .date_fmt = strdup(DEFAULT_DATE_FMT),
   };
 
   // Load the config file.
@@ -179,6 +181,9 @@ config_t* config_load(const char* config_filename) {
       cfg->color_bg2 = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "theme.color_fg")) {
       cfg->color_fg = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "clock.date_fmt")) {
+      free((void*)cfg->date_fmt);
+      cfg->date_fmt = strdup(ini_as_str(ini));
     } else {
       LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
     }
@@ -195,5 +200,6 @@ void config_destroy(config_t* cfg) {
     return;
   }
   free((void*)cfg->font);
+  free((void*)cfg->date_fmt);
   free(cfg);
 }
