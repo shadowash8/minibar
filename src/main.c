@@ -23,9 +23,11 @@
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <sys/signalfd.h>
@@ -44,6 +46,9 @@
 #define LOG_MODULE "minibar"
 #define LOG_ENABLE_DBG 0
 #include "log.h"
+
+// Configuration.
+#define MIN_RENDER_INTERVAL_MS 200  // Time in ms between render attempts.
 
 // Top-level globals.
 static config_t* s_cfg;
@@ -80,6 +85,8 @@ typedef struct {
   struct zwlr_output_head_v1* head;  // linked zwlr_output_head_v1
   bool is_primary;                   // primary display flag
 
+  uint64_t last_render_ms;
+
   bar_t* bar;
   shm_pool_t* shm_pool;
   int pool_width;
@@ -101,12 +108,20 @@ static bool is_primary_output(const output_t* output) {
   return (output != NULL) && (output == get_primary_output());
 }
 
+static uint64_t now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec * 1000ULL + ts.tv_nsec / 1000000ULL;
+}
+
 static void render(output_t* output);
 
 static void frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
-  output_t* output = data;
+  output_t* output = (output_t*)data;
+
   wl_callback_destroy(cb);
   output->frame_callback = NULL;
+
   render(output);
 }
 
@@ -115,40 +130,55 @@ static const struct wl_callback_listener frame_listener = {
 };
 
 static void render(output_t* output) {
-  const int width = output->render_width;
-  const int height = output->render_height;
-  const int scale = output->scale;
-  const int buf_width = width * scale;
-  const int buf_height = height * scale;
-
-  if (output->shm_pool == NULL || output->pool_width != buf_width ||
-      output->pool_height != buf_height) {
-    shm_pool_destroy(output->shm_pool);
-    output->shm_pool = shm_pool_create(s_shm, buf_width, buf_height);
-    output->pool_width = buf_width;
-    output->pool_height = buf_height;
-  }
-
-  shm_buffer_t* buf = shm_pool_acquire(output->shm_pool, (uintptr_t)output);
-  if (buf == NULL) {
+  if (output->frame_callback != NULL) {
+    // There's already another pending frame callback scheduled, so don't do anything (don't start
+    // another chain of callbacks). This can happen since layer_surface_configure() is triggered
+    // multiple times during startup.
     return;
   }
 
-  wl_surface_set_buffer_scale(output->surf, scale);
-  wl_surface_attach(output->surf, buf->wl_buf, 0, 0);
+  // Request another frame callback.
+  output->frame_callback = wl_surface_frame(output->surf);
+  wl_callback_add_listener(output->frame_callback, &frame_listener, output);
 
-  // Redraw the output if necessary.
-  bool redraw = (output->bar != NULL) && bar_maybe_redraw(output->bar, buf->img, scale);
-  if (redraw) {
-    wl_surface_damage_buffer(output->surf, 0, 0, buf_width, buf_height);
+  // Throttle calls to bar_check_dirty() using clock_gettime(CLOCK_MONOTONIC) and a threshold of how
+  // long we should at least wait before calling it.
+  const uint64_t now = now_ms();
+  const bool do_redraw = ((now - output->last_render_ms) >= MIN_RENDER_INTERVAL_MS);
+  if (do_redraw) {
+    output->last_render_ms = now;
   }
 
-  wl_surface_commit(output->surf);
+  // Check whether any widget state has changed (or dimensions differ) before acquiring a buffer.
+  // Skip the entire render if nothing needs updating.
+  const int scale = output->scale;
+  const int buf_width = output->render_width * scale;
+  const int buf_height = output->render_height * scale;
+  if (do_redraw && output->bar != NULL &&
+      bar_check_dirty(output->bar, buf_width, buf_height, scale)) {
+    if (output->shm_pool == NULL || output->pool_width != buf_width ||
+        output->pool_height != buf_height) {
+      shm_pool_destroy(output->shm_pool);
+      output->shm_pool = shm_pool_create(s_shm, buf_width, buf_height);
+      output->pool_width = buf_width;
+      output->pool_height = buf_height;
+    }
 
-  // Trigger the next frame callback.
-  struct wl_callback* cb = wl_surface_frame(output->surf);
-  wl_callback_add_listener(cb, &frame_listener, output);
-  output->frame_callback = cb;
+    shm_buffer_t* buf = shm_pool_acquire(output->shm_pool, (uintptr_t)output);
+    if (buf != NULL) {
+      wl_surface_set_buffer_scale(output->surf, scale);
+      wl_surface_attach(output->surf, buf->wl_buf, 0, 0);
+
+      if (output->bar != NULL) {
+        bar_draw(output->bar, buf->img);
+      }
+
+      wl_surface_damage_buffer(output->surf, 0, 0, buf_width, buf_height);
+    }
+  }
+
+  // We need to commit the surface in order to get new frame callbacks.
+  wl_surface_commit(output->surf);
 }
 
 static void layer_surface_configure(void* data,
@@ -270,10 +300,6 @@ static void output_done(void* data, struct wl_output* wl_output) {
 static void output_scale(void* data, struct wl_output* wl_output, int32_t factor) {
   output_t* output = data;
   output->scale = factor;
-
-  if (output->configured) {
-    render(output);
-  }
 }
 
 static void output_name(void* data, struct wl_output* wl_output, const char* name) {

@@ -34,6 +34,11 @@ void bar_destroy(bar_t* bar);
 
 int bar_unscaled_height(bar_t* bar);
 
-bool bar_maybe_redraw(bar_t* bar, image_t* img, int scale);
+// Check whether any widget state has changed and a redraw is needed.
+// Updates internal widget state and detects dimension/scale changes.
+bool bar_check_dirty(bar_t* bar, int width, int height, int scale);
+
+// Draw the bar into img. Only call after bar_check_dirty() returned true.
+void bar_draw(bar_t* bar, image_t* img);
 
 #endif  // MINIBAR_BAR_H_

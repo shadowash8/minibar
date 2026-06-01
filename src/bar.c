@@ -156,23 +156,23 @@ int bar_unscaled_height(bar_t* bar) {
   return bar->unscaled_height;
 }
 
-bool bar_maybe_redraw(bar_t* bar, image_t* img, int scale) {
-  if (bar == NULL || img == NULL) {
+bool bar_check_dirty(bar_t* bar, int width, int height, int scale) {
+  if (bar == NULL) {
     return false;
   }
 
   bool need_redraw = false;
 
-  // If the image has changed dimensions, we need to redraw.
-  if (bar->width != img->width || bar->height != img->height || bar->scale != scale) {
-    bar->width = img->width;
-    bar->height = img->height;
+  // If dimensions have changed, refresh the font and force a redraw.
+  if (bar->width != width || bar->height != height || bar->scale != scale) {
+    bar->width = width;
+    bar->height = height;
     bar->scale = scale;
     bar_refresh_font(bar);
     need_redraw = true;
   }
 
-  // Update the widget state (and check if any of them need to be redrawn).
+  // Update widget state; check if any widget needs to be redrawn.
   if (bar->clock != NULL) {
     need_redraw |= bar->clock->update(bar->clock);
   }
@@ -180,10 +180,13 @@ bool bar_maybe_redraw(bar_t* bar, image_t* img, int scale) {
     need_redraw |= bar->battery->update(bar->battery);
   }
 
-  // Redraw if necessary.
-  if (need_redraw) {
-    bar_redraw(bar, img);
+  return need_redraw;
+}
+
+void bar_draw(bar_t* bar, image_t* img) {
+  if (bar == NULL || img == NULL) {
+    return;
   }
 
-  return need_redraw;
+  bar_redraw(bar, img);
 }
