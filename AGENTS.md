@@ -21,6 +21,6 @@ Per-file debug logging is controlled by defining `LOG_ENABLE_DBG` before includi
 ## Architecture
 
 - **Entrypoint**: `src/main.c` — single-executable Wayland client using `wlr-layer-shell-unstable-v1`.
-- **Modules**: `bar` (bar rendering logic), `config` (configuration parsing), `image` (pixel buffer wrapper), `ini` (INI file parser), `log` (stderr + syslog), `shm` (memfd-backed SHM buffers), `text` (FreeType-based text rendering).
+- **Modules**: `bar` (bar rendering logic), `battery` (battery status), `config` (configuration parsing), `image` (pixel buffer wrapper), `ini` (INI file parser), `log` (stderr + syslog), `shm` (memfd-backed SHM buffers), `text` (FreeType-based text rendering).
 - **Vendored libraries**: `tllist` (typed linked list, `third_party/tllist/`), `minitest` (unit test framework, `third_party/minitest/`).
 - **Tests**: `test/benchmark_text.c` — run with `meson test` or `ninja -C build test`.

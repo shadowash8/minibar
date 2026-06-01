@@ -103,6 +103,7 @@ executable(
     'minibar',
     'src/main.c',
     'src/bar.c', 'src/bar.h',
+    'src/battery.c', 'src/battery.h',
     'src/config.c', 'src/config.h',
     'src/image.c', 'src/image.h',
     'src/ini.c', 'src/ini.h',

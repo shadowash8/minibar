@@ -20,9 +20,11 @@
 #include "bar.h"
 
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 
+#include "battery.h"
 #include "image.h"
 #include "text.h"
 
@@ -36,6 +38,7 @@ struct bar_s {
   int scale;            // The scale factor.
   int width;            // Scaled bar width.
   int height;           // Scaled bar height.
+  battery_t* bat;       // Battery status interface.
   text_t* txt;          // FreeType text renderer.
   int font_size;        // Size of the font.
 };
@@ -134,19 +137,34 @@ static void bar_draw_clock(bar_t* bar, image_t* img) {
   struct tm tm = *localtime(&now);
   char date_str[128];
   if (strftime(date_str, sizeof(date_str), bar->cfg->date_fmt, &tm)) {
-    // Draw the text to the center of the bar.
+    // Draw the text at the center of the bar.
     int x_pos = bar->width / 2;
     int y_pos = bar_text_base_y_pos(bar);
-    text_draw_string(bar->txt,
-                     img,
-                     date_str,
-                     x_pos,
-                     y_pos,
-                     bar->cfg->color_fg,
-                     TEXT_ANCHOR_CENTER,
-                     NULL,
-                     NULL);
+    text_draw_string(
+        bar->txt, img, date_str, x_pos, y_pos, bar->cfg->color_fg, TEXT_ANCHOR_CENTER, NULL, NULL);
   }
+}
+
+static void bar_draw_battery(bar_t* bar, image_t* img) {
+  if (bar == NULL || bar->txt == NULL || img == NULL) {
+    return;
+  }
+
+  battery_status_t status = battery_query(bar->bat);
+  if (!status.present) {
+    return;
+  }
+
+  // Generate a battery percentage string.
+  // TODO(m): Draw the charging symbol as an image (procedurally?) rather than as a Unicode char.
+  char bat_str[128];
+  snprintf(bat_str, sizeof(bat_str), "%s%3d%%", (status.charging ? "⚡" : " "), status.percent);
+
+  // Draw the text at the right end of the bar.
+  int x_pos = bar->width - 10;
+  int y_pos = bar_text_base_y_pos(bar);
+  text_draw_string(
+      bar->txt, img, bat_str, x_pos, y_pos, bar->cfg->color_fg, TEXT_ANCHOR_RIGHT, NULL, NULL);
 }
 
 static void bar_redraw(bar_t* bar, image_t* img) {
@@ -159,6 +177,7 @@ static void bar_redraw(bar_t* bar, image_t* img) {
 
   // Draw info / widgets.
   bar_draw_clock(bar, img);
+  bar_draw_battery(bar, img);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -185,9 +204,14 @@ bar_t* bar_create(const config_t* cfg) {
       .font_size = -1,
   };
 
+  bar->bat = battery_create();
+
   return bar;
 
 err:
+  if (bar != NULL) {
+    battery_destroy(bar->bat);
+  }
   free(bar);
   return NULL;
 }
@@ -198,6 +222,7 @@ void bar_destroy(bar_t* bar) {
   }
 
   text_destroy(bar->txt);
+  battery_destroy(bar->bat);
   free(bar);
 }
 
