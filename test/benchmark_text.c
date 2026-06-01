@@ -31,7 +31,7 @@ BENCH_MAIN("text renderer") {
 
     const char* str = "Hello world! åäöÅÄÖ 01:23:21:00:23";
 
-    BENCH_LOOP_BEGIN(1000);
+    BENCH_LOOP_BEGIN(10000);
     text_draw_string(txt, img, str, 0, img->height - 1, 0xffc080ffU, TEXT_ANCHOR_LEFT, NULL, NULL);
     BENCH_LOOP_END();
 
