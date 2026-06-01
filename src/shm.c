@@ -44,6 +44,18 @@
 #define MFD_NOEXEC_SEAL 0
 #endif
 
+struct shm_pool_s {
+  struct wl_shm* shm;
+  int width;
+  int height;
+  int max_buffers;
+  tll(shm_buffer_t*) buffers;
+};
+
+//-------------------------------------------------------------------------------------------------
+// Helpers.
+//-------------------------------------------------------------------------------------------------
+
 static int stride_for_width(int width) {
   static const int BITS_PER_PIXEL = 32;
   return (((BITS_PER_PIXEL * width + 7) / 8 + 4 - 1) & -4);
@@ -88,10 +100,10 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
   struct wl_buffer* buf = NULL;
   image_t* pix = NULL;
 
-  // Backing memory for SHM
+  // Backing memory for SHM.
 
-  // Older kernels reject MFD_NOEXEC_SEAL with EINVAL. Try first
-  // *with* it, and if that fails, try again *without* it.
+  // Older kernels reject MFD_NOEXEC_SEAL with EINVAL. Try first *with* it, and if that fails, try
+  // again *without* it.
   errno = 0;
   pool_fd = memfd_create("minibar-wayland-shm-buffer-pool",
                          MFD_CLOEXEC | MFD_ALLOW_SEALING | MFD_NOEXEC_SEAL);
@@ -105,7 +117,7 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
     goto err;
   }
 
-  // Total size
+  // Total size.
   const uint32_t stride = stride_for_width(width);
   size = stride * height;
   if (ftruncate(pool_fd, size) == -1) {
@@ -119,14 +131,14 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
     goto err;
   }
 
-  // Seal file - we no longer allow any kind of resizing
+  // Seal file - we no longer allow any kind of resizing.
   // TODO: wayland mmaps(PROT_WRITE), for some unknown reason, hence we cannot use
   // F_SEAL_FUTURE_WRITE
   if (fcntl(pool_fd,
             F_ADD_SEALS,
             F_SEAL_GROW | F_SEAL_SHRINK | /*F_SEAL_FUTURE_WRITE |*/ F_SEAL_SEAL) < 0) {
     LOG_ERRNO("failed to seal SHM backing memory file");
-    // This is not a fatal error
+    // This is not a fatal error.
   }
 
   pool = wl_shm_create_pool(shm, pool_fd, size);
@@ -153,8 +165,8 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
     goto err;
   }
 
-  shm_buffer_t* buffer = malloc(sizeof(*buffer));
-  *buffer = (shm_buffer_t){
+  shm_buffer_t* self = (shm_buffer_t*)malloc(sizeof(shm_buffer_t));
+  *self = (shm_buffer_t){
       .width = width,
       .height = height,
       .stride = stride,
@@ -166,8 +178,8 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
       .img = pix,
   };
 
-  wl_buffer_add_listener(buffer->wl_buf, &buffer_listener, buffer);
-  return buffer;
+  wl_buffer_add_listener(self->wl_buf, &buffer_listener, self);
+  return self;
 
 err:
   if (pix != NULL) {
@@ -190,24 +202,16 @@ err:
 }
 
 //-------------------------------------------------------------------------------------------------
-// Pool — recycled buffer management
+// Public API.
 //-------------------------------------------------------------------------------------------------
 
-struct shm_pool_s {
-  struct wl_shm* shm;
-  int width;
-  int height;
-  int max_buffers;
-  tll(shm_buffer_t*) buffers;
-};
-
 shm_pool_t* shm_pool_create(struct wl_shm* shm, int width, int height) {
-  shm_pool_t* pool = malloc(sizeof(*pool));
-  if (pool == NULL) {
+  shm_pool_t* self = (shm_pool_t*)malloc(sizeof(shm_pool_t));
+  if (self == NULL) {
     return NULL;
   }
 
-  *pool = (shm_pool_t){
+  *self = (shm_pool_t){
       .shm = shm,
       .width = width,
       .height = height,
@@ -215,32 +219,32 @@ shm_pool_t* shm_pool_create(struct wl_shm* shm, int width, int height) {
       .buffers = tll_init(),
   };
 
-  // Pre-allocate one buffer so the common case avoids an allocation
+  // Pre-allocate one buffer so the common case avoids an allocation.
   shm_buffer_t* buf = shm_get_buffer(shm, width, height, 0);
   if (buf != NULL) {
-    buf->pool = pool;
+    buf->pool = self;
     buf->busy = false;
-    tll_push_back(pool->buffers, buf);
+    tll_push_back(self->buffers, buf);
   }
 
-  return pool;
+  return self;
 }
 
-void shm_pool_destroy(shm_pool_t* pool) {
-  if (pool == NULL) {
+void shm_pool_destroy(shm_pool_t* self) {
+  if (self == NULL) {
     return;
   }
 
-  tll_foreach(pool->buffers, it) {
+  tll_foreach(self->buffers, it) {
     buffer_destroy(it->item);
   }
-  tll_free(pool->buffers);
-  free(pool);
+  tll_free(self->buffers);
+  free(self);
 }
 
-shm_buffer_t* shm_pool_acquire(shm_pool_t* pool, unsigned long cookie) {
-  // Try to find a non-busy buffer
-  tll_foreach(pool->buffers, it) {
+shm_buffer_t* shm_pool_acquire(shm_pool_t* self, unsigned long cookie) {
+  // Try to find a non-busy buffer.
+  tll_foreach(self->buffers, it) {
     if (!it->item->busy) {
       shm_buffer_t* buf = it->item;
       buf->cookie = cookie;
@@ -249,12 +253,12 @@ shm_buffer_t* shm_pool_acquire(shm_pool_t* pool, unsigned long cookie) {
     }
   }
 
-  // All buffers busy — create a new one if under the limit
-  if (tll_length(pool->buffers) < pool->max_buffers) {
-    shm_buffer_t* buf = shm_get_buffer(pool->shm, pool->width, pool->height, cookie);
+  // All buffers busy — create a new one if under the limit.
+  if (tll_length(self->buffers) < self->max_buffers) {
+    shm_buffer_t* buf = shm_get_buffer(self->shm, self->width, self->height, cookie);
     if (buf != NULL) {
-      buf->pool = pool;
-      tll_push_back(pool->buffers, buf);
+      buf->pool = self;
+      tll_push_back(self->buffers, buf);
       return buf;
     }
   }

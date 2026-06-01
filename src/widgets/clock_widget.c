@@ -83,15 +83,15 @@ static void clock_widget_draw(widget_t* base, image_t* img, int* right) {
   // Draw the text at the center of the image.
   int x_pos = img->width / 2;
   int y_pos = widget_text_base_y_pos((widget_t*)self, img);
-  text_draw_string(self->base.txt,
-                   img,
-                   self->date_str,
-                   x_pos,
-                   y_pos,
-                   self->base.cfg->color_fg,
-                   TEXT_ANCHOR_CENTER,
-                   NULL,
-                   NULL);
+  text_renderer_draw_string(self->base.txt,
+                            img,
+                            self->date_str,
+                            x_pos,
+                            y_pos,
+                            self->base.cfg->color_fg,
+                            TEXT_ANCHOR_CENTER,
+                            NULL,
+                            NULL);
 
   // The clock widget is not right-aligned, so we ignore the right argument.
   (void)right;
@@ -101,7 +101,7 @@ static void clock_widget_draw(widget_t* base, image_t* img, int* right) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-widget_t* clock_widget_create(const config_t* cfg, text_t* txt) {
+widget_t* clock_widget_create(const config_t* cfg, text_renderer_t* txt) {
   clock_widget_t* self = (clock_widget_t*)malloc(sizeof(clock_widget_t));
   if (self == NULL) {
     return NULL;

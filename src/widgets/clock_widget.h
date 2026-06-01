@@ -22,6 +22,10 @@
 
 #include "widget.h"
 
-widget_t* clock_widget_create(const config_t* cfg, text_t* txt);
+/// @brief Create a clock widget.
+/// @param cfg Application configuration.
+/// @param txt Shared text renderer.
+/// @returns A pointer to the new widget, or NULL on failure.
+widget_t* clock_widget_create(const config_t* cfg, text_renderer_t* txt);
 
 #endif  // MINIBAR_WIDGETS_CLOCK_WIDGET_H_

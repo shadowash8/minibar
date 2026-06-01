@@ -39,6 +39,10 @@ static const uint32_t DEFAULT_COLOR_BG2 = 0x151515ffU;
 static const uint32_t DEFAULT_COLOR_FG = 0xeaeaeaffU;
 static const char* DEFAULT_DATE_FMT = "%Y-%m-%d %H:%M:%S";
 
+//-------------------------------------------------------------------------------------------------
+// Helpers.
+//-------------------------------------------------------------------------------------------------
+
 static bool file_exists(const char* filename) {
   if (filename == NULL) {
     return false;
@@ -142,13 +146,17 @@ static uint32_t str_to_color(const char* str) {
   return col;
 }
 
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
 config_t* config_load(const char* config_filename) {
   // Create the config object.
-  config_t* cfg = (config_t*)malloc(sizeof(config_t));
-  if (cfg == NULL) {
+  config_t* self = (config_t*)malloc(sizeof(config_t));
+  if (self == NULL) {
     return NULL;
   }
-  *cfg = (config_t){
+  *self = (config_t){
       .font = strdup(DEFAULT_FONT),
       .height = DEFAULT_HEIGHT,
       .color_bg1 = DEFAULT_COLOR_BG1,
@@ -171,19 +179,19 @@ config_t* config_load(const char* config_filename) {
       continue;
     }
     if (ini_is_key(ini, "theme.font")) {
-      free((void*)cfg->font);
-      cfg->font = strdup(ini_as_str(ini));
+      free((void*)self->font);
+      self->font = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "theme.height")) {
-      cfg->height = ini_as_int(ini);
+      self->height = ini_as_int(ini);
     } else if (ini_is_key(ini, "theme.color_bg1")) {
-      cfg->color_bg1 = str_to_color(ini_as_str(ini));
+      self->color_bg1 = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "theme.color_bg2")) {
-      cfg->color_bg2 = str_to_color(ini_as_str(ini));
+      self->color_bg2 = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "theme.color_fg")) {
-      cfg->color_fg = str_to_color(ini_as_str(ini));
+      self->color_fg = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "clock.date_fmt")) {
-      free((void*)cfg->date_fmt);
-      cfg->date_fmt = strdup(ini_as_str(ini));
+      free((void*)self->date_fmt);
+      self->date_fmt = strdup(ini_as_str(ini));
     } else {
       LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
     }
@@ -192,14 +200,14 @@ config_t* config_load(const char* config_filename) {
   ini_close(ini);
 
 done:
-  return cfg;
+  return self;
 }
 
-void config_destroy(config_t* cfg) {
-  if (cfg == NULL) {
+void config_destroy(config_t* self) {
+  if (self == NULL) {
     return;
   }
-  free((void*)cfg->font);
-  free((void*)cfg->date_fmt);
-  free(cfg);
+  free((void*)self->font);
+  free((void*)self->date_fmt);
+  free(self);
 }

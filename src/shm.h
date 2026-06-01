@@ -28,26 +28,44 @@
 
 #include "image.h"
 
+/// @brief A pool of shared memory buffers for Wayland rendering.
 typedef struct shm_pool_s shm_pool_t;
 
+/// @brief A single shared memory buffer backed by a Wayland wl_buffer.
 typedef struct {
-  int width;
-  int height;
-  int stride;
-  unsigned long cookie;
+  int width;            ///< Buffer width in pixels.
+  int height;           ///< Buffer height in pixels.
+  int stride;           ///< Number of bytes per row.
+  unsigned long cookie; ///< Caller-supplied identifier for this buffer slot.
 
-  bool busy;
-  size_t size;
-  void* mmapped;
+  bool busy;            ///< Internal: true while the compositor holds the buffer.
+  size_t size;          ///< Internal: size of the mapped memory region in bytes.
+  void* mmapped;        ///< Internal: pointer to the mapped memory region.
 
-  struct wl_buffer* wl_buf;
-  image_t* img;
+  struct wl_buffer* wl_buf;  ///< Internal: the underlying Wayland buffer object.
+  image_t* img;              ///< Image view over the buffer's pixel memory.
 
-  shm_pool_t* pool;
+  shm_pool_t* pool;     ///< Internal: owning pool.
 } shm_buffer_t;
 
+/// @brief Create a shared memory pool sized for buffers of the given dimensions.
+/// @param shm The Wayland SHM global.
+/// @param width Buffer width in pixels.
+/// @param height Buffer height in pixels.
+/// @returns A pointer to the new pool, or NULL on failure.
 shm_pool_t* shm_pool_create(struct wl_shm* shm, int width, int height);
-void shm_pool_destroy(shm_pool_t* pool);
-shm_buffer_t* shm_pool_acquire(shm_pool_t* pool, unsigned long cookie);
+
+/// @brief Destroy a shared memory pool and releases all associated resources.
+/// @param self The pool to destroy.
+void shm_pool_destroy(shm_pool_t* self);
+
+/// @brief Acquire a free buffer from the pool.
+///
+/// Return a buffer whose cookie matches, or allocates a new slot if none is free.
+///
+/// @param self The pool to acquire from.
+/// @param cookie A caller-supplied value stored in the returned buffer's cookie field.
+/// @returns A pointer to a free buffer, or NULL if none is available.
+shm_buffer_t* shm_pool_acquire(shm_pool_t* self, unsigned long cookie);
 
 #endif  // MINIBAR_SHM_H_

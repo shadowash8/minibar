@@ -109,7 +109,7 @@ executable(
     'src/ini.c', 'src/ini.h',
     'src/log.c', 'src/log.h',
     'src/shm.c', 'src/shm.h',
-    'src/text.c', 'src/text.h',
+    'src/text_renderer.c', 'src/text_renderer.h',
     'src/widgets/battery_widget.c', 'src/widgets/battery_widget.h',
     'src/widgets/clock_widget.c', 'src/widgets/clock_widget.h',
     'src/widgets/widget.h',
@@ -129,8 +129,14 @@ minitest = declare_dependency(
   include_directories: 'third_party/minitest',
 )
 
-benchmark_text = executable(
-  'benchmark_text',
-  ['test/benchmark_text.c', 'src/text.c', 'src/image.c', 'src/log.c'],
+benchmark_text_renderer = executable(
+  'benchmark_text_renderer',
+  ['test/benchmark_text_renderer.c', 'src/text_renderer.c', 'src/image.c', 'src/log.c'],
   dependencies: [minitest, freetype])
-test('benchmark text', benchmark_text)
+test('benchmark text renderer', benchmark_text_renderer)
+
+test_text_renderer = executable(
+  'test_text_renderer',
+  ['test/test_text_renderer.c', 'src/text_renderer.c', 'src/image.c', 'src/log.c'],
+  dependencies: [minitest, freetype])
+test('test text renderer', test_text_renderer)

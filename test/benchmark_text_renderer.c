@@ -17,31 +17,27 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#ifndef MINIBAR_TEXT_H_
-#define MINIBAR_TEXT_H_
+#include "../src/text_renderer.h"
 
-#include <stdint.h>
+#include <stddef.h>
 
-#include "image.h"
+#include <minitest.h>
+#include "src/image.h"
 
-typedef struct text_t text_t;
+BENCH_MAIN("text renderer") {
+  BENCH_CASE("Draw string") {
+    text_renderer_t* txt = text_renderer_create(NULL, 20);
+    image_t* img = image_create(1024, 64, NULL, 0);
 
-enum text_anchor { TEXT_ANCHOR_LEFT, TEXT_ANCHOR_RIGHT, TEXT_ANCHOR_CENTER };
+    const char* str = "Hello world! åäöÅÄÖ 01:23:21:00:23";
 
-text_t* text_create(const char* font_name, int font_size);
+    BENCH_LOOP_BEGIN(10000);
+    text_renderer_draw_string(
+        txt, img, str, 0, img->height - 1, 0xffc080ffU, TEXT_ANCHOR_LEFT, NULL, NULL);
+    BENCH_LOOP_END();
 
-void text_destroy(text_t* txt);
-
-void text_draw_string(text_t* txt,
-                      image_t* img,
-                      const char* str,
-                      int x,
-                      int y,
-                      uint32_t color,
-                      enum text_anchor anchor,
-                      int* left,
-                      int* right);
-
-int text_font_size(text_t* txt);
-
-#endif  // MINIBAR_TEXT_H_
+    // (cleanup)
+    image_destroy(img);
+    text_renderer_destroy(txt);
+  }
+}

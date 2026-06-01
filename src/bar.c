@@ -26,7 +26,7 @@
 
 #include "gfx.h"
 #include "image.h"
-#include "text.h"
+#include "text_renderer.h"
 
 #include "widgets/battery_widget.h"
 #include "widgets/clock_widget.h"
@@ -36,68 +36,50 @@
 #include "log.h"
 
 struct bar_s {
-  const config_t* cfg;  // Application configuration.
-  int unscaled_height;  // Unscaled bar height (from configuration).
-  int scale;            // The scale factor.
-  int width;            // Scaled bar width.
-  int height;           // Scaled bar height.
-  widget_t* clock;      // The clock widget.
-  widget_t* battery;    // The battery widget.
-  text_t* txt;          // FreeType text renderer.
-  int font_size;        // Size of the font.
+  const config_t* cfg;   // Application configuration.
+  int unscaled_height;   // Unscaled bar height (from configuration).
+  int scale;             // The scale factor.
+  int width;             // Scaled bar width.
+  int height;            // Scaled bar height.
+  widget_t* clock;       // The clock widget.
+  widget_t* battery;     // The battery widget.
+  text_renderer_t* txt;  // FreeType text renderer.
+  int font_size;         // Size of the font.
 };
 
 //-------------------------------------------------------------------------------------------------
 // Private functions.
 //-------------------------------------------------------------------------------------------------
 
-void bar_refresh_font(bar_t* bar) {
-  if (bar == NULL) {
+void bar_refresh_font(bar_t* self) {
+  if (self == NULL) {
     return;
   }
 
   // Calculate a suitable font size.
-  int font_size = ((bar->height * 14) + 16) / 32;
+  int font_size = ((self->height * 14) + 16) / 32;
   if (font_size < 6) {
     font_size = 6;
   }
-  if (font_size != bar->font_size) {
-    bar->font_size = font_size;
-    text_destroy(bar->txt);
-    bar->txt = text_create(bar->cfg->font, bar->font_size);
-    if (bar->txt == NULL) {
+  if (font_size != self->font_size) {
+    self->font_size = font_size;
+    text_renderer_destroy(self->txt);
+    self->txt = text_renderer_create(self->cfg->font, self->font_size);
+    if (self->txt == NULL) {
       LOG_WARN("failed to create text renderer");
       return;
     }
 
     // Recreate the widgets (they need the correct text renderer instance).
-    if (bar->clock != NULL) {
-      bar->clock->destroy(bar->clock);
+    if (self->clock != NULL) {
+      self->clock->destroy(self->clock);
     }
-    bar->clock = clock_widget_create(bar->cfg, bar->txt);
+    self->clock = clock_widget_create(self->cfg, self->txt);
 
-    if (bar->battery != NULL) {
-      bar->battery->destroy(bar->battery);
+    if (self->battery != NULL) {
+      self->battery->destroy(self->battery);
     }
-    bar->battery = battery_widget_create(bar->cfg, bar->txt);
-  }
-}
-
-static void bar_redraw(bar_t* bar, image_t* img) {
-  if (bar == NULL || img == NULL) {
-    return;
-  }
-
-  // Clear the background.
-  gfx_fill_vertical_gradient(img, bar->cfg->color_bg1, bar->cfg->color_bg2);
-
-  // Draw widgets.
-  int right = bar->width - WIDGET_SPACING;
-  if (bar->clock != NULL) {
-    bar->clock->draw(bar->clock, img, &right);
-  }
-  if (bar->battery != NULL) {
-    bar->battery->draw(bar->battery, img, &right);
+    self->battery = battery_widget_create(self->cfg, self->txt);
   }
 }
 
@@ -111,12 +93,12 @@ bar_t* bar_create(const config_t* cfg) {
     return NULL;
   }
 
-  bar_t* bar = malloc(sizeof(*bar));
-  if (bar == NULL) {
+  bar_t* self = (bar_t*)malloc(sizeof(*self));
+  if (self == NULL) {
     goto err;
   }
 
-  *bar = (bar_t){
+  *self = (bar_t){
       .cfg = cfg,
       .unscaled_height = cfg->height,
       .scale = -1,
@@ -125,68 +107,78 @@ bar_t* bar_create(const config_t* cfg) {
       .font_size = -1,
   };
 
-  return bar;
+  return self;
 
 err:
-  free(bar);
+  free(self);
   return NULL;
 }
 
-void bar_destroy(bar_t* bar) {
-  if (bar == NULL) {
+void bar_destroy(bar_t* self) {
+  if (self == NULL) {
     return;
   }
 
-  if (bar->clock != NULL) {
-    bar->clock->destroy(bar->clock);
+  if (self->clock != NULL) {
+    self->clock->destroy(self->clock);
   }
-  if (bar->battery != NULL) {
-    bar->battery->destroy(bar->battery);
+  if (self->battery != NULL) {
+    self->battery->destroy(self->battery);
   }
 
-  text_destroy(bar->txt);
-  free(bar);
+  text_renderer_destroy(self->txt);
+  free(self);
 }
 
-int bar_unscaled_height(bar_t* bar) {
-  if (bar == NULL) {
+int bar_unscaled_height(bar_t* self) {
+  if (self == NULL) {
     return 0;
   }
 
-  return bar->unscaled_height;
+  return self->unscaled_height;
 }
 
-bool bar_check_dirty(bar_t* bar, int width, int height, int scale) {
-  if (bar == NULL) {
+bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
+  if (self == NULL) {
     return false;
   }
 
   bool need_redraw = false;
 
   // If dimensions have changed, refresh the font and force a redraw.
-  if (bar->width != width || bar->height != height || bar->scale != scale) {
-    bar->width = width;
-    bar->height = height;
-    bar->scale = scale;
-    bar_refresh_font(bar);
+  if (self->width != width || self->height != height || self->scale != scale) {
+    self->width = width;
+    self->height = height;
+    self->scale = scale;
+    bar_refresh_font(self);
     need_redraw = true;
   }
 
   // Update widget state; check if any widget needs to be redrawn.
-  if (bar->clock != NULL) {
-    need_redraw |= bar->clock->update(bar->clock);
+  if (self->clock != NULL) {
+    need_redraw |= self->clock->update(self->clock);
   }
-  if (bar->battery != NULL) {
-    need_redraw |= bar->battery->update(bar->battery);
+  if (self->battery != NULL) {
+    need_redraw |= self->battery->update(self->battery);
   }
 
   return need_redraw;
 }
 
-void bar_draw(bar_t* bar, image_t* img) {
-  if (bar == NULL || img == NULL) {
+void bar_draw(bar_t* self, image_t* img) {
+  if (self == NULL || img == NULL) {
     return;
   }
 
-  bar_redraw(bar, img);
+  // Clear the background.
+  gfx_fill_vertical_gradient(img, self->cfg->color_bg1, self->cfg->color_bg2);
+
+  // Draw widgets.
+  int right = self->width - WIDGET_SPACING;
+  if (self->clock != NULL) {
+    self->clock->draw(self->clock, img, &right);
+  }
+  if (self->battery != NULL) {
+    self->battery->draw(self->battery, img, &right);
+  }
 }

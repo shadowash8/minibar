@@ -23,16 +23,26 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// @brief A 2D pixel buffer.
 typedef struct {
-  int width;
-  int height;
-  int byte_stride;
-  uint8_t* pixels;
-  bool pixels_are_owned;
+  int width;              ///< Width in pixels.
+  int height;             ///< Height in pixels.
+  int byte_stride;        ///< Number of bytes per row.
+  uint8_t* pixels;        ///< Pointer to pixel data (B8,G8,R8,A8 format).
+  bool pixels_are_owned;  ///< Internal: whether this object owns the pixel buffer.
 } image_t;
 
-image_t* image_create_no_pixels(int width, int height, int byte_stride);
+/// @brief Create an image backed by an existing memory region.
+/// @param width Width in pixels.
+/// @param height Height in pixels.
+/// @param mem Optional pointer to the pixel memory (owned by the caller). If NULL, memory will be
+/// allocated and owned by the image object.
+/// @param byte_stride Number of bytes per row.
+/// @returns A pointer to the new image, or NULL on failure.
 image_t* image_create(int width, int height, void* mem, int byte_stride);
-void image_destroy(image_t* img);
+
+/// @brief Destroy an image and frees associated resources.
+/// @param self The image to destroy.
+void image_destroy(image_t* self);
 
 #endif  // MINIBAR_IMAGE_H_

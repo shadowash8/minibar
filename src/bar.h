@@ -28,17 +28,34 @@
 struct bar_s;
 typedef struct bar_s bar_t;
 
+/// @brief Create a new bar instance from the given configuration.
+/// @param cfg Application configuration.
+/// @returns A pointer to the new bar, or NULL on failure.
 bar_t* bar_create(const config_t* cfg);
 
-void bar_destroy(bar_t* bar);
+/// @brief Destroy a bar instance and frees all associated resources.
+/// @param self The bar to destroy.
+void bar_destroy(bar_t* self);
 
-int bar_unscaled_height(bar_t* bar);
+/// @brief Return the unscaled height of the bar in pixels.
+/// @param self The bar instance.
+/// @returns The bar height in pixels, before output scaling is applied.
+int bar_unscaled_height(bar_t* self);
 
-// Check whether any widget state has changed and a redraw is needed.
-// Updates internal widget state and detects dimension/scale changes.
-bool bar_check_dirty(bar_t* bar, int width, int height, int scale);
+/// @brief Check whether any widget state has changed and a redraw is needed.
+///
+/// Updates internal widget state and detects dimension/scale changes.
+///
+/// @param self The bar instance.
+/// @param width Current output width in pixels.
+/// @param height Current output height in pixels.
+/// @param scale Current output scale factor.
+/// @returns true if a redraw is needed.
+bool bar_check_dirty(bar_t* self, int width, int height, int scale);
 
-// Draw the bar into img. Only call after bar_check_dirty() returned true.
-void bar_draw(bar_t* bar, image_t* img);
+/// @brief Draw the bar into an image. Only call after bar_check_dirty() returned true.
+/// @param self The bar instance.
+/// @param img The target image to draw into.
+void bar_draw(bar_t* self, image_t* img);
 
 #endif  // MINIBAR_BAR_H_

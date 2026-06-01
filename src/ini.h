@@ -34,47 +34,47 @@ ini_t* ini_open(const char* filename);
 ///
 /// This function must be called when the INI object is no longer needed to prevent memory leaks.
 ///
-/// @param ini The INI object to close and free.
-void ini_close(ini_t* ini);
+/// @param self The INI object to close and free.
+void ini_close(ini_t* self);
 
 /// @brief Reads the next line from the INI file.
-/// @param ini Pointer to the initialized INI object.
+/// @param self Pointer to the INI object.
 /// @return true if a line was successfully read, false otherwise (EOF or error).
-bool ini_next(ini_t* ini);
+bool ini_next(ini_t* self);
 
 /// @brief Checks if the current line parsed by ini_next is a valid key/value pair.
-/// @param ini Pointer to the INI object.
+/// @param self Pointer to the INI object.
 /// @return true if a valid key was found.
-bool ini_has_key_value(const ini_t* ini);
+bool ini_has_key_value(const ini_t* self);
 
 /// @brief Checks if the current line parsed by ini_next matches the given key.
-/// @param ini Pointer to the INI object.
+/// @param self Pointer to the INI object.
 /// @param key Full key name on the form "section.key".
 /// @return true if the current element matches the given key.
-bool ini_is_key(const ini_t* ini, const char* key);
+bool ini_is_key(const ini_t* self, const char* key);
 
 /// @brief Retrieves the key name from the currently parsed INI element.
-/// @param ini Pointer to the INI object.
+/// @param self Pointer to the INI object.
 /// @return a pointer to the stored key string, or NULL on failure.
-const char* ini_get_key(const ini_t* ini);
+const char* ini_get_key(const ini_t* self);
 
 /// @brief Retrieves the raw string value from the currently parsed INI element.
 ///
 /// This function returns the value as a string pointer. The returned pointer is owned by the INI
 /// object and must not be freed.
 ///
-/// @param ini Pointer to the INI object.
+/// @param self Pointer to the INI object.
 /// @return a pointer to the stored value string, or NULL on failure.
-const char* ini_as_str(const ini_t* ini);
+const char* ini_as_str(const ini_t* self);
 
 /// @brief Converts the raw string value to an integer.
-/// @param ini Pointer to the INI object.
+/// @param self Pointer to the INI object.
 /// @return the integer value, or 0 on failure.
-int ini_as_int(const ini_t* ini);
+int ini_as_int(const ini_t* self);
 
 /// @brief Converts the raw string value to a double-precision floating-point number.
-/// @param ini Pointer to the INI object.
+/// @param self Pointer to the INI object.
 /// @return the double value, or 0.0 on failure.
-double ini_as_double(const ini_t* ini);
+double ini_as_double(const ini_t* self);
 
 #endif  // MINIBAR_INI_H_

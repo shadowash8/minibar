@@ -178,15 +178,15 @@ static void battery_widget_draw(widget_t* base, image_t* img, int* right) {
   // Draw the text right-aligned at the provided x position.
   int x_pos = *right;
   int y_pos = widget_text_base_y_pos((widget_t*)self, img);
-  text_draw_string(self->base.txt,
-                   img,
-                   bat_str,
-                   x_pos,
-                   y_pos,
-                   self->base.cfg->color_fg,
-                   TEXT_ANCHOR_RIGHT,
-                   right,
-                   NULL);
+  text_renderer_draw_string(self->base.txt,
+                            img,
+                            bat_str,
+                            x_pos,
+                            y_pos,
+                            self->base.cfg->color_fg,
+                            TEXT_ANCHOR_RIGHT,
+                            right,
+                            NULL);
 
   // Adjust the new rightmost position.
   *right -= WIDGET_SPACING;
@@ -196,7 +196,7 @@ static void battery_widget_draw(widget_t* base, image_t* img, int* right) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-widget_t* battery_widget_create(const config_t* cfg, text_t* txt) {
+widget_t* battery_widget_create(const config_t* cfg, text_renderer_t* txt) {
   battery_widget_t* self = (battery_widget_t*)malloc(sizeof(battery_widget_t));
   if (self == NULL) {
     return NULL;

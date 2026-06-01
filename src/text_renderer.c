@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "text.h"
+#include "text_renderer.h"
 
 #include <dirent.h>
 #include <stdint.h>
@@ -49,7 +49,7 @@ typedef struct {
   uint8_t* pixels;  // compact grayscale (1 bpp, stride = width), or NULL for whitespace glyphs
 } glyph_cache_entry_t;
 
-struct text_t {
+struct text_renderer_s {
   FT_Library library;
   FT_Face face;
   glyph_cache_entry_t glyph_cache[GLYPH_CACHE_SIZE];
@@ -61,7 +61,7 @@ struct text_t {
 // Glyph cache.
 //-------------------------------------------------------------------------------------------------
 
-static glyph_cache_entry_t* glyph_cache_get(text_t* txt, uint32_t cp) {
+static glyph_cache_entry_t* glyph_cache_get(text_renderer_t* txt, uint32_t cp) {
   // Search MRU-first for a cache hit.
   for (int i = 0; i < txt->glyph_cache_count; ++i) {
     if (txt->glyph_cache[i].codepoint == cp) {
@@ -150,9 +150,9 @@ static void paint_glyph(image_t* img,
   // SSE2 fast path: used when the glyph is not horizontally clipped, allowing
   // us to process all e->width pixels per row with 4-pixel SIMD vectors.
   if (col_start == 0 && col_end == e->width) {
-    // [r, g, b, a, r, g, b, a] as uint16 — broadcast color to two pixel slots.
+    // [b, g, r, a, b, g, r, a] as uint16 — broadcast color to two pixel slots.
     const __m128i color_v = _mm_set_epi16(
-        (short)a, (short)b, (short)g, (short)r, (short)a, (short)b, (short)g, (short)r);
+        (short)a, (short)r, (short)g, (short)b, (short)a, (short)r, (short)g, (short)b);
     const __m128i zero = _mm_setzero_si128();
     const __m128i c255 = _mm_set1_epi16(255);
     const int vec_end = e->width & ~3;  // largest multiple of 4 ≤ e->width
@@ -200,9 +200,9 @@ static void paint_glyph(image_t* img,
       for (int col = vec_end; col < e->width; ++col) {
         uint32_t w = (uint32_t)src[col];
         uint32_t inv_w = 255U - w;
-        dst[0] = (uint8_t)(((uint32_t)dst[0] * inv_w + r * w) >> 8);
+        dst[0] = (uint8_t)(((uint32_t)dst[0] * inv_w + b * w) >> 8);
         dst[1] = (uint8_t)(((uint32_t)dst[1] * inv_w + g * w) >> 8);
-        dst[2] = (uint8_t)(((uint32_t)dst[2] * inv_w + b * w) >> 8);
+        dst[2] = (uint8_t)(((uint32_t)dst[2] * inv_w + r * w) >> 8);
         dst[3] = (uint8_t)(((uint32_t)dst[3] * inv_w + a * w) >> 8);
         dst += 4;
       }
@@ -218,9 +218,9 @@ static void paint_glyph(image_t* img,
     for (int col = col_start; col < col_end; ++col) {
       uint32_t w = (uint32_t)src[col];
       uint32_t inv_w = 255U - w;
-      dst[0] = (uint8_t)(((uint32_t)dst[0] * inv_w + r * w) >> 8);
+      dst[0] = (uint8_t)(((uint32_t)dst[0] * inv_w + b * w) >> 8);
       dst[1] = (uint8_t)(((uint32_t)dst[1] * inv_w + g * w) >> 8);
-      dst[2] = (uint8_t)(((uint32_t)dst[2] * inv_w + b * w) >> 8);
+      dst[2] = (uint8_t)(((uint32_t)dst[2] * inv_w + r * w) >> 8);
       dst[3] = (uint8_t)(((uint32_t)dst[3] * inv_w + a * w) >> 8);
       dst += 4;
     }
@@ -379,7 +379,7 @@ static uint32_t utf8_decode(const char** s) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-text_t* text_create(const char* font_name, int font_size) {
+text_renderer_t* text_renderer_create(const char* font_name, int font_size) {
   if (font_size < 4) {
     LOG_ERR("invalid font size");
     return NULL;
@@ -392,15 +392,15 @@ text_t* text_create(const char* font_name, int font_size) {
 
   char* resolved_path = NULL;
 
-  text_t* txt = (text_t*)malloc(sizeof(text_t));
-  if (txt == NULL) {
+  text_renderer_t* self = (text_renderer_t*)malloc(sizeof(text_renderer_t));
+  if (self == NULL) {
     goto err;
   }
-  *txt = (text_t){
+  *self = (text_renderer_t){
       .font_size = font_size,
   };
 
-  if (FT_Init_FreeType(&txt->library)) {
+  if (FT_Init_FreeType(&self->library)) {
     LOG_ERR("failed to initialize FreeType");
     goto err;
   }
@@ -409,12 +409,12 @@ text_t* text_create(const char* font_name, int font_size) {
   if (strchr(font_name, '/') != NULL) {
     resolved_path = strdup(font_name);
   } else {
-    resolved_path = find_font(font_name, txt->library);
+    resolved_path = find_font(font_name, self->library);
 
-    // Fallback: try known sans-serif fonts.
+    // Fallback: Try known sans-serif fonts.
     if (resolved_path == NULL) {
       for (int i = 0; FALLBACK_FONTS[i] != NULL; ++i) {
-        resolved_path = find_font(FALLBACK_FONTS[i], txt->library);
+        resolved_path = find_font(FALLBACK_FONTS[i], self->library);
         if (resolved_path != NULL) {
           LOG_WARN("font \"%s\" not found, falling back to \"%s\"", font_name, FALLBACK_FONTS[i]);
           break;
@@ -429,60 +429,60 @@ text_t* text_create(const char* font_name, int font_size) {
   }
 
   LOG_INFO("loading font: %s (%s)", font_name, resolved_path);
-  if (FT_New_Face(txt->library, resolved_path, 0, &txt->face)) {
+  if (FT_New_Face(self->library, resolved_path, 0, &self->face)) {
     LOG_ERR("failed to load font: %s (%s)", font_name, resolved_path);
     goto err;
   }
 
-  if (FT_Set_Pixel_Sizes(txt->face, 0, font_size)) {
+  if (FT_Set_Pixel_Sizes(self->face, 0, font_size)) {
     LOG_ERR("failed to set pixel size %d for font: %s", font_size, font_name);
     goto err;
   }
 
   free(resolved_path);
 
-  return txt;
+  return self;
 
 err:
   free(resolved_path);
-  if (txt != NULL) {
-    if (txt->face != NULL) {
-      FT_Done_Face(txt->face);
+  if (self != NULL) {
+    if (self->face != NULL) {
+      FT_Done_Face(self->face);
     }
-    if (txt->library != NULL) {
-      FT_Done_FreeType(txt->library);
+    if (self->library != NULL) {
+      FT_Done_FreeType(self->library);
     }
-    free(txt);
+    free(self);
   }
   return NULL;
 }
 
-void text_destroy(text_t* txt) {
-  if (txt == NULL) {
+void text_renderer_destroy(text_renderer_t* self) {
+  if (self == NULL) {
     return;
   }
-  for (int i = 0; i < txt->glyph_cache_count; ++i) {
-    free(txt->glyph_cache[i].pixels);
+  for (int i = 0; i < self->glyph_cache_count; ++i) {
+    free(self->glyph_cache[i].pixels);
   }
-  if (txt->face != NULL) {
-    FT_Done_Face(txt->face);
+  if (self->face != NULL) {
+    FT_Done_Face(self->face);
   }
-  if (txt->library != NULL) {
-    FT_Done_FreeType(txt->library);
+  if (self->library != NULL) {
+    FT_Done_FreeType(self->library);
   }
-  free(txt);
+  free(self);
 }
 
-void text_draw_string(text_t* txt,
-                      image_t* img,
-                      const char* str,
-                      int x,
-                      int y,
-                      uint32_t color,
-                      enum text_anchor anchor,
-                      int* left,
-                      int* right) {
-  if (txt == NULL || img == NULL || str == NULL) {
+void text_renderer_draw_string(text_renderer_t* self,
+                               image_t* img,
+                               const char* str,
+                               int x,
+                               int y,
+                               uint32_t color,
+                               enum text_anchor anchor,
+                               int* left,
+                               int* right) {
+  if (self == NULL || img == NULL || str == NULL) {
     if (left != NULL) {
       *left = x;
     }
@@ -492,12 +492,12 @@ void text_draw_string(text_t* txt,
     return;
   }
 
-  // First pass: measure the total width of the string.
+  // First pass: Measure the total width of the string.
   const char* s = str;
   int total_width = 0;
   while (*s != '\0') {
     uint32_t cp = utf8_decode(&s);
-    glyph_cache_entry_t* e = glyph_cache_get(txt, cp);
+    glyph_cache_entry_t* e = glyph_cache_get(self, cp);
     if (e != NULL) {
       total_width += e->advance;
     }
@@ -525,15 +525,15 @@ void text_draw_string(text_t* txt,
     *right = adjusted_x + total_width;
   }
 
-  // Second pass: render the string.
-  uint32_t a = (color >> 0) & 255U;
-  uint32_t r = (color >> 8) & 255U;
-  uint32_t g = (color >> 16) & 255U;
-  uint32_t b = (color >> 24) & 255U;
+  // Second pass: Render the string.
+  const uint32_t r = (color >> 24) & 255U;
+  const uint32_t g = (color >> 16) & 255U;
+  const uint32_t b = (color >> 8) & 255U;
+  const uint32_t a = (color >> 0) & 255U;
   int pen_x = adjusted_x;
   while (*str != '\0') {
     uint32_t cp = utf8_decode(&str);
-    glyph_cache_entry_t* e = glyph_cache_get(txt, cp);
+    glyph_cache_entry_t* e = glyph_cache_get(self, cp);
     if (e != NULL) {
       paint_glyph(img, e, pen_x, y, r, g, b, a);
       pen_x += e->advance;
@@ -541,10 +541,10 @@ void text_draw_string(text_t* txt,
   }
 }
 
-int text_font_size(text_t* txt) {
-  if (txt == NULL) {
+int text_renderer_font_size(text_renderer_t* self) {
+  if (self == NULL) {
     return 0;
   }
 
-  return txt->font_size;
+  return self->font_size;
 }

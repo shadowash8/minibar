@@ -22,16 +22,23 @@
 
 #include <stdint.h>
 
+/// @brief Application configuration.
 typedef struct {
-  const char* font;      // Config: "theme.font"
-  int height;            // Config: "theme.height"
-  uint32_t color_bg1;    // Config: "theme.color_bg1"
-  uint32_t color_bg2;    // Config: "theme.color_bg2"
-  uint32_t color_fg;     // Config: "theme.color_fg"
-  const char* date_fmt;  // Config: "clock.date_fmt"
+  const char* font;      ///< Font name or path ("theme.font").
+  int height;            ///< Bar height in pixels ("theme.height").
+  uint32_t color_bg1;    ///< Background gradient top color, ARGB8888 ("theme.color_bg1").
+  uint32_t color_bg2;    ///< Background gradient bottom color, ARGB8888 ("theme.color_bg2").
+  uint32_t color_fg;     ///< Foreground text color, ARGB8888 ("theme.color_fg").
+  const char* date_fmt;  ///< strftime format string for the clock ("clock.date_fmt").
 } config_t;
 
+/// @brief Load configuration from a file.
+/// @param config_filename Path to the INI configuration file.
+/// @returns A pointer to the loaded configuration, or NULL on failure.
 config_t* config_load(const char* config_filename);
-void config_destroy(config_t* cfg);
+
+/// @brief Destroy a configuration object and frees all associated resources.
+/// @param self The configuration to destroy.
+void config_destroy(config_t* self);
 
 #endif  // MINIBAR_CONFIG_H_

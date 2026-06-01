@@ -24,37 +24,40 @@
 
 #include "../config.h"
 #include "../image.h"
-#include "../text.h"
+#include "../text_renderer.h"
 
+/// @brief Horizontal spacing in pixels between adjacent widgets.
 #define WIDGET_SPACING 10
 
 typedef struct widget_s widget_t;
 
 struct widget_s {
-  /// @brief Destroy the widget.
+  /// @brief Destroy the widget and free all associated resources.
   /// @param self Widget instance.
   void (*destroy)(widget_t* self);
 
-  /// @brief Update the widget state.
+  /// @brief Update widget state.
   /// @param self Widget instance.
-  /// @returns true if the state has changed since the last call to update, otherwise false.
+  /// @returns true if the state has changed since the last call and a redraw is needed.
   bool (*update)(widget_t* self);
 
-  /// @brief Draw the widget to the image.
+  /// @brief Draw the widget into an image.
   /// @param self Widget instance.
   /// @param img The target image to paint to.
-  /// @param[in,out] right The x coordinate of the right edge of the widget. Updated with the
-  /// rightmost x coordinate for the next widget to be drawn (i.e. the leftmost x coordinate of this
-  /// widget).
+  /// @param[in,out] right On entry, the x coordinate of the right edge available for this widget.
+  /// On exit, updated to the leftmost x coordinate consumed (for the next widget to the left).
   void (*draw)(widget_t* self, image_t* img, int* right);
 
-  const config_t* cfg;
-  text_t* txt;
+  const config_t* cfg;   ///< Shared application configuration.
+  text_renderer_t* txt;  ///< Shared text renderer.
 };
 
+/// @brief Compute the y baseline for vertically centered text within an image.
+/// @param self Widget instance.
+/// @param img The image being drawn into.
+/// @returns The y baseline position for text_draw_string().
 static inline int widget_text_base_y_pos(widget_t* self, image_t* img) {
-  // This magic tries to position the text at the vertical center of the image.
-  return (img->height * 4 + text_font_size(self->txt) * 3) / 8;
+  return (img->height * 4 + text_renderer_font_size(self->txt) * 3) / 8;
 }
 
 #endif  // MINIBAR_WIDGETS_WIDGET_H_

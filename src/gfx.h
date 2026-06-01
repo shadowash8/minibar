@@ -24,6 +24,10 @@
 
 #include "image.h"
 
+/// @brief Fill an image with a vertical gradient from top to bottom.
+/// @param img The target image.
+/// @param color1 Top color in RGBA8888 format.
+/// @param color2 Bottom color in RGBA8888 format.
 void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2);
 
 #endif  // MINIBAR_GFX_H_

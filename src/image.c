@@ -27,7 +27,11 @@
 
 #define RGBA_BYTES_PER_PIXEL 4
 
-image_t* image_create_no_pixels(int width, int height, int byte_stride) {
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
+image_t* image_create(int width, int height, void* mem, int byte_stride) {
   if (width < 1 || height < 1) {
     LOG_ERR("bad image dimensions (%d x %d)", width, height);
     return NULL;
@@ -38,47 +42,39 @@ image_t* image_create_no_pixels(int width, int height, int byte_stride) {
   }
 
   // Create the image object.
-  image_t* img = malloc(sizeof(image_t));
-  if (img == NULL) {
+  image_t* self = malloc(sizeof(image_t));
+  if (self == NULL) {
     return NULL;
   }
-  *img = (image_t){
+  *self = (image_t){
       .width = width,
       .height = height,
       .byte_stride = byte_stride,
       .pixels_are_owned = false,
   };
 
-  return img;
-}
-
-image_t* image_create(int width, int height, void* mem, int byte_stride) {
-  image_t* img = image_create_no_pixels(width, height, byte_stride);
-  if (img == NULL) {
-    return NULL;
-  }
-
+  // Use externally or internally allocated memory?
   if (mem != NULL) {
-    img->pixels = (uint8_t*)mem;
+    self->pixels = (uint8_t*)mem;
   } else {
-    size_t num_pixel_bytes = ((size_t)img->height) * ((size_t)img->byte_stride);
-    img->pixels = (uint8_t*)malloc(num_pixel_bytes);
-    if (img->pixels == NULL) {
-      free(img);
+    size_t num_pixel_bytes = ((size_t)self->height) * ((size_t)self->byte_stride);
+    self->pixels = (uint8_t*)malloc(num_pixel_bytes);
+    if (self->pixels == NULL) {
+      free(self);
       return NULL;
     }
-    img->pixels_are_owned = true;
+    self->pixels_are_owned = true;
   }
 
-  return img;
+  return self;
 }
 
-void image_destroy(image_t* img) {
-  if (img == NULL) {
+void image_destroy(image_t* self) {
+  if (self == NULL) {
     return;
   }
-  if (img->pixels_are_owned) {
-    free(img->pixels);
+  if (self->pixels_are_owned) {
+    free(self->pixels);
   }
-  free(img);
+  free(self);
 }
