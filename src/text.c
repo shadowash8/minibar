@@ -128,7 +128,71 @@ static char* find_font(const char* name, FT_Library lib) {
   return NULL;
 }
 
+static uint32_t utf8_decode(const char** s) {
+  uint8_t c0 = (uint8_t)(*s)[0];
+
+  if (c0 < 0x80) {
+    *s += 1;
+    return c0;
+  }
+
+  if (c0 < 0xC0) {
+    *s += 1;
+    return 0xFFFD;
+  }
+
+  if (c0 < 0xE0) {
+    if (((uint8_t)(*s)[1] & 0xC0) != 0x80) {
+      *s += 1;
+      return 0xFFFD;
+    }
+    uint32_t cp = ((uint32_t)(c0 & 0x1F) << 6) | (uint32_t)((*s)[1] & 0x3F);
+    *s += 2;
+    return cp;
+  }
+
+  if (c0 < 0xF0) {
+    if (((uint8_t)(*s)[1] & 0xC0) != 0x80 || ((uint8_t)(*s)[2] & 0xC0) != 0x80) {
+      *s += 1;
+      return 0xFFFD;
+    }
+    uint32_t cp = ((uint32_t)(c0 & 0x0F) << 12) | ((uint32_t)((*s)[1] & 0x3F) << 6) |
+                  (uint32_t)((*s)[2] & 0x3F);
+    *s += 3;
+    return cp;
+  }
+
+  if (c0 < 0xF8) {
+    if (((uint8_t)(*s)[1] & 0xC0) != 0x80 || ((uint8_t)(*s)[2] & 0xC0) != 0x80 ||
+        ((uint8_t)(*s)[3] & 0xC0) != 0x80) {
+      *s += 1;
+      return 0xFFFD;
+    }
+    uint32_t cp = ((uint32_t)(c0 & 0x07) << 18) | ((uint32_t)((*s)[1] & 0x3F) << 12) |
+                  ((uint32_t)((*s)[2] & 0x3F) << 6) | (uint32_t)((*s)[3] & 0x3F);
+    *s += 4;
+    return cp;
+  }
+
+  *s += 1;
+  return 0xFFFD;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
 text_t* text_create(const char* font_name, int font_size) {
+  if (font_size < 4) {
+    LOG_ERR("invalid font size");
+    return NULL;
+  }
+
+  // Use a default font name if none was given.
+  if (font_name == NULL) {
+    font_name = s_fallback_fonts[0];
+  }
+
   text_t* txt = calloc(1, sizeof(text_t));
   if (txt == NULL) {
     return NULL;
@@ -200,56 +264,6 @@ void text_destroy(text_t* txt) {
     FT_Done_FreeType(txt->library);
   }
   free(txt);
-}
-
-static uint32_t utf8_decode(const char** s) {
-  uint8_t c0 = (uint8_t)(*s)[0];
-
-  if (c0 < 0x80) {
-    *s += 1;
-    return c0;
-  }
-
-  if (c0 < 0xC0) {
-    *s += 1;
-    return 0xFFFD;
-  }
-
-  if (c0 < 0xE0) {
-    if (((uint8_t)(*s)[1] & 0xC0) != 0x80) {
-      *s += 1;
-      return 0xFFFD;
-    }
-    uint32_t cp = ((uint32_t)(c0 & 0x1F) << 6) | (uint32_t)((*s)[1] & 0x3F);
-    *s += 2;
-    return cp;
-  }
-
-  if (c0 < 0xF0) {
-    if (((uint8_t)(*s)[1] & 0xC0) != 0x80 || ((uint8_t)(*s)[2] & 0xC0) != 0x80) {
-      *s += 1;
-      return 0xFFFD;
-    }
-    uint32_t cp = ((uint32_t)(c0 & 0x0F) << 12) | ((uint32_t)((*s)[1] & 0x3F) << 6) |
-                  (uint32_t)((*s)[2] & 0x3F);
-    *s += 3;
-    return cp;
-  }
-
-  if (c0 < 0xF8) {
-    if (((uint8_t)(*s)[1] & 0xC0) != 0x80 || ((uint8_t)(*s)[2] & 0xC0) != 0x80 ||
-        ((uint8_t)(*s)[3] & 0xC0) != 0x80) {
-      *s += 1;
-      return 0xFFFD;
-    }
-    uint32_t cp = ((uint32_t)(c0 & 0x07) << 18) | ((uint32_t)((*s)[1] & 0x3F) << 12) |
-                  ((uint32_t)((*s)[2] & 0x3F) << 6) | (uint32_t)((*s)[3] & 0x3F);
-    *s += 4;
-    return cp;
-  }
-
-  *s += 1;
-  return 0xFFFD;
 }
 
 void text_draw_string(text_t* txt,

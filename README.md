@@ -19,7 +19,7 @@ including Sway, labwc, etc).
 ## Building
 
 ```sh
-meson --buildtype=release build
+meson setup --buildtype=release build
 ninja -C build
 sudo ninja -C build install
 ```

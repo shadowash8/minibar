@@ -46,6 +46,10 @@ if cc.has_argument('-fmacro-prefix-map=/foo=')
   add_project_arguments('-fmacro-prefix-map=@0@='.format(relative_dir), language: 'c')
 endif
 
+#------------------------------------------------------------------------------
+# Dependencies.
+#------------------------------------------------------------------------------
+
 math = cc.find_library('m')
 
 freetype = dependency('freetype2')
@@ -87,9 +91,13 @@ version = custom_target(
   command: [env, 'LC_ALL=C', generate_version_sh, meson.project_version(), '@CURRENT_SOURCE_DIR@', '@OUTPUT@'])
 
 tllist = declare_dependency(
-  sources: ['src/third_party/tllist/tllist.h'],
-  include_directories: 'src/third_party/tllist',
+  sources: ['third_party/tllist/tllist.h'],
+  include_directories: 'third_party/tllist',
 )
+
+#------------------------------------------------------------------------------
+# The main program.
+#------------------------------------------------------------------------------
 
 executable(
     'minibar',
@@ -104,3 +112,21 @@ executable(
     wl_proto_src + wl_proto_headers, version,
     dependencies: [freetype, wayland_client, tllist, math],
     install: true)
+
+#------------------------------------------------------------------------------
+# Unit tests.
+#------------------------------------------------------------------------------
+
+minitest = declare_dependency(
+  sources: [
+      'third_party/minitest/minitest.c',
+      'third_party/minitest/minitest.h',
+  ],
+  include_directories: 'third_party/minitest',
+)
+
+benchmark_text = executable(
+  'benchmark_text',
+  ['test/benchmark_text.c', 'src/text.c', 'src/image.c', 'src/log.c'],
+  dependencies: [minitest, freetype])
+test('benchmark text', benchmark_text)
