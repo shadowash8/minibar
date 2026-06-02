@@ -24,12 +24,14 @@
 
 /// @brief Application configuration.
 typedef struct {
-  const char* font;      ///< Font name or path ("theme.font").
-  int height;            ///< Bar height in pixels ("theme.height").
-  uint32_t color_bg1;    ///< Background gradient top color, ARGB8888 ("theme.color_bg1").
-  uint32_t color_bg2;    ///< Background gradient bottom color, ARGB8888 ("theme.color_bg2").
-  uint32_t color_fg;     ///< Foreground text color, ARGB8888 ("theme.color_fg").
-  const char* date_fmt;  ///< strftime format string for the clock ("clock.date_fmt").
+  const char* font;         ///< Font name or path ("theme.font").
+  int height;               ///< Bar height in pixels ("theme.height").
+  uint32_t color_bg1;       ///< Background gradient top color, RGBA8888 ("theme.color_bg1").
+  uint32_t color_bg2;       ///< Background gradient bottom color, RGBA8888 ("theme.color_bg2").
+  uint32_t color_fg;        ///< Foreground text color, RGBA8888 ("theme.color_fg").
+  const char* date_fmt;     ///< strftime format string for the clock ("clock.date_fmt").
+  uint32_t color_charging;  ///< Battery charging color, RGBA8888 ("battery.color_charging").
+  uint32_t color_low;       ///< Battery low color, RGBA8888 ("battery.color_low").
 } config_t;
 
 /// @brief Load configuration from a file.

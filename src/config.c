@@ -38,6 +38,8 @@ static const uint32_t DEFAULT_COLOR_BG1 = 0x111111ffU;
 static const uint32_t DEFAULT_COLOR_BG2 = 0x151515ffU;
 static const uint32_t DEFAULT_COLOR_FG = 0xeaeaeaffU;
 static const char* DEFAULT_DATE_FMT = "%Y-%m-%d %H:%M:%S";
+static const uint32_t DEFAULT_COLOR_CHARGING = 0x44ff44ffU;
+static const uint32_t DEFAULT_COLOR_LOW = 0xff8866ffU;
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -163,6 +165,8 @@ config_t* config_load(const char* config_filename) {
       .color_bg2 = DEFAULT_COLOR_BG2,
       .color_fg = DEFAULT_COLOR_FG,
       .date_fmt = strdup(DEFAULT_DATE_FMT),
+      .color_charging = DEFAULT_COLOR_CHARGING,
+      .color_low = DEFAULT_COLOR_LOW,
   };
 
   // Load the config file.
@@ -192,6 +196,10 @@ config_t* config_load(const char* config_filename) {
     } else if (ini_is_key(ini, "clock.date_fmt")) {
       free((void*)self->date_fmt);
       self->date_fmt = strdup(ini_as_str(ini));
+    } else if (ini_is_key(ini, "battery.color_charging")) {
+      self->color_charging = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "battery.color_low")) {
+      self->color_low = str_to_color(ini_as_str(ini));
     } else {
       LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
     }

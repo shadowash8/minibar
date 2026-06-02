@@ -51,6 +51,8 @@ typedef struct {
   battery_status_t status;
 } battery_widget_t;
 
+#define PERCENT_LOW 20  // Percentage below which the battery is considered low.
+
 //-------------------------------------------------------------------------------------------------
 // Helpers.
 //-------------------------------------------------------------------------------------------------
@@ -175,18 +177,20 @@ static void battery_widget_draw(widget_t* base, image_t* img, int* right) {
            (self->status.charging ? "⚡" : " "),
            self->status.percent);
 
+  // Select color based on status.
+  uint32_t color = self->base.cfg->color_fg;
+  if (self->status.percent < PERCENT_LOW) {
+    color = self->base.cfg->color_low;
+  }
+  if (self->status.charging) {
+    color = self->base.cfg->color_charging;
+  }
+
   // Draw the text right-aligned at the provided x position.
   int x_pos = *right;
   int y_pos = widget_text_base_y_pos((widget_t*)self, img);
-  text_renderer_draw_string(self->base.txt,
-                            img,
-                            bat_str,
-                            x_pos,
-                            y_pos,
-                            self->base.cfg->color_fg,
-                            TEXT_ANCHOR_RIGHT,
-                            right,
-                            NULL);
+  text_renderer_draw_string(
+      self->base.txt, img, bat_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, right, NULL);
 
   // Adjust the new rightmost position.
   *right -= WIDGET_SPACING;
