@@ -46,4 +46,14 @@ void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t c
 /// @param color The color in RGBA8888 format.
 void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t color);
 
+/// @brief Calculate the mean of two colors.
+/// @param color1 The first color.
+/// @param color2 The second color.
+/// @returns the component wise mean value of the two colors.
+static inline uint32_t gfx_mean_color(uint32_t color1, uint32_t color2) {
+  uint32_t lo = (((color1 & 0x00ff00ffU) + (color2 & 0x00ff00ffU)) >> 1) & 0x00ff00ffU;
+  uint32_t hi = (((color1 & 0xff00ff00U) >> 1) + ((color2 & 0xff00ff00U) >> 1)) & 0xff00ff00U;
+  return hi | lo;
+}
+
 #endif  // MINIBAR_GFX_H_

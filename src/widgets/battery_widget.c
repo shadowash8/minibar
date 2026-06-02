@@ -29,6 +29,7 @@
 #endif  // __linux__
 
 #include "../gfx.h"
+#include "../time_utils.h"
 
 #define LOG_MODULE "battery_widget"
 #define LOG_ENABLE_DBG 0
@@ -51,15 +52,19 @@ typedef struct {
   char path[SYSFS_PATH_MAX];  // sysfs directory for the battery, or "" if none found
 #endif
   battery_status_t status;
+  uint64_t last_charge_blink_time;
+  bool charge_blink_state;
 } battery_widget_t;
 
 //-------------------------------------------------------------------------------------------------
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define PERCENT_LOW 20  // Percentage below which the battery is considered low.
-#define ICON_SPACING 5  // Spacing between icon and the text.
-#define ICON_SIZE 230   // Size of the icon, in percent of the image height.
+#define PERCENT_LOW 20                 // Percentage below which the battery is considered low.
+#define ICON_SPACING 5                 // Spacing between icon and the text (pixels).
+#define ICON_HEIGHT_PERC 40            // Height of the icon, in percent of the image height.
+#define ICON_WIDTH_PERC 220            // Width of the icon, in percent of the icon height.
+#define CHARGE_BLINK_INTERVAL_MS 2500  // Icon blink period when charging (ms).
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -134,10 +139,11 @@ battery_status_t get_battery_status(battery_widget_t* self) {
 
 static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t color, int* right) {
   // Calculate battery icon size based on the image height.
-  int body_height = (img->height * 50) / 100;
-  int full_width = (body_height * ICON_SIZE) / 100;
-  int top_height = (body_height * 50) / 100;
-  int top_width = (top_height * 50) / 100;
+  // (The +50 before division is for rounding)
+  int body_height = (img->height * ICON_HEIGHT_PERC + 50) / 100;
+  int full_width = (body_height * ICON_WIDTH_PERC + 50) / 100;
+  int top_height = (body_height * 50 + 50) / 100;
+  int top_width = (top_height * 50 + 50) / 100;
   int body_width = full_width - top_width;
 
   // Body.
@@ -153,9 +159,20 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t col
   // The charge (fill).
   int charge_x1 = body_x1 + 2;
   int charge_y1 = body_y1 + 2;
-  int charge_width = ((body_width - 4) * self->status.percent) / 100;
+  int charge_width = ((body_width - 4) * self->status.percent + 50) / 100;
   int charge_height = body_height - 4;
   gfx_fill_rect(img, charge_x1, charge_y1, charge_width, charge_height, color);
+
+  // Draw a blink when charging.
+  if (self->charge_blink_state) {
+    uint32_t col_bg = gfx_mean_color(self->base.cfg->color_bg1, self->base.cfg->color_bg2);
+    uint32_t col_blink = gfx_mean_color(col_bg, color);
+    int blink_x1 = charge_x1 + charge_width;
+    int blink_y1 = charge_y1;
+    int blink_width = (body_width - 4) - charge_width;
+    int blink_height = charge_height;
+    gfx_fill_rect(img, blink_x1, blink_y1, blink_width, blink_height, col_blink);
+  }
 
   // Update the right value.
   *right = body_x1;
@@ -184,10 +201,19 @@ static bool battery_widget_update(widget_t* base) {
 
   battery_status_t status = get_battery_status(self);
 
+  // Get current charge blink state.
+  uint64_t t = time_now_ms();
+  uint64_t dt = t - self->last_charge_blink_time;
+  if (dt >= CHARGE_BLINK_INTERVAL_MS) {
+    self->last_charge_blink_time = t;
+  }
+  bool charge_blink_state = status.charging && (dt >= (CHARGE_BLINK_INTERVAL_MS / 2));
+
   // Check if the battery status has changed.
   if (status.present != self->status.present || status.charging != self->status.charging ||
-      status.percent != self->status.percent) {
+      status.percent != self->status.percent || charge_blink_state != self->charge_blink_state) {
     self->status = status;
+    self->charge_blink_state = charge_blink_state;
     return true;
   }
 
@@ -206,13 +232,8 @@ static void battery_widget_draw(widget_t* base, image_t* img, int* right) {
   }
 
   // Generate a battery percentage string.
-  // TODO(m): Draw the charging symbol as an image (procedurally?) rather than as a Unicode char.
   char bat_str[128];
-  snprintf(bat_str,
-           sizeof(bat_str),
-           "%s%3d%%",
-           (self->status.charging ? "⚡" : " "),
-           self->status.percent);
+  snprintf(bat_str, sizeof(bat_str), "%3d%%", self->status.percent);
 
   // Select color based on status.
   uint32_t color = self->base.cfg->color_fg;

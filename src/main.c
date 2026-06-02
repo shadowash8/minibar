@@ -27,7 +27,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <unistd.h>
 
 #include <sys/signalfd.h>
@@ -41,6 +40,7 @@
 #include "bar.h"
 #include "config.h"
 #include "shm.h"
+#include "time_utils.h"
 #include "version.h"
 
 #define LOG_MODULE "minibar"
@@ -108,12 +108,6 @@ static bool is_primary_output(const output_t* output) {
   return (output != NULL) && (output == get_primary_output());
 }
 
-static uint64_t now_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return ts.tv_sec * 1000ULL + ts.tv_nsec / 1000000ULL;
-}
-
 static void render(output_t* output);
 
 static void frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
@@ -143,7 +137,7 @@ static void render(output_t* output) {
 
   // Throttle calls to bar_check_dirty() using clock_gettime(CLOCK_MONOTONIC) and a threshold of how
   // long we should at least wait before calling it.
-  const uint64_t now = now_ms();
+  const uint64_t now = time_now_ms();
   const bool do_redraw = ((now - output->last_render_ms) >= MIN_RENDER_INTERVAL_MS);
   if (do_redraw) {
     output->last_render_ms = now;

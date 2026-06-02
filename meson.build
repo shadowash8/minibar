@@ -110,6 +110,7 @@ executable(
     'src/log.c', 'src/log.h',
     'src/shm.c', 'src/shm.h',
     'src/text_renderer.c', 'src/text_renderer.h',
+    'src/time_utils.h',
     'src/widgets/battery_widget.c', 'src/widgets/battery_widget.h',
     'src/widgets/clock_widget.c', 'src/widgets/clock_widget.h',
     'src/widgets/widget.h',
