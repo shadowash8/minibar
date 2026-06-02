@@ -26,6 +26,27 @@
 #endif
 
 //-------------------------------------------------------------------------------------------------
+// Helpers.
+//-------------------------------------------------------------------------------------------------
+
+static inline int clamp(int x, int lo, int hi) {
+  if (x < lo) {
+    return lo;
+  }
+  if (x > hi) {
+    return hi;
+  }
+  return x;
+}
+
+static void clip_rect(image_t* img, int* x1, int* y1, int* x2, int* y2) {
+  *x1 = clamp(*x1, 0, img->width);
+  *y1 = clamp(*y1, 0, img->height);
+  *x2 = clamp(*x2, 0, img->width);
+  *y2 = clamp(*y2, 0, img->height);
+}
+
+//-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
@@ -87,6 +108,83 @@ void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2) 
       pixel[2] = r;
       pixel[3] = a;
       pixel += 4;
+    }
+  }
+}
+
+void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t color) {
+  if (img == NULL) {
+    return;
+  }
+
+  // Clip the rect to the image bounds.
+  int x2 = x + width;
+  int y2 = y + height;
+  clip_rect(img, &x, &y, &x2, &y2);
+  if (x2 <= x || y2 <= y) {
+    return;
+  }
+
+  // Decompose the color.
+  uint32_t r = (color >> 24) & 0xffU;
+  uint32_t g = (color >> 16) & 0xffU;
+  uint32_t b = (color >> 8) & 0xffU;
+  uint32_t a = (color >> 0) & 0xffU;
+
+  // Horizontal lines (top, bottom).
+  uint8_t* row1 = &img->pixels[img->byte_stride * y + x * 4];
+  uint8_t* row2 = &img->pixels[img->byte_stride * (y2 - 1) + x * 4];
+  for (int k = x; k < x2; ++k) {
+    row1[0] = row2[0] = b;
+    row1[1] = row2[1] = g;
+    row1[2] = row2[2] = r;
+    row1[3] = row2[3] = a;
+    row1 += 4;
+    row2 += 4;
+  }
+
+  // Vertical lines (left, right).
+  uint8_t* col1 = &img->pixels[img->byte_stride * y + x * 4];
+  uint8_t* col2 = &img->pixels[img->byte_stride * y + (x2 - 1) * 4];
+  for (int k = y; k < y2; ++k) {
+    col1[0] = col2[0] = b;
+    col1[1] = col2[1] = g;
+    col1[2] = col2[2] = r;
+    col1[3] = col2[3] = a;
+    col1 += img->byte_stride;
+    col2 += img->byte_stride;
+  }
+}
+
+void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t color) {
+  if (img == NULL) {
+    return;
+  }
+
+  // Clip the rect to the image bounds.
+  int x2 = x + width;
+  int y2 = y + height;
+  clip_rect(img, &x, &y, &x2, &y2);
+  if (x2 <= x || y2 <= y) {
+    return;
+  }
+
+  // Decompose the color.
+  uint32_t r = (color >> 24) & 0xffU;
+  uint32_t g = (color >> 16) & 0xffU;
+  uint32_t b = (color >> 8) & 0xffU;
+  uint32_t a = (color >> 0) & 0xffU;
+
+  // Fill.
+  // TODO(m): Optimize this.
+  for (int j = y; j < y2; ++j) {
+    uint8_t* row = &img->pixels[img->byte_stride * j + x * 4];
+    for (int k = x; k < x2; ++k) {
+      row[0] = b;
+      row[1] = g;
+      row[2] = r;
+      row[3] = a;
+      row += 4;
     }
   }
 }

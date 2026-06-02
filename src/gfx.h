@@ -30,4 +30,20 @@
 /// @param color2 Bottom color in RGBA8888 format.
 void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2);
 
+/// @brief Draw a rectangle (one pixel wide border).
+/// @param x The x coordinate of the upper left corner.
+/// @param y The y coordinate of the upper left corner.
+/// @param width The width of the rectangle.
+/// @param height The height of the rectangle.
+/// @param color The color in RGBA8888 format.
+void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t color);
+
+/// @brief Fill a rectangle with a solid color.
+/// @param x The x coordinate of the upper left corner.
+/// @param y The y coordinate of the upper left corner.
+/// @param width The width of the rectangle.
+/// @param height The height of the rectangle.
+/// @param color The color in RGBA8888 format.
+void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t color);
+
 #endif  // MINIBAR_GFX_H_

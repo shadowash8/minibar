@@ -28,6 +28,8 @@
 #include <string.h>
 #endif  // __linux__
 
+#include "../gfx.h"
+
 #define LOG_MODULE "battery_widget"
 #define LOG_ENABLE_DBG 0
 #include "../log.h"
@@ -51,7 +53,13 @@ typedef struct {
   battery_status_t status;
 } battery_widget_t;
 
+//-------------------------------------------------------------------------------------------------
+// Configuration.
+//-------------------------------------------------------------------------------------------------
+
 #define PERCENT_LOW 20  // Percentage below which the battery is considered low.
+#define ICON_SPACING 5  // Spacing between icon and the text.
+#define ICON_SIZE 230   // Size of the icon, in percent of the image height.
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -124,6 +132,35 @@ battery_status_t get_battery_status(battery_widget_t* self) {
   return status;
 }
 
+static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t color, int* right) {
+  // Calculate battery icon size based on the image height.
+  int body_height = (img->height * 50) / 100;
+  int full_width = (body_height * ICON_SIZE) / 100;
+  int top_height = (body_height * 50) / 100;
+  int top_width = (top_height * 50) / 100;
+  int body_width = full_width - top_width;
+
+  // Body.
+  int body_x1 = *right - body_width;
+  int body_y1 = (img->height - body_height) / 2;
+  gfx_draw_rect(img, body_x1, body_y1, body_width, body_height, color);
+
+  // The top.
+  int top_x1 = body_x1 + body_width;
+  int top_y1 = (img->height - top_height) / 2;
+  gfx_draw_rect(img, top_x1, top_y1, top_width, top_height, color);
+
+  // The charge (fill).
+  int charge_x1 = body_x1 + 2;
+  int charge_y1 = body_y1 + 2;
+  int charge_width = ((body_width - 4) * self->status.percent) / 100;
+  int charge_height = body_height - 4;
+  gfx_fill_rect(img, charge_x1, charge_y1, charge_width, charge_height, color);
+
+  // Update the right value.
+  *right = body_x1;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Interface implementation.
 //-------------------------------------------------------------------------------------------------
@@ -193,6 +230,10 @@ static void battery_widget_draw(widget_t* base, image_t* img, int* right) {
       self->base.txt, img, bat_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, right, NULL);
 
   // Adjust the new rightmost position.
+  *right -= ICON_SPACING;
+
+  // Draw a battery icon programatically.
+  draw_battery_icon(self, img, color, right);
   *right -= WIDGET_SPACING;
 }
 
