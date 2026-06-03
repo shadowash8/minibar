@@ -110,6 +110,7 @@ executable(
     'src/bar.c', 'src/bar.h',
     'src/config.c', 'src/config.h',
     'src/gfx/gfx.c', 'src/gfx/gfx.h',
+    'src/gfx/icon.c', 'src/gfx/icon.h',
     'src/image.c', 'src/image.h',
     'src/ini.c', 'src/ini.h',
     'src/log.c', 'src/log.h',
