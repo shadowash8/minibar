@@ -8,8 +8,9 @@ including Sway, labwc, etc).
 
 ### Runtime
 
-* wayland (_client_ and _cursor_ libraries)
+* wayland-client
 * freetype2
+* dbus (optional, for more accurate NetworkManager support)
 
 ### Compile time
 

@@ -222,7 +222,7 @@ static bool battery_widget_update(widget_t* base) {
 
 static void battery_widget_draw(widget_t* base, image_t* img, int* right) {
   battery_widget_t* self = (battery_widget_t*)base;
-  if (self == NULL || right == NULL) {
+  if (self == NULL || img == NULL || right == NULL) {
     return;
   }
 

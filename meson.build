@@ -56,6 +56,11 @@ freetype = dependency('freetype2')
 wayland_protocols = dependency('wayland-protocols')
 wayland_client = dependency('wayland-client')
 
+dbus = dependency('dbus-1', required: false)
+if dbus.found()
+  add_project_arguments('-DHAS_DBUS', language: 'c')
+endif
+
 wayland_protocols_datadir = wayland_protocols.get_variable('pkgdatadir')
 
 wscanner = dependency('wayland-scanner', native: true)
@@ -113,9 +118,10 @@ executable(
     'src/time_utils.h',
     'src/widgets/battery_widget.c', 'src/widgets/battery_widget.h',
     'src/widgets/clock_widget.c', 'src/widgets/clock_widget.h',
+    'src/widgets/network_widget.c', 'src/widgets/network_widget.h',
     'src/widgets/widget.h',
     wl_proto_src + wl_proto_headers, version,
-    dependencies: [freetype, wayland_client, tllist, math],
+    dependencies: [freetype, wayland_client, tllist, math, dbus],
     install: true)
 
 #------------------------------------------------------------------------------

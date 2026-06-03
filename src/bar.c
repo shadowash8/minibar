@@ -30,6 +30,7 @@
 
 #include "widgets/battery_widget.h"
 #include "widgets/clock_widget.h"
+#include "widgets/network_widget.h"
 
 #define LOG_MODULE "bar"
 #define LOG_ENABLE_DBG 0
@@ -43,6 +44,7 @@ struct bar_s {
   int height;            // Scaled bar height.
   widget_t* clock;       // The clock widget.
   widget_t* battery;     // The battery widget.
+  widget_t* network;     // The network widget.
   text_renderer_t* txt;  // FreeType text renderer.
   int font_size;         // Size of the font.
 };
@@ -80,6 +82,11 @@ void bar_refresh_font(bar_t* self) {
       self->battery->destroy(self->battery);
     }
     self->battery = battery_widget_create(self->cfg, self->txt);
+
+    if (self->network != NULL) {
+      self->network->destroy(self->network);
+    }
+    self->network = network_widget_create(self->cfg, self->txt);
   }
 }
 
@@ -125,6 +132,9 @@ void bar_destroy(bar_t* self) {
   if (self->battery != NULL) {
     self->battery->destroy(self->battery);
   }
+  if (self->network != NULL) {
+    self->network->destroy(self->network);
+  }
 
   text_renderer_destroy(self->txt);
   free(self);
@@ -161,6 +171,9 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
   if (self->battery != NULL) {
     need_redraw |= self->battery->update(self->battery);
   }
+  if (self->network != NULL) {
+    need_redraw |= self->network->update(self->network);
+  }
 
   return need_redraw;
 }
@@ -180,5 +193,8 @@ void bar_draw(bar_t* self, image_t* img) {
   }
   if (self->battery != NULL) {
     self->battery->draw(self->battery, img, &right);
+  }
+  if (self->network != NULL) {
+    self->network->draw(self->network, img, &right);
   }
 }

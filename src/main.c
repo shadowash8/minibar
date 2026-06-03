@@ -619,6 +619,19 @@ int main(int argc, char* const* argv) {
   int exit_code = EXIT_FAILURE;
   int sig_fd = -1;
 
+  sigset_t mask;
+  sigemptyset(&mask);
+  sigaddset(&mask, SIGINT);
+  sigaddset(&mask, SIGQUIT);
+  sigaddset(&mask, SIGTERM);
+
+  sigprocmask(SIG_BLOCK, &mask, NULL);
+
+  if ((sig_fd = signalfd(-1, &mask, 0)) < 0) {
+    LOG_ERRNO("failed to create signal FD");
+    goto out;
+  }
+
   s_cfg = config_load(NULL);
   if (s_cfg == NULL) {
     LOG_ERR("failed to load the application configuraiton");
@@ -661,18 +674,6 @@ int main(int argc, char* const* argv) {
 
   if (!s_have_xrgb8888) {
     LOG_ERR("shm: XRGB image format not available");
-    goto out;
-  }
-
-  sigset_t mask;
-  sigemptyset(&mask);
-  sigaddset(&mask, SIGINT);
-  sigaddset(&mask, SIGQUIT);
-
-  sigprocmask(SIG_BLOCK, &mask, NULL);
-
-  if ((sig_fd = signalfd(-1, &mask, 0)) < 0) {
-    LOG_ERRNO("failed to create signal FD");
     goto out;
   }
 

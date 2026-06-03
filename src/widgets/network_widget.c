@@ -1,0 +1,1071 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#include "network_widget.h"
+
+#include <stddef.h>
+#include <stdlib.h>
+
+#include "widget.h"
+
+#include "../time_utils.h"
+#include "version.h"
+
+#define LOG_MODULE "network_widget"
+#define LOG_ENABLE_DBG 0
+#include "../log.h"
+
+#ifdef __linux__
+#define HAS_RTNETLINK
+#endif
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <threads.h>
+#include <unistd.h>
+
+#include <errno.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <stdatomic.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+
+#ifdef HAS_RTNETLINK
+#include <linux/if.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
+#include <linux/wireless.h>
+#include <sys/ioctl.h>
+#endif  // HAS_RTNETLINK
+
+#ifdef HAS_DBUS
+#include <dbus/dbus.h>
+
+// NM DeviceType
+#define NM_DEVICE_TYPE_ETHERNET 1
+#define NM_DEVICE_TYPE_WIFI 2
+
+// NM DeviceState
+#define NM_DEVICE_STATE_ACTIVATED 100
+
+// NM ConnectivityState
+#define NM_CONNECTIVITY_UNKNOWN 0
+#define NM_CONNECTIVITY_NONE 1
+#define NM_CONNECTIVITY_PORTAL 2
+#define NM_CONNECTIVITY_LIMITED 3
+#define NM_CONNECTIVITY_FULL 4
+#endif  // HAS_DBUS
+
+#define MAX_SSID_STR_LEN 33  // Including zero termination.
+
+enum internet_status_t {
+  INET_STAT_NONE,
+  INET_STAT_FULL,
+  INET_STAT_LIMITED,
+  INET_STAT_PORTAL,
+  INET_STAT_UNKNOWN,
+};
+
+typedef struct {
+  int strength;
+  enum internet_status_t internet_status;
+  char ssid[MAX_SSID_STR_LEN];
+  bool lan_up;
+  bool wifi_up;
+  bool lan_conn;
+  bool wifi_conn;
+} network_status_t;
+
+typedef struct {
+  widget_t base;
+
+#ifdef HAS_DBUS
+  DBusConnection* conn;
+#endif
+
+  mtx_t check_mtx;
+  cnd_t check_cnd;
+  thrd_t check_thread;
+  bool thread_created;
+  bool query_pending;
+  bool terminate_thread;
+  atomic_int check_result;
+
+  uint64_t last_poll_time;
+  uint64_t last_internet_poll_time;
+
+  network_status_t status;
+} network_widget_t;
+
+//-------------------------------------------------------------------------------------------------
+// Configuration.
+//-------------------------------------------------------------------------------------------------
+
+#define POLL_INTERVAL_MS 2000            // Poll interval (ms).
+#define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
+
+//------------------------------------------------------------------------------------------------
+// Remote host connectivity check thread.
+//------------------------------------------------------------------------------------------------
+
+#define REMOTE_HOST "example.com"
+#define REMOTE_PORT 80
+#define REMOTE_CONNECT_TIMEOUT_MS 3000
+
+static int parse_http_status_code(const char* buf, const char* end) {
+  const char* p = buf;
+  // skip past "HTTP/1.x "
+  while (p < end && *p && *p != ' ') {
+    p++;
+  }
+  if (p < end && *p == ' ') {
+    p++;
+  }
+  if (p + 2 >= end) {
+    return 0;
+  }
+  if (p[0] >= '0' && p[0] <= '9' && p[1] >= '0' && p[1] <= '9' && p[2] >= '0' && p[2] <= '9') {
+    return (p[0] - '0') * 100 + (p[1] - '0') * 10 + (p[2] - '0');
+  }
+  return 0;
+}
+
+static enum internet_status_t check_remote_host(const char* host, uint16_t port, int timeout_ms) {
+  struct addrinfo hints = {0};
+  hints.ai_family = AF_UNSPEC;
+  hints.ai_socktype = SOCK_STREAM;
+
+  char port_str[8];
+  snprintf(port_str, sizeof(port_str), "%d", (int)port);
+
+  struct addrinfo* ai = NULL;
+  int ret = getaddrinfo(host, port_str, &hints, &ai);
+  if (ret != 0 || !ai) {
+    return INET_STAT_LIMITED;
+  }
+
+  int fd = -1;
+  for (struct addrinfo* rp = ai; rp; rp = rp->ai_next) {
+    fd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
+    if (fd < 0) {
+      continue;
+    }
+
+    int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+
+    if (connect(fd, rp->ai_addr, rp->ai_addrlen) == 0) {
+      break;
+    }
+
+    if (errno == EINPROGRESS) {
+      struct pollfd pfd = {.fd = fd, .events = POLLOUT};
+      ret = poll(&pfd, 1, timeout_ms);
+      if (ret > 0 && (pfd.revents & POLLOUT)) {
+        int err = 0;
+        socklen_t elen = sizeof(err);
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen) == 0 && err == 0) {
+          break;
+        }
+      }
+    }
+
+    close(fd);
+    fd = -1;
+  }
+
+  freeaddrinfo(ai);
+
+  if (fd < 0) {
+    return INET_STAT_LIMITED;
+  }
+
+  // Send HTTP GET request
+  char req[1024];
+  int req_len = snprintf(req,
+                         sizeof(req),
+                         "GET / HTTP/1.0\r\n"
+                         "Host: %s\r\n"
+                         "User-Agent: minibar/" MINIBAR_VERSION
+                         " (+https://codeberg.org/mbitsnbites/minibar)\r\n"
+                         "Connection: close\r\n"
+                         "\r\n",
+                         host);
+
+  ssize_t sent = send(fd, req, req_len, MSG_NOSIGNAL);
+  if (sent != req_len) {
+    close(fd);
+    return INET_STAT_LIMITED;
+  }
+
+  // Read response
+  char buf[4096];
+  ssize_t total = 0;
+
+  while (total < (ssize_t)sizeof(buf) - 1) {
+    struct pollfd pfd = {.fd = fd, .events = POLLIN};
+    ret = poll(&pfd, 1, timeout_ms);
+    if (ret <= 0) {
+      break;
+    }
+
+    ssize_t n = recv(fd, buf + total, sizeof(buf) - 1 - total, 0);
+    if (n <= 0) {
+      break;
+    }
+    total += n;
+    buf[total] = '\0';
+
+    if (strstr(buf, "\r\n")) {
+      break;
+    }
+  }
+
+  close(fd);
+  buf[total] = '\0';
+
+  int status_code = parse_http_status_code(buf, buf + total);
+  if (status_code >= 200 && status_code < 300) {
+    return INET_STAT_FULL;
+  }
+  if (status_code >= 300 && status_code < 400) {
+    return INET_STAT_PORTAL;
+  }
+  return INET_STAT_LIMITED;
+}
+
+static int worker_thread(void* arg) {
+  network_widget_t* self = (network_widget_t*)arg;
+
+  // Thread main loop.
+  mtx_lock(&self->check_mtx);
+  while (!self->terminate_thread) {
+    mtx_unlock(&self->check_mtx);
+
+    // Check if we're connected to the internet.
+    enum internet_status_t result =
+        check_remote_host(REMOTE_HOST, REMOTE_PORT, REMOTE_CONNECT_TIMEOUT_MS);
+    atomic_store(&self->check_result, (int)result);
+
+    // Weit for a message from the main thread (terminate or poll again).
+    mtx_lock(&self->check_mtx);
+    while (!self->query_pending && !self->terminate_thread) {
+      cnd_wait(&self->check_cnd, &self->check_mtx);
+    }
+    if (self->terminate_thread) {
+      break;
+    }
+    self->query_pending = false;
+  }
+  mtx_unlock(&self->check_mtx);
+
+  LOG_INFO("internet connectivity check thread exiting");
+  return 0;
+}
+
+//------------------------------------------------------------------------------------------------
+// DBUS query logic.
+//------------------------------------------------------------------------------------------------
+
+#ifdef HAS_DBUS
+
+static DBusConnection* connect_system_bus(void) {
+  DBusError err;
+  dbus_error_init(&err);
+  DBusConnection* conn = dbus_bus_get(DBUS_BUS_SYSTEM, &err);
+  if (!conn) {
+    LOG_ERR("failed to connect to system bus: %s\n", err.message);
+    dbus_error_free(&err);
+  }
+  return conn;
+}
+
+// Helper: call method and get reply message
+static DBusMessage* call_method(DBusConnection* conn,
+                                const char* bus_name,
+                                const char* obj_path,
+                                const char* iface,
+                                const char* method) {
+  DBusMessage* msg = dbus_message_new_method_call(bus_name, obj_path, iface, method);
+  if (!msg) {
+    return NULL;
+  }
+  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, -1, NULL);
+  dbus_message_unref(msg);
+  return reply;
+}
+
+// Helper: get property via org.freedesktop.DBus.Properties.Get (returns reply msg)
+static DBusMessage* get_property(DBusConnection* conn,
+                                 const char* bus_name,
+                                 const char* obj_path,
+                                 const char* iface,
+                                 const char* prop) {
+  DBusMessage* msg =
+      dbus_message_new_method_call(bus_name, obj_path, "org.freedesktop.DBus.Properties", "Get");
+  if (!msg) {
+    return NULL;
+  }
+  DBusMessageIter args;
+  dbus_message_iter_init_append(msg, &args);
+  const char* p_iface = iface;
+  const char* p_prop = prop;
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &p_iface) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &p_prop)) {
+    dbus_message_unref(msg);
+    return NULL;
+  }
+  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, -1, NULL);
+  dbus_message_unref(msg);
+  return reply;
+}
+
+// Extract uint32 from variant (returns true on success)
+static bool extract_uint32_from_property(DBusMessage* reply, uint32_t* out) {
+  if (!reply) {
+    return false;
+  }
+  DBusMessageIter iter;
+  if (!dbus_message_iter_init(reply, &iter)) {
+    return false;
+  }
+  if (dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_VARIANT) {
+    return false;
+  }
+  DBusMessageIter var;
+  dbus_message_iter_recurse(&iter, &var);
+  if (dbus_message_iter_get_arg_type(&var) == DBUS_TYPE_UINT32 ||
+      dbus_message_iter_get_arg_type(&var) == DBUS_TYPE_INT32) {
+    uint32_t v;
+    dbus_message_iter_get_basic(&var, &v);
+    *out = v;
+    return true;
+  }
+  if (dbus_message_iter_get_arg_type(&var) == DBUS_TYPE_BYTE) {
+    uint8_t v;
+    dbus_message_iter_get_basic(&var, &v);
+    *out = (uint32_t)v;
+    return true;
+  }
+  return false;
+}
+
+// Extract byte array (SSID is 'ay' variant)
+static void extract_ssid_from_property(DBusMessage* reply, char ssid_str[MAX_SSID_STR_LEN]) {
+  ssid_str[0] = 0;
+  if (!reply) {
+    return;
+  }
+  DBusMessageIter iter;
+  if (!dbus_message_iter_init(reply, &iter)) {
+    return;
+  }
+  if (dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_VARIANT) {
+    return;
+  }
+  DBusMessageIter var;
+  dbus_message_iter_recurse(&iter, &var);
+  if (dbus_message_iter_get_arg_type(&var) != DBUS_TYPE_ARRAY) {
+    return;
+  }
+  DBusMessageIter array;
+  dbus_message_iter_recurse(&var, &array);
+  // collect bytes
+  size_t idx = 0;
+  while (dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_BYTE && (idx + 1) < MAX_SSID_STR_LEN) {
+    unsigned char b;
+    dbus_message_iter_get_basic(&array, &b);
+    ssid_str[idx++] = (char)b;
+    dbus_message_iter_next(&array);
+  }
+  ssid_str[idx] = '\0';
+}
+
+// Extract object path from variant (returns true on success)
+static bool extract_object_path_from_property(DBusMessage* reply, const char** out) {
+  if (!reply) {
+    return false;
+  }
+  DBusMessageIter iter;
+  if (!dbus_message_iter_init(reply, &iter)) {
+    return false;
+  }
+  if (dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_VARIANT) {
+    return false;
+  }
+  DBusMessageIter var;
+  dbus_message_iter_recurse(&iter, &var);
+  if (dbus_message_iter_get_arg_type(&var) == DBUS_TYPE_OBJECT_PATH) {
+    dbus_message_iter_get_basic(&var, out);
+    return true;
+  }
+  return false;
+}
+
+static bool get_network_status_dbus(network_widget_t* self, network_status_t* status) {
+  DBusConnection* conn = self->conn;
+  DBusError err;
+  dbus_error_init(&err);
+
+  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.NetworkManager",
+                                                  "/org/freedesktop/NetworkManager",
+                                                  "org.freedesktop.NetworkManager",
+                                                  "GetDevices");
+  if (!msg) {
+    return false;
+  }
+  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, -1, &err);
+  dbus_message_unref(msg);
+  if (!reply) {
+    LOG_ERR("GetDevices failed: %s\n", err.message);
+    dbus_error_free(&err);
+    return false;
+  }
+
+  // Parse array of object paths
+  DBusMessageIter iter;
+  if (!dbus_message_iter_init(reply, &iter)) {
+    dbus_message_unref(reply);
+    return false;
+  }
+  if (dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_ARRAY) {
+    dbus_message_unref(reply);
+    return false;
+  }
+  DBusMessageIter array;
+  dbus_message_iter_recurse(&iter, &array);
+
+  while (dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_OBJECT_PATH) {
+    const char* dev_path;
+    dbus_message_iter_get_basic(&array, &dev_path);
+
+    // For each device, get "DeviceType" and "State" properties
+    uint32_t dev_type = 0, dev_state = 0;
+    DBusMessage* prop_reply;
+
+    prop_reply = get_property(conn,
+                              "org.freedesktop.NetworkManager",
+                              dev_path,
+                              "org.freedesktop.NetworkManager.Device",
+                              "DeviceType");
+    if (prop_reply) {
+      extract_uint32_from_property(prop_reply, &dev_type);
+      dbus_message_unref(prop_reply);
+    }
+
+    prop_reply = get_property(conn,
+                              "org.freedesktop.NetworkManager",
+                              dev_path,
+                              "org.freedesktop.NetworkManager.Device",
+                              "State");
+    if (prop_reply) {
+      extract_uint32_from_property(prop_reply, &dev_state);
+      dbus_message_unref(prop_reply);
+    }
+
+    if (dev_type == NM_DEVICE_TYPE_ETHERNET) {
+      if (dev_state == NM_DEVICE_STATE_ACTIVATED) {
+        status->lan_up = true;
+        prop_reply = get_property(conn,
+                                  "org.freedesktop.NetworkManager",
+                                  dev_path,
+                                  "org.freedesktop.NetworkManager.Device",
+                                  "Ip4Config");
+        if (prop_reply) {
+          const char* path;
+          if (extract_object_path_from_property(prop_reply, &path) && path && path[0] &&
+              strcmp(path, "/") != 0) {
+            status->lan_conn = true;
+          }
+          dbus_message_unref(prop_reply);
+        }
+      }
+    } else if (dev_type == NM_DEVICE_TYPE_WIFI) {
+      if (dev_state == NM_DEVICE_STATE_ACTIVATED) {
+        // For wifi, get ActiveAccessPoint (object path) from Device.Wireless ActiveAccessPoint
+        // property
+        status->wifi_up = true;
+        DBusMessage* ap_reply = get_property(conn,
+                                             "org.freedesktop.NetworkManager",
+                                             dev_path,
+                                             "org.freedesktop.NetworkManager.Device.Wireless",
+                                             "ActiveAccessPoint");
+        if (ap_reply) {
+          DBusMessageIter it;
+          if (dbus_message_iter_init(ap_reply, &it) &&
+              dbus_message_iter_get_arg_type(&it) == DBUS_TYPE_VARIANT) {
+            DBusMessageIter var;
+            dbus_message_iter_recurse(&it, &var);
+            if (dbus_message_iter_get_arg_type(&var) == DBUS_TYPE_OBJECT_PATH) {
+              const char* ap_path;
+              dbus_message_iter_get_basic(&var, &ap_path);
+
+              // Get SSID and Strength from AccessPoint
+              DBusMessage* ssid_reply = get_property(conn,
+                                                     "org.freedesktop.NetworkManager",
+                                                     ap_path,
+                                                     "org.freedesktop.NetworkManager.AccessPoint",
+                                                     "Ssid");
+              DBusMessage* str_reply = get_property(conn,
+                                                    "org.freedesktop.NetworkManager",
+                                                    ap_path,
+                                                    "org.freedesktop.NetworkManager.AccessPoint",
+                                                    "Strength");
+              if (ssid_reply) {
+                extract_ssid_from_property(ssid_reply, status->ssid);
+                dbus_message_unref(ssid_reply);
+              }
+              if (str_reply) {
+                uint32_t v;
+                if (extract_uint32_from_property(str_reply, &v)) {
+                  status->strength = (int)v;
+                }
+                dbus_message_unref(str_reply);
+              }
+            }
+          }
+          dbus_message_unref(ap_reply);
+        }
+        // Check if the Wifi device has an IPv4 config to determine L3 connectivity
+        prop_reply = get_property(conn,
+                                  "org.freedesktop.NetworkManager",
+                                  dev_path,
+                                  "org.freedesktop.NetworkManager.Device",
+                                  "Ip4Config");
+        if (prop_reply) {
+          const char* path;
+          if (extract_object_path_from_property(prop_reply, &path) && path && path[0] &&
+              strcmp(path, "/") != 0) {
+            status->wifi_conn = true;
+          }
+          dbus_message_unref(prop_reply);
+        }
+      }
+    }
+
+    dbus_message_iter_next(&array);
+  }
+
+  dbus_message_unref(reply);
+
+  // Get overall connectivity
+  DBusMessage* conn_reply = call_method(conn,
+                                        "org.freedesktop.NetworkManager",
+                                        "/org/freedesktop/NetworkManager",
+                                        "org.freedesktop.NetworkManager",
+                                        "GetConnectivity");
+  if (conn_reply) {
+    DBusMessageIter it;
+    if (dbus_message_iter_init(conn_reply, &it)) {
+      int32_t val = 0;
+      if (dbus_message_iter_get_arg_type(&it) == DBUS_TYPE_INT32) {
+        dbus_message_iter_get_basic(&it, &val);
+      } else if (dbus_message_iter_get_arg_type(&it) == DBUS_TYPE_UINT32) {
+        uint32_t uv;
+        dbus_message_iter_get_basic(&it, &uv);
+        val = (int)uv;
+      }
+      switch (val) {
+        case NM_CONNECTIVITY_FULL:
+          status->internet_status = INET_STAT_FULL;
+          break;
+        case NM_CONNECTIVITY_LIMITED:
+          status->internet_status = INET_STAT_LIMITED;
+          break;
+        case NM_CONNECTIVITY_PORTAL:
+          status->internet_status = INET_STAT_PORTAL;
+          break;
+        case NM_CONNECTIVITY_NONE:
+          status->internet_status = INET_STAT_NONE;
+          break;
+        case NM_CONNECTIVITY_UNKNOWN:
+        default:
+          status->internet_status = INET_STAT_UNKNOWN;
+          break;
+      }
+    }
+    dbus_message_unref(conn_reply);
+  }
+
+  return true;
+}
+
+#endif  // HAS_DBUS
+
+//------------------------------------------------------------------------------------------------
+// rtnetlink query logic.
+//------------------------------------------------------------------------------------------------
+
+#ifdef HAS_RTNETLINK
+
+static void get_wifi_info_ioctl(const char* ifname, network_status_t* status) {
+  int sock = socket(AF_INET, SOCK_DGRAM, 0);
+  if (sock < 0) {
+    return;
+  }
+
+  struct iwreq wrq;
+  memset(&wrq, 0, sizeof(wrq));
+  strncpy(wrq.ifr_name, ifname, IFNAMSIZ - 1);
+
+  // SSID via SIOCGIWESSID.
+  char ssid_buf[IW_ESSID_MAX_SIZE + 1] = {0};
+  wrq.u.essid.pointer = ssid_buf;
+  wrq.u.essid.length = sizeof(ssid_buf);
+  if (ioctl(sock, SIOCGIWESSID, &wrq) == 0) {
+    size_t len = wrq.u.essid.length;
+    if (len > MAX_SSID_STR_LEN - 1) {
+      len = MAX_SSID_STR_LEN - 1;
+    }
+    if (len > 0) {
+      memcpy(status->ssid, ssid_buf, len);
+      status->ssid[len] = '\0';
+    }
+  }
+
+  // Signal via SIOCGIWSTATS (best-effort).
+  struct iw_statistics stats;
+  memset(&stats, 0, sizeof(stats));
+  wrq.u.data.pointer = &stats;
+  wrq.u.data.length = sizeof(stats);
+  if (ioctl(sock, SIOCGIWSTATS, &wrq) == 0) {
+    if (stats.qual.updated & IW_QUAL_DBM) {
+      int dbm = (int)(int8_t)stats.qual.level;
+      int percent = ((dbm + 90) * 100) / 60;
+      if (percent < 0) {
+        percent = 0;
+      } else if (percent > 100) {
+        percent = 100;
+      }
+      status->strength = percent;
+    }
+  }
+
+  close(sock);
+}
+
+static bool get_network_status_rtnetlink(network_widget_t* self, network_status_t* status) {
+  (void)self;
+
+  int fd = socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE);
+  if (fd < 0) {
+    return false;
+  }
+
+  struct sockaddr_nl sa = {.nl_family = AF_NETLINK};
+  if (bind(fd, (struct sockaddr*)&sa, sizeof(sa)) < 0) {
+    close(fd);
+    return false;
+  }
+
+  //--- Link dump ---------------------------------------------------------------
+
+  struct {
+    struct nlmsghdr nlh;
+    struct ifinfomsg ifi;
+  } link_req = {.nlh = {.nlmsg_len = NLMSG_LENGTH(sizeof(struct ifinfomsg)),
+                        .nlmsg_type = RTM_GETLINK,
+                        .nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP,
+                        .nlmsg_seq = 1}};
+
+  struct sockaddr_nl kernel = {.nl_family = AF_NETLINK};
+  struct iovec link_iov = {.iov_base = &link_req, .iov_len = link_req.nlh.nlmsg_len};
+  struct msghdr link_msg = {
+      .msg_name = &kernel, .msg_namelen = sizeof(kernel), .msg_iov = &link_iov, .msg_iovlen = 1};
+  if (sendmsg(fd, &link_msg, 0) < 0) {
+    close(fd);
+    return false;
+  }
+
+  struct {
+    int index;
+    char name[IFNAMSIZ];
+    bool running;
+    bool is_wifi;
+    bool is_physical;
+  } ifaces[32];
+  int n_ifaces = 0;
+
+  bool done = false;
+  char buf[8192];
+
+  while (!done) {
+    struct iovec iov = {.iov_base = buf, .iov_len = sizeof(buf)};
+    struct msghdr msg = {
+        .msg_name = &kernel, .msg_namelen = sizeof(kernel), .msg_iov = &iov, .msg_iovlen = 1};
+    ssize_t len = recvmsg(fd, &msg, 0);
+    if (len <= 0) {
+      break;
+    }
+
+    struct nlmsghdr* nlh;
+    for (nlh = (struct nlmsghdr*)buf; NLMSG_OK(nlh, len); nlh = NLMSG_NEXT(nlh, len)) {
+      if (nlh->nlmsg_type == NLMSG_DONE) {
+        done = true;
+        break;
+      }
+      if (nlh->nlmsg_type == NLMSG_ERROR) {
+        continue;
+      }
+      if (nlh->nlmsg_type != RTM_NEWLINK || n_ifaces >= 32) {
+        continue;
+      }
+
+      struct ifinfomsg* ifi = (struct ifinfomsg*)NLMSG_DATA(nlh);
+      ifaces[n_ifaces].index = ifi->ifi_index;
+      ifaces[n_ifaces].running = (ifi->ifi_flags & IFF_RUNNING) != 0;
+      ifaces[n_ifaces].name[0] = '\0';
+
+      struct rtattr* rta;
+      int alen = IFLA_PAYLOAD(nlh);
+      for (rta = IFLA_RTA(ifi); RTA_OK(rta, alen); rta = RTA_NEXT(rta, alen)) {
+        if (rta->rta_type == IFLA_IFNAME) {
+          size_t nl = RTA_PAYLOAD(rta);
+          if (nl >= IFNAMSIZ) {
+            nl = IFNAMSIZ - 1;
+          }
+          memcpy(ifaces[n_ifaces].name, RTA_DATA(rta), nl);
+          ifaces[n_ifaces].name[nl] = '\0';
+          break;
+        }
+      }
+
+      if (ifaces[n_ifaces].name[0]) {
+        char path[300];
+        snprintf(path, sizeof(path), "/sys/class/net/%s/wireless", ifaces[n_ifaces].name);
+        ifaces[n_ifaces].is_wifi = (access(path, F_OK) == 0);
+        snprintf(path, sizeof(path), "/sys/class/net/%s/device", ifaces[n_ifaces].name);
+        ifaces[n_ifaces].is_physical = (access(path, F_OK) == 0);
+        n_ifaces++;
+      }
+    }
+  }
+
+  //--- Address dump ------------------------------------------------------------
+
+  struct {
+    struct nlmsghdr nlh;
+    struct ifaddrmsg ifa;
+  } addr_req = {.nlh = {.nlmsg_len = NLMSG_LENGTH(sizeof(struct ifaddrmsg)),
+                        .nlmsg_type = RTM_GETADDR,
+                        .nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP,
+                        .nlmsg_seq = 2},
+                .ifa = {.ifa_family = AF_UNSPEC}};
+
+  struct iovec addr_iov = {.iov_base = &addr_req, .iov_len = addr_req.nlh.nlmsg_len};
+  struct msghdr addr_msg = {
+      .msg_name = &kernel, .msg_namelen = sizeof(kernel), .msg_iov = &addr_iov, .msg_iovlen = 1};
+  if (sendmsg(fd, &addr_msg, 0) < 0) {
+    close(fd);
+    return false;
+  }
+
+  bool has_addr[32] = {false};
+
+  done = false;
+  while (!done) {
+    struct iovec iov = {.iov_base = buf, .iov_len = sizeof(buf)};
+    struct msghdr msg = {
+        .msg_name = &kernel, .msg_namelen = sizeof(kernel), .msg_iov = &iov, .msg_iovlen = 1};
+    ssize_t len = recvmsg(fd, &msg, 0);
+    if (len <= 0) {
+      break;
+    }
+
+    struct nlmsghdr* nlh;
+    for (nlh = (struct nlmsghdr*)buf; NLMSG_OK(nlh, len); nlh = NLMSG_NEXT(nlh, len)) {
+      if (nlh->nlmsg_type == NLMSG_DONE) {
+        done = true;
+        break;
+      }
+      if (nlh->nlmsg_type == NLMSG_ERROR) {
+        continue;
+      }
+      if (nlh->nlmsg_type != RTM_NEWADDR) {
+        continue;
+      }
+
+      struct ifaddrmsg* ifa = (struct ifaddrmsg*)NLMSG_DATA(nlh);
+      if (ifa->ifa_family != AF_INET) {
+        continue;
+      }
+
+      // Find matching interface
+      for (int i = 0; i < n_ifaces; i++) {
+        if (ifaces[i].index != (int)ifa->ifa_index) {
+          continue;
+        }
+
+        struct rtattr* rta;
+        int alen = IFA_PAYLOAD(nlh);
+        for (rta = IFA_RTA(ifa); RTA_OK(rta, alen); rta = RTA_NEXT(rta, alen)) {
+          if (rta->rta_type == IFA_LOCAL || rta->rta_type == IFA_ADDRESS) {
+            struct in_addr* addr = RTA_DATA(rta);
+            if (addr->s_addr != 0 && addr->s_addr != htonl(INADDR_LOOPBACK)) {
+              has_addr[i] = true;
+            }
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  close(fd);
+
+  for (int i = 0; i < n_ifaces; i++) {
+    if (!ifaces[i].running) {
+      continue;
+    }
+    if (ifaces[i].is_wifi) {
+      status->wifi_up = true;
+      if (has_addr[i]) {
+        status->wifi_conn = true;
+      }
+    } else if (ifaces[i].is_physical) {
+      status->lan_up = true;
+      if (has_addr[i]) {
+        status->lan_conn = true;
+      }
+    }
+  }
+
+  // Get WiFi SSID and signal via ioctl for connected WiFi interfaces.
+  for (int i = 0; i < n_ifaces; i++) {
+    if (ifaces[i].is_wifi && ifaces[i].running && has_addr[i]) {
+      if (status->ssid[0] == '\0') {
+        get_wifi_info_ioctl(ifaces[i].name, status);
+      }
+    }
+  }
+
+  return true;
+}
+
+#endif  // HAS_RTNETLINK
+
+static network_status_t get_network_status(network_widget_t* self, bool do_internet_poll) {
+  network_status_t status = {
+      .strength = -1,
+      .internet_status = INET_STAT_UNKNOWN,
+  };
+  bool got_status = false;
+
+#ifdef HAS_DBUS
+  if (!got_status) {
+    got_status = get_network_status_dbus(self, &status);
+  }
+#endif  // HAS_DBUS
+#if defined(HAS_RTNETLINK)
+  if (!got_status) {
+    got_status = get_network_status_rtnetlink(self, &status);
+  }
+#endif  // HAS_RTNETLINK
+
+  // Fallback: If connectivity is UNKNOWN but a device has IP config, determine internet
+  // connectivity via background worker thread.
+  if (status.internet_status == INET_STAT_UNKNOWN && (status.lan_conn || status.wifi_conn)) {
+    // We have a network connection, but we still don't know if it's full internet connectivity.
+    status.internet_status = INET_STAT_LIMITED;
+
+    // Start a HTTP polling thread if it has not already been started.
+    if (!self->thread_created) {
+      if (thrd_create(&self->check_thread, worker_thread, self) == thrd_success) {
+        self->thread_created = true;
+      }
+    }
+
+    if (self->thread_created) {
+      if (do_internet_poll) {
+        // Request from the thread to query the internet.
+        mtx_lock(&self->check_mtx);
+        self->query_pending = true;
+        cnd_signal(&self->check_cnd);
+        mtx_unlock(&self->check_mtx);
+      }
+
+      // Get the status, so far, from the thread.
+      enum internet_status_t r = (enum internet_status_t)atomic_load(&self->check_result);
+      if (r != INET_STAT_UNKNOWN) {
+        status.internet_status = (enum internet_status_t)r;
+      }
+    }
+  }
+
+  return status;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Interface implementation.
+//-------------------------------------------------------------------------------------------------
+
+static void network_widget_destroy(widget_t* base) {
+  network_widget_t* self = (network_widget_t*)base;
+  if (self == NULL) {
+    return;
+  }
+
+  // Terminate the thread, if any.
+  if (self->thread_created) {
+    mtx_lock(&self->check_mtx);
+    self->terminate_thread = true;
+    cnd_signal(&self->check_cnd);
+    mtx_unlock(&self->check_mtx);
+    thrd_join(self->check_thread, NULL);
+  }
+  cnd_destroy(&self->check_cnd);
+  mtx_destroy(&self->check_mtx);
+
+#ifdef HAS_DBUS
+  if (self->conn != NULL) {
+    dbus_connection_unref(self->conn);
+  }
+#endif
+
+  free(self);
+
+  LOG_INFO("network widget destroyed");
+}
+
+static bool network_widget_update(widget_t* base) {
+  network_widget_t* self = (network_widget_t*)base;
+  if (self == NULL) {
+    return false;
+  }
+
+  // Throttle polling to reduce system load (network status does not change that often).
+  uint64_t t = time_now_ms();
+  uint64_t dt = t - self->last_poll_time;
+  if (dt < POLL_INTERVAL_MS) {
+    return false;
+  }
+  self->last_poll_time = t;
+
+  // Use a longer poll interval for the full internet connectivity check.
+  dt = t - self->last_internet_poll_time;
+  bool do_internet_poll = (dt >= INTERNET_POLL_INTERVAL_MS);
+  if (do_internet_poll) {
+    self->last_internet_poll_time = t;
+  }
+
+  // Get the network status.
+  network_status_t status = get_network_status(self, do_internet_poll);
+
+  // Check if the network status has changed.
+  if (status.strength != self->status.strength ||
+      status.internet_status != self->status.internet_status ||
+      (strcmp(status.ssid, self->status.ssid) != 0) || status.lan_up != self->status.lan_up ||
+      status.wifi_up != self->status.wifi_up || status.lan_conn != self->status.lan_conn ||
+      status.wifi_conn != self->status.wifi_conn) {
+    self->status = status;
+    return true;
+  }
+
+  return false;
+}
+
+static void network_widget_draw(widget_t* base, image_t* img, int* right) {
+  network_widget_t* self = (network_widget_t*)base;
+  if (self == NULL || img == NULL || right == NULL) {
+    return;
+  }
+
+  // Generate a network status string.
+  // TODO(m): Make this more graphical.
+  const char* internet_str = " ";
+  switch (self->status.internet_status) {
+    case INET_STAT_NONE:
+    default:
+      break;
+    case INET_STAT_FULL:
+      internet_str = "✔";
+      break;
+    case INET_STAT_LIMITED:
+      internet_str = "↑";
+      break;
+    case INET_STAT_PORTAL:
+      internet_str = "P";
+      break;
+    case INET_STAT_UNKNOWN:
+      internet_str = "?";
+      break;
+  }
+
+  char net_str[128];
+  if (self->status.lan_conn) {
+    snprintf(net_str, sizeof(net_str), "LAN%s", internet_str);
+  } else if (self->status.wifi_conn) {
+    snprintf(net_str,
+             sizeof(net_str),
+             "%s %d%%%s",
+             self->status.ssid,
+             self->status.strength,
+             internet_str);
+  } else {
+    snprintf(net_str, sizeof(net_str), "(no network)");
+  }
+
+  // Draw the text right-aligned at the provided x position.
+  int x_pos = *right;
+  int y_pos = widget_text_base_y_pos((widget_t*)self, img);
+  text_renderer_draw_string(self->base.txt,
+                            img,
+                            net_str,
+                            x_pos,
+                            y_pos,
+                            self->base.cfg->color_fg,
+                            TEXT_ANCHOR_RIGHT,
+                            right,
+                            NULL);
+
+  // Adjust the new rightmost position.
+  *right -= WIDGET_SPACING;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
+widget_t* network_widget_create(const config_t* cfg, text_renderer_t* txt) {
+  network_widget_t* self = (network_widget_t*)malloc(sizeof(network_widget_t));
+  if (self == NULL) {
+    return NULL;
+  }
+  *self = (network_widget_t){.base = (widget_t){
+                                 .destroy = network_widget_destroy,
+                                 .update = network_widget_update,
+                                 .draw = network_widget_draw,
+                                 .cfg = cfg,
+                                 .txt = txt,
+                             }};
+
+#ifdef HAS_DBUS
+  self->conn = connect_system_bus();
+#endif
+
+  LOG_INFO("network widget created");
+
+  return (widget_t*)self;
+}

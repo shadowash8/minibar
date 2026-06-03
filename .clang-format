@@ -7,4 +7,5 @@ SortIncludes: true
 AccessModifierOffset: -2
 AllowShortFunctionsOnASingleLine: None
 BinPackArguments: false
+InsertBraces: true
 ...
