@@ -116,7 +116,7 @@ typedef struct {
 
   network_status_t status;
 
-  icon_t* wifi_icon;
+  icon_t* wifi_icon[4];
 } network_widget_t;
 
 //-------------------------------------------------------------------------------------------------
@@ -125,6 +125,7 @@ typedef struct {
 
 #define POLL_INTERVAL_MS 2000            // Poll interval (ms).
 #define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
+#define ICON_HEIGHT_PERCENT 66           // Height of icons (% of bar height).
 
 //------------------------------------------------------------------------------------------------
 // Remote host connectivity check thread.
@@ -931,12 +932,14 @@ static void network_widget_refresh_icons(network_widget_t* self, int img_height)
   }
 
   // Icon height, in pixels.
-  int icon_height = (img_height * 60 + 50) / 100;
+  int icon_height = (img_height * ICON_HEIGHT_PERCENT + 50) / 100;
 
   // Re-generate icons if necessary.
-  if (self->wifi_icon == NULL || self->wifi_icon->height != icon_height) {
-    icon_destroy(self->wifi_icon);
-    self->wifi_icon = make_wifi_icon(icon_height, icon_height);
+  for (int n = 0; n <= 3; ++n) {
+    if (self->wifi_icon[n] == NULL || self->wifi_icon[n]->height != icon_height) {
+      icon_destroy(self->wifi_icon[n]);
+      self->wifi_icon[n] = make_wifi_icon(icon_height, icon_height, n);
+    }
   }
 }
 
@@ -968,7 +971,9 @@ static void network_widget_destroy(widget_t* base) {
 #endif
 
   // Free icons.
-  icon_destroy(self->wifi_icon);
+  for (int n = 0; n <= 3; ++n) {
+    icon_destroy(self->wifi_icon[n]);
+  }
 
   free(self);
 
@@ -1021,55 +1026,57 @@ static void network_widget_draw(widget_t* base, image_t* img, int* right) {
   // Re-generate icons if necessary (typically done on first call).
   network_widget_refresh_icons(self, img->height);
 
-  // Generate a network status string.
-  // TODO(m): Make this more graphical.
-  const char* internet_str = " ";
+  // Pick a text color based on connectivity status.
+  // TODO(m): Make these colors configurable.
+  uint32_t color = self->base.cfg->color_fg;
+  uint32_t color_bg = gfx_mean_color(self->base.cfg->color_bg1, self->base.cfg->color_bg2);
   switch (self->status.internet_status) {
     case INET_STAT_NONE:
-    default:
-      break;
-    case INET_STAT_FULL:
-      internet_str = "✔";
+    case INET_STAT_UNKNOWN:
+      // Red:ish color.
+      color = gfx_mult_colors(color, 0xee8888ffU);
       break;
     case INET_STAT_LIMITED:
-      internet_str = "↑";
-      break;
     case INET_STAT_PORTAL:
-      internet_str = "P";
+      // Dim color.
+      color = gfx_mean_color(color, color_bg);
       break;
-    case INET_STAT_UNKNOWN:
-      internet_str = "?";
+    default:
+    case INET_STAT_FULL:
+      // Default (strong) color.
       break;
   }
 
   char net_str[128];
   icon_t* icon = NULL;
   if (self->status.lan_conn) {
-    snprintf(net_str, sizeof(net_str), "LAN%s", internet_str);
+    // TODO(m): We should have an icon here instead.
+    snprintf(net_str, sizeof(net_str), "LAN");
   } else if (self->status.wifi_conn) {
-    snprintf(net_str,
-             sizeof(net_str),
-             "%s %d%%%s",
-             self->status.ssid,
-             self->status.strength,
-             internet_str);
-    icon = self->wifi_icon;
+    snprintf(net_str, sizeof(net_str), "%s", self->status.ssid);
+
+    // Pick the icon based on the signal strength.
+    int num_bars;
+    if (self->status.strength <= 10) {
+      num_bars = 0;
+    } else if (self->status.strength <= 40) {
+      num_bars = 1;
+    } else if (self->status.strength <= 70) {
+      num_bars = 2;
+    } else {
+      num_bars = 3;
+    }
+    icon = self->wifi_icon[num_bars];
   } else {
+    // TODO(m): We should have an icon here instead.
     snprintf(net_str, sizeof(net_str), "(no network)");
   }
 
   // Draw the text right-aligned at the provided x position.
   int x_pos = *right;
   int y_pos = widget_text_base_y_pos((widget_t*)self, img);
-  text_renderer_draw_string(self->base.txt,
-                            img,
-                            net_str,
-                            x_pos,
-                            y_pos,
-                            self->base.cfg->color_fg,
-                            TEXT_ANCHOR_RIGHT,
-                            right,
-                            NULL);
+  text_renderer_draw_string(
+      self->base.txt, img, net_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, right, NULL);
 
   // Draw the icon.
   if (icon != NULL) {

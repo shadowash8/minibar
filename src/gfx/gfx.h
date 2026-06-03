@@ -35,6 +35,18 @@ static inline uint32_t gfx_mean_color(uint32_t color1, uint32_t color2) {
   return hi | lo;
 }
 
+/// @brief Calculate the product of two colors.
+/// @param color1 The first color.
+/// @param color2 The second color.
+/// @returns the component wise multiplication of the two colors.
+static inline uint32_t gfx_mult_colors(uint32_t color1, uint32_t color2) {
+  uint32_t c1 = (((color1 & 0x000000ffU) * (color2 & 0x000000ffU)) >> 8) & 0x000000ffU;
+  uint32_t c2 = (((color1 & 0x0000ff00U) * (color2 & 0x0000ff00U)) >> 16) & 0x0000ff00U;
+  uint32_t c3 = (((color1 & 0x00ff0000U) >> 16) * ((color2 & 0x00ff0000U) >> 8)) & 0x00ff0000U;
+  uint32_t c4 = (((color1 & 0xff000000U) >> 24) * ((color2 & 0xff000000U) >> 8)) & 0xff000000U;
+  return c1 | c2 | c3 | c4;
+}
+
 /// @brief Fill an image with a vertical gradient from top to bottom.
 /// @param img The target image.
 /// @param color1 Top color (in RGBA8888 format).

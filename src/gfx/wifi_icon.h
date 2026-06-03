@@ -25,7 +25,8 @@
 /// @brief Make a Wifi icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
+/// @param num_bars Number of bars (0-3).
 /// @returns an icon (or NULL on failure).
-icon_t* make_wifi_icon(int width, int height);
+icon_t* make_wifi_icon(int width, int height, int num_bars);
 
 #endif  // MINIBAR_GFX_WIFI_ICON_H_

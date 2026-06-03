@@ -31,6 +31,16 @@ static inline int iabs(int a) {
   return a < 0 ? -a : a;
 }
 
+static inline float clamp(float x) {
+  if (x < 0.0F) {
+    return 0.0F;
+  }
+  if (x > 1.0F) {
+    return 1.0F;
+  }
+  return x;
+}
+
 static inline float sdf_arc45(int x, int y, int cx, int cy, float arc_r) {
   // The arc center is in (cx, cy).
   const int dx = iabs(x - cx);
@@ -60,7 +70,7 @@ static inline float sdf_point(int x, int y, int px, int py) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-icon_t* make_wifi_icon(int width, int height) {
+icon_t* make_wifi_icon(int width, int height, int num_bars) {
   // Create the icon object.
   icon_t* icon = icon_create(width, height);
   if (icon == NULL) {
@@ -72,26 +82,44 @@ icon_t* make_wifi_icon(int width, int height) {
   const int cy = (height * 13) >> 4;
   const float r1 = 0.2F * (float)height;
   const float thickness = 0.05F * (float)height;
+  const float point_size_adjust = 0.02F * (float)height;
 
+  // Evaluate the shape for each pixel of the icon.
   for (int y = 0; y < height; ++y) {
     uint8_t* dst = &icon->pixels[y * width];
     for (int x = 0; x < width; ++x) {
-      // Calculate the minimum distance to the shape.
-      const float d_point = 0.7F * sdf_point(x, y, cx, cy);
-      const float d_arc1 = sdf_arc45(x, y, cx, cy, r1 * 1.1F);
-      const float d_arc2 = sdf_arc45(x, y, cx, cy, r1 * 2.1F);
-      const float d_arc3 = sdf_arc45(x, y, cx, cy, r1 * 3.1F);
-      const float d = fminf(fminf(d_point, d_arc1), fminf(d_arc2, d_arc3));
+      // Calculate the minimum distance to the different shape parts.
+      const float d_0 = sdf_point(x, y, cx, cy) - point_size_adjust;
+      const float d_1 = sdf_arc45(x, y, cx, cy, r1 * 1.1F);
+      const float d_2 = sdf_arc45(x, y, cx, cy, r1 * 2.1F);
+      const float d_3 = sdf_arc45(x, y, cx, cy, r1 * 3.1F);
 
-      // Convert the distance to a grey scale value, based on the shape thickness.
+      // Calculate the minimum distance to the bright and dim parts.
+      float d_bright = d_0;
+      float d_dim = 1.0e20F;
+      if (num_bars >= 1) {
+        d_bright = fminf(d_bright, d_1);
+      } else {
+        d_dim = fminf(d_dim, d_1);
+      }
+      if (num_bars >= 2) {
+        d_bright = fminf(d_bright, d_2);
+      } else {
+        d_dim = fminf(d_dim, d_2);
+      }
+      if (num_bars >= 3) {
+        d_bright = fminf(d_bright, d_3);
+      } else {
+        d_dim = fminf(d_dim, d_3);
+      }
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
       // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
       // different icon size.
-      float c = (thickness + 0.5F) - d;
-      if (c < 0.0F) {
-        c = 0.0F;
-      } else if (c > 1.0F) {
-        c = 1.0F;
-      }
+      const float c_bright = clamp((thickness + 0.5F) - d_bright);
+      const float c_dim = clamp((thickness + 0.5F) - d_dim);
+      const float c = clamp(c_bright + 0.4F * c_dim);
+
       *dst++ = (uint8_t)(255.0F * c);
     }
   }
