@@ -22,29 +22,8 @@
 
 #include <stdint.h>
 
+#include "icon.h"
 #include "image.h"
-
-/// @brief Fill an image with a vertical gradient from top to bottom.
-/// @param img The target image.
-/// @param color1 Top color in RGBA8888 format.
-/// @param color2 Bottom color in RGBA8888 format.
-void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2);
-
-/// @brief Draw a rectangle (one pixel wide border).
-/// @param x The x coordinate of the upper left corner.
-/// @param y The y coordinate of the upper left corner.
-/// @param width The width of the rectangle.
-/// @param height The height of the rectangle.
-/// @param color The color in RGBA8888 format.
-void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t color);
-
-/// @brief Fill a rectangle with a solid color.
-/// @param x The x coordinate of the upper left corner.
-/// @param y The y coordinate of the upper left corner.
-/// @param width The width of the rectangle.
-/// @param height The height of the rectangle.
-/// @param color The color in RGBA8888 format.
-void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t color);
 
 /// @brief Calculate the mean of two colors.
 /// @param color1 The first color.
@@ -55,5 +34,37 @@ static inline uint32_t gfx_mean_color(uint32_t color1, uint32_t color2) {
   uint32_t hi = (((color1 & 0xff00ff00U) >> 1) + ((color2 & 0xff00ff00U) >> 1)) & 0xff00ff00U;
   return hi | lo;
 }
+
+/// @brief Fill an image with a vertical gradient from top to bottom.
+/// @param img The target image.
+/// @param color1 Top color (in RGBA8888 format).
+/// @param color2 Bottom color (in RGBA8888 format).
+void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2);
+
+/// @brief Draw a rectangle (one pixel wide border).
+/// @param img The target image.
+/// @param x The x coordinate of the upper left corner.
+/// @param y The y coordinate of the upper left corner.
+/// @param width The width of the rectangle.
+/// @param height The height of the rectangle.
+/// @param color The color (in RGBA8888 format).
+void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t color);
+
+/// @brief Fill a rectangle with a solid color.
+/// @param img The target image.
+/// @param x The x coordinate of the upper left corner.
+/// @param y The y coordinate of the upper left corner.
+/// @param width The width of the rectangle.
+/// @param height The height of the rectangle.
+/// @param color The color (in RGBA8888 format).
+void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t color);
+
+/// @brief Draw a icon onto an image.
+/// @param img The target image.
+/// @param x The x coordinate of the upper left corner.
+/// @param y The y coordinate of the upper left corner.
+/// @param icon The icon to draw.
+/// @param color The color (in RGBA8888 format).
+void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t color);
 
 #endif  // MINIBAR_GFX_GFX_H_
