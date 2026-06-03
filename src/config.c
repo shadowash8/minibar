@@ -32,14 +32,17 @@
 #define LOG_ENABLE_DBG 0
 #include "log.h"
 
-static const char* DEFAULT_FONT = "DejaVu Sans";
-static const int DEFAULT_HEIGHT = 32;
-static const uint32_t DEFAULT_COLOR_BG1 = 0x111111ffU;
-static const uint32_t DEFAULT_COLOR_BG2 = 0x151515ffU;
-static const uint32_t DEFAULT_COLOR_FG = 0xeaeaeaffU;
-static const char* DEFAULT_DATE_FMT = "%Y-%m-%d %H:%M:%S";
-static const uint32_t DEFAULT_COLOR_CHARGING = 0x44ff44ffU;
-static const uint32_t DEFAULT_COLOR_LOW = 0xff8866ffU;
+static const char* DEFAULT_THEME_FONT = "DejaVu Sans";
+static const int DEFAULT_THEME_HEIGHT = 32;
+static const uint32_t DEFAULT_THEME_COLOR_BG1 = 0x111111ffU;
+static const uint32_t DEFAULT_THEME_COLOR_BG2 = 0x151515ffU;
+static const uint32_t DEFAULT_THEME_COLOR_FG = 0xeaeaeaffU;
+static const char* DEFAULT_CLOCK_DATE_FMT = "%Y-%m-%d %H:%M:%S";
+static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
+static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
+static const uint32_t DEFAULT_NETWORK_COLOR_NONE = 0x80a0b0ffU;
+static const uint32_t DEFAULT_NETWORK_COLOR_NO_INTERNET = 0xbb9980ffU;
+static const bool DEFAULT_NETWORK_SHOW_SSID = true;
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -159,14 +162,17 @@ config_t* config_load(const char* config_filename) {
     return NULL;
   }
   *self = (config_t){
-      .font = strdup(DEFAULT_FONT),
-      .height = DEFAULT_HEIGHT,
-      .color_bg1 = DEFAULT_COLOR_BG1,
-      .color_bg2 = DEFAULT_COLOR_BG2,
-      .color_fg = DEFAULT_COLOR_FG,
-      .date_fmt = strdup(DEFAULT_DATE_FMT),
-      .color_charging = DEFAULT_COLOR_CHARGING,
-      .color_low = DEFAULT_COLOR_LOW,
+      .theme_font = strdup(DEFAULT_THEME_FONT),
+      .theme_height = DEFAULT_THEME_HEIGHT,
+      .theme_color_bg1 = DEFAULT_THEME_COLOR_BG1,
+      .theme_color_bg2 = DEFAULT_THEME_COLOR_BG2,
+      .theme_color_fg = DEFAULT_THEME_COLOR_FG,
+      .clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT),
+      .battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING,
+      .battery_color_low = DEFAULT_BATTERY_COLOR_LOW,
+      .network_color_none = DEFAULT_NETWORK_COLOR_NONE,
+      .network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET,
+      .network_show_ssid = DEFAULT_NETWORK_SHOW_SSID,
   };
 
   // Load the config file.
@@ -183,23 +189,29 @@ config_t* config_load(const char* config_filename) {
       continue;
     }
     if (ini_is_key(ini, "theme.font")) {
-      free((void*)self->font);
-      self->font = strdup(ini_as_str(ini));
+      free((void*)self->theme_font);
+      self->theme_font = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "theme.height")) {
-      self->height = ini_as_int(ini);
+      self->theme_height = ini_as_int(ini);
     } else if (ini_is_key(ini, "theme.color_bg1")) {
-      self->color_bg1 = str_to_color(ini_as_str(ini));
+      self->theme_color_bg1 = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "theme.color_bg2")) {
-      self->color_bg2 = str_to_color(ini_as_str(ini));
+      self->theme_color_bg2 = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "theme.color_fg")) {
-      self->color_fg = str_to_color(ini_as_str(ini));
+      self->theme_color_fg = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "clock.date_fmt")) {
-      free((void*)self->date_fmt);
-      self->date_fmt = strdup(ini_as_str(ini));
+      free((void*)self->clock_date_fmt);
+      self->clock_date_fmt = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "battery.color_charging")) {
-      self->color_charging = str_to_color(ini_as_str(ini));
+      self->battery_color_charging = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "battery.color_low")) {
-      self->color_low = str_to_color(ini_as_str(ini));
+      self->battery_color_low = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "network.color_none")) {
+      self->network_color_none = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "network.color_no_internet")) {
+      self->network_color_no_internet = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "network.show_ssid")) {
+      self->network_show_ssid = ini_as_bool(ini);
     } else {
       LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
     }
@@ -215,7 +227,7 @@ void config_destroy(config_t* self) {
   if (self == NULL) {
     return;
   }
-  free((void*)self->font);
-  free((void*)self->date_fmt);
+  free((void*)self->theme_font);
+  free((void*)self->clock_date_fmt);
   free(self);
 }

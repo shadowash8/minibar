@@ -63,7 +63,7 @@ static bool clock_widget_update(widget_t* base) {
   time_t now = time(NULL);
   struct tm tm = *localtime(&now);
   char date_str[MAX_DATE_STR_LEN];
-  if (strftime(date_str, sizeof(date_str), self->base.cfg->date_fmt, &tm)) {
+  if (strftime(date_str, sizeof(date_str), self->base.cfg->clock_date_fmt, &tm)) {
     // Check if the string has changed and update the instance state.
     if (strcmp(date_str, self->date_str) != 0) {
       memcpy(self->date_str, date_str, MAX_DATE_STR_LEN);
@@ -88,7 +88,7 @@ static void clock_widget_draw(widget_t* base, image_t* img, int* right) {
                             self->date_str,
                             x_pos,
                             y_pos,
-                            self->base.cfg->color_fg,
+                            self->base.cfg->theme_color_fg,
                             TEXT_ANCHOR_CENTER,
                             NULL,
                             NULL);

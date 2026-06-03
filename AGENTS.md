@@ -28,3 +28,9 @@ Per-file debug logging is controlled by defining `LOG_ENABLE_DBG` before includi
   - `draw()` — paint the widget right-to-left into an image.
 - **Vendored libraries**: `tllist` (typed linked list, `third_party/tllist/`), `minitest` (unit test framework, `third_party/minitest/`).
 - **Tests**: run with `meson test` or `ninja -C build test`.
+- **Dependencies**: should be kept to a minimum.
+- **Philospohy**: Resource efficient (minimal CPU and memory overhead) and self contained.
+
+## Configuration
+
+minibar has a central configuration (config.c), with defaults that can be overridden by a user ini file (see config.md). The C implementation and config.md shall be kept in sync.

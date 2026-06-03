@@ -17,10 +17,20 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#ifndef MINIBAR_GFX_WIFI_ICON_H_
-#define MINIBAR_GFX_WIFI_ICON_H_
+#ifndef MINIBAR_GFX_NETOWRK_ICONS_H_
+#define MINIBAR_GFX_NETOWRK_ICONS_H_
+
+#include <stdbool.h>
 
 #include "icon.h"
+
+/// @brief Make a network icon.
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @param present True if the icon should show that a network device is present.
+/// @param connected True if the icon should show that the network is connected.
+/// @returns an icon (or NULL on failure).
+icon_t* make_network_icon(int width, int height, bool present, bool connected);
 
 /// @brief Make a Wifi icon.
 /// @param width Width of the icon (pixels).
@@ -29,4 +39,4 @@
 /// @returns an icon (or NULL on failure).
 icon_t* make_wifi_icon(int width, int height, int num_bars);
 
-#endif  // MINIBAR_GFX_WIFI_ICON_H_
+#endif  // MINIBAR_GFX_NETOWRK_ICONS_H_

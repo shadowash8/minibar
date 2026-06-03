@@ -65,7 +65,7 @@ void bar_refresh_font(bar_t* self) {
   if (font_size != self->font_size) {
     self->font_size = font_size;
     text_renderer_destroy(self->txt);
-    self->txt = text_renderer_create(self->cfg->font, self->font_size);
+    self->txt = text_renderer_create(self->cfg->theme_font, self->font_size);
     if (self->txt == NULL) {
       LOG_WARN("failed to create text renderer");
       return;
@@ -106,7 +106,7 @@ bar_t* bar_create(const config_t* cfg) {
 
   *self = (bar_t){
       .cfg = cfg,
-      .unscaled_height = cfg->height,
+      .unscaled_height = cfg->theme_height,
       .scale = -1,
       .width = -1,
       .height = -1,
@@ -183,7 +183,7 @@ void bar_draw(bar_t* self, image_t* img) {
   }
 
   // Clear the background.
-  gfx_fill_vertical_gradient(img, self->cfg->color_bg1, self->cfg->color_bg2);
+  gfx_fill_vertical_gradient(img, self->cfg->theme_color_bg1, self->cfg->theme_color_bg2);
 
   // Draw widgets.
   int right = self->width - WIDGET_SPACING;

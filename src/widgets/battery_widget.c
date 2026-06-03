@@ -165,7 +165,8 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t col
 
   // Draw a blink when charging.
   if (self->charge_blink_state) {
-    uint32_t col_bg = gfx_mean_color(self->base.cfg->color_bg1, self->base.cfg->color_bg2);
+    uint32_t col_bg =
+        gfx_mean_color(self->base.cfg->theme_color_bg1, self->base.cfg->theme_color_bg2);
     uint32_t col_blink = gfx_mean_color(col_bg, color);
     int blink_x1 = charge_x1 + charge_width;
     int blink_y1 = charge_y1;
@@ -207,7 +208,8 @@ static bool battery_widget_update(widget_t* base) {
   if (dt >= CHARGE_BLINK_INTERVAL_MS) {
     self->last_charge_blink_time = t;
   }
-  bool charge_blink_state = status.charging && (dt >= (CHARGE_BLINK_INTERVAL_MS / 2));
+  bool charge_blink_state =
+      status.charging && (status.percent < 100) && (dt >= (CHARGE_BLINK_INTERVAL_MS / 2));
 
   // Check if the battery status has changed.
   if (status.present != self->status.present || status.charging != self->status.charging ||
@@ -236,12 +238,12 @@ static void battery_widget_draw(widget_t* base, image_t* img, int* right) {
   snprintf(bat_str, sizeof(bat_str), "%3d%%", self->status.percent);
 
   // Select color based on status.
-  uint32_t color = self->base.cfg->color_fg;
+  uint32_t color = self->base.cfg->theme_color_fg;
   if (self->status.percent < PERCENT_LOW) {
-    color = self->base.cfg->color_low;
+    color = self->base.cfg->battery_color_low;
   }
   if (self->status.charging) {
-    color = self->base.cfg->color_charging;
+    color = self->base.cfg->battery_color_charging;
   }
 
   // Draw the text right-aligned at the provided x position.

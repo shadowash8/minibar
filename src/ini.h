@@ -77,4 +77,9 @@ int ini_as_int(const ini_t* self);
 /// @return the double value, or 0.0 on failure.
 double ini_as_double(const ini_t* self);
 
+/// @brief Converts the raw string value to a boolean.
+/// @param self Pointer to the INI object.
+/// @return true if the lower case representation of the string value is "true", "yes", "on" or "1".
+bool ini_as_bool(const ini_t* self);
+
 #endif  // MINIBAR_INI_H_

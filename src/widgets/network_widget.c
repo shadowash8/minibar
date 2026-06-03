@@ -68,7 +68,7 @@
 
 #include "../gfx/gfx.h"
 #include "../gfx/icon.h"
-#include "../gfx/wifi_icon.h"
+#include "../gfx/network_icons.h"
 #include "../time_utils.h"
 #include "version.h"
 
@@ -85,6 +85,16 @@ enum internet_status_t {
   INET_STAT_PORTAL,
   INET_STAT_UNKNOWN,
 };
+
+// Icons that we generate and use.
+#define ICON_NETWORK_NONE 0
+#define ICON_NETWORK_DISCONNECTED 1
+#define ICON_NETWORK_CONNECTED 2
+#define ICON_WIFI_STRENGTH_0 3
+#define ICON_WIFI_STRENGTH_1 4
+#define ICON_WIFI_STRENGTH_2 5
+#define ICON_WIFI_STRENGTH_3 6
+#define NUM_ICONS 7
 
 typedef struct {
   int strength;
@@ -111,21 +121,23 @@ typedef struct {
   bool terminate_thread;
   atomic_int check_result;
 
+  uint64_t update_call_count;
   uint64_t last_poll_time;
   uint64_t last_internet_poll_time;
 
   network_status_t status;
 
-  icon_t* wifi_icon[4];
+  icon_t* icons[NUM_ICONS];
 } network_widget_t;
 
 //-------------------------------------------------------------------------------------------------
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
+#define NO_THROTTLE_CALL_COUNT 50        // Number of initial calls when no throttling happens.
 #define POLL_INTERVAL_MS 2000            // Poll interval (ms).
 #define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
-#define ICON_HEIGHT_PERCENT 66           // Height of icons (% of bar height).
+#define ICON_HEIGHT_PERCENT 56           // Height of icons (% of bar height).
 
 //------------------------------------------------------------------------------------------------
 // Remote host connectivity check thread.
@@ -935,11 +947,32 @@ static void network_widget_refresh_icons(network_widget_t* self, int img_height)
   int icon_height = (img_height * ICON_HEIGHT_PERCENT + 50) / 100;
 
   // Re-generate icons if necessary.
-  for (int n = 0; n <= 3; ++n) {
-    if (self->wifi_icon[n] == NULL || self->wifi_icon[n]->height != icon_height) {
-      icon_destroy(self->wifi_icon[n]);
-      self->wifi_icon[n] = make_wifi_icon(icon_height, icon_height, n);
+  for (int n = 0; n < NUM_ICONS; ++n) {
+    if (self->icons[n] != NULL && self->icons[n]->height != icon_height) {
+      icon_destroy(self->icons[n]);
     }
+  }
+  if (self->icons[ICON_NETWORK_NONE] == NULL) {
+    self->icons[ICON_NETWORK_NONE] = make_network_icon(icon_height, icon_height, false, false);
+  }
+  if (self->icons[ICON_NETWORK_DISCONNECTED] == NULL) {
+    self->icons[ICON_NETWORK_DISCONNECTED] =
+        make_network_icon(icon_height, icon_height, true, false);
+  }
+  if (self->icons[ICON_NETWORK_CONNECTED] == NULL) {
+    self->icons[ICON_NETWORK_CONNECTED] = make_network_icon(icon_height, icon_height, true, true);
+  }
+  if (self->icons[ICON_WIFI_STRENGTH_0] == NULL) {
+    self->icons[ICON_WIFI_STRENGTH_0] = make_wifi_icon(icon_height, icon_height, 0);
+  }
+  if (self->icons[ICON_WIFI_STRENGTH_1] == NULL) {
+    self->icons[ICON_WIFI_STRENGTH_1] = make_wifi_icon(icon_height, icon_height, 1);
+  }
+  if (self->icons[ICON_WIFI_STRENGTH_2] == NULL) {
+    self->icons[ICON_WIFI_STRENGTH_2] = make_wifi_icon(icon_height, icon_height, 2);
+  }
+  if (self->icons[ICON_WIFI_STRENGTH_3] == NULL) {
+    self->icons[ICON_WIFI_STRENGTH_3] = make_wifi_icon(icon_height, icon_height, 3);
   }
 }
 
@@ -971,8 +1004,8 @@ static void network_widget_destroy(widget_t* base) {
 #endif
 
   // Free icons.
-  for (int n = 0; n <= 3; ++n) {
-    icon_destroy(self->wifi_icon[n]);
+  for (int n = 0; n < NUM_ICONS; ++n) {
+    icon_destroy(self->icons[n]);
   }
 
   free(self);
@@ -987,16 +1020,21 @@ static bool network_widget_update(widget_t* base) {
   }
 
   // Throttle polling to reduce system load (network status does not change that often).
+  // Special case: Don't throttle during the first few calls (in order to quickly stabilize on the
+  // the network status when we are starting fresh).
   uint64_t t = time_now_ms();
-  uint64_t dt = t - self->last_poll_time;
-  if (dt < POLL_INTERVAL_MS) {
-    return false;
+  ++self->update_call_count;
+  if (self->update_call_count > NO_THROTTLE_CALL_COUNT) {
+    uint64_t time_since_last_poll = t - self->last_poll_time;
+    if (time_since_last_poll < POLL_INTERVAL_MS) {
+      return false;
+    }
   }
   self->last_poll_time = t;
 
   // Use a longer poll interval for the full internet connectivity check.
-  dt = t - self->last_internet_poll_time;
-  bool do_internet_poll = (dt >= INTERNET_POLL_INTERVAL_MS);
+  uint64_t time_since_last_internet_poll = t - self->last_internet_poll_time;
+  bool do_internet_poll = (time_since_last_internet_poll >= INTERNET_POLL_INTERVAL_MS);
   if (do_internet_poll) {
     self->last_internet_poll_time = t;
   }
@@ -1027,19 +1065,15 @@ static void network_widget_draw(widget_t* base, image_t* img, int* right) {
   network_widget_refresh_icons(self, img->height);
 
   // Pick a text color based on connectivity status.
-  // TODO(m): Make these colors configurable.
-  uint32_t color = self->base.cfg->color_fg;
-  uint32_t color_bg = gfx_mean_color(self->base.cfg->color_bg1, self->base.cfg->color_bg2);
+  uint32_t color = self->base.cfg->theme_color_fg;
   switch (self->status.internet_status) {
     case INET_STAT_NONE:
     case INET_STAT_UNKNOWN:
-      // Red:ish color.
-      color = gfx_mult_colors(color, 0xee8888ffU);
+      color = self->base.cfg->network_color_none;
       break;
     case INET_STAT_LIMITED:
     case INET_STAT_PORTAL:
-      // Dim color.
-      color = gfx_mean_color(color, color_bg);
+      color = self->base.cfg->network_color_no_internet;
       break;
     default:
     case INET_STAT_FULL:
@@ -1048,42 +1082,53 @@ static void network_widget_draw(widget_t* base, image_t* img, int* right) {
   }
 
   char net_str[128];
+  net_str[0] = 0;
   icon_t* icon = NULL;
   if (self->status.lan_conn) {
-    // TODO(m): We should have an icon here instead.
-    snprintf(net_str, sizeof(net_str), "LAN");
-  } else if (self->status.wifi_conn) {
-    snprintf(net_str, sizeof(net_str), "%s", self->status.ssid);
-
-    // Pick the icon based on the signal strength.
-    int num_bars;
-    if (self->status.strength <= 10) {
-      num_bars = 0;
-    } else if (self->status.strength <= 40) {
-      num_bars = 1;
-    } else if (self->status.strength <= 70) {
-      num_bars = 2;
+    // Pick network icon based on the network status.
+    // TODO(m): We may need some more icons.
+    if (self->status.internet_status == INET_STAT_FULL ||
+        self->status.internet_status == INET_STAT_LIMITED ||
+        self->status.internet_status == INET_STAT_PORTAL) {
+      icon = self->icons[ICON_NETWORK_CONNECTED];
     } else {
-      num_bars = 3;
+      icon = self->icons[ICON_NETWORK_DISCONNECTED];
     }
-    icon = self->wifi_icon[num_bars];
+  } else if (self->status.wifi_conn) {
+    // Show the SSID name.
+    if (self->base.cfg->network_show_ssid) {
+      snprintf(net_str, sizeof(net_str), "%s", self->status.ssid);
+    }
+
+    // Pick the WiFi icon based on the signal strength.
+    if (self->status.strength <= 20) {
+      icon = self->icons[ICON_WIFI_STRENGTH_0];
+    } else if (self->status.strength <= 50) {
+      icon = self->icons[ICON_WIFI_STRENGTH_1];
+    } else if (self->status.strength <= 70) {
+      icon = self->icons[ICON_WIFI_STRENGTH_2];
+    } else {
+      icon = self->icons[ICON_WIFI_STRENGTH_3];
+    }
   } else {
-    // TODO(m): We should have an icon here instead.
-    snprintf(net_str, sizeof(net_str), "(no network)");
+    // Neither LAN nor WiFi connection, so no network.
+    icon = self->icons[ICON_NETWORK_NONE];
   }
 
   // Draw the text right-aligned at the provided x position.
-  int x_pos = *right;
-  int y_pos = widget_text_base_y_pos((widget_t*)self, img);
-  text_renderer_draw_string(
-      self->base.txt, img, net_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, right, NULL);
+  if (net_str[0] != 0) {
+    int x_pos = *right;
+    int y_pos = widget_text_base_y_pos((widget_t*)self, img);
+    text_renderer_draw_string(
+        self->base.txt, img, net_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, right, NULL);
+  }
 
-  // Draw the icon.
+  // Draw the icon to the left of the text.
   if (icon != NULL) {
-    int icon_x = *right - icon->width - 5;
-    int icon_y = (img->height - icon->height) / 2;
-    gfx_draw_icon(img, icon_x, icon_y, icon, self->base.cfg->color_fg);
-    *right = icon_x;
+    int x_pos = *right - icon->width - 5;
+    int y_pos = (img->height - icon->height) / 2;
+    gfx_draw_icon(img, x_pos, y_pos, icon, color);
+    *right = x_pos;
   }
 
   // Adjust the new rightmost position.

@@ -20,18 +20,24 @@
 #ifndef MINIBAR_CONFIG_H_
 #define MINIBAR_CONFIG_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /// @brief Application configuration.
+/// @note Colors are in RGBA8888 format.
 typedef struct {
-  const char* font;         ///< Font name or path ("theme.font").
-  int height;               ///< Bar height in pixels ("theme.height").
-  uint32_t color_bg1;       ///< Background gradient top color, RGBA8888 ("theme.color_bg1").
-  uint32_t color_bg2;       ///< Background gradient bottom color, RGBA8888 ("theme.color_bg2").
-  uint32_t color_fg;        ///< Foreground text color, RGBA8888 ("theme.color_fg").
-  const char* date_fmt;     ///< strftime format string for the clock ("clock.date_fmt").
-  uint32_t color_charging;  ///< Battery charging color, RGBA8888 ("battery.color_charging").
-  uint32_t color_low;       ///< Battery low color, RGBA8888 ("battery.color_low").
+  const char* theme_font;              ///< Font name or path ("theme.font").
+  int theme_height;                    ///< Bar height in pixels ("theme.height").
+  uint32_t theme_color_bg1;            ///< Background gradient top color ("theme.color_bg1").
+  uint32_t theme_color_bg2;            ///< Background gradient bottom color ("theme.color_bg2").
+  uint32_t theme_color_fg;             ///< Foreground text color ("theme.color_fg").
+  const char* clock_date_fmt;          ///< strftime format string for the clock ("clock.date_fmt").
+  uint32_t battery_color_charging;     ///< Battery charging color ("battery.color_charging").
+  uint32_t battery_color_low;          ///< Battery low color ("battery.color_low").
+  uint32_t network_color_none;         ///< Network not present color ("network.color_none").
+  uint32_t network_color_no_internet;  ///< Network connected but no internet color
+                                       ///< ("network.color_no_internet").
+  bool network_show_ssid;              ///< Show WiFi SSID ("network.show_ssid").
 } config_t;
 
 /// @brief Load configuration from a file.

@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "wifi_icon.h"
+#include "network_icons.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -27,11 +27,11 @@
 // Helpers for signed distance field (SDF) evaluation.
 //-------------------------------------------------------------------------------------------------
 
-static inline int iabs(int a) {
+static int iabs(int a) {
   return a < 0 ? -a : a;
 }
 
-static inline float clamp(float x) {
+static float clamp(float x) {
   if (x < 0.0F) {
     return 0.0F;
   }
@@ -41,7 +41,33 @@ static inline float clamp(float x) {
   return x;
 }
 
-static inline float sdf_arc45(int x, int y, int cx, int cy, float arc_r) {
+static float sdf_point(int x, int y, int px, int py) {
+  const int dx = x - px;
+  const int dy = y - py;
+  return sqrtf((float)(dx * dx + dy * dy));
+}
+
+static float sdf_box(int x, int y, float cx, float cy, float w, float h) {
+  const float qx = fabsf((float)x - cx) - w * 0.5F;
+  const float qy = fabsf((float)y - cy) - h * 0.5F;
+  const float ox = qx > 0.0F ? qx : 0.0F;
+  const float oy = qy > 0.0F ? qy : 0.0F;
+  return sqrtf(ox * ox + oy * oy);
+}
+
+static float sdf_line(int x, int y, float x1, float y1, float x2, float y2) {
+  const float px = (float)x - x1;
+  const float py = (float)y - y1;
+  const float dx = x2 - x1;
+  const float dy = y2 - y1;
+  const float t = (px * dx + py * dy) / (dx * dx + dy * dy);
+  const float tc = t < 0.0F ? 0.0F : (t > 1.0F ? 1.0F : t);
+  const float rx = px - tc * dx;
+  const float ry = py - tc * dy;
+  return sqrtf(rx * rx + ry * ry);
+}
+
+static float sdf_arc45(int x, int y, int cx, int cy, float arc_r) {
   // The arc center is in (cx, cy).
   const int dx = iabs(x - cx);
   const int dy = cy - y;
@@ -60,15 +86,80 @@ static inline float sdf_arc45(int x, int y, int cx, int cy, float arc_r) {
   return sqrtf(dxf * dxf + dyf * dyf);
 }
 
-static inline float sdf_point(int x, int y, int px, int py) {
-  const int dx = x - px;
-  const int dy = y - py;
-  return sqrtf((float)(dx * dx + dy * dy));
-}
-
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
+
+icon_t* make_network_icon(int width, int height, bool present, bool connected) {
+  // Create the icon object.
+  icon_t* icon = icon_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size.
+  const float box1_cx = 0.5F * (float)width;
+  const float box1_cy = 0.2F * (float)height;
+  const float box2_cx = 0.2F * (float)width;
+  const float box2_cy = 0.8F * (float)height;
+  const float box3_cx = 0.8F * (float)width;
+  const float box3_cy = 0.8F * (float)height;
+  const float box_w = 0.25F * (float)width;
+  const float box_h = 0.2F * (float)height;
+  const float line_y = 0.5F * (float)height;
+  const float thickness = 0.04F * (float)height;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts.
+      const float d_box1 = sdf_box(x, y, box1_cx, box1_cy, box_w, box_h);
+      const float d_box2 = sdf_box(x, y, box2_cx, box2_cy, box_w, box_h);
+      const float d_box3 = sdf_box(x, y, box3_cx, box3_cy, box_w, box_h);
+      const float d_line1 = sdf_line(x, y, 0.0F, line_y, (float)width, line_y);
+      const float d_line2 = sdf_line(x, y, box1_cx, box1_cy, box1_cx, line_y);
+      const float d_line3 = sdf_line(x, y, box2_cx, box2_cy, box2_cx, line_y);
+      const float d_line4 = sdf_line(x, y, box3_cx, box3_cy, box3_cx, line_y);
+
+      // Calculate the minimum distance to the bright and dim parts.
+      float d_bright = 1.0e20F;
+      float d_dim = 1.0e20F;
+      if (present) {
+        d_bright = d_line1;
+      } else {
+        d_bright = sdf_line(x, y, 0.0F, (float)height, (float)width, 0.0F);
+        d_dim = d_line1;
+      }
+      if (connected) {
+        d_bright = fminf(d_bright, d_box1);
+        d_bright = fminf(d_bright, d_box2);
+        d_bright = fminf(d_bright, d_box3);
+        d_bright = fminf(d_bright, d_line2);
+        d_bright = fminf(d_bright, d_line3);
+        d_bright = fminf(d_bright, d_line4);
+      } else {
+        d_dim = fminf(d_dim, d_box1);
+        d_dim = fminf(d_dim, d_box2);
+        d_dim = fminf(d_dim, d_box3);
+        d_dim = fminf(d_dim, d_line2);
+        d_dim = fminf(d_dim, d_line3);
+        d_dim = fminf(d_dim, d_line4);
+      }
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      const float c_bright = clamp((thickness + 0.5F) - d_bright);
+      const float c_dim = clamp((thickness + 0.5F) - d_dim);
+      const float c = clamp(c_bright + 0.4F * c_dim);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
 
 icon_t* make_wifi_icon(int width, int height, int num_bars) {
   // Create the icon object.

@@ -53,6 +53,23 @@ static bool is_whitespace(const char c) {
   return (ci > 0) && (ci <= 32);
 }
 
+static char to_lower(const char c) {
+  int ci = (int)(unsigned char)c;
+  if ((ci >= (int)'A') && (ci <= (int)'Z')) {
+    return (char)(ci - (int)'A' + (int)'a');
+  }
+  return c;
+}
+
+static bool str_equal_ignore_case(const char* a, const char* b) {
+  for (int k = 0; a[k] != 0; ++k) {
+    if (to_lower(a[k]) != to_lower(b[k])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -251,4 +268,15 @@ double ini_as_double(const ini_t* self) {
   double value = (double)atof(self->value);
   uselocale(old_locale);
   return value;
+}
+
+bool ini_as_bool(const ini_t* self) {
+  if (self == NULL) {
+    return 0;
+  }
+  if (str_equal_ignore_case(self->value, "true") || str_equal_ignore_case(self->value, "yes") ||
+      str_equal_ignore_case(self->value, "on") || str_equal_ignore_case(self->value, "1")) {
+    return true;
+  }
+  return false;
 }

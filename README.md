@@ -1,8 +1,7 @@
 # minibar
 
-A lightweight and minimalist status bar application for Wayland compositors
-implementing the layer-shell protocol (most wlroots-based compositors,
-including Sway, labwc, etc).
+A lightweight and minimalist status bar application for Wayland compositors implementing the
+layer-shell protocol (most wlroots-based compositors, including Sway, labwc, etc).
 
 ## Requirements
 
@@ -24,6 +23,10 @@ meson setup --buildtype=release build
 ninja -C build
 sudo ninja -C build install
 ```
+
+## Configuration
+
+See [config.md](config.md) for the configuration reference.
 
 ## License
 
