@@ -28,7 +28,7 @@
 #include <string.h>
 #endif  // __linux__
 
-#include "../gfx.h"
+#include "../gfx/gfx.h"
 #include "../time_utils.h"
 
 #define LOG_MODULE "battery_widget"

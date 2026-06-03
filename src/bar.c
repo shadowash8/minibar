@@ -24,7 +24,7 @@
 #include <stdlib.h>
 #include <time.h>
 
-#include "gfx.h"
+#include "gfx/gfx.h"
 #include "image.h"
 #include "text_renderer.h"
 

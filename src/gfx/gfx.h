@@ -17,12 +17,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#ifndef MINIBAR_GFX_H_
-#define MINIBAR_GFX_H_
+#ifndef MINIBAR_GFX_GFX_H_
+#define MINIBAR_GFX_GFX_H_
 
 #include <stdint.h>
 
-#include "image.h"
+#include "../image.h"
 
 /// @brief Fill an image with a vertical gradient from top to bottom.
 /// @param img The target image.
@@ -56,4 +56,4 @@ static inline uint32_t gfx_mean_color(uint32_t color1, uint32_t color2) {
   return hi | lo;
 }
 
-#endif  // MINIBAR_GFX_H_
+#endif  // MINIBAR_GFX_GFX_H_
