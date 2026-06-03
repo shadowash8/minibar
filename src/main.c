@@ -29,8 +29,8 @@
 #include <string.h>
 #include <unistd.h>
 
+#include <linux/input.h>
 #include <sys/signalfd.h>
-
 #include <wayland-client.h>
 
 #include <tllist.h>
@@ -57,9 +57,11 @@ static struct wl_registry* s_registry;
 static struct wl_compositor* s_compositor;
 static struct wl_shm* s_shm;
 static struct zwlr_layer_shell_v1* s_layer_shell;
+static struct zwlr_output_manager_v1* s_output_manager;
+static struct wl_seat* s_seat;
+static struct wl_pointer* s_pointer;
 
 static bool s_have_xrgb8888 = false;
-static struct zwlr_output_manager_v1* s_output_manager;
 
 typedef struct {
   struct wl_output* wl_output;
@@ -350,11 +352,6 @@ static void add_surface_to_output(output_t* output) {
 
   struct wl_surface* surf = wl_compositor_create_surface(s_compositor);
 
-  // Default input region is 'infinite', while we want it to be empty
-  struct wl_region* empty_region = wl_compositor_create_region(s_compositor);
-  wl_surface_set_input_region(surf, empty_region);
-  wl_region_destroy(empty_region);
-
   // Surface is fully opaque (i.e. non-transparent)
   struct wl_region* opaque_region = wl_compositor_create_region(s_compositor);
   wl_surface_set_opaque_region(surf, opaque_region);
@@ -516,6 +513,149 @@ static const struct zwlr_output_manager_v1_listener output_manager_listener = {
     .finished = &manager_handle_finished,
 };
 
+static void pointer_handle_enter(void* data,
+                                 struct wl_pointer* pointer,
+                                 uint32_t serial,
+                                 struct wl_surface* surface,
+                                 wl_fixed_t sx,
+                                 wl_fixed_t sy) {
+  LOG_DBG("pointer enter: %.1f, %.1f", wl_fixed_to_double(sx), wl_fixed_to_double(sy));
+}
+
+static void pointer_handle_leave(void* data,
+                                 struct wl_pointer* pointer,
+                                 uint32_t serial,
+                                 struct wl_surface* surface) {
+  LOG_DBG("pointer leave");
+}
+
+static void pointer_handle_motion(void* data,
+                                  struct wl_pointer* pointer,
+                                  uint32_t time,
+                                  wl_fixed_t sx,
+                                  wl_fixed_t sy) {
+  LOG_DBG("pointer motion: %.1f, %.1f", wl_fixed_to_double(sx), wl_fixed_to_double(sy));
+}
+
+static void pointer_handle_button(void* data,
+                                  struct wl_pointer* pointer,
+                                  uint32_t serial,
+                                  uint32_t time,
+                                  uint32_t button,
+                                  uint32_t state) {
+  LOG_DBG("pointer button: %d -> %d", button, state);
+  if (button == BTN_LEFT) {
+    if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
+      // Handle left press.
+      // ...
+    } else {
+      // Handle left release.
+      // ...
+    }
+  }
+}
+
+static void pointer_handle_axis(void* data,
+                                struct wl_pointer* pointer,
+                                uint32_t time,
+                                uint32_t axis,
+                                wl_fixed_t value) {
+  (void)data;
+  (void)pointer;
+  (void)time;
+  (void)axis;
+  (void)value;
+}
+
+static void pointer_handle_frame(void* data, struct wl_pointer* pointer) {
+  (void)data;
+  (void)pointer;
+}
+
+static void pointer_handle_axis_source(void* data,
+                                       struct wl_pointer* pointer,
+                                       uint32_t axis_source) {
+  (void)data;
+  (void)pointer;
+  (void)axis_source;
+}
+
+static void pointer_handle_axis_stop(void* data,
+                                     struct wl_pointer* pointer,
+                                     uint32_t time,
+                                     uint32_t axis) {
+  (void)data;
+  (void)pointer;
+  (void)time;
+  (void)axis;
+}
+
+static void pointer_handle_axis_discrete(void* data,
+                                         struct wl_pointer* pointer,
+                                         uint32_t axis,
+                                         int32_t discrete) {
+  (void)data;
+  (void)pointer;
+  (void)axis;
+  (void)discrete;
+}
+
+static void pointer_handle_axis_value120(void* data,
+                                         struct wl_pointer* pointer,
+                                         uint32_t axis,
+                                         int32_t value120) {
+  (void)data;
+  (void)pointer;
+  (void)axis;
+  (void)value120;
+}
+
+/* axis_relative_direction may be an uint32_t direction argument in some versions */
+static void pointer_handle_axis_relative_direction(void* data,
+                                                   struct wl_pointer* pointer,
+                                                   uint32_t axis,
+                                                   uint32_t direction) {
+  (void)data;
+  (void)pointer;
+  (void)axis;
+  (void)direction;
+}
+
+static const struct wl_pointer_listener pointer_listener = {
+    .enter = &pointer_handle_enter,
+    .leave = &pointer_handle_leave,
+    .motion = &pointer_handle_motion,
+    .button = &pointer_handle_button,
+    .axis = &pointer_handle_axis,
+    .axis_discrete = &pointer_handle_axis_discrete,
+    .axis_relative_direction = &pointer_handle_axis_relative_direction,
+    .axis_source = &pointer_handle_axis_source,
+    .axis_stop = &pointer_handle_axis_stop,
+    .axis_value120 = &pointer_handle_axis_value120,
+    .frame = &pointer_handle_frame,
+};
+
+static void seat_handle_capabilities(void* data, struct wl_seat* seat, uint32_t caps) {
+  if (caps & WL_SEAT_CAPABILITY_POINTER) {
+    s_pointer = wl_seat_get_pointer(seat);
+    wl_pointer_add_listener(s_pointer, &pointer_listener, data);
+  } else {
+    if (s_pointer) {
+      wl_pointer_destroy(s_pointer);
+      s_pointer = NULL;
+    }
+  }
+}
+
+static void seat_handle_name(void* data, struct wl_seat* seat, const char* name) {
+  LOG_INFO("seat name: %s", name);
+}
+
+static const struct wl_seat_listener seat_listener = {
+    .capabilities = &seat_handle_capabilities,
+    .name = &seat_handle_name,
+};
+
 static bool verify_iface_version(const char* iface, uint32_t version, uint32_t wanted) {
   if (version >= wanted) {
     return true;
@@ -587,6 +727,16 @@ static void handle_global(void* data,
     s_output_manager =
         wl_registry_bind(registry, name, &zwlr_output_manager_v1_interface, required);
     zwlr_output_manager_v1_add_listener(s_output_manager, &output_manager_listener, NULL);
+  }
+
+  else if (strcmp(interface, wl_seat_interface.name) == 0) {
+    const uint32_t required = 5;
+    if (!verify_iface_version(interface, version, required)) {
+      return;
+    }
+
+    s_seat = wl_registry_bind(registry, name, &wl_seat_interface, required);
+    wl_seat_add_listener(s_seat, &seat_listener, NULL);
   }
 }
 
@@ -740,6 +890,12 @@ out:
   tll_foreach(s_outputs, it) output_destroy(&it->item);
   tll_free(s_outputs);
 
+  if (s_pointer != NULL) {
+    wl_pointer_destroy(s_pointer);
+  }
+  if (s_seat != NULL) {
+    wl_seat_destroy(s_seat);
+  }
   if (s_layer_shell != NULL) {
     zwlr_layer_shell_v1_destroy(s_layer_shell);
   }
