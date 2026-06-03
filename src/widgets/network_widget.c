@@ -19,18 +19,6 @@
 
 #include "network_widget.h"
 
-#include <stddef.h>
-#include <stdlib.h>
-
-#include "widget.h"
-
-#include "../time_utils.h"
-#include "version.h"
-
-#define LOG_MODULE "network_widget"
-#define LOG_ENABLE_DBG 0
-#include "../log.h"
-
 #ifdef __linux__
 #define HAS_RTNETLINK
 #endif
@@ -78,6 +66,16 @@
 #define NM_CONNECTIVITY_FULL 4
 #endif  // HAS_DBUS
 
+#include "../gfx/gfx.h"
+#include "../gfx/icon.h"
+#include "../gfx/wifi_icon.h"
+#include "../time_utils.h"
+#include "version.h"
+
+#define LOG_MODULE "network_widget"
+#define LOG_ENABLE_DBG 0
+#include "../log.h"
+
 #define MAX_SSID_STR_LEN 33  // Including zero termination.
 
 enum internet_status_t {
@@ -117,6 +115,8 @@ typedef struct {
   uint64_t last_internet_poll_time;
 
   network_status_t status;
+
+  icon_t* wifi_icon;
 } network_widget_t;
 
 //-------------------------------------------------------------------------------------------------
@@ -866,6 +866,10 @@ static bool get_network_status_rtnetlink(network_widget_t* self, network_status_
 
 #endif  // HAS_RTNETLINK
 
+//-------------------------------------------------------------------------------------------------
+// Main network status provider entry point.
+//-------------------------------------------------------------------------------------------------
+
 static network_status_t get_network_status(network_widget_t* self, bool do_internet_poll) {
   network_status_t status = {
       .strength = -1,
@@ -885,7 +889,7 @@ static network_status_t get_network_status(network_widget_t* self, bool do_inter
 #endif  // HAS_RTNETLINK
 
   // Fallback: If connectivity is UNKNOWN but a device has IP config, determine internet
-  // connectivity via background worker thread.
+  // connectivity via a background worker thread that tries to access the internet.
   if (status.internet_status == INET_STAT_UNKNOWN && (status.lan_conn || status.wifi_conn)) {
     // We have a network connection, but we still don't know if it's full internet connectivity.
     status.internet_status = INET_STAT_LIMITED;
@@ -918,6 +922,25 @@ static network_status_t get_network_status(network_widget_t* self, bool do_inter
 }
 
 //-------------------------------------------------------------------------------------------------
+// Graphics rendering logic.
+//-------------------------------------------------------------------------------------------------
+
+static void network_widget_refresh_icons(network_widget_t* self, int img_height) {
+  if (self == NULL) {
+    return;
+  }
+
+  // Icon height, in pixels.
+  int icon_height = (img_height * 60 + 50) / 100;
+
+  // Re-generate icons if necessary.
+  if (self->wifi_icon == NULL || self->wifi_icon->height != icon_height) {
+    icon_destroy(self->wifi_icon);
+    self->wifi_icon = make_wifi_icon(icon_height, icon_height);
+  }
+}
+
+//-------------------------------------------------------------------------------------------------
 // Interface implementation.
 //-------------------------------------------------------------------------------------------------
 
@@ -943,6 +966,9 @@ static void network_widget_destroy(widget_t* base) {
     dbus_connection_unref(self->conn);
   }
 #endif
+
+  // Free icons.
+  icon_destroy(self->wifi_icon);
 
   free(self);
 
@@ -992,6 +1018,9 @@ static void network_widget_draw(widget_t* base, image_t* img, int* right) {
     return;
   }
 
+  // Re-generate icons if necessary (typically done on first call).
+  network_widget_refresh_icons(self, img->height);
+
   // Generate a network status string.
   // TODO(m): Make this more graphical.
   const char* internet_str = " ";
@@ -1014,6 +1043,7 @@ static void network_widget_draw(widget_t* base, image_t* img, int* right) {
   }
 
   char net_str[128];
+  icon_t* icon = NULL;
   if (self->status.lan_conn) {
     snprintf(net_str, sizeof(net_str), "LAN%s", internet_str);
   } else if (self->status.wifi_conn) {
@@ -1023,6 +1053,7 @@ static void network_widget_draw(widget_t* base, image_t* img, int* right) {
              self->status.ssid,
              self->status.strength,
              internet_str);
+    icon = self->wifi_icon;
   } else {
     snprintf(net_str, sizeof(net_str), "(no network)");
   }
@@ -1039,6 +1070,14 @@ static void network_widget_draw(widget_t* base, image_t* img, int* right) {
                             TEXT_ANCHOR_RIGHT,
                             right,
                             NULL);
+
+  // Draw the icon.
+  if (icon != NULL) {
+    int icon_x = *right - icon->width - 5;
+    int icon_y = (img->height - icon->height) / 2;
+    gfx_draw_icon(img, icon_x, icon_y, icon, self->base.cfg->color_fg);
+    *right = icon_x;
+  }
 
   // Adjust the new rightmost position.
   *right -= WIDGET_SPACING;
