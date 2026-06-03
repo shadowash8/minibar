@@ -33,6 +33,9 @@
 #include <emmintrin.h>
 #endif
 
+#include "gfx.h"
+#include "icon.h"
+
 #define LOG_MODULE "text"
 #define LOG_ENABLE_DBG 0
 #include "../log.h"
@@ -118,113 +121,6 @@ static glyph_cache_entry_t* glyph_cache_get(text_renderer_t* txt, uint32_t cp) {
           (size_t)shift_count * sizeof(glyph_cache_entry_t));
   txt->glyph_cache[0] = entry;
   return &txt->glyph_cache[0];
-}
-
-static void paint_glyph(image_t* img,
-                        const glyph_cache_entry_t* e,
-                        int x,
-                        int y,
-                        uint32_t r,
-                        uint32_t g,
-                        uint32_t b,
-                        uint32_t a) {
-  if (e->pixels == NULL || e->width == 0 || e->height == 0) {
-    // Empty glyph (e.g. whitespace).
-    return;
-  }
-
-  int glyph_x = x + e->bitmap_left;
-  int glyph_y = y - e->bitmap_top;
-
-  // Clip the glyph bounding box to the image rectangle so that the inner loops
-  // need no per-pixel bounds checks.
-  int row_start = glyph_y < 0 ? -glyph_y : 0;
-  int row_end = glyph_y + e->height > img->height ? img->height - glyph_y : e->height;
-  int col_start = glyph_x < 0 ? -glyph_x : 0;
-  int col_end = glyph_x + e->width > img->width ? img->width - glyph_x : e->width;
-  if (row_start >= row_end || col_start >= col_end) {
-    return;
-  }
-
-#if defined(__SSE2__)
-  // SSE2 fast path: used when the glyph is not horizontally clipped, allowing
-  // us to process all e->width pixels per row with 4-pixel SIMD vectors.
-  if (col_start == 0 && col_end == e->width) {
-    // [b, g, r, a, b, g, r, a] as uint16 — broadcast color to two pixel slots.
-    const __m128i color_v = _mm_set_epi16(
-        (short)a, (short)r, (short)g, (short)b, (short)a, (short)r, (short)g, (short)b);
-    const __m128i zero = _mm_setzero_si128();
-    const __m128i c255 = _mm_set1_epi16(255);
-    const int vec_end = e->width & ~3;  // largest multiple of 4 ≤ e->width
-
-    for (int row = row_start; row < row_end; ++row) {
-      const uint8_t* src = &e->pixels[row * e->width];
-      uint8_t* dst = &img->pixels[(glyph_y + row) * img->byte_stride + glyph_x * 4];
-
-      // 4-pixel SIMD loop.
-      for (int col = 0; col < vec_end; col += 4) {
-        // Load 4 glyph alpha bytes.
-        uint32_t alpha4;
-        memcpy(&alpha4, src + col, sizeof(alpha4));
-        __m128i src4 = _mm_cvtsi32_si128((int32_t)alpha4);
-
-        // Expand bytes to uint16: [w0, w1, w2, w3, 0, 0, 0, 0].
-        __m128i w8 = _mm_unpacklo_epi8(src4, zero);
-
-        // Replicate each weight across 4 channels (RGBA).
-        // [w0,w0,w1,w1, w2,w2,w3,w3] → [w0×4, w1×4] and [w2×4, w3×4].
-        __m128i wp = _mm_unpacklo_epi16(w8, w8);
-        __m128i w_lo = _mm_unpacklo_epi32(wp, wp);  // [w0,w0,w0,w0, w1,w1,w1,w1]
-        __m128i w_hi = _mm_unpackhi_epi32(wp, wp);  // [w2,w2,w2,w2, w3,w3,w3,w3]
-        __m128i iw_lo = _mm_sub_epi16(c255, w_lo);
-        __m128i iw_hi = _mm_sub_epi16(c255, w_hi);
-
-        // Load 4 destination pixels and expand to uint16.
-        __m128i dst4 = _mm_loadu_si128((const __m128i*)(dst + col * 4));
-        __m128i d_lo = _mm_unpacklo_epi8(dst4, zero);  // pixels 0,1
-        __m128i d_hi = _mm_unpackhi_epi8(dst4, zero);  // pixels 2,3
-
-        // Blend: (d * inv_w + color * w) >> 8.
-        // The sum fits in uint16 because inv_w + w = 255, so
-        // d*inv_w + color*w ≤ 255*255 = 65025 < 65536.
-        __m128i out_lo = _mm_srli_epi16(
-            _mm_add_epi16(_mm_mullo_epi16(d_lo, iw_lo), _mm_mullo_epi16(color_v, w_lo)), 8);
-        __m128i out_hi = _mm_srli_epi16(
-            _mm_add_epi16(_mm_mullo_epi16(d_hi, iw_hi), _mm_mullo_epi16(color_v, w_hi)), 8);
-
-        _mm_storeu_si128((__m128i*)(dst + col * 4), _mm_packus_epi16(out_lo, out_hi));
-      }
-
-      // Scalar tail for the remaining 0–3 pixels.
-      dst += vec_end * 4;
-      for (int col = vec_end; col < e->width; ++col) {
-        uint32_t w = (uint32_t)src[col];
-        uint32_t inv_w = 255U - w;
-        dst[0] = (uint8_t)(((uint32_t)dst[0] * inv_w + b * w) >> 8);
-        dst[1] = (uint8_t)(((uint32_t)dst[1] * inv_w + g * w) >> 8);
-        dst[2] = (uint8_t)(((uint32_t)dst[2] * inv_w + r * w) >> 8);
-        dst[3] = (uint8_t)(((uint32_t)dst[3] * inv_w + a * w) >> 8);
-        dst += 4;
-      }
-    }
-    return;
-  }
-#endif  // __SSE2__
-
-  // Scalar fallback (also handles horizontally-clipped glyphs).
-  for (int row = row_start; row < row_end; ++row) {
-    const uint8_t* src = &e->pixels[row * e->width];
-    uint8_t* dst = &img->pixels[(glyph_y + row) * img->byte_stride + (glyph_x + col_start) * 4];
-    for (int col = col_start; col < col_end; ++col) {
-      uint32_t w = (uint32_t)src[col];
-      uint32_t inv_w = 255U - w;
-      dst[0] = (uint8_t)(((uint32_t)dst[0] * inv_w + b * w) >> 8);
-      dst[1] = (uint8_t)(((uint32_t)dst[1] * inv_w + g * w) >> 8);
-      dst[2] = (uint8_t)(((uint32_t)dst[2] * inv_w + r * w) >> 8);
-      dst[3] = (uint8_t)(((uint32_t)dst[3] * inv_w + a * w) >> 8);
-      dst += 4;
-    }
-  }
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -526,16 +422,19 @@ void text_renderer_draw_string(text_renderer_t* self,
   }
 
   // Second pass: Render the string.
-  const uint32_t r = (color >> 24) & 255U;
-  const uint32_t g = (color >> 16) & 255U;
-  const uint32_t b = (color >> 8) & 255U;
-  const uint32_t a = (color >> 0) & 255U;
   int pen_x = adjusted_x;
   while (*str != '\0') {
     uint32_t cp = utf8_decode(&str);
     glyph_cache_entry_t* e = glyph_cache_get(self, cp);
     if (e != NULL) {
-      paint_glyph(img, e, pen_x, y, r, g, b, a);
+      // Wrap the glyph in an icon and draw it.
+      icon_t icon;
+      icon_wrap_memory(&icon, e->pixels, e->width, e->height);
+
+      const int glyph_x = pen_x + e->bitmap_left;
+      const int glyph_y = y - e->bitmap_top;
+      gfx_draw_icon(img, glyph_x, glyph_y, &icon, color);
+
       pen_x += e->advance;
     }
   }

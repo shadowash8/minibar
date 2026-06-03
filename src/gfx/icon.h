@@ -39,4 +39,24 @@ icon_t* icon_create(int width, int height);
 /// @param self The icon object.
 void icon_destroy(icon_t* self);
 
+/// @brief Initialize an icon object with caller owned memory.
+///
+/// Initialize an existing (but uninitialized) icon object. Both the icon object memory and the
+/// pixel memory is owned by the caller. Do NOT call `icon_destroy()` for icons initialized with
+/// this function.
+///
+/// The pixel memory must be at least `width * height` bytes, and follow the same alignment rules as
+/// the `icon_create()` function (i.e. rows must be packed, without any padding).
+///
+/// @param self The icon object to initialize.
+/// @param pixels Pointer to pixel data (gray8 format).
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @returns an icon (or NULL on failure).
+void inline icon_wrap_memory(icon_t* self, uint8_t* pixels, int width, int height) {
+  self->width = width;
+  self->height = height;
+  self->pixels = pixels;
+}
+
 #endif  // MINIBAR_GFX_ICON_H_

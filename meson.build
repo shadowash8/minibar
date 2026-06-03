@@ -142,6 +142,7 @@ benchmark_text_renderer = executable(
   'benchmark_text_renderer',
   ['test/benchmark_text_renderer.c',
    'src/gfx/text_renderer.c',
+   'src/gfx/gfx.c',
    'src/gfx/image.c',
    'src/log.c'],
   dependencies: [minitest, freetype])
@@ -151,6 +152,7 @@ test_text_renderer = executable(
   'test_text_renderer',
   ['test/test_text_renderer.c',
    'src/gfx/text_renderer.c',
+   'src/gfx/gfx.c',
    'src/gfx/image.c',
    'src/log.c'],
   dependencies: [minitest, freetype])

@@ -201,15 +201,12 @@ void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t colo
   const uint32_t b = (color >> 8) & 255U;
   const uint32_t a = (color >> 0) & 255U;
 
-  int glyph_x = x;
-  int glyph_y = y;
-
   // Clip the glyph bounding box to the image rectangle so that the inner loops
   // need no per-pixel bounds checks.
-  int row_start = glyph_y < 0 ? -glyph_y : 0;
-  int row_end = glyph_y + icon->height > img->height ? img->height - glyph_y : icon->height;
-  int col_start = glyph_x < 0 ? -glyph_x : 0;
-  int col_end = glyph_x + icon->width > img->width ? img->width - glyph_x : icon->width;
+  int row_start = y < 0 ? -y : 0;
+  int row_end = y + icon->height > img->height ? img->height - y : icon->height;
+  int col_start = x < 0 ? -x : 0;
+  int col_end = x + icon->width > img->width ? img->width - x : icon->width;
   if (row_start >= row_end || col_start >= col_end) {
     return;
   }
@@ -227,7 +224,7 @@ void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t colo
 
     for (int row = row_start; row < row_end; ++row) {
       const uint8_t* src = &icon->pixels[row * icon->width];
-      uint8_t* dst = &img->pixels[(glyph_y + row) * img->byte_stride + glyph_x * 4];
+      uint8_t* dst = &img->pixels[(y + row) * img->byte_stride + x * 4];
 
       // 4-pixel SIMD loop.
       for (int col = 0; col < vec_end; col += 4) {
@@ -282,7 +279,7 @@ void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t colo
   // Scalar fallback (also handles horizontally-clipped glyphs).
   for (int row = row_start; row < row_end; ++row) {
     const uint8_t* src = &icon->pixels[row * icon->width];
-    uint8_t* dst = &img->pixels[(glyph_y + row) * img->byte_stride + (glyph_x + col_start) * 4];
+    uint8_t* dst = &img->pixels[(y + row) * img->byte_stride + (x + col_start) * 4];
     for (int col = col_start; col < col_end; ++col) {
       uint32_t w = (uint32_t)src[col];
       uint32_t inv_w = 255U - w;
