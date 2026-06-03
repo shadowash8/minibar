@@ -17,12 +17,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "../src/text_renderer.h"
+#include "../src/gfx/text_renderer.h"
 
 #include <stddef.h>
 
 #include <minitest.h>
-#include "src/image.h"
+#include "src/gfx/image.h"
 
 BENCH_MAIN("text renderer") {
   BENCH_CASE("Draw string") {

@@ -17,8 +17,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#ifndef MINIBAR_TEXT_RENDERER_H_
-#define MINIBAR_TEXT_RENDERER_H_
+#ifndef MINIBAR_GFX_TEXT_RENDERER_H_
+#define MINIBAR_GFX_TEXT_RENDERER_H_
 
 #include <stdint.h>
 
@@ -68,4 +68,4 @@ void text_renderer_draw_string(text_renderer_t* self,
 /// @returns The font size in points.
 int text_renderer_font_size(text_renderer_t* self);
 
-#endif  // MINIBAR_TEXT_RENDERER_H_
+#endif  // MINIBAR_GFX_TEXT_RENDERER_H_

@@ -26,7 +26,7 @@
 
 #include <wayland-client.h>
 
-#include "image.h"
+#include "gfx/image.h"
 
 /// @brief A pool of shared memory buffers for Wayland rendering.
 typedef struct shm_pool_s shm_pool_t;

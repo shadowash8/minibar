@@ -23,7 +23,7 @@
 #include <stdbool.h>
 
 #include "config.h"
-#include "image.h"
+#include "gfx/image.h"
 
 struct bar_s;
 typedef struct bar_s bar_t;

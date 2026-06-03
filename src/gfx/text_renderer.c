@@ -35,7 +35,7 @@
 
 #define LOG_MODULE "text"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "../log.h"
 
 #define GLYPH_CACHE_SIZE 64
 

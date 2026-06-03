@@ -22,7 +22,7 @@
 
 #include <stdint.h>
 
-#include "../image.h"
+#include "image.h"
 
 /// @brief Fill an image with a vertical gradient from top to bottom.
 /// @param img The target image.

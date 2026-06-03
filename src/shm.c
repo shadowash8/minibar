@@ -31,7 +31,7 @@
 
 #include <tllist.h>
 
-#include "image.h"
+#include "gfx/image.h"
 
 #define LOG_MODULE "shm"
 #include "log.h"

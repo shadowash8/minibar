@@ -25,8 +25,7 @@
 #include <time.h>
 
 #include "gfx/gfx.h"
-#include "image.h"
-#include "text_renderer.h"
+#include "gfx/text_renderer.h"
 
 #include "widgets/battery_widget.h"
 #include "widgets/clock_widget.h"

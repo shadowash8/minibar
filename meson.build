@@ -111,12 +111,12 @@ executable(
     'src/config.c', 'src/config.h',
     'src/gfx/gfx.c', 'src/gfx/gfx.h',
     'src/gfx/icon.c', 'src/gfx/icon.h',
+    'src/gfx/image.c', 'src/gfx/image.h',
+    'src/gfx/text_renderer.c', 'src/gfx/text_renderer.h',
     'src/gfx/wifi_icon.c', 'src/gfx/wifi_icon.h',
-    'src/image.c', 'src/image.h',
     'src/ini.c', 'src/ini.h',
     'src/log.c', 'src/log.h',
     'src/shm.c', 'src/shm.h',
-    'src/text_renderer.c', 'src/text_renderer.h',
     'src/time_utils.h',
     'src/widgets/battery_widget.c', 'src/widgets/battery_widget.h',
     'src/widgets/clock_widget.c', 'src/widgets/clock_widget.h',
@@ -140,12 +140,18 @@ minitest = declare_dependency(
 
 benchmark_text_renderer = executable(
   'benchmark_text_renderer',
-  ['test/benchmark_text_renderer.c', 'src/text_renderer.c', 'src/image.c', 'src/log.c'],
+  ['test/benchmark_text_renderer.c',
+   'src/gfx/text_renderer.c',
+   'src/gfx/image.c',
+   'src/log.c'],
   dependencies: [minitest, freetype])
 test('benchmark text renderer', benchmark_text_renderer)
 
 test_text_renderer = executable(
   'test_text_renderer',
-  ['test/test_text_renderer.c', 'src/text_renderer.c', 'src/image.c', 'src/log.c'],
+  ['test/test_text_renderer.c',
+   'src/gfx/text_renderer.c',
+   'src/gfx/image.c',
+   'src/log.c'],
   dependencies: [minitest, freetype])
 test('test text renderer', test_text_renderer)

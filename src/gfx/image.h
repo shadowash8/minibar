@@ -17,8 +17,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#ifndef MINIBAR_IMAGE_H_
-#define MINIBAR_IMAGE_H_
+#ifndef MINIBAR_GFX_IMAGE_H_
+#define MINIBAR_GFX_IMAGE_H_
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -45,4 +45,4 @@ image_t* image_create(int width, int height, void* mem, int byte_stride);
 /// @param self The image to destroy.
 void image_destroy(image_t* self);
 
-#endif  // MINIBAR_IMAGE_H_
+#endif  // MINIBAR_GFX_IMAGE_H_

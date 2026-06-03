@@ -23,8 +23,8 @@
 #include <stdbool.h>
 
 #include "../config.h"
-#include "../image.h"
-#include "../text_renderer.h"
+#include "../gfx/image.h"
+#include "../gfx/text_renderer.h"
 
 /// @brief Horizontal spacing in pixels between adjacent widgets.
 #define WIDGET_SPACING 10
