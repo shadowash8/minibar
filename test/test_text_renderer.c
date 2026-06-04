@@ -18,7 +18,7 @@
 //-------------------------------------------------------------------------------------------------
 
 // Note: these tests require at least one of the fallback fonts to be installed on the system (e.g.
-// "DejaVu Sans"). They will fail if no font can be found.
+// "Noto Sans" or "DejaVu Sans"). They will fail if no font can be found.
 
 #include "../src/gfx/text_renderer.h"
 

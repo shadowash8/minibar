@@ -32,7 +32,7 @@
 #define LOG_ENABLE_DBG 0
 #include "log.h"
 
-static const char* DEFAULT_THEME_FONT = "DejaVu Sans";
+static const char* DEFAULT_THEME_FONT = "Noto Sans";
 static const int DEFAULT_THEME_HEIGHT = 32;
 static const uint32_t DEFAULT_THEME_COLOR_BG1 = 0x111111ffU;
 static const uint32_t DEFAULT_THEME_COLOR_BG2 = 0x151515ffU;

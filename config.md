@@ -37,7 +37,7 @@ is treated as **false**.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `font` | string | `DejaVu Sans` | Font family name or path to a font file used for all text in the bar. |
+| `font` | string | `Noto Sans` | Font family name or path to a font file used for all text in the bar. |
 | `height` | integer | `32` | Bar height in pixels. |
 | `color_bg1` | color | `111111ff` | Top color of the vertical background gradient. |
 | `color_bg2` | color | `151515ff` | Bottom color of the vertical background gradient. |

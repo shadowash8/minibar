@@ -134,9 +134,10 @@ static const char* const FONT_DIRS[] = {
 };
 
 static const char* const FALLBACK_FONTS[] = {
-    "DejaVu Sans",
     "Noto Sans",
+    "DejaVu Sans",
     "Liberation Sans",
+    "Ubuntu Sans",
     "FreeSans",
     "Droid Sans",
     NULL,
