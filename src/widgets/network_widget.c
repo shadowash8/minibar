@@ -68,7 +68,7 @@
 
 #include "../gfx/gfx.h"
 #include "../gfx/icon.h"
-#include "../gfx/network_icons.h"
+#include "../gfx/icon_makers.h"
 #include "../time_utils.h"
 #include "version.h"
 

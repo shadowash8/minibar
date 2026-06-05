@@ -17,8 +17,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#ifndef MINIBAR_GFX_NETOWRK_ICONS_H_
-#define MINIBAR_GFX_NETOWRK_ICONS_H_
+#ifndef MINIBAR_GFX_ICON_MAKERS_H_
+#define MINIBAR_GFX_ICON_MAKERS_H_
 
 #include <stdbool.h>
 
@@ -39,4 +39,4 @@ icon_t* make_network_icon(int width, int height, bool present, bool connected);
 /// @returns an icon (or NULL on failure).
 icon_t* make_wifi_icon(int width, int height, int num_bars);
 
-#endif  // MINIBAR_GFX_NETOWRK_ICONS_H_
+#endif  // MINIBAR_GFX_ICON_MAKERS_H_
