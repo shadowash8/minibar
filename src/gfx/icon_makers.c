@@ -86,6 +86,25 @@ static float sdf_arc45(int x, int y, int cx, int cy, float arc_r) {
   return sqrtf(dxf * dxf + dyf * dyf);
 }
 
+static float sdf_arc_inv45(int x, int y, int cx, int cy, float arc_r) {
+  // The arc center is in (cx, cy).
+  const int dx = iabs(x - cx);
+  const int dy = cy - y;
+
+  if (dx >= dy || dy > cy) {
+    // Distance to the circle.
+    const float r = sqrtf((float)(dx * dx + dy * dy));
+    return fabsf(r - arc_r);
+  }
+
+  // Distance to the edge point on the arc.
+  const float SQRT2_INV = 0.707106781186547524400844F;
+  const float e = SQRT2_INV * arc_r;
+  const float dxf = ((float)dx) - e;
+  const float dyf = ((float)dy) - e;
+  return sqrtf(dxf * dxf + dyf * dyf);
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -210,6 +229,44 @@ icon_t* make_wifi_icon(int width, int height, int num_bars) {
       const float c_bright = clamp((thickness + 0.5F) - d_bright);
       const float c_dim = clamp((thickness + 0.5F) - d_dim);
       const float c = clamp(c_bright + 0.4F * c_dim);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
+
+icon_t* make_power_icon(int width, int height) {
+  // Create the icon object.
+  icon_t* icon = icon_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size.
+  const int cx = width >> 1;
+  const int cy = (height * 9) >> 4;
+  const float r = 0.4F * (float)height;
+  const float line_y1 = (float)cy - r - 0.05F * (float)height;
+  const float line_y2 = (float)cy - 0.05F * (float)height;
+  const float thickness = 0.05F * (float)height;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts.
+      const float d_line = sdf_line(x, y, (float)cx, line_y1, (float)cx, line_y2);
+      const float d_circle = sdf_arc_inv45(x, y, (float)cx, (float)cy, r);
+
+      // Closest distance.
+      const float d = fminf(d_line, d_circle);
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      const float c = clamp((thickness + 0.5F) - d);
 
       *dst++ = (uint8_t)(255.0F * c);
     }

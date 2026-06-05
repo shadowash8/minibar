@@ -39,4 +39,10 @@ icon_t* make_network_icon(int width, int height, bool present, bool connected);
 /// @returns an icon (or NULL on failure).
 icon_t* make_wifi_icon(int width, int height, int num_bars);
 
+/// @brief Make a power icon.
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @returns an icon (or NULL on failure).
+icon_t* make_power_icon(int width, int height);
+
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_
