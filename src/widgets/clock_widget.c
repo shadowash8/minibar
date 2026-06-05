@@ -48,9 +48,9 @@ static void clock_widget_destroy(widget_t* base) {
     return;
   }
 
-  LOG_INFO("clock widget destroyed");
-
   free(self);
+
+  LOG_INFO("clock widget destroyed");
 }
 
 static bool clock_widget_update(widget_t* base) {

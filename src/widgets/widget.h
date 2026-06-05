@@ -26,9 +26,6 @@
 #include "../gfx/image.h"
 #include "../gfx/text_renderer.h"
 
-/// @brief Horizontal spacing in pixels between adjacent widgets.
-#define WIDGET_SPACING 10
-
 typedef struct widget_s widget_t;
 
 struct widget_s {

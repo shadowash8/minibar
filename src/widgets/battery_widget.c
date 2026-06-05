@@ -189,9 +189,9 @@ static void battery_widget_destroy(widget_t* base) {
     return;
   }
 
-  LOG_INFO("battery widget destroyed");
-
   free(self);
+
+  LOG_INFO("battery widget destroyed");
 }
 
 static bool battery_widget_update(widget_t* base) {

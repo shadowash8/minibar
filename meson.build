@@ -121,6 +121,7 @@ executable(
     'src/widgets/battery_widget.c', 'src/widgets/battery_widget.h',
     'src/widgets/clock_widget.c', 'src/widgets/clock_widget.h',
     'src/widgets/network_widget.c', 'src/widgets/network_widget.h',
+    'src/widgets/power_widget.c', 'src/widgets/power_widget.h',
     'src/widgets/widget.h',
     wl_proto_src + wl_proto_headers, version,
     dependencies: [freetype, wayland_client, tllist, math, dbus],

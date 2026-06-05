@@ -30,6 +30,7 @@
 #include "widgets/battery_widget.h"
 #include "widgets/clock_widget.h"
 #include "widgets/network_widget.h"
+#include "widgets/power_widget.h"
 
 #define LOG_MODULE "bar"
 #define LOG_ENABLE_DBG 0
@@ -42,11 +43,15 @@ struct bar_s {
   int width;             // Scaled bar width.
   int height;            // Scaled bar height.
   widget_t* clock;       // The clock widget.
+  widget_t* power;       // The power widget.
   widget_t* battery;     // The battery widget.
   widget_t* network;     // The network widget.
   text_renderer_t* txt;  // FreeType text renderer.
   int font_size;         // Size of the font.
 };
+
+/// @brief Horizontal spacing in pixels between adjacent widgets.
+#define WIDGET_SPACING 14
 
 //-------------------------------------------------------------------------------------------------
 // Private functions.
@@ -76,6 +81,11 @@ void bar_refresh_font(bar_t* self) {
       self->clock->destroy(self->clock);
     }
     self->clock = clock_widget_create(self->cfg, self->txt);
+
+    if (self->power != NULL) {
+      self->power->destroy(self->power);
+    }
+    self->power = power_widget_create(self->cfg, self->txt);
 
     if (self->battery != NULL) {
       self->battery->destroy(self->battery);
@@ -128,6 +138,9 @@ void bar_destroy(bar_t* self) {
   if (self->clock != NULL) {
     self->clock->destroy(self->clock);
   }
+  if (self->power != NULL) {
+    self->power->destroy(self->power);
+  }
   if (self->battery != NULL) {
     self->battery->destroy(self->battery);
   }
@@ -167,6 +180,9 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
   if (self->clock != NULL) {
     need_redraw |= self->clock->update(self->clock);
   }
+  if (self->power != NULL) {
+    need_redraw |= self->power->update(self->power);
+  }
   if (self->battery != NULL) {
     need_redraw |= self->battery->update(self->battery);
   }
@@ -193,6 +209,11 @@ void bar_draw(bar_t* self, image_t* img) {
 
   // Draw the rightmost widgets (right to left).
   int right = self->width - WIDGET_SPACING;
+  if (self->power != NULL) {
+    if (self->power->draw(self->power, img, &right)) {
+      right -= WIDGET_SPACING;
+    }
+  }
   if (self->battery != NULL) {
     if (self->battery->draw(self->battery, img, &right)) {
       right -= WIDGET_SPACING;
