@@ -46,7 +46,8 @@ struct widget_s {
   /// @param img The target image to paint to.
   /// @param[in,out] right On entry, the x coordinate of the right edge available for this widget.
   /// On exit, updated to the leftmost x coordinate consumed (for the next widget to the left).
-  void (*draw)(widget_t* self, image_t* img, int* right);
+  /// @returns true if the widget was drawn.
+  bool (*draw)(widget_t* self, image_t* img, int* right);
 
   const config_t* cfg;   ///< Shared application configuration.
   text_renderer_t* txt;  ///< Shared text renderer.

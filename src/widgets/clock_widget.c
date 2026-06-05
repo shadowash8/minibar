@@ -74,10 +74,10 @@ static bool clock_widget_update(widget_t* base) {
   return false;
 }
 
-static void clock_widget_draw(widget_t* base, image_t* img, int* right) {
+static bool clock_widget_draw(widget_t* base, image_t* img, int* right) {
   clock_widget_t* self = (clock_widget_t*)base;
   if (self == NULL) {
-    return;
+    return false;
   }
 
   // Draw the text at the center of the image.
@@ -95,6 +95,8 @@ static void clock_widget_draw(widget_t* base, image_t* img, int* right) {
 
   // The clock widget is not right-aligned, so we ignore the right argument.
   (void)right;
+
+  return true;
 }
 
 //-------------------------------------------------------------------------------------------------

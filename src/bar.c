@@ -185,15 +185,22 @@ void bar_draw(bar_t* self, image_t* img) {
   // Clear the background.
   gfx_fill_vertical_gradient(img, self->cfg->theme_color_bg1, self->cfg->theme_color_bg2);
 
-  // Draw widgets.
-  int right = self->width - WIDGET_SPACING;
+  // Draw the clock widget (centered).
   if (self->clock != NULL) {
-    self->clock->draw(self->clock, img, &right);
+    int dummy_right = 0;
+    self->clock->draw(self->clock, img, &dummy_right);
   }
+
+  // Draw the rightmost widgets (right to left).
+  int right = self->width - WIDGET_SPACING;
   if (self->battery != NULL) {
-    self->battery->draw(self->battery, img, &right);
+    if (self->battery->draw(self->battery, img, &right)) {
+      right -= WIDGET_SPACING;
+    }
   }
   if (self->network != NULL) {
-    self->network->draw(self->network, img, &right);
+    if (self->network->draw(self->network, img, &right)) {
+      right -= WIDGET_SPACING;
+    }
   }
 }

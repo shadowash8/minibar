@@ -1055,10 +1055,10 @@ static bool network_widget_update(widget_t* base) {
   return false;
 }
 
-static void network_widget_draw(widget_t* base, image_t* img, int* right) {
+static bool network_widget_draw(widget_t* base, image_t* img, int* right) {
   network_widget_t* self = (network_widget_t*)base;
   if (self == NULL || img == NULL || right == NULL) {
-    return;
+    return false;
   }
 
   // Re-generate icons if necessary (typically done on first call).
@@ -1131,8 +1131,7 @@ static void network_widget_draw(widget_t* base, image_t* img, int* right) {
     *right = x_pos;
   }
 
-  // Adjust the new rightmost position.
-  *right -= WIDGET_SPACING;
+  return true;
 }
 
 //-------------------------------------------------------------------------------------------------

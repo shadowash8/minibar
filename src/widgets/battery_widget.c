@@ -222,15 +222,15 @@ static bool battery_widget_update(widget_t* base) {
   return false;
 }
 
-static void battery_widget_draw(widget_t* base, image_t* img, int* right) {
+static bool battery_widget_draw(widget_t* base, image_t* img, int* right) {
   battery_widget_t* self = (battery_widget_t*)base;
   if (self == NULL || img == NULL || right == NULL) {
-    return;
+    return false;
   }
 
   // Don't draw the widget if the battery isn't present.
   if (!self->status.present) {
-    return;
+    return false;
   }
 
   // Generate a battery percentage string.
@@ -257,7 +257,8 @@ static void battery_widget_draw(widget_t* base, image_t* img, int* right) {
 
   // Draw a battery icon programatically.
   draw_battery_icon(self, img, color, right);
-  *right -= WIDGET_SPACING;
+
+  return true;
 }
 
 //-------------------------------------------------------------------------------------------------
