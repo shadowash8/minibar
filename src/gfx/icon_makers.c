@@ -189,7 +189,7 @@ icon_t* make_wifi_icon(int width, int height, int num_bars) {
 
   // Define shape parameters depending on the icon size.
   const int cx = width >> 1;
-  const int cy = (height * 13) >> 4;
+  const int cy = (height * 12) >> 4;
   const float r1 = 0.2F * (float)height;
   const float thickness = 0.05F * (float)height;
   const float point_size_adjust = 0.02F * (float)height;
@@ -246,7 +246,7 @@ icon_t* make_power_icon(int width, int height) {
 
   // Define shape parameters depending on the icon size.
   const int cx = width >> 1;
-  const int cy = (height * 9) >> 4;
+  const int cy = (height * 8) >> 4;
   const float r = 0.4F * (float)height;
   const float line_y1 = (float)cy - r - 0.05F * (float)height;
   const float line_y2 = (float)cy - 0.05F * (float)height;

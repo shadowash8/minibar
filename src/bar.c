@@ -50,8 +50,8 @@ struct bar_s {
   int font_size;         // Size of the font.
 };
 
-/// @brief Horizontal spacing in pixels between adjacent widgets.
-#define WIDGET_SPACING 14
+// Horizontal spacing between adjacent widgets, in percent of the bar height.
+#define WIDGET_SPACING_PERC 25
 
 //-------------------------------------------------------------------------------------------------
 // Private functions.
@@ -198,6 +198,9 @@ void bar_draw(bar_t* self, image_t* img) {
     return;
   }
 
+  // Calculate the widget spacing in pixels.
+  const int widget_spacing = (img->height * WIDGET_SPACING_PERC + 50) / 100;
+
   // Clear the background.
   gfx_fill_vertical_gradient(img, self->cfg->theme_color_bg1, self->cfg->theme_color_bg2);
 
@@ -208,20 +211,20 @@ void bar_draw(bar_t* self, image_t* img) {
   }
 
   // Draw the rightmost widgets (right to left).
-  int right = self->width - WIDGET_SPACING;
+  int right = self->width - widget_spacing;
   if (self->power != NULL) {
     if (self->power->draw(self->power, img, &right)) {
-      right -= WIDGET_SPACING;
+      right -= widget_spacing;
     }
   }
   if (self->battery != NULL) {
     if (self->battery->draw(self->battery, img, &right)) {
-      right -= WIDGET_SPACING;
+      right -= widget_spacing;
     }
   }
   if (self->network != NULL) {
     if (self->network->draw(self->network, img, &right)) {
-      right -= WIDGET_SPACING;
+      right -= widget_spacing;
     }
   }
 }

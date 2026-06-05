@@ -40,7 +40,7 @@ typedef struct {
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define ICON_HEIGHT_PERCENT 56  // Height of icons (% of bar height).
+#define ICON_HEIGHT_PERC 56  // Height of icons (% of bar height).
 
 //-------------------------------------------------------------------------------------------------
 // Graphics rendering logic.
@@ -52,7 +52,7 @@ static void power_widget_refresh_icons(power_widget_t* self, int img_height) {
   }
 
   // Icon height, in pixels.
-  int icon_height = (img_height * ICON_HEIGHT_PERCENT + 50) / 100;
+  int icon_height = (img_height * ICON_HEIGHT_PERC + 50) / 100;
 
   // Re-generate icons if necessary.
   if (self->icon != NULL && self->icon->height != icon_height) {
@@ -109,7 +109,6 @@ static bool power_widget_draw(widget_t* base, image_t* img, int* right) {
     gfx_draw_icon(img, x_pos, y_pos, self->icon, self->base.cfg->theme_color_fg);
     *right = x_pos;
   }
-
 
   return true;
 }

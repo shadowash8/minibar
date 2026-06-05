@@ -137,7 +137,8 @@ typedef struct {
 #define NO_THROTTLE_CALL_COUNT 50        // Number of initial calls when no throttling happens.
 #define POLL_INTERVAL_MS 2000            // Poll interval (ms).
 #define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
-#define ICON_HEIGHT_PERCENT 56           // Height of icons (% of bar height).
+#define ICON_HEIGHT_PERC 56              // Height of icons (% of bar height).
+#define ICON_SPACING_PERC 10             // Spacing between icon and text (% of the image height).
 
 //------------------------------------------------------------------------------------------------
 // Remote host connectivity check thread.
@@ -944,7 +945,7 @@ static void network_widget_refresh_icons(network_widget_t* self, int img_height)
   }
 
   // Icon height, in pixels.
-  int icon_height = (img_height * ICON_HEIGHT_PERCENT + 50) / 100;
+  int icon_height = (img_height * ICON_HEIGHT_PERC + 50) / 100;
 
   // Re-generate icons if necessary.
   for (int n = 0; n < NUM_ICONS; ++n) {
@@ -1121,11 +1122,13 @@ static bool network_widget_draw(widget_t* base, image_t* img, int* right) {
     int y_pos = widget_text_base_y_pos((widget_t*)self, img);
     text_renderer_draw_string(
         self->base.txt, img, net_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, right, NULL);
+
+    *right -= (ICON_SPACING_PERC * img->height + 50) / 100;
   }
 
   // Draw the icon to the left of the text.
   if (icon != NULL) {
-    int x_pos = *right - icon->width - 5;
+    int x_pos = *right - icon->width;
     int y_pos = (img->height - icon->height) / 2;
     gfx_draw_icon(img, x_pos, y_pos, icon, color);
     *right = x_pos;

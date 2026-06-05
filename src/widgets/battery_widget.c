@@ -61,9 +61,9 @@ typedef struct {
 //-------------------------------------------------------------------------------------------------
 
 #define PERCENT_LOW 20                 // Percentage below which the battery is considered low.
-#define ICON_SPACING 5                 // Spacing between icon and the text (pixels).
-#define ICON_HEIGHT_PERC 40            // Height of the icon, in percent of the image height.
-#define ICON_WIDTH_PERC 220            // Width of the icon, in percent of the icon height.
+#define ICON_SPACING_PERC 10           // Spacing between icon and text (% of the image height).
+#define ICON_HEIGHT_PERC 40            // Height of the icon (% of the image height).
+#define ICON_WIDTH_PERC 200            // Width of the icon (% of the icon height).
 #define CHARGE_BLINK_INTERVAL_MS 2500  // Icon blink period when charging (ms).
 
 //-------------------------------------------------------------------------------------------------
@@ -147,7 +147,7 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t col
   int body_width = full_width - top_width;
 
   // Body.
-  int body_x1 = *right - body_width;
+  int body_x1 = *right - full_width;
   int body_y1 = (img->height - body_height) / 2;
   gfx_draw_rect(img, body_x1, body_y1, body_width, body_height, color);
 
@@ -235,7 +235,7 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int* right) {
 
   // Generate a battery percentage string.
   char bat_str[128];
-  snprintf(bat_str, sizeof(bat_str), "%3d%%", self->status.percent);
+  snprintf(bat_str, sizeof(bat_str), "%d%%", self->status.percent);
 
   // Select color based on status.
   uint32_t color = self->base.cfg->theme_color_fg;
@@ -247,13 +247,15 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int* right) {
   }
 
   // Draw the text right-aligned at the provided x position.
-  int x_pos = *right;
-  int y_pos = widget_text_base_y_pos((widget_t*)self, img);
-  text_renderer_draw_string(
-      self->base.txt, img, bat_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, right, NULL);
+  if (self->base.cfg->battery_show_percent) {
+    int x_pos = *right;
+    int y_pos = widget_text_base_y_pos((widget_t*)self, img);
+    text_renderer_draw_string(
+        self->base.txt, img, bat_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, right, NULL);
 
-  // Adjust the new rightmost position.
-  *right -= ICON_SPACING;
+    // Adjust the new rightmost position.
+    *right -= (img->height * ICON_SPACING_PERC + 50) / 100;
+  }
 
   // Draw a battery icon programatically.
   draw_battery_icon(self, img, color, right);

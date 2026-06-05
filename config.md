@@ -55,6 +55,7 @@ is treated as **false**.
 |-----|------|---------|-------------|
 | `color_charging` | color | `44ff44ff` | Widget color when the battery is charging. |
 | `color_low` | color | `ff8866ff` | Widget color when the battery charge is low. |
+| `show_percent` | boolean | `true` | Show the battery charge percentage. |
 
 ### `[network]`
 
@@ -80,6 +81,7 @@ date_fmt      = %a %Y-%m-%d  %H:%M
 [battery]
 color_charging = 50fa7b
 color_low      = ff5555
+show_percent   = true
 
 [network]
 color_none         = 6272a4

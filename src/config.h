@@ -34,6 +34,7 @@ typedef struct {
   const char* clock_date_fmt;          ///< strftime format string for the clock ("clock.date_fmt").
   uint32_t battery_color_charging;     ///< Battery charging color ("battery.color_charging").
   uint32_t battery_color_low;          ///< Battery low color ("battery.color_low").
+  bool battery_show_percent;           ///< Show battery charge percentage ("battery.show_percent").
   uint32_t network_color_none;         ///< Network not present color ("network.color_none").
   uint32_t network_color_no_internet;  ///< Network connected but no internet color
                                        ///< ("network.color_no_internet").

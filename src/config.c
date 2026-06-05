@@ -40,6 +40,7 @@ static const uint32_t DEFAULT_THEME_COLOR_FG = 0xeaeaeaffU;
 static const char* DEFAULT_CLOCK_DATE_FMT = "%Y-%m-%d %H:%M:%S";
 static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
 static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
+static const bool DEFAULT_BATTERY_SHOW_PERCENT = true;
 static const uint32_t DEFAULT_NETWORK_COLOR_NONE = 0x80a0b0ffU;
 static const uint32_t DEFAULT_NETWORK_COLOR_NO_INTERNET = 0xbb9980ffU;
 static const bool DEFAULT_NETWORK_SHOW_SSID = true;
@@ -170,6 +171,7 @@ config_t* config_load(const char* config_filename) {
       .clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT),
       .battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING,
       .battery_color_low = DEFAULT_BATTERY_COLOR_LOW,
+      .battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT,
       .network_color_none = DEFAULT_NETWORK_COLOR_NONE,
       .network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET,
       .network_show_ssid = DEFAULT_NETWORK_SHOW_SSID,
@@ -206,6 +208,8 @@ config_t* config_load(const char* config_filename) {
       self->battery_color_charging = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "battery.color_low")) {
       self->battery_color_low = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "battery.show_percent")) {
+      self->battery_show_percent = ini_as_bool(ini);
     } else if (ini_is_key(ini, "network.color_none")) {
       self->network_color_none = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "network.color_no_internet")) {
