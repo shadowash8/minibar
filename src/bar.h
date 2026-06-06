@@ -25,6 +25,13 @@
 #include "config.h"
 #include "gfx/image.h"
 
+enum mouse_button_t {
+  MOUSE_BTN_LEFT = 0,
+  MOUSE_BTN_RIGHT = 1,
+  MOUSE_BTN_MIDDLE = 2,
+  MOUSE_BTN_OTHER = 3,
+};
+
 struct bar_s;
 typedef struct bar_s bar_t;
 
@@ -42,6 +49,13 @@ void bar_destroy(bar_t* self);
 /// @returns The bar height in pixels, before output scaling is applied.
 int bar_unscaled_height(bar_t* self);
 
+/// @brief Check if we're animating/focused.
+///
+/// The purpose of this method is to prevent frame rate throttling so that interactive and animated
+/// UI elements are responsive.
+/// @returns true if the bar may need to be repainted at full frame rate.
+bool bar_is_animating(bar_t* self);
+
 /// @brief Check whether any widget state has changed and a redraw is needed.
 ///
 /// Updates internal widget state and detects dimension/scale changes.
@@ -57,5 +71,25 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale);
 /// @param self The bar instance.
 /// @param img The target image to draw into.
 void bar_draw(bar_t* self, image_t* img);
+
+/// @brief Called when the pointer enters the bar surface.
+/// @param self The bar instance.
+void bar_pointer_enter(bar_t* self);
+
+/// @brief Called when the pointer leaves the bar surface.
+/// @param self The bar instance.
+void bar_pointer_leave(bar_t* self);
+
+/// @brief Called when the pointer moves over the bar surface.
+/// @param self The bar instance.
+/// @param x Pointer x-coordinate relative to the surface.
+/// @param y Pointer y-coordinate relative to the surface.
+void bar_pointer_move(bar_t* self, int x, int y);
+
+/// @brief Called when a mouse button is pressed or released on the bar surface.
+/// @param self The bar instance.
+/// @param button The mouse button id.
+/// @param press true for press, false for release.
+void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
 
 #endif  // MINIBAR_BAR_H_

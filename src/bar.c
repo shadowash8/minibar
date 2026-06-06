@@ -47,10 +47,15 @@ struct bar_s {
   widget_t* widgets[NUM_WIDGETS];  // All widgets.
   text_renderer_t* txt;            // FreeType text renderer.
   int font_size;                   // Size of the font.
+
+  bool focused;
+  int mouse_x;
+  int mouse_y;
+  bool got_mouse_event;
 };
 
 // Horizontal spacing between adjacent widgets, in percent of the bar height.
-#define WIDGET_SPACING_PERC 25
+#define WIDGET_SPACING_PERC 50
 
 //-------------------------------------------------------------------------------------------------
 // Private functions.
@@ -145,6 +150,15 @@ int bar_unscaled_height(bar_t* self) {
   return self->unscaled_height;
 }
 
+bool bar_is_animating(bar_t* self) {
+  if (self == NULL) {
+    return false;
+  }
+
+  // TODO(m): If we add animations we should also return true if any animations are still active.
+  return (self->focused || self->got_mouse_event);
+}
+
 bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
   if (self == NULL) {
     return false;
@@ -168,6 +182,12 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
     }
   }
 
+  // If we had a mouse event we may need to redraw.
+  if (self->got_mouse_event) {
+    need_redraw = true;
+    self->got_mouse_event = false;
+  }
+
   return need_redraw;
 }
 
@@ -182,7 +202,20 @@ void bar_draw(bar_t* self, image_t* img) {
   // Clear the background.
   gfx_fill_vertical_gradient(img, self->cfg->theme_color_bg1, self->cfg->theme_color_bg2);
 
-  // TODO(m): Draw highlights.
+  // Draw focus highlights.
+  // TODO(m): Add animation and rounded corners.
+  if (self->focused) {
+    for (int k = 0; k < NUM_WIDGETS; ++k) {
+      widget_t* widget = self->widgets[k];
+      if (widget == NULL || !widget->clickable) {
+        continue;
+      }
+      if (widget->x1 <= self->mouse_x && self->mouse_x < widget->x2) {
+        const uint32_t color = self->cfg->theme_color_focus;
+        gfx_fill_rect(img, widget->x1, 0, widget->x2 - widget->x1, self->height, color);
+      }
+    }
+  }
 
   // Draw the centered widgets.
   {
@@ -208,4 +241,37 @@ void bar_draw(bar_t* self, image_t* img) {
       }
     }
   }
+}
+
+void bar_pointer_enter(bar_t* self) {
+  if (self == NULL) {
+    return;
+  }
+  self->focused = true;
+  self->got_mouse_event = true;
+}
+
+void bar_pointer_leave(bar_t* self) {
+  if (self == NULL) {
+    return;
+  }
+  self->focused = false;
+  self->got_mouse_event = true;
+}
+
+void bar_pointer_move(bar_t* self, int x, int y) {
+  if (self == NULL) {
+    return;
+  }
+  self->mouse_x = x;
+  self->mouse_y = y;
+  self->got_mouse_event = true;
+}
+
+void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
+  if (self == NULL) {
+    return;
+  }
+  // TODO(m): Implement me!
+  self->got_mouse_event = true;
 }

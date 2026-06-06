@@ -97,6 +97,8 @@ typedef struct {
 
 static tll(output_t) s_outputs;
 
+output_t* s_focused_output;
+
 static output_t* get_primary_output(void) {
   tll_foreach(s_outputs, it) {
     if (it->item.is_primary) {
@@ -139,8 +141,11 @@ static void render(output_t* output) {
 
   // Throttle calls to bar_check_dirty() using clock_gettime(CLOCK_MONOTONIC) and a threshold of how
   // long we should at least wait before calling it.
+  // Special case: We don't throttle the refresh rate if we have mouse focus.
+  // TODO(m): We should skip throttling as long as focus/animations are ongoing.
   const uint64_t now = time_now_ms();
-  const bool do_redraw = ((now - output->last_render_ms) >= MIN_RENDER_INTERVAL_MS);
+  const bool do_redraw = ((now - output->last_render_ms) >= MIN_RENDER_INTERVAL_MS) ||
+                         (output == s_focused_output) || bar_is_animating(output->bar);
   if (do_redraw) {
     output->last_render_ms = now;
   }
@@ -238,6 +243,10 @@ static const struct zwlr_layer_surface_v1_listener layer_surface_listener = {
 };
 
 static void output_destroy(output_t* output) {
+  if (s_focused_output == output) {
+    s_focused_output = NULL;
+  }
+
   output_layer_destroy(output);
 
   if (output->wl_output != NULL) {
@@ -513,6 +522,15 @@ static const struct zwlr_output_manager_v1_listener output_manager_listener = {
     .finished = &manager_handle_finished,
 };
 
+static output_t* output_for_surface(struct wl_surface* surface) {
+  tll_foreach(s_outputs, it) {
+    if (it->item.surf == surface) {
+      return &it->item;
+    }
+  }
+  return NULL;
+}
+
 static void pointer_handle_enter(void* data,
                                  struct wl_pointer* pointer,
                                  uint32_t serial,
@@ -520,6 +538,14 @@ static void pointer_handle_enter(void* data,
                                  wl_fixed_t sx,
                                  wl_fixed_t sy) {
   LOG_DBG("pointer enter: %.1f, %.1f", wl_fixed_to_double(sx), wl_fixed_to_double(sy));
+  output_t* output = output_for_surface(surface);
+  if (output != NULL) {
+    s_focused_output = output;
+    bar_pointer_enter(s_focused_output->bar);
+    bar_pointer_move(s_focused_output->bar,
+                     (int)(wl_fixed_to_double(sx) + 0.5),
+                     (int)(wl_fixed_to_double(sy) + 0.5));
+  }
 }
 
 static void pointer_handle_leave(void* data,
@@ -527,6 +553,10 @@ static void pointer_handle_leave(void* data,
                                  uint32_t serial,
                                  struct wl_surface* surface) {
   LOG_DBG("pointer leave");
+  if (s_focused_output != NULL) {
+    bar_pointer_leave(s_focused_output->bar);
+  }
+  s_focused_output = NULL;
 }
 
 static void pointer_handle_motion(void* data,
@@ -535,6 +565,11 @@ static void pointer_handle_motion(void* data,
                                   wl_fixed_t sx,
                                   wl_fixed_t sy) {
   LOG_DBG("pointer motion: %.1f, %.1f", wl_fixed_to_double(sx), wl_fixed_to_double(sy));
+  if (s_focused_output != NULL) {
+    bar_pointer_move(s_focused_output->bar,
+                     (int)(wl_fixed_to_double(sx) + 0.5),
+                     (int)(wl_fixed_to_double(sy) + 0.5));
+  }
 }
 
 static void pointer_handle_button(void* data,
@@ -544,14 +579,19 @@ static void pointer_handle_button(void* data,
                                   uint32_t button,
                                   uint32_t state) {
   LOG_DBG("pointer button: %d -> %d", button, state);
-  if (button == BTN_LEFT) {
-    if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
-      // Handle left press.
-      // ...
+  if (s_focused_output != NULL) {
+    enum mouse_button_t button_id = MOUSE_BTN_LEFT;
+    if (button == BTN_LEFT) {
+      button_id = MOUSE_BTN_LEFT;
+    } else if (button == BTN_RIGHT) {
+      button_id = MOUSE_BTN_RIGHT;
+    } else if (button == BTN_MIDDLE) {
+      button_id = MOUSE_BTN_MIDDLE;
     } else {
-      // Handle left release.
-      // ...
+      button_id = MOUSE_BTN_OTHER;
     }
+    bool press = (state == WL_POINTER_BUTTON_STATE_PRESSED);
+    bar_pointer_click(s_focused_output->bar, button_id, press);
   }
 }
 

@@ -110,6 +110,9 @@ static bool power_widget_draw(widget_t* base, image_t* img, int x_pos) {
   // Update the visual leftmost position of the widget.
   self->base.x1 = x_pos;
 
+  // This widget is clickable.
+  self->base.clickable = true;
+
   return true;
 }
 

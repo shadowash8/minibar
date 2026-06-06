@@ -37,6 +37,7 @@ static const int DEFAULT_THEME_HEIGHT = 32;
 static const uint32_t DEFAULT_THEME_COLOR_BG1 = 0x111111ffU;
 static const uint32_t DEFAULT_THEME_COLOR_BG2 = 0x151515ffU;
 static const uint32_t DEFAULT_THEME_COLOR_FG = 0xeaeaeaffU;
+static const uint32_t DEFAULT_THEME_COLOR_FOCUS = 0x383838ffU;
 static const char* DEFAULT_CLOCK_DATE_FMT = "%Y-%m-%d %H:%M:%S";
 static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
 static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
@@ -168,6 +169,7 @@ config_t* config_load(const char* config_filename) {
       .theme_color_bg1 = DEFAULT_THEME_COLOR_BG1,
       .theme_color_bg2 = DEFAULT_THEME_COLOR_BG2,
       .theme_color_fg = DEFAULT_THEME_COLOR_FG,
+      .theme_color_focus = DEFAULT_THEME_COLOR_FOCUS,
       .clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT),
       .battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING,
       .battery_color_low = DEFAULT_BATTERY_COLOR_LOW,
@@ -201,6 +203,8 @@ config_t* config_load(const char* config_filename) {
       self->theme_color_bg2 = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "theme.color_fg")) {
       self->theme_color_fg = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "theme.color_focus")) {
+      self->theme_color_focus = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "clock.date_fmt")) {
       free((void*)self->clock_date_fmt);
       self->clock_date_fmt = strdup(ini_as_str(ini));

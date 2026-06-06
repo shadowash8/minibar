@@ -31,6 +31,7 @@ typedef struct {
   uint32_t theme_color_bg1;            ///< Background gradient top color ("theme.color_bg1").
   uint32_t theme_color_bg2;            ///< Background gradient bottom color ("theme.color_bg2").
   uint32_t theme_color_fg;             ///< Foreground text color ("theme.color_fg").
+  uint32_t theme_color_focus;          ///< Widget focus color ("theme.color_focus").
   const char* clock_date_fmt;          ///< strftime format string for the clock ("clock.date_fmt").
   uint32_t battery_color_charging;     ///< Battery charging color ("battery.color_charging").
   uint32_t battery_color_low;          ///< Battery low color ("battery.color_low").
