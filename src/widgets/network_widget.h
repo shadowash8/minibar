@@ -25,7 +25,10 @@
 /// @brief Create a network status widget.
 /// @param cfg Application configuration.
 /// @param txt Shared text renderer.
+/// @param cluster The cluster to which the widget belongs.
 /// @returns A pointer to the new widget, or NULL on failure.
-widget_t* network_widget_create(const config_t* cfg, text_renderer_t* txt);
+widget_t* network_widget_create(const config_t* cfg,
+                                text_renderer_t* txt,
+                                enum widget_cluster_t cluster);
 
 #endif  // MINIBAR_WIDGETS_NETWORK_WIDGET_H_

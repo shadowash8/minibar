@@ -26,8 +26,14 @@
 #include "../gfx/image.h"
 #include "../gfx/text_renderer.h"
 
+enum widget_cluster_t {
+  WIDGET_CLUSTER_CENTER = 0,
+  WIDGET_CLUSTER_RIGHT = 1,
+};
+
 typedef struct widget_s widget_t;
 
+/// @brief Widget base class.
 struct widget_s {
   /// @brief Destroy the widget and free all associated resources.
   /// @param self Widget instance.
@@ -45,9 +51,10 @@ struct widget_s {
   /// @returns true if the widget was drawn (i.e. is visible).
   bool (*draw)(widget_t* self, image_t* img, int x_pos);
 
-  // Provided by the bar to the widget.
-  const config_t* cfg;   ///< Shared application configuration.
-  text_renderer_t* txt;  ///< Shared text renderer.
+  // Provided as part of the widget construction.
+  const config_t* cfg;            ///< Shared application configuration.
+  text_renderer_t* txt;           ///< Shared text renderer.
+  enum widget_cluster_t cluster;  ///< Which cluster the widget belongs to.
 
   // Provided by the widget to the bar (updated by draw()).
   int x1;          ///< The leftmost extent of the widget.

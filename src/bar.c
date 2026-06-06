@@ -36,18 +36,17 @@
 #define LOG_ENABLE_DBG 0
 #include "log.h"
 
+#define NUM_WIDGETS 4
+
 struct bar_s {
-  const config_t* cfg;   // Application configuration.
-  int unscaled_height;   // Unscaled bar height (from configuration).
-  int scale;             // The scale factor.
-  int width;             // Scaled bar width.
-  int height;            // Scaled bar height.
-  widget_t* clock;       // The clock widget.
-  widget_t* power;       // The power widget.
-  widget_t* battery;     // The battery widget.
-  widget_t* network;     // The network widget.
-  text_renderer_t* txt;  // FreeType text renderer.
-  int font_size;         // Size of the font.
+  const config_t* cfg;             // Application configuration.
+  int unscaled_height;             // Unscaled bar height (from configuration).
+  int scale;                       // The scale factor.
+  int width;                       // Scaled bar width.
+  int height;                      // Scaled bar height.
+  widget_t* widgets[NUM_WIDGETS];  // All widgets.
+  text_renderer_t* txt;            // FreeType text renderer.
+  int font_size;                   // Size of the font.
 };
 
 // Horizontal spacing between adjacent widgets, in percent of the bar height.
@@ -77,25 +76,17 @@ void bar_refresh_font(bar_t* self) {
     }
 
     // Recreate the widgets (they need the correct text renderer instance).
-    if (self->clock != NULL) {
-      self->clock->destroy(self->clock);
+    for (int k = 0; k < NUM_WIDGETS; ++k) {
+      widget_t* widget = self->widgets[k];
+      if (widget != NULL) {
+        widget->destroy(widget);
+      }
     }
-    self->clock = clock_widget_create(self->cfg, self->txt);
-
-    if (self->power != NULL) {
-      self->power->destroy(self->power);
-    }
-    self->power = power_widget_create(self->cfg, self->txt);
-
-    if (self->battery != NULL) {
-      self->battery->destroy(self->battery);
-    }
-    self->battery = battery_widget_create(self->cfg, self->txt);
-
-    if (self->network != NULL) {
-      self->network->destroy(self->network);
-    }
-    self->network = network_widget_create(self->cfg, self->txt);
+    int widget_idx = 0;
+    self->widgets[widget_idx++] = clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
+    self->widgets[widget_idx++] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+    self->widgets[widget_idx++] = battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+    self->widgets[widget_idx++] = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   }
 }
 
@@ -135,17 +126,11 @@ void bar_destroy(bar_t* self) {
     return;
   }
 
-  if (self->clock != NULL) {
-    self->clock->destroy(self->clock);
-  }
-  if (self->power != NULL) {
-    self->power->destroy(self->power);
-  }
-  if (self->battery != NULL) {
-    self->battery->destroy(self->battery);
-  }
-  if (self->network != NULL) {
-    self->network->destroy(self->network);
+  for (int k = 0; k < NUM_WIDGETS; ++k) {
+    widget_t* widget = self->widgets[k];
+    if (widget != NULL) {
+      widget->destroy(widget);
+    }
   }
 
   text_renderer_destroy(self->txt);
@@ -177,17 +162,10 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
   }
 
   // Update widget state; check if any widget needs to be redrawn.
-  if (self->clock != NULL) {
-    need_redraw |= self->clock->update(self->clock);
-  }
-  if (self->power != NULL) {
-    need_redraw |= self->power->update(self->power);
-  }
-  if (self->battery != NULL) {
-    need_redraw |= self->battery->update(self->battery);
-  }
-  if (self->network != NULL) {
-    need_redraw |= self->network->update(self->network);
+  for (int k = 0; k < NUM_WIDGETS; ++k) {
+    if (self->widgets[k] != NULL) {
+      need_redraw |= self->widgets[k]->update(self->widgets[k]);
+    }
   }
 
   return need_redraw;
@@ -204,27 +182,30 @@ void bar_draw(bar_t* self, image_t* img) {
   // Clear the background.
   gfx_fill_vertical_gradient(img, self->cfg->theme_color_bg1, self->cfg->theme_color_bg2);
 
-  // Draw the clock widget (centered).
-  if (self->clock != NULL) {
+  // TODO(m): Draw highlights.
+
+  // Draw the centered widgets.
+  {
+    // TODO(m): We should pass widget anchoring to the draw() call (center, left, right).
     int x_pos = self->width / 2;
-    self->clock->draw(self->clock, img, x_pos);
+    for (int k = 0; k < NUM_WIDGETS; ++k) {
+      widget_t* widget = self->widgets[k];
+      if (widget != NULL && widget->cluster == WIDGET_CLUSTER_CENTER &&
+          widget->draw(widget, img, x_pos)) {
+        x_pos = widget->x1 - widget_spacing;
+      }
+    }
   }
 
   // Draw the rightmost widgets (right to left).
-  int x_pos = self->width - widget_spacing;
-  if (self->power != NULL) {
-    if (self->power->draw(self->power, img, x_pos)) {
-      x_pos = self->power->x1 - widget_spacing;
-    }
-  }
-  if (self->battery != NULL) {
-    if (self->battery->draw(self->battery, img, x_pos)) {
-      x_pos = self->battery->x1 - widget_spacing;
-    }
-  }
-  if (self->network != NULL) {
-    if (self->network->draw(self->network, img, x_pos)) {
-      x_pos = self->network->x1 - widget_spacing;
+  {
+    int x_pos = self->width - widget_spacing;
+    for (int k = 0; k < NUM_WIDGETS; ++k) {
+      widget_t* widget = self->widgets[k];
+      if (widget != NULL && widget->cluster == WIDGET_CLUSTER_RIGHT &&
+          widget->draw(widget, img, x_pos)) {
+        x_pos = widget->x1 - widget_spacing;
+      }
     }
   }
 }

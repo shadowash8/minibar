@@ -277,7 +277,9 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-widget_t* battery_widget_create(const config_t* cfg, text_renderer_t* txt) {
+widget_t* battery_widget_create(const config_t* cfg,
+                                text_renderer_t* txt,
+                                enum widget_cluster_t cluster) {
   battery_widget_t* self = (battery_widget_t*)malloc(sizeof(battery_widget_t));
   if (self == NULL) {
     return NULL;
@@ -288,6 +290,7 @@ widget_t* battery_widget_create(const config_t* cfg, text_renderer_t* txt) {
                                  .draw = battery_widget_draw,
                                  .cfg = cfg,
                                  .txt = txt,
+                                 .cluster = cluster,
                              }};
 #ifdef __linux__
   self->path[0] = '\0';

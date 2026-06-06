@@ -103,7 +103,9 @@ static bool clock_widget_draw(widget_t* base, image_t* img, int x_pos) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-widget_t* clock_widget_create(const config_t* cfg, text_renderer_t* txt) {
+widget_t* clock_widget_create(const config_t* cfg,
+                              text_renderer_t* txt,
+                              enum widget_cluster_t cluster) {
   clock_widget_t* self = (clock_widget_t*)malloc(sizeof(clock_widget_t));
   if (self == NULL) {
     return NULL;
@@ -114,6 +116,7 @@ widget_t* clock_widget_create(const config_t* cfg, text_renderer_t* txt) {
                                .draw = clock_widget_draw,
                                .cfg = cfg,
                                .txt = txt,
+                               .cluster = cluster,
                            }};
 
   LOG_INFO("clock widget created");
