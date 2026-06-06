@@ -74,14 +74,17 @@ static bool clock_widget_update(widget_t* base) {
   return false;
 }
 
-static bool clock_widget_draw(widget_t* base, image_t* img, int* right) {
+static bool clock_widget_draw(widget_t* base, image_t* img, int x_pos) {
   clock_widget_t* self = (clock_widget_t*)base;
-  if (self == NULL) {
+
+  self->base.x1 = self->base.x2 = -1;
+  self->base.clickable = false;
+
+  if (self == NULL || img == NULL) {
     return false;
   }
 
-  // Draw the text at the center of the image.
-  int x_pos = img->width / 2;
+  // Draw the text centered at the given position.
   int y_pos = widget_text_base_y_pos((widget_t*)self, img);
   text_renderer_draw_string(self->base.txt,
                             img,
@@ -90,11 +93,8 @@ static bool clock_widget_draw(widget_t* base, image_t* img, int* right) {
                             y_pos,
                             self->base.cfg->theme_color_fg,
                             TEXT_ANCHOR_CENTER,
-                            NULL,
-                            NULL);
-
-  // The clock widget is not right-aligned, so we ignore the right argument.
-  (void)right;
+                            &self->base.x1,
+                            &self->base.x2);
 
   return true;
 }

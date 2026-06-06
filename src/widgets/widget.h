@@ -41,13 +41,18 @@ struct widget_s {
   /// @brief Draw the widget into an image.
   /// @param self Widget instance.
   /// @param img The target image to paint to.
-  /// @param[in,out] right On entry, the x coordinate of the right edge available for this widget.
-  /// On exit, updated to the leftmost x coordinate consumed (for the next widget to the left).
-  /// @returns true if the widget was drawn.
-  bool (*draw)(widget_t* self, image_t* img, int* right);
+  /// @param x_pos The x coordinate where to paint the widget.
+  /// @returns true if the widget was drawn (i.e. is visible).
+  bool (*draw)(widget_t* self, image_t* img, int x_pos);
 
+  // Provided by the bar to the widget.
   const config_t* cfg;   ///< Shared application configuration.
   text_renderer_t* txt;  ///< Shared text renderer.
+
+  // Provided by the widget to the bar (updated by draw()).
+  int x1;          ///< The leftmost extent of the widget.
+  int x2;          ///< The rightmost extent of the widget.
+  bool clickable;  ///< true if the widget is currently clickable.
 };
 
 /// @brief Compute the y baseline for vertically centered text within an image.

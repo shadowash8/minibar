@@ -32,7 +32,6 @@
 
 typedef struct {
   widget_t base;
-  bool is_first_update;
   icon_t* icon;
 } power_widget_t;
 
@@ -79,36 +78,37 @@ static void power_widget_destroy(widget_t* base) {
 }
 
 static bool power_widget_update(widget_t* base) {
-  power_widget_t* self = (power_widget_t*)base;
-  if (self == NULL) {
-    return false;
-  }
-
-  // Only update on the first call (to render the icon).
-  if (!self->is_first_update) {
-    return false;
-  }
-  self->is_first_update = false;
-
-  return true;
+  // The power widget does not have any state and thus never needs to be updated.
+  // Note: The widget will still be drawn every time the bar is redrawn.
+  (void)base;
+  return false;
 }
 
-static bool power_widget_draw(widget_t* base, image_t* img, int* right) {
+static bool power_widget_draw(widget_t* base, image_t* img, int x_pos) {
   power_widget_t* self = (power_widget_t*)base;
-  if (self == NULL || img == NULL || right == NULL) {
+
+  self->base.x1 = self->base.x2 = -1;
+  self->base.clickable = false;
+
+  if (self == NULL || img == NULL) {
     return false;
   }
 
   // Re-generate icons if necessary (typically done on first call).
   power_widget_refresh_icons(self, img->height);
 
+  // Update the visual rightmost position of the widget.
+  self->base.x2 = x_pos;
+
   // Draw the icon.
   if (self->icon != NULL) {
-    int x_pos = *right - self->icon->width - 5;
+    x_pos -= self->icon->width;
     int y_pos = (img->height - self->icon->height) / 2;
     gfx_draw_icon(img, x_pos, y_pos, self->icon, self->base.cfg->theme_color_fg);
-    *right = x_pos;
   }
+
+  // Update the visual leftmost position of the widget.
+  self->base.x1 = x_pos;
 
   return true;
 }
@@ -131,7 +131,6 @@ widget_t* power_widget_create(const config_t* cfg, text_renderer_t* txt) {
               .cfg = cfg,
               .txt = txt,
           },
-      .is_first_update = true,
   };
 
   LOG_INFO("power widget created");

@@ -222,9 +222,13 @@ static bool battery_widget_update(widget_t* base) {
   return false;
 }
 
-static bool battery_widget_draw(widget_t* base, image_t* img, int* right) {
+static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
   battery_widget_t* self = (battery_widget_t*)base;
-  if (self == NULL || img == NULL || right == NULL) {
+
+  self->base.x1 = self->base.x2 = -1;
+  self->base.clickable = false;
+
+  if (self == NULL || img == NULL) {
     return false;
   }
 
@@ -232,6 +236,9 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int* right) {
   if (!self->status.present) {
     return false;
   }
+
+  // Update the visual rightmost position of the widget.
+  self->base.x2 = x_pos;
 
   // Generate a battery percentage string.
   char bat_str[128];
@@ -248,17 +255,20 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int* right) {
 
   // Draw the text right-aligned at the provided x position.
   if (self->base.cfg->battery_show_percent) {
-    int x_pos = *right;
     int y_pos = widget_text_base_y_pos((widget_t*)self, img);
+    int left;
     text_renderer_draw_string(
-        self->base.txt, img, bat_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, right, NULL);
+        self->base.txt, img, bat_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, &left, NULL);
 
     // Adjust the new rightmost position.
-    *right -= (img->height * ICON_SPACING_PERC + 50) / 100;
+    x_pos = left - (img->height * ICON_SPACING_PERC + 50) / 100;
   }
 
   // Draw a battery icon programatically.
-  draw_battery_icon(self, img, color, right);
+  draw_battery_icon(self, img, color, &x_pos);
+
+  // Update the visual leftmost position of the widget.
+  self->base.x1 = x_pos;
 
   return true;
 }

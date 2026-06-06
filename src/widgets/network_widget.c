@@ -1056,9 +1056,13 @@ static bool network_widget_update(widget_t* base) {
   return false;
 }
 
-static bool network_widget_draw(widget_t* base, image_t* img, int* right) {
+static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   network_widget_t* self = (network_widget_t*)base;
-  if (self == NULL || img == NULL || right == NULL) {
+
+  self->base.x1 = self->base.x2 = -1;
+  self->base.clickable = false;
+
+  if (self == NULL || img == NULL) {
     return false;
   }
 
@@ -1116,23 +1120,28 @@ static bool network_widget_draw(widget_t* base, image_t* img, int* right) {
     icon = self->icons[ICON_NETWORK_NONE];
   }
 
+  // Update the visual rightmost position of the widget.
+  self->base.x2 = x_pos;
+
   // Draw the text right-aligned at the provided x position.
   if (net_str[0] != 0) {
-    int x_pos = *right;
     int y_pos = widget_text_base_y_pos((widget_t*)self, img);
+    int left;
     text_renderer_draw_string(
-        self->base.txt, img, net_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, right, NULL);
+        self->base.txt, img, net_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, &left, NULL);
 
-    *right -= (ICON_SPACING_PERC * img->height + 50) / 100;
+    x_pos = left - (ICON_SPACING_PERC * img->height + 50) / 100;
   }
 
   // Draw the icon to the left of the text.
   if (icon != NULL) {
-    int x_pos = *right - icon->width;
+    x_pos -= icon->width;
     int y_pos = (img->height - icon->height) / 2;
     gfx_draw_icon(img, x_pos, y_pos, icon, color);
-    *right = x_pos;
   }
+
+  // Update the visual leftmost position of the widget.
+  self->base.x1 = x_pos;
 
   return true;
 }

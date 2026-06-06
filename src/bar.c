@@ -206,25 +206,25 @@ void bar_draw(bar_t* self, image_t* img) {
 
   // Draw the clock widget (centered).
   if (self->clock != NULL) {
-    int dummy_right = 0;
-    self->clock->draw(self->clock, img, &dummy_right);
+    int x_pos = self->width / 2;
+    self->clock->draw(self->clock, img, x_pos);
   }
 
   // Draw the rightmost widgets (right to left).
-  int right = self->width - widget_spacing;
+  int x_pos = self->width - widget_spacing;
   if (self->power != NULL) {
-    if (self->power->draw(self->power, img, &right)) {
-      right -= widget_spacing;
+    if (self->power->draw(self->power, img, x_pos)) {
+      x_pos = self->power->x1 - widget_spacing;
     }
   }
   if (self->battery != NULL) {
-    if (self->battery->draw(self->battery, img, &right)) {
-      right -= widget_spacing;
+    if (self->battery->draw(self->battery, img, x_pos)) {
+      x_pos = self->battery->x1 - widget_spacing;
     }
   }
   if (self->network != NULL) {
-    if (self->network->draw(self->network, img, &right)) {
-      right -= widget_spacing;
+    if (self->network->draw(self->network, img, x_pos)) {
+      x_pos = self->network->x1 - widget_spacing;
     }
   }
 }
