@@ -20,6 +20,7 @@
 #include "text_renderer.h"
 
 #include <dirent.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +29,7 @@
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_TRUETYPE_TABLES_H
 
 #if defined(__SSE2__)
 #include <emmintrin.h>
@@ -143,6 +145,11 @@ static const char* const FALLBACK_FONTS[] = {
     NULL,
 };
 
+typedef struct {
+  char* path;
+  int score;
+} found_font_t;
+
 static bool has_font_ext(const char* path) {
   const char* dot = strrchr(path, '.');
   if (dot == NULL) {
@@ -152,24 +159,55 @@ static bool has_font_ext(const char* path) {
   return strcasecmp(ext, "ttf") == 0 || strcasecmp(ext, "otf") == 0 || strcasecmp(ext, "ttc") == 0;
 }
 
-static bool is_regular_face(FT_Face face) {
-  return (face->style_flags & (FT_STYLE_FLAG_ITALIC | FT_STYLE_FLAG_BOLD)) == 0;
+static int calculate_face_score(FT_Face face) {
+  // Heavy penalty for bold/italic — strongly prefer the regular variant.
+  if (face->style_flags & (FT_STYLE_FLAG_ITALIC | FT_STYLE_FLAG_BOLD)) {
+    return 100000;
+  }
+
+  int score = 0;
+
+  TT_OS2* os2 = (TT_OS2*)FT_Get_Sfnt_Table(face, FT_SFNT_OS2);
+  if (os2 != NULL) {
+    // Penalty for non-normal weight (400 = Normal/Regular).
+    int weight = (int)os2->usWeightClass;
+    if (weight < 400) {
+      score += (400 - weight) * 10;  // Thin (100) → +3000
+    } else if (weight > 500) {
+      score += (weight - 500) * 10;  // Bold (700) → +2000
+    }
+
+    // Penalty for non-normal width (5 = Normal/Medium).
+    int width = (int)os2->usWidthClass;
+    if (width != 5) {
+      score += abs(width - 5) * 100;  // SemiCondensed (4) → +100
+    }
+  } else {
+    // No OS/2 table — moderate penalty (better than bold, worse than a non-ideal weight).
+    score += 50000;
+  }
+
+  return score;
 }
 
-static char* find_font_in_dir(const char* dir, const char* name, FT_Library lib, int depth) {
+static found_font_t find_font_in_dir(const char* dir, const char* name, FT_Library lib, int depth) {
+  found_font_t result = (found_font_t){
+      .path = NULL,
+      .score = INT_MAX,
+  };
+
   if (depth > 8) {
-    return NULL;
+    return result;
   }
 
   DIR* d = opendir(dir);
   if (d == NULL) {
-    return NULL;
+    return result;
   }
 
-  char* result = NULL;
   struct dirent* entry;
 
-  while ((entry = readdir(d)) != NULL && result == NULL) {
+  while ((entry = readdir(d)) != NULL) {
     if (entry->d_name[0] == '.') {
       continue;
     }
@@ -188,20 +226,27 @@ static char* find_font_in_dir(const char* dir, const char* name, FT_Library lib,
     }
 
     if (S_ISDIR(st.st_mode)) {
-      result = find_font_in_dir(path, name, lib, depth + 1);
-      free(path);
+      found_font_t sub_result = find_font_in_dir(path, name, lib, depth + 1);
+      if (sub_result.path != NULL && sub_result.score < result.score) {
+        free(result.path);
+        result = sub_result;
+      }
     } else if (S_ISREG(st.st_mode) && has_font_ext(path)) {
       FT_Face face;
       if (FT_New_Face(lib, path, 0, &face) == 0) {
-        if (strcmp(face->family_name, name) == 0 && is_regular_face(face)) {
-          result = strdup(path);
+        if (strcmp(face->family_name, name) == 0) {
+          int score = calculate_face_score(face);
+          if (score < result.score) {
+            free(result.path);
+            result.path = strdup(path);
+            result.score = score;
+          }
         }
         FT_Done_Face(face);
       }
-      free(path);
-    } else {
-      free(path);
     }
+
+    free(path);
   }
 
   closedir(d);
@@ -210,9 +255,9 @@ static char* find_font_in_dir(const char* dir, const char* name, FT_Library lib,
 
 static char* find_font(const char* name, FT_Library lib) {
   for (int i = 0; FONT_DIRS[i] != NULL; ++i) {
-    char* path = find_font_in_dir(FONT_DIRS[i], name, lib, 0);
-    if (path != NULL) {
-      return path;
+    found_font_t found_font = find_font_in_dir(FONT_DIRS[i], name, lib, 0);
+    if (found_font.path != NULL) {
+      return found_font.path;
     }
   }
   return NULL;
