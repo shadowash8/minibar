@@ -148,12 +148,12 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t col
 
   // Body.
   int body_x1 = *right - full_width;
-  int body_y1 = (img->height - body_height) / 2;
+  int body_y1 = (img->height - body_height + 1) / 2;
   gfx_draw_rect(img, body_x1, body_y1, body_width, body_height, color);
 
   // The top.
   int top_x1 = body_x1 + body_width;
-  int top_y1 = (img->height - top_height) / 2;
+  int top_y1 = (img->height - top_height + 1) / 2;
   gfx_draw_rect(img, top_x1, top_y1, top_width, top_height, color);
 
   // The charge (fill).

@@ -45,4 +45,13 @@ icon_t* make_wifi_icon(int width, int height, int num_bars);
 /// @returns an icon (or NULL on failure).
 icon_t* make_power_icon(int width, int height);
 
+/// @brief Make a disc icon.
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @param cx Center x (pixels).
+/// @param cy Center y (pixels).
+/// @param r Radius (pixels).
+/// @returns an icon (or NULL on failure).
+icon_t* make_disc_icon(int width, int height, int cx, int cy, float r);
+
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_

@@ -189,7 +189,7 @@ icon_t* make_wifi_icon(int width, int height, int num_bars) {
 
   // Define shape parameters depending on the icon size.
   const int cx = width >> 1;
-  const int cy = (height * 12) >> 4;
+  const int cy = (height * 13) >> 4;
   const float r1 = 0.2F * (float)height;
   const float thickness = 0.05F * (float)height;
   const float point_size_adjust = 0.02F * (float)height;
@@ -267,6 +267,32 @@ icon_t* make_power_icon(int width, int height) {
       // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
       // different icon size.
       const float c = clamp((thickness + 0.5F) - d);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
+
+icon_t* make_disc_icon(int width, int height, int cx, int cy, float r) {
+  // Create the icon object.
+  icon_t* icon = icon_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the disc center.
+      const float d = sdf_point(x, y, cx, cy);
+
+      // Convert the distance to a gray scale value, based on the disc radius.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      const float c = clamp((r + 0.5F) - d);
 
       *dst++ = (uint8_t)(255.0F * c);
     }

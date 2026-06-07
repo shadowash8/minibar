@@ -25,6 +25,8 @@
 #include <time.h>
 
 #include "gfx/gfx.h"
+#include "gfx/icon.h"
+#include "gfx/icon_makers.h"
 #include "gfx/text_renderer.h"
 
 #include "widgets/battery_widget.h"
@@ -48,6 +50,8 @@ struct bar_s {
   text_renderer_t* txt;            // FreeType text renderer.
   int font_size;                   // Size of the font.
 
+  icon_t* focus_left_icon;
+  icon_t* focus_right_icon;
   bool focused;
   int mouse_x;
   int mouse_y;
@@ -55,7 +59,7 @@ struct bar_s {
 };
 
 // Horizontal spacing between adjacent widgets, in percent of the bar height.
-#define WIDGET_SPACING_PERC 50
+#define WIDGET_SPACING_PERC 60
 
 //-------------------------------------------------------------------------------------------------
 // Private functions.
@@ -119,6 +123,15 @@ bar_t* bar_create(const config_t* cfg) {
       .font_size = -1,
   };
 
+  // Create the widget focus icons (rounded edges).
+  {
+    int h = cfg->theme_height;
+    int w = (h + 1) >> 1;
+    float r = (float)w;
+    self->focus_left_icon = make_disc_icon(w, h, w, h / 2, r);
+    self->focus_right_icon = make_disc_icon(w, h, -1, h / 2, r);
+  }
+
   return self;
 
 err:
@@ -139,6 +152,8 @@ void bar_destroy(bar_t* self) {
   }
 
   text_renderer_destroy(self->txt);
+  icon_destroy(self->focus_left_icon);
+  icon_destroy(self->focus_right_icon);
   free(self);
 }
 
@@ -203,16 +218,28 @@ void bar_draw(bar_t* self, image_t* img) {
   gfx_fill_vertical_gradient(img, self->cfg->theme_color_bg1, self->cfg->theme_color_bg2);
 
   // Draw focus highlights.
-  // TODO(m): Add animation and rounded corners.
+  // TODO(m): Add animation.
   if (self->focused) {
     for (int k = 0; k < NUM_WIDGETS; ++k) {
       widget_t* widget = self->widgets[k];
       if (widget == NULL || !widget->clickable) {
         continue;
       }
-      if (widget->x1 <= self->mouse_x && self->mouse_x < widget->x2) {
+      int sensitivity_pad = (self->height * WIDGET_SPACING_PERC + 100) / 200;
+      int sensitivity_x1 = widget->x1 - sensitivity_pad;
+      int sensitivity_x2 = widget->x2 + sensitivity_pad;
+      if (sensitivity_x1 <= self->mouse_x && self->mouse_x < sensitivity_x2) {
         const uint32_t color = self->cfg->theme_color_focus;
+
+        // Left rounded edge.
+        gfx_draw_icon(
+            img, widget->x1 - self->focus_left_icon->width, 0, self->focus_left_icon, color);
+
+        // Middle filled rect.
         gfx_fill_rect(img, widget->x1, 0, widget->x2 - widget->x1, self->height, color);
+
+        // Right rounded edge.
+        gfx_draw_icon(img, widget->x2, 0, self->focus_right_icon, color);
       }
     }
   }
