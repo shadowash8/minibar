@@ -55,6 +55,7 @@ math = cc.find_library('m')
 freetype = dependency('freetype2')
 wayland_protocols = dependency('wayland-protocols')
 wayland_client = dependency('wayland-client')
+wayland_cursor = dependency('wayland-cursor')
 
 dbus = dependency('dbus-1', required: false)
 if dbus.found()
@@ -124,7 +125,7 @@ executable(
     'src/widgets/power_widget.c', 'src/widgets/power_widget.h',
     'src/widgets/widget.h',
     wl_proto_src + wl_proto_headers, version,
-    dependencies: [freetype, wayland_client, tllist, math, dbus],
+    dependencies: [freetype, wayland_client, wayland_cursor, tllist, math, dbus],
     install: true)
 
 #------------------------------------------------------------------------------

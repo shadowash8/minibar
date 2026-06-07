@@ -32,6 +32,7 @@
 #include <linux/input.h>
 #include <sys/signalfd.h>
 #include <wayland-client.h>
+#include <wayland-cursor.h>
 
 #include <tllist.h>
 #include <wlr-layer-shell-unstable-v1.h>
@@ -60,6 +61,9 @@ static struct zwlr_layer_shell_v1* s_layer_shell;
 static struct zwlr_output_manager_v1* s_output_manager;
 static struct wl_seat* s_seat;
 static struct wl_pointer* s_pointer;
+static struct wl_cursor_theme* s_cursor_theme;
+static struct wl_cursor* s_default_cursor;
+static struct wl_surface* s_cursor_surface;
 
 static bool s_have_xrgb8888 = false;
 
@@ -538,6 +542,17 @@ static void pointer_handle_enter(void* data,
                                  wl_fixed_t sx,
                                  wl_fixed_t sy) {
   LOG_DBG("pointer enter: %.1f, %.1f", wl_fixed_to_double(sx), wl_fixed_to_double(sy));
+
+  // Set the cursor to the default one (otherwise we inherit whatever cursor was active when the
+  // pointer entered our surface).
+  if (s_default_cursor != NULL) {
+    struct wl_cursor_image* img = s_default_cursor->images[0];
+    wl_surface_attach(s_cursor_surface, wl_cursor_image_get_buffer(img), 0, 0);
+    wl_surface_damage_buffer(s_cursor_surface, 0, 0, img->width, img->height);
+    wl_surface_commit(s_cursor_surface);
+    wl_pointer_set_cursor(pointer, serial, s_cursor_surface, img->hotspot_x, img->hotspot_y);
+  }
+
   output_t* output = output_for_surface(surface);
   if (output != NULL) {
     s_focused_output = output;
@@ -856,6 +871,14 @@ int main(int argc, char* const* argv) {
     goto out;
   }
 
+  s_cursor_theme = wl_cursor_theme_load(NULL, 24, s_shm);
+  if (s_cursor_theme != NULL) {
+    s_default_cursor = wl_cursor_theme_get_cursor(s_cursor_theme, "left_ptr");
+    if (s_default_cursor != NULL) {
+      s_cursor_surface = wl_compositor_create_surface(s_compositor);
+    }
+  }
+
   if (tll_length(s_outputs) > 0) {
     add_surface_to_output(get_primary_output());
   }
@@ -930,6 +953,12 @@ out:
   tll_foreach(s_outputs, it) output_destroy(&it->item);
   tll_free(s_outputs);
 
+  if (s_cursor_surface != NULL) {
+    wl_surface_destroy(s_cursor_surface);
+  }
+  if (s_cursor_theme != NULL) {
+    wl_cursor_theme_destroy(s_cursor_theme);
+  }
   if (s_pointer != NULL) {
     wl_pointer_destroy(s_pointer);
   }

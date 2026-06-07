@@ -8,6 +8,7 @@ layer-shell protocol (most wlroots-based compositors, including Sway, labwc, etc
 ### Runtime
 
 * wayland-client
+* wayland-cursor
 * freetype2
 * dbus (optional, for more accurate NetworkManager support)
 
