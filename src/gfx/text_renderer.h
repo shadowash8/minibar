@@ -33,6 +33,9 @@ enum text_anchor {
   TEXT_ANCHOR_CENTER,  ///< Center text around x.
 };
 
+/// @brief Release resources held by the text renderer factory.
+void text_renderer_deinit(void);
+
 /// @brief Create a text renderer for the given font.
 /// @param font_name Font name or file path.
 /// @param font_size Font size in points.

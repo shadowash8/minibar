@@ -986,6 +986,7 @@ out:
   if (s_cfg != NULL) {
     config_destroy(s_cfg);
   }
+  text_renderer_deinit();
   log_deinit();
   return exit_code;
 }

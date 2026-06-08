@@ -126,6 +126,51 @@ static glyph_cache_entry_t* glyph_cache_get(text_renderer_t* txt, uint32_t cp) {
 }
 
 //-------------------------------------------------------------------------------------------------
+// Font path cache.
+// This reduces the number of times we need to traverse the file system looking for fonts.
+//-------------------------------------------------------------------------------------------------
+
+typedef struct {
+  char* name;
+  char* path;
+} font_path_cache_entry_t;
+
+#define FONT_PATH_CACHE_SIZE 4
+
+static font_path_cache_entry_t s_font_path_cache[FONT_PATH_CACHE_SIZE];
+
+static char* font_path_cache_lookup(const char* name) {
+  for (int i = 0; i < FONT_PATH_CACHE_SIZE; ++i) {
+    font_path_cache_entry_t* e = &s_font_path_cache[i];
+    if ((e->name != NULL) && (strcmp(e->name, name) == 0)) {
+      return strdup(e->path);
+    }
+  }
+  return NULL;
+}
+
+static void font_path_cache_add(const char* name, char* path) {
+  free(s_font_path_cache[FONT_PATH_CACHE_SIZE - 1].name);
+  free(s_font_path_cache[FONT_PATH_CACHE_SIZE - 1].path);
+
+  for (int i = FONT_PATH_CACHE_SIZE - 1; i > 0; --i) {
+    s_font_path_cache[i] = s_font_path_cache[i - 1];
+  }
+
+  s_font_path_cache[0].name = strdup(name);
+  s_font_path_cache[0].path = strdup(path);
+}
+
+static void font_path_cache_clear(void) {
+  for (int i = FONT_PATH_CACHE_SIZE - 1; i >= 0; --i) {
+    free(s_font_path_cache[i].name);
+    s_font_path_cache[i].name = NULL;
+    free(s_font_path_cache[i].path);
+    s_font_path_cache[i].path = NULL;
+  }
+}
+
+//-------------------------------------------------------------------------------------------------
 // Font discovery logic.
 //-------------------------------------------------------------------------------------------------
 
@@ -254,13 +299,23 @@ static found_font_t find_font_in_dir(const char* dir, const char* name, FT_Libra
 }
 
 static char* find_font(const char* name, FT_Library lib) {
+  char* path = font_path_cache_lookup(name);
+  if (path != NULL) {
+    return path;
+  }
+
   for (int i = 0; FONT_DIRS[i] != NULL; ++i) {
     found_font_t found_font = find_font_in_dir(FONT_DIRS[i], name, lib, 0);
     if (found_font.path != NULL) {
-      return found_font.path;
+      path = found_font.path;
     }
   }
-  return NULL;
+
+  if (path != NULL) {
+    font_path_cache_add(name, path);
+  }
+
+  return path;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -320,6 +375,10 @@ static uint32_t utf8_decode(const char** s) {
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
+
+void text_renderer_deinit(void) {
+  font_path_cache_clear();
+}
 
 text_renderer_t* text_renderer_create(const char* font_name, int font_size) {
   if (font_size < 4) {
