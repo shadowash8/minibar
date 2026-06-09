@@ -1,0 +1,69 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#ifndef MINIBAR_MENU_ITEMS_H_
+#define MINIBAR_MENU_ITEMS_H_
+
+#include <stddef.h>
+
+// Forward declaration (menu_action_t only uses widget_t*).
+typedef struct widget_s widget_t;
+
+typedef void (*menu_action_t)(widget_t* self);
+
+typedef struct {
+  const char* caption;   ///< Translatable item caption. NULL on the sentinel (last) item.
+  menu_action_t action;  ///< Callback invoked when the item is clicked.
+} menu_item_t;
+
+typedef struct {
+  menu_item_t* items;  ///< An array of menu items.
+  int capacity;        ///< Max number of menu items.
+  int size;            ///< Actual number of menu items.
+} menu_items_t;
+
+/// @brief Create a menu items instance.
+/// @param self The menu items instance.
+/// @param capacity The maximum number of menu items that the instance can hold.
+/// @returns a new menu items instance, or NULL on failure.
+menu_items_t* menu_items_create(int capacity);
+
+/// @brief Destroy a menuitems instance.
+/// @param self The menu items instance.
+void menu_items_destroy(menu_items_t* self);
+
+/// @brief Clear a menuitems instance.
+/// @param self The menu items instance.
+void menu_items_clear(menu_items_t* self);
+
+/// @brief Append a menu item to a menu items instance.
+/// @param self The menu items instance.
+/// @param caption The menu item caption.
+/// @param action The menu item action.
+static inline void menu_items_append(menu_items_t* self,
+                                     const char* caption,
+                                     menu_action_t action) {
+  if (self == NULL || self->size >= self->capacity) {
+    return;
+  }
+  self->items[self->size] = (menu_item_t){.caption = caption, .action = action};
+  self->size++;
+}
+
+#endif  // MINIBAR_MENU_ITEMS_H_

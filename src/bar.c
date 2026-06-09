@@ -20,14 +20,16 @@
 #include "bar.h"
 
 #include <stddef.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+
+#include <wayland-client.h>
 
 #include "gfx/gfx.h"
 #include "gfx/icon.h"
 #include "gfx/icon_makers.h"
 #include "gfx/text_renderer.h"
+#include "menu.h"
 
 #include "widgets/battery_widget.h"
 #include "widgets/clock_widget.h"
@@ -47,8 +49,9 @@ struct bar_s {
   int width;                       // Scaled bar width.
   int height;                      // Scaled bar height.
   widget_t* widgets[NUM_WIDGETS];  // All widgets.
-  text_renderer_t* txt;            // FreeType text renderer.
-  int font_size;                   // Size of the font.
+  text_renderer_t* txt;            // FreeType text renderer for the bar.
+  text_renderer_t* menu_txt;       // FreeType text renderer for menus.
+  int font_size;                   // Size of the bar font.
 
   icon_t* focus_left_icon;
   icon_t* focus_right_icon;
@@ -56,10 +59,26 @@ struct bar_s {
   int mouse_x;
   int mouse_y;
   bool got_mouse_event;
+
+  struct wl_compositor* compositor;
+  struct zwlr_layer_shell_v1* layer_shell;
+  struct wl_shm* shm;
+  menu_t* menu;
+  bool menu_focused;
 };
 
-// Horizontal spacing between adjacent widgets, in percent of the bar height.
+//-------------------------------------------------------------------------------------------------
+// Configuration.
+//-------------------------------------------------------------------------------------------------
+
+// Horizontal spacing between adjacent widgets (% of the bar height).
 #define WIDGET_SPACING_PERC 60
+
+// Font size for the bar (% of the bar height).
+#define BAR_FONT_SIZE_PERC 44
+
+// Font size for menus (% of the bar height).
+#define MENU_FONT_SIZE_PERC 50
 
 //-------------------------------------------------------------------------------------------------
 // Private functions.
@@ -71,18 +90,25 @@ void bar_refresh_font(bar_t* self) {
   }
 
   // Calculate a suitable font size.
-  int font_size = ((self->height * 14) + 16) / 32;
+  int font_size = ((self->height * BAR_FONT_SIZE_PERC) + 50) / 100;
   if (font_size < 6) {
     font_size = 6;
   }
   if (font_size != self->font_size) {
     self->font_size = font_size;
+
+    // Create/recreate bar text renderer.
     text_renderer_destroy(self->txt);
     self->txt = text_renderer_create(self->cfg->theme_font, self->font_size);
     if (self->txt == NULL) {
       LOG_WARN("failed to create text renderer");
       return;
     }
+
+    // Create/recreate menu text renderer.
+    int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
+    text_renderer_destroy(self->menu_txt);
+    self->menu_txt = text_renderer_create(self->cfg->theme_font, menu_font_size);
 
     // Recreate the widgets (they need the correct text renderer instance).
     for (int k = 0; k < NUM_WIDGETS; ++k) {
@@ -103,7 +129,10 @@ void bar_refresh_font(bar_t* self) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-bar_t* bar_create(const config_t* cfg) {
+bar_t* bar_create(const config_t* cfg,
+                  struct wl_compositor* compositor,
+                  struct zwlr_layer_shell_v1* layer_shell,
+                  struct wl_shm* shm) {
   if (cfg == NULL) {
     LOG_ERR("no configuration specified");
     return NULL;
@@ -116,6 +145,9 @@ bar_t* bar_create(const config_t* cfg) {
 
   *self = (bar_t){
       .cfg = cfg,
+      .compositor = compositor,
+      .layer_shell = layer_shell,
+      .shm = shm,
       .unscaled_height = cfg->theme_height,
       .scale = -1,
       .width = -1,
@@ -144,6 +176,8 @@ void bar_destroy(bar_t* self) {
     return;
   }
 
+  bar_close_menu(self);
+
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     widget_t* widget = self->widgets[k];
     if (widget != NULL) {
@@ -152,6 +186,7 @@ void bar_destroy(bar_t* self) {
   }
 
   text_renderer_destroy(self->txt);
+  text_renderer_destroy(self->menu_txt);
   icon_destroy(self->focus_left_icon);
   icon_destroy(self->focus_right_icon);
   free(self);
@@ -270,6 +305,103 @@ void bar_draw(bar_t* self, image_t* img) {
   }
 }
 
+//-------------------------------------------------------------------------------------------------
+// Menu management.
+//-------------------------------------------------------------------------------------------------
+
+void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int output_width) {
+  if (self == NULL || widget == NULL || widget->get_menu_items == NULL) {
+    return;
+  }
+
+  const menu_items_t* menu_items = widget->get_menu_items(widget);
+  if (menu_items == NULL) {
+    return;
+  }
+
+  // Close any existing menu first.
+  bar_close_menu(self);
+
+  menu_layout_t layout = menu_compute_layout(self->menu_txt, menu_items);
+
+  // Center the menu on the clicked widget, clamped to screen.
+  int menu_x = (widget->x1 + widget->x2 - layout.menu_width) / 2;
+  if (menu_x < 0) {
+    menu_x = 0;
+  }
+  if (menu_x + layout.menu_width > output_width) {
+    menu_x = output_width - layout.menu_width;
+  }
+
+  self->menu = menu_create(self->compositor,
+                           self->layer_shell,
+                           output,
+                           self->shm,
+                           menu_x,
+                           0,
+                           layout.menu_width,
+                           layout.menu_height,
+                           self->menu_txt,
+                           self->cfg,
+                           menu_items,
+                           widget);
+}
+
+void bar_close_menu(bar_t* self) {
+  if (self != NULL && self->menu != NULL) {
+    menu_destroy(self->menu);
+    self->menu = NULL;
+    self->menu_focused = false;
+  }
+}
+
+bool bar_has_menu(bar_t* self) {
+  return self != NULL && self->menu != NULL;
+}
+
+struct wl_surface* bar_menu_surface(bar_t* self) {
+  if (self == NULL || self->menu == NULL) {
+    return NULL;
+  }
+  return menu_get_surface(self->menu);
+}
+
+menu_t* bar_get_menu(bar_t* self) {
+  if (self == NULL) {
+    return NULL;
+  }
+  return self->menu;
+}
+
+void bar_menu_pointer_enter(bar_t* self, int x, int y) {
+  if (self != NULL && self->menu != NULL) {
+    menu_pointer_enter(self->menu, x, y);
+    menu_pointer_move(self->menu, x, y);
+  }
+}
+
+void bar_menu_pointer_move(bar_t* self, int x, int y) {
+  if (self != NULL && self->menu != NULL) {
+    menu_pointer_move(self->menu, x, y);
+  }
+}
+
+void bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
+  if (self != NULL && self->menu != NULL) {
+    menu_pointer_click(self->menu, button, press);
+  }
+}
+
+void bar_menu_set_focused(bar_t* self, bool focused) {
+  if (self != NULL) {
+    self->menu_focused = focused;
+  }
+}
+
+bool bar_menu_is_focused(bar_t* self) {
+  return self != NULL && self->menu_focused;
+}
+
 void bar_pointer_enter(bar_t* self) {
   if (self == NULL) {
     return;
@@ -301,4 +433,30 @@ void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
   }
   // TODO(m): Implement me!
   self->got_mouse_event = true;
+}
+
+widget_t* bar_widget_for_active_menu(bar_t* self) {
+  if (self == NULL) {
+    return NULL;
+  }
+  return menu_get_widget(self->menu);
+}
+
+widget_t* bar_widget_at_pos(bar_t* self, int x) {
+  if (self == NULL) {
+    return NULL;
+  }
+  const int sensitivity_pad = (self->height * WIDGET_SPACING_PERC + 100) / 200;
+  for (int k = 0; k < NUM_WIDGETS; ++k) {
+    widget_t* widget = self->widgets[k];
+    if (widget == NULL || !widget->clickable) {
+      continue;
+    }
+    int sx1 = widget->x1 - sensitivity_pad;
+    int sx2 = widget->x2 + sensitivity_pad;
+    if (sx1 <= x && x < sx2) {
+      return widget;
+    }
+  }
+  return NULL;
 }

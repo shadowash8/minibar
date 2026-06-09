@@ -474,6 +474,23 @@ void text_renderer_destroy(text_renderer_t* self) {
   free(self);
 }
 
+int text_renderer_measure_string(text_renderer_t* self, const char* str) {
+  if (self == NULL || str == NULL) {
+    return 0;
+  }
+
+  const char* s = str;
+  int total_width = 0;
+  while (*s != '\0') {
+    uint32_t cp = utf8_decode(&s);
+    glyph_cache_entry_t* e = glyph_cache_get(self, cp);
+    if (e != NULL) {
+      total_width += e->advance;
+    }
+  }
+  return total_width;
+}
+
 void text_renderer_draw_string(text_renderer_t* self,
                                image_t* img,
                                const char* str,

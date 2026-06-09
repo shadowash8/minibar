@@ -66,6 +66,12 @@ void text_renderer_draw_string(text_renderer_t* self,
                                int* left,
                                int* right);
 
+/// @brief Measure the width of a string without drawing.
+/// @param self The text renderer.
+/// @param str The string to measure.
+/// @returns The total advance width of the string in pixels.
+int text_renderer_measure_string(text_renderer_t* self, const char* str);
+
 /// @brief Return the font size of the text renderer.
 /// @param self The text renderer.
 /// @returns The font size in points.

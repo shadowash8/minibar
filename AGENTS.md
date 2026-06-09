@@ -14,7 +14,9 @@ sudo ninja -C build install
 
 ## Code style
 
-Format with `clang-format` (`.clang-format`: Chromium style, 2-space indent, 100 columns, `BinPackArguments: false`).
+Format all changes with `clang-format` (config in `.clang-format` in the repo root).
+
+All public API functions in header files (under `src/**`) should have proper Doxygen documentation. No doxygen in .c files.
 
 Per-file debug logging is controlled by defining `LOG_ENABLE_DBG` before including `log.h` — set to `1` at the top of the `.c` file, not in the header.
 

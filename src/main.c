@@ -67,7 +67,10 @@ static struct wl_cursor_theme* s_cursor_theme;
 static struct wl_cursor* s_default_cursor;
 static struct wl_surface* s_cursor_surface;
 
-static bool s_have_xrgb8888 = false;
+static bool s_have_argb8888 = false;
+
+static int s_last_mouse_x = 0;
+static int s_last_mouse_y = 0;
 
 typedef struct {
   struct wl_output* wl_output;
@@ -335,8 +338,8 @@ static const struct wl_output_listener output_listener = {
 };
 
 static void shm_format(void* data, struct wl_shm* wl_shm, uint32_t format) {
-  if (format == WL_SHM_FORMAT_XRGB8888) {
-    s_have_xrgb8888 = true;
+  if (format == WL_SHM_FORMAT_ARGB8888) {
+    s_have_argb8888 = true;
   }
 }
 
@@ -358,7 +361,7 @@ static void add_surface_to_output(output_t* output) {
   }
 
   if (output->bar == NULL) {
-    output->bar = bar_create(s_cfg);
+    output->bar = bar_create(s_cfg, s_compositor, s_layer_shell, s_shm);
     if (output->bar == NULL) {
       LOG_WARN("failed to create the bar");
       return;
@@ -537,6 +540,20 @@ static output_t* output_for_surface(struct wl_surface* surface) {
   return NULL;
 }
 
+static bar_t* get_active_bar(void) {
+  // Get the bar that is currently focused or has a focused menu.
+  bar_t* bar = s_focused_output != NULL ? s_focused_output->bar : NULL;
+  if (bar == NULL) {
+    tll_foreach(s_outputs, it) {
+      if (it->item.bar != NULL && bar_menu_is_focused(it->item.bar)) {
+        bar = it->item.bar;
+        break;
+      }
+    }
+  }
+  return bar;
+}
+
 static void pointer_handle_enter(void* data,
                                  struct wl_pointer* pointer,
                                  uint32_t serial,
@@ -555,13 +572,26 @@ static void pointer_handle_enter(void* data,
     wl_pointer_set_cursor(pointer, serial, s_cursor_surface, img->hotspot_x, img->hotspot_y);
   }
 
+  // Entered a bar surface.
   output_t* output = output_for_surface(surface);
   if (output != NULL) {
     s_focused_output = output;
+    s_last_mouse_x = (int)(wl_fixed_to_double(sx) + 0.5);
+    s_last_mouse_y = (int)(wl_fixed_to_double(sy) + 0.5);
     bar_pointer_enter(s_focused_output->bar);
-    bar_pointer_move(s_focused_output->bar,
-                     (int)(wl_fixed_to_double(sx) + 0.5),
-                     (int)(wl_fixed_to_double(sy) + 0.5));
+    bar_pointer_move(s_focused_output->bar, s_last_mouse_x, s_last_mouse_y);
+    return;
+  }
+
+  // Entered the menu surface.
+  tll_foreach(s_outputs, it) {
+    if (it->item.bar != NULL && bar_has_menu(it->item.bar) &&
+        surface == bar_menu_surface(it->item.bar)) {
+      bar_menu_set_focused(it->item.bar, true);
+      bar_menu_pointer_enter(
+          it->item.bar, (int)(wl_fixed_to_double(sx) + 0.5), (int)(wl_fixed_to_double(sy) + 0.5));
+      return;
+    }
   }
 }
 
@@ -570,10 +600,20 @@ static void pointer_handle_leave(void* data,
                                  uint32_t serial,
                                  struct wl_surface* surface) {
   LOG_DBG("pointer leave");
+
+  // Check if leaving a bar surface.
   if (s_focused_output != NULL) {
     bar_pointer_leave(s_focused_output->bar);
+    s_focused_output = NULL;
   }
-  s_focused_output = NULL;
+
+  // Leaving the menu surface closes the menu.
+  tll_foreach(s_outputs, it) {
+    if (it->item.bar != NULL && bar_has_menu(it->item.bar) && bar_menu_is_focused(it->item.bar)) {
+      bar_close_menu(it->item.bar);
+      break;
+    }
+  }
 }
 
 static void pointer_handle_motion(void* data,
@@ -582,10 +622,19 @@ static void pointer_handle_motion(void* data,
                                   wl_fixed_t sx,
                                   wl_fixed_t sy) {
   LOG_DBG("pointer motion: %.1f, %.1f", wl_fixed_to_double(sx), wl_fixed_to_double(sy));
-  if (s_focused_output != NULL) {
-    bar_pointer_move(s_focused_output->bar,
-                     (int)(wl_fixed_to_double(sx) + 0.5),
-                     (int)(wl_fixed_to_double(sy) + 0.5));
+
+  s_last_mouse_x = (int)(wl_fixed_to_double(sx) + 0.5);
+  s_last_mouse_y = (int)(wl_fixed_to_double(sy) + 0.5);
+
+  bar_t* bar = get_active_bar();
+  if (bar == NULL) {
+    return;
+  }
+
+  if (bar_menu_is_focused(bar)) {
+    bar_menu_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
+  } else {
+    bar_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
   }
 }
 
@@ -596,19 +645,48 @@ static void pointer_handle_button(void* data,
                                   uint32_t button,
                                   uint32_t state) {
   LOG_DBG("pointer button: %d -> %d", button, state);
-  if (s_focused_output != NULL) {
-    enum mouse_button_t button_id = MOUSE_BTN_LEFT;
-    if (button == BTN_LEFT) {
-      button_id = MOUSE_BTN_LEFT;
-    } else if (button == BTN_RIGHT) {
-      button_id = MOUSE_BTN_RIGHT;
-    } else if (button == BTN_MIDDLE) {
-      button_id = MOUSE_BTN_MIDDLE;
-    } else {
-      button_id = MOUSE_BTN_OTHER;
+
+  enum mouse_button_t button_id = MOUSE_BTN_LEFT;
+  if (button == BTN_LEFT) {
+    button_id = MOUSE_BTN_LEFT;
+  } else if (button == BTN_RIGHT) {
+    button_id = MOUSE_BTN_RIGHT;
+  } else if (button == BTN_MIDDLE) {
+    button_id = MOUSE_BTN_MIDDLE;
+  } else {
+    button_id = MOUSE_BTN_OTHER;
+  }
+  const bool press = (state == WL_POINTER_BUTTON_STATE_PRESSED);
+
+  bar_t* bar = get_active_bar();
+  if (bar == NULL) {
+    return;
+  }
+
+  if (bar_has_menu(bar) && bar_menu_is_focused(bar)) {
+    // The menu was clicked. Dispatch the action and close on press.
+    bar_menu_pointer_click(bar, button_id, press);
+    if (press) {
+      bar_close_menu(bar);
     }
-    bool press = (state == WL_POINTER_BUTTON_STATE_PRESSED);
-    bar_pointer_click(s_focused_output->bar, button_id, press);
+  } else {
+    // Clicking the bar (anywhere) closes the menu.
+    widget_t* closed_widget = NULL;
+    if (press && bar_has_menu(bar)) {
+      closed_widget = bar_widget_for_active_menu(bar);
+      bar_close_menu(bar);
+    }
+
+    // Let the bar know that it was clicked.
+    bar_pointer_click(bar, button_id, press);
+
+    // Check if any clickable widget wants to open a menu.
+    if (press && !bar_has_menu(bar)) {
+      widget_t* clicked = bar_widget_at_pos(bar, s_last_mouse_x);
+      if (clicked != NULL && clicked != closed_widget && clicked->get_menu_items != NULL) {
+        bar_open_menu(bar, clicked, s_focused_output->wl_output, s_focused_output->render_width);
+      }
+    }
   }
 }
 
@@ -893,8 +971,8 @@ int main(int argc, char* const* argv) {
 
   wl_display_roundtrip(s_display);
 
-  if (!s_have_xrgb8888) {
-    LOG_ERR("shm: XRGB image format not available");
+  if (!s_have_argb8888) {
+    LOG_ERR("shm: ARGB image format not available");
     goto out;
   }
 

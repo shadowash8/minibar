@@ -38,6 +38,10 @@ static const uint32_t DEFAULT_THEME_COLOR_BG1 = 0x111111ffU;
 static const uint32_t DEFAULT_THEME_COLOR_BG2 = 0x151515ffU;
 static const uint32_t DEFAULT_THEME_COLOR_FG = 0xeaeaeaffU;
 static const uint32_t DEFAULT_THEME_COLOR_FOCUS = 0x383838ffU;
+static const uint32_t DEFAULT_MENU_COLOR_BG1 = 0xf0f0f0f0U;
+static const uint32_t DEFAULT_MENU_COLOR_BG2 = 0xfafafafaU;
+static const uint32_t DEFAULT_MENU_COLOR_FG = 0x3d3d3dffU;
+static const uint32_t DEFAULT_MENU_COLOR_FOCUS = 0xd8d8d8ffU;
 static const char* DEFAULT_CLOCK_DATE_FMT = "%Y-%m-%d %H:%M:%S";
 static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
 static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
@@ -170,6 +174,10 @@ config_t* config_load(const char* config_filename) {
       .theme_color_bg2 = DEFAULT_THEME_COLOR_BG2,
       .theme_color_fg = DEFAULT_THEME_COLOR_FG,
       .theme_color_focus = DEFAULT_THEME_COLOR_FOCUS,
+      .menu_color_bg1 = DEFAULT_MENU_COLOR_BG1,
+      .menu_color_bg2 = DEFAULT_MENU_COLOR_BG2,
+      .menu_color_fg = DEFAULT_MENU_COLOR_FG,
+      .menu_color_focus = DEFAULT_MENU_COLOR_FOCUS,
       .clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT),
       .battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING,
       .battery_color_low = DEFAULT_BATTERY_COLOR_LOW,
@@ -205,6 +213,14 @@ config_t* config_load(const char* config_filename) {
       self->theme_color_fg = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "theme.color_focus")) {
       self->theme_color_focus = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "menu.color_bg1")) {
+      self->menu_color_bg1 = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "menu.color_bg2")) {
+      self->menu_color_bg2 = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "menu.color_fg")) {
+      self->menu_color_fg = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "menu.color_focus")) {
+      self->menu_color_focus = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "clock.date_fmt")) {
       free((void*)self->clock_date_fmt);
       self->clock_date_fmt = strdup(ini_as_str(ini));

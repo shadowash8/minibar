@@ -123,6 +123,8 @@ executable(
     'minibar',
     'src/main.c',
     'src/bar.c', 'src/bar.h',
+    'src/menu.c', 'src/menu.h',
+    'src/menu_items.c', 'src/menu_items.h',
     'src/config.c', 'src/config.h',
     'src/gfx/gfx.c', 'src/gfx/gfx.h',
     'src/gfx/icon.c', 'src/gfx/icon.h',

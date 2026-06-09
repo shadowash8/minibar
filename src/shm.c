@@ -147,7 +147,7 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
     goto err;
   }
 
-  buf = wl_shm_pool_create_buffer(pool, 0, width, height, stride, WL_SHM_FORMAT_XRGB8888);
+  buf = wl_shm_pool_create_buffer(pool, 0, width, height, stride, WL_SHM_FORMAT_ARGB8888);
   if (buf == NULL) {
     LOG_ERR("failed to create SHM buffer");
     goto err;

@@ -25,6 +25,7 @@
 #include "../config.h"
 #include "../gfx/image.h"
 #include "../gfx/text_renderer.h"
+#include "../menu_items.h"
 
 enum widget_cluster_t {
   WIDGET_CLUSTER_CENTER = 0,
@@ -50,6 +51,13 @@ struct widget_s {
   /// @param x_pos The x coordinate where to paint the widget.
   /// @returns true if the widget was drawn (i.e. is visible).
   bool (*draw)(widget_t* self, image_t* img, int x_pos);
+
+  /// @brief Get menu items for this widget (optional, NULL if not implemented).
+  /// @param self Widget instance.
+  /// @returns a menu_items_t instance for this widget, or NULL if there are no menu iems. The
+  /// instance is owned by the widget and is valid until the next call to this method (or the widget
+  /// is destroyed).
+  const menu_items_t* (*get_menu_items)(widget_t* self);
 
   // Provided as part of the widget construction.
   const config_t* cfg;            ///< Shared application configuration.

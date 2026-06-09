@@ -24,6 +24,16 @@
 
 #include "config.h"
 #include "gfx/image.h"
+#include "widgets/widget.h"
+
+struct wl_compositor;
+struct wl_output;
+struct wl_shm;
+struct wl_surface;
+struct zwlr_layer_shell_v1;
+
+struct menu_s;
+typedef struct menu_s menu_t;
 
 enum mouse_button_t {
   MOUSE_BTN_LEFT = 0,
@@ -37,8 +47,14 @@ typedef struct bar_s bar_t;
 
 /// @brief Create a new bar instance from the given configuration.
 /// @param cfg Application configuration.
+/// @param compositor The Wayland compositor global.
+/// @param layer_shell The layer-shell global.
+/// @param shm The SHM global.
 /// @returns A pointer to the new bar, or NULL on failure.
-bar_t* bar_create(const config_t* cfg);
+bar_t* bar_create(const config_t* cfg,
+                  struct wl_compositor* compositor,
+                  struct zwlr_layer_shell_v1* layer_shell,
+                  struct wl_shm* shm);
 
 /// @brief Destroy a bar instance and frees all associated resources.
 /// @param self The bar to destroy.
@@ -91,5 +107,70 @@ void bar_pointer_move(bar_t* self, int x, int y);
 /// @param button The mouse button id.
 /// @param press true for press, false for release.
 void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
+
+/// @brief Get the widget for which the menu is open (if any).
+/// @param self The bar instance.
+/// @returns A pointer to the widget for the currently open menu, or NULL.
+widget_t* bar_widget_for_active_menu(bar_t* self);
+
+/// @brief Find the clickable widget at a given x-position.
+/// @param self The bar instance.
+/// @param x Pointer x-coordinate relative to the surface.
+/// @returns A pointer to the widget at the given position, or NULL.
+widget_t* bar_widget_at_pos(bar_t* self, int x);
+
+/// @brief Open a popup menu for a clickable widget.
+/// @param self The bar instance.
+/// @param widget The widget whose menu items to display.
+/// @param output The output to place the menu on.
+/// @param output_width Width of the output (used to clamp the menu position).
+void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int output_width);
+
+/// @brief Close the currently open menu, if any.
+/// @param self The bar instance.
+void bar_close_menu(bar_t* self);
+
+/// @brief Check whether the bar currently has an open menu.
+/// @param self The bar instance (may be NULL).
+/// @returns true if a menu is open.
+bool bar_has_menu(bar_t* self);
+
+/// @brief Get the Wayland surface of the open menu, if any.
+/// @param self The bar instance.
+/// @returns The menu's wl_surface, or NULL.
+struct wl_surface* bar_menu_surface(bar_t* self);
+
+/// @brief Get the bar's menu instance (for direct menu API access).
+/// @param self The bar instance.
+/// @returns The menu_t pointer, or NULL.
+menu_t* bar_get_menu(bar_t* self);
+
+/// @brief Forward a pointer-enter event to the menu (also sets initial position).
+/// @param self The bar instance.
+/// @param x Pointer x-coordinate relative to the menu surface.
+/// @param y Pointer y-coordinate relative to the menu surface.
+void bar_menu_pointer_enter(bar_t* self, int x, int y);
+
+/// @brief Forward a pointer-move event to the menu (updates hover highlight).
+/// @param self The bar instance.
+/// @param x Pointer x-coordinate relative to the menu surface.
+/// @param y Pointer y-coordinate relative to the menu surface.
+void bar_menu_pointer_move(bar_t* self, int x, int y);
+
+/// @brief Forward a pointer-button event to the menu.
+/// @param self The bar instance.
+/// @param button The mouse button id.
+/// @param press true for press, false for release.
+void bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
+
+/// @brief Set or clear the menu-focused flag.
+/// @param self The bar instance.
+/// @param focused The new focus state.
+void bar_menu_set_focused(bar_t* self, bool focused);
+
+/// @brief Check whether the menu is currently focused (pointer is over it).
+/// @param self The bar instance (may be NULL).
+/// @returns true if the menu has pointer focus.
+bool bar_menu_is_focused(bar_t* self);
 
 #endif  // MINIBAR_BAR_H_
