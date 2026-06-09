@@ -10,14 +10,28 @@ project('minibar', 'c',
 
 is_debug_build = get_option('buildtype').startswith('debug')
 
+cc = meson.get_compiler('c')
+
+#------------------------------------------------------------------------------
+# i18n / gettext.
+#------------------------------------------------------------------------------
+
+if cc.has_function('gettext')
+  intl = dependency('', required: false)
+else
+  intl = cc.find_library('intl', required: true)
+endif
+
+localedir = join_paths(get_option('prefix'), get_option('localedir'))
+
 add_project_arguments(
-  ['-D_POSIX_C_SOURCE=200809L', '-D_GNU_SOURCE'] +
+  ['-D_POSIX_C_SOURCE=200809L', '-D_GNU_SOURCE', '-DENABLE_NLS',
+   '-DLOCALEDIR="' + localedir + '"'] +
   (is_debug_build ? ['-D_DEBUG'] : []),
   language: 'c',
 )
 
-cc = meson.get_compiler('c')
-
+#------------------------------------------------------------------------------
 # Compute the relative path used by compiler invocations.
 source_root = meson.current_source_dir().split('/')
 build_root = meson.global_build_root().split('/')
@@ -115,6 +129,7 @@ executable(
     'src/gfx/icon_makers.c', 'src/gfx/icon_makers.h',
     'src/gfx/image.c', 'src/gfx/image.h',
     'src/gfx/text_renderer.c', 'src/gfx/text_renderer.h',
+    'src/i18n.h',
     'src/ini.c', 'src/ini.h',
     'src/log.c', 'src/log.h',
     'src/shm.c', 'src/shm.h',
@@ -125,8 +140,14 @@ executable(
     'src/widgets/power_widget.c', 'src/widgets/power_widget.h',
     'src/widgets/widget.h',
     wl_proto_src + wl_proto_headers, version,
-    dependencies: [freetype, wayland_client, wayland_cursor, tllist, math, dbus],
+    dependencies: [freetype, wayland_client, wayland_cursor, tllist, math, dbus, intl],
     install: true)
+
+#------------------------------------------------------------------------------
+# Translations.
+#------------------------------------------------------------------------------
+
+subdir('po')
 
 #------------------------------------------------------------------------------
 # Unit tests.

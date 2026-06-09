@@ -40,6 +40,8 @@
 
 #include "bar.h"
 #include "config.h"
+#include "gfx/text_renderer.h"
+#include "i18n.h"
 #include "shm.h"
 #include "time_utils.h"
 #include "version.h"
@@ -817,6 +819,12 @@ static const struct wl_registry_listener registry_listener = {
 };
 
 int main(int argc, char* const* argv) {
+  setlocale(LC_ALL, "");
+
+  const char* env_localedir = getenv("MINIBAR_LOCALEDIR");
+  bindtextdomain(PACKAGE, env_localedir ? env_localedir : LOCALEDIR);
+  textdomain(PACKAGE);
+
   log_init(LOG_COLORIZE_AUTO, false, LOG_FACILITY_DAEMON, LOG_CLASS_WARNING);
 
   LOG_INFO("%s", MINIBAR_VERSION);
