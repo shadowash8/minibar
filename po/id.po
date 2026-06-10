@@ -1,0 +1,32 @@
+# Indonesian translations for minibar.
+# Copyright (C) 2026 Marcus Geelnard
+# This file is distributed under the same license as the minibar package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: minibar\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-06-12 10:35+0200\n"
+"PO-Revision-Date: 2026-06-12 12:00+0200\n"
+"Last-Translator: Marcus Geelnard\n"
+"Language-Team: Indonesian\n"
+"Language: id\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/widgets/power_widget.c:80
+msgid "Suspend"
+msgstr "Tidur"
+
+#: src/widgets/power_widget.c:81
+msgid "Restart"
+msgstr "Mulai Ulang"
+
+#: src/widgets/power_widget.c:82
+msgid "Power Off"
+msgstr "Matikan"
+
+#: src/widgets/power_widget.c:83
+msgid "Log Out"
+msgstr "Keluar"

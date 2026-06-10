@@ -33,6 +33,13 @@ Per-file debug logging is controlled by defining `LOG_ENABLE_DBG` before includi
 - **Dependencies**: should be kept to a minimum.
 - **Philospohy**: Resource efficient (minimal CPU and memory overhead) and self contained.
 
+## i18n - translations
+
+All translatable strings (e.g. menu item strings) shall use the `_()` macro convention, and all strings shall be
+translated to all the languages found in the po/ folder.
+
+The project uses standard `gettext()` conventions.
+
 ## Configuration
 
 minibar has a central configuration (config.c), with defaults that can be overridden by a user ini file (see config.md). The C implementation and config.md shall be kept in sync.
