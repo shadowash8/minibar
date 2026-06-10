@@ -72,6 +72,8 @@ static void power_widget_destroy(widget_t* base) {
     return;
   }
 
+  icon_destroy(self->icon);
+
   free(self);
 
   LOG_INFO("power widget destroyed");
