@@ -27,10 +27,16 @@
 typedef struct text_renderer_s text_renderer_t;
 
 /// @brief Horizontal anchor for text rendering.
-enum text_anchor {
+enum text_anchor_t {
   TEXT_ANCHOR_LEFT,    ///< Align text to the left of x.
   TEXT_ANCHOR_RIGHT,   ///< Align text to the right of x.
   TEXT_ANCHOR_CENTER,  ///< Center text around x.
+};
+
+/// @brief Text direction for rendering.
+enum text_direction_t {
+  TEXT_DIR_LTR,  ///< Left-to-right (e.g. Latin, CJK).
+  TEXT_DIR_RTL,  ///< Right-to-left (e.g. Arabic, Hebrew).
 };
 
 /// @brief Release resources held by the text renderer factory.
@@ -54,6 +60,7 @@ void text_renderer_destroy(text_renderer_t* self);
 /// @param y The y baseline position.
 /// @param color The text color in RGBA8888 format.
 /// @param anchor Horizontal alignment relative to x.
+/// @param dir Text direction (LTR or RTL).
 /// @param[out] left Set to the leftmost x coordinate of the rendered text.
 /// @param[out] right Set to the rightmost x coordinate of the rendered text.
 void text_renderer_draw_string(text_renderer_t* self,
@@ -62,9 +69,16 @@ void text_renderer_draw_string(text_renderer_t* self,
                                int x,
                                int y,
                                uint32_t color,
-                               enum text_anchor anchor,
+                               enum text_anchor_t anchor,
+                               enum text_direction_t dir,
                                int* left,
                                int* right);
+
+/// @brief Check whether a string starts with a right-to-left script character.
+/// @param self The text renderer.
+/// @param str The string to check.
+/// @returns true if the first non-whitespace codepoint is in an RTL script range.
+bool text_renderer_is_rtl(text_renderer_t* self, const char* str);
 
 /// @brief Measure the width of a string without drawing.
 /// @param self The text renderer.

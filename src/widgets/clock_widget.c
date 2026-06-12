@@ -93,6 +93,7 @@ static bool clock_widget_draw(widget_t* base, image_t* img, int x_pos) {
                             y_pos,
                             self->base.cfg->theme_color_fg,
                             TEXT_ANCHOR_CENTER,
+                            TEXT_DIR_LTR,
                             &self->base.x1,
                             &self->base.x2);
 

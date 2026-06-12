@@ -33,7 +33,7 @@ BENCH_MAIN("text renderer") {
 
     BENCH_LOOP_BEGIN(10000);
     text_renderer_draw_string(
-        txt, img, str, 0, img->height - 1, 0xffc080ffU, TEXT_ANCHOR_LEFT, NULL, NULL);
+        txt, img, str, 0, img->height - 1, 0xffc080ffU, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
     BENCH_LOOP_END();
 
     // (cleanup)

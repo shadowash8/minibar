@@ -306,13 +306,18 @@ void menu_render(menu_t* self) {
 
         if (strcmp(item->caption, "-") != 0) {
           // Draw the caption text.
+          bool is_rtl = text_renderer_is_rtl(self->txt, item->caption);
+          int caption_x = is_rtl ? self->width - layout.pad_x : layout.pad_x;
+          enum text_anchor_t anchor = is_rtl ? TEXT_ANCHOR_RIGHT : TEXT_ANCHOR_LEFT;
+          enum text_direction_t dir = is_rtl ? TEXT_DIR_RTL : TEXT_DIR_LTR;
           text_renderer_draw_string(self->txt,
                                     buf->img,
                                     item->caption,
-                                    layout.pad_x,
+                                    caption_x,
                                     text_y_base + y,
                                     self->cfg->menu_color_fg,
-                                    TEXT_ANCHOR_LEFT,
+                                    anchor,
+                                    dir,
                                     NULL,
                                     NULL);
         } else {

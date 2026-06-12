@@ -1127,8 +1127,16 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   if (net_str[0] != 0) {
     int y_pos = widget_text_base_y_pos((widget_t*)self, img);
     int left;
-    text_renderer_draw_string(
-        self->base.txt, img, net_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, &left, NULL);
+    text_renderer_draw_string(self->base.txt,
+                              img,
+                              net_str,
+                              x_pos,
+                              y_pos,
+                              color,
+                              TEXT_ANCHOR_RIGHT,
+                              TEXT_DIR_LTR,
+                              &left,
+                              NULL);
 
     x_pos = left - (ICON_SPACING_PERC * img->height + 50) / 100;
   }

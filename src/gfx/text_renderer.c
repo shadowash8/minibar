@@ -474,6 +474,57 @@ void text_renderer_destroy(text_renderer_t* self) {
   free(self);
 }
 
+bool text_renderer_is_rtl(text_renderer_t* self, const char* str) {
+  if (self == NULL || str == NULL) {
+    return false;
+  }
+
+  // Skip leading whitespace.
+  while (*str != '\0' && (unsigned char)*str <= 0x20U) {
+    str++;
+  }
+  if (*str == '\0') {
+    return false;
+  }
+
+  uint32_t cp = utf8_decode(&str);
+
+  // Hebrew: U+0590–U+05FF
+  if (cp >= 0x0590 && cp <= 0x05FF) {
+    return true;
+  }
+  // Arabic: U+0600–U+06FF
+  if (cp >= 0x0600 && cp <= 0x06FF) {
+    return true;
+  }
+  // Syriac: U+0700–U+074F
+  if (cp >= 0x0700 && cp <= 0x074F) {
+    return true;
+  }
+  // Arabic Supplement: U+0750–U+077F
+  if (cp >= 0x0750 && cp <= 0x077F) {
+    return true;
+  }
+  // Arabic Extended-A: U+08A0–U+08FF
+  if (cp >= 0x08A0 && cp <= 0x08FF) {
+    return true;
+  }
+  // Hebrew Presentation Forms: U+FB1D–U+FB4F
+  if (cp >= 0xFB1D && cp <= 0xFB4F) {
+    return true;
+  }
+  // Arabic Presentation Forms-A: U+FB50–U+FDFF
+  if (cp >= 0xFB50 && cp <= 0xFDFF) {
+    return true;
+  }
+  // Arabic Presentation Forms-B: U+FE70–U+FEFF
+  if (cp >= 0xFE70 && cp <= 0xFEFF) {
+    return true;
+  }
+
+  return false;
+}
+
 int text_renderer_measure_string(text_renderer_t* self, const char* str) {
   if (self == NULL || str == NULL) {
     return 0;
@@ -497,7 +548,8 @@ void text_renderer_draw_string(text_renderer_t* self,
                                int x,
                                int y,
                                uint32_t color,
-                               enum text_anchor anchor,
+                               enum text_anchor_t anchor,
+                               enum text_direction_t dir,
                                int* left,
                                int* right) {
   if (self == NULL || img == NULL || str == NULL) {
@@ -544,20 +596,37 @@ void text_renderer_draw_string(text_renderer_t* self,
   }
 
   // Second pass: Render the string.
-  int pen_x = adjusted_x;
-  while (*str != '\0') {
-    uint32_t cp = utf8_decode(&str);
-    glyph_cache_entry_t* e = glyph_cache_get(self, cp);
-    if (e != NULL) {
-      // Wrap the glyph in an icon and draw it.
-      icon_t icon;
-      icon_wrap_memory(&icon, e->pixels, e->width, e->height);
+  if (dir == TEXT_DIR_RTL) {
+    int pen_x = adjusted_x + total_width;
+    while (*str != '\0') {
+      uint32_t cp = utf8_decode(&str);
+      glyph_cache_entry_t* e = glyph_cache_get(self, cp);
+      if (e != NULL) {
+        pen_x -= e->advance;
 
-      const int glyph_x = pen_x + e->bitmap_left;
-      const int glyph_y = y - e->bitmap_top;
-      gfx_draw_icon(img, glyph_x, glyph_y, &icon, color);
+        icon_t icon;
+        icon_wrap_memory(&icon, e->pixels, e->width, e->height);
 
-      pen_x += e->advance;
+        const int glyph_x = pen_x + e->bitmap_left;
+        const int glyph_y = y - e->bitmap_top;
+        gfx_draw_icon(img, glyph_x, glyph_y, &icon, color);
+      }
+    }
+  } else {
+    int pen_x = adjusted_x;
+    while (*str != '\0') {
+      uint32_t cp = utf8_decode(&str);
+      glyph_cache_entry_t* e = glyph_cache_get(self, cp);
+      if (e != NULL) {
+        icon_t icon;
+        icon_wrap_memory(&icon, e->pixels, e->width, e->height);
+
+        const int glyph_x = pen_x + e->bitmap_left;
+        const int glyph_y = y - e->bitmap_top;
+        gfx_draw_icon(img, glyph_x, glyph_y, &icon, color);
+
+        pen_x += e->advance;
+      }
     }
   }
 }
