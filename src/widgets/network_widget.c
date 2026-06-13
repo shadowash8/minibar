@@ -128,6 +128,8 @@ typedef struct {
   network_status_t status;
 
   icon_t* icons[NUM_ICONS];
+
+  char* click_tool;
 } network_widget_t;
 
 //-------------------------------------------------------------------------------------------------
@@ -139,6 +141,144 @@ typedef struct {
 #define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
 #define ICON_HEIGHT_PERC 56              // Height of icons (% of bar height).
 #define ICON_SPACING_PERC 10             // Spacing between icon and text (% of the image height).
+
+//-------------------------------------------------------------------------------------------------
+// Click tool helpers.
+//-------------------------------------------------------------------------------------------------
+
+#define MAX_CLICK_TOOL_ARGS 8
+
+/// @brief Check if an executable exists on PATH.
+static bool find_on_path(const char* name) {
+  if (name == NULL || name[0] == 0) {
+    return false;
+  }
+  if (strchr(name, '/') != NULL) {
+    return access(name, X_OK) == 0;
+  }
+
+  const char* path = getenv("PATH");
+  if (path == NULL || path[0] == 0) {
+    return false;
+  }
+
+  char full[4096];
+  size_t name_len = strlen(name);
+
+  const char* cur = path;
+  while (*cur) {
+    const char* next = strchr(cur, ':');
+    size_t dir_len = next ? (size_t)(next - cur) : strlen(cur);
+
+    if (dir_len > 0) {
+      if (dir_len + 1 + name_len + 1 <= sizeof(full)) {
+        memcpy(full, cur, dir_len);
+        full[dir_len] = '/';
+        memcpy(full + dir_len + 1, name, name_len + 1);
+        if (access(full, X_OK) == 0) {
+          return true;
+        }
+      }
+    }
+    cur = next ? next + 1 : NULL;
+  }
+  return false;
+}
+
+/// @brief Split a command string into an argv array (destructively modifies @p cmd).
+/// @returns Number of arguments (not counting the NULL terminator).
+static int parse_command(char* cmd, char** argv, int max_args) {
+  if (cmd == NULL || cmd[0] == 0) {
+    return 0;
+  }
+  int argc = 0;
+  char* p = cmd;
+  while (*p && argc < max_args - 1) {
+    while (*p == ' ' || *p == '\t') {
+      p++;
+    }
+    if (!*p) {
+      break;
+    }
+    argv[argc++] = p;
+    while (*p && *p != ' ' && *p != '\t') {
+      p++;
+    }
+    if (*p) {
+      *p++ = 0;
+    }
+  }
+  argv[argc] = NULL;
+  return argc;
+}
+
+/// @brief Resolve the click tool command (configured or fallback).
+/// @returns A strdup'd command string, or NULL if no tool was found.
+static char* resolve_click_tool(const config_t* cfg) {
+  // User-configured tool takes precedence.
+  if (cfg->network_tool != NULL && cfg->network_tool[0] != 0) {
+    return strdup(cfg->network_tool);
+  }
+
+  // Fallback: try common network config tools in priority order.
+  // Each entry is either a bare command or "cmd arg..." (args are passed as-is).
+  static const char* fallbacks[] = {
+      "nm-connection-editor",
+      "gnome-control-center network",
+      "kdeconnect-settings",
+      "connman-gtk",
+      "xfce4-settings-manager",
+      "mate-network-properties",
+      "nm-tray",
+      NULL,
+  };
+
+  for (int i = 0; fallbacks[i] != NULL; i++) {
+    // Extract the binary name (first token) for PATH lookup.
+    const char* cmd = fallbacks[i];
+    const char* space = strchr(cmd, ' ');
+    size_t name_len = space ? (size_t)(space - cmd) : strlen(cmd);
+
+    if (name_len > 0) {
+      char binary[256];
+      if (name_len < sizeof(binary)) {
+        memcpy(binary, cmd, name_len);
+        binary[name_len] = 0;
+        if (find_on_path(binary)) {
+          return strdup(cmd);
+        }
+      }
+    }
+  }
+
+  return NULL;
+}
+
+/// @brief Handle a click on the network widget — launch the config tool.
+static void network_widget_on_click(widget_t* base) {
+  network_widget_t* self = (network_widget_t*)base;
+  if (self == NULL || self->click_tool == NULL) {
+    return;
+  }
+
+  pid_t pid = fork();
+  if (pid == 0) {
+    // Child process.
+    char cmd_buf[512];
+    strncpy(cmd_buf, self->click_tool, sizeof(cmd_buf) - 1);
+    cmd_buf[sizeof(cmd_buf) - 1] = 0;
+
+    char* argv[MAX_CLICK_TOOL_ARGS];
+    int argc = parse_command(cmd_buf, argv, MAX_CLICK_TOOL_ARGS);
+    if (argc > 0) {
+      execvp(argv[0], argv);
+    }
+    _exit(1);
+  } else if (pid < 0) {
+    LOG_ERRNO("fork");
+  }
+  // Parent: nothing to do — SIGCHLD is ignored so children are auto-reaped.
+}
 
 //------------------------------------------------------------------------------------------------
 // Remote host connectivity check thread.
@@ -250,7 +390,7 @@ static enum internet_status_t check_remote_host(const char* host, uint16_t port,
       break;
     }
     total += n;
-    buf[total] = '\0';
+    buf[total] = 0;
 
     if (strstr(buf, "\r\n")) {
       break;
@@ -258,7 +398,7 @@ static enum internet_status_t check_remote_host(const char* host, uint16_t port,
   }
 
   close(fd);
-  buf[total] = '\0';
+  buf[total] = 0;
 
   int status_code = parse_http_status_code(buf, buf + total);
   if (status_code >= 200 && status_code < 300) {
@@ -414,7 +554,7 @@ static void extract_ssid_from_property(DBusMessage* reply, char ssid_str[MAX_SSI
     ssid_str[idx++] = (char)b;
     dbus_message_iter_next(&array);
   }
-  ssid_str[idx] = '\0';
+  ssid_str[idx] = 0;
 }
 
 // Extract object path from variant (returns true on success)
@@ -655,7 +795,7 @@ static void get_wifi_info_ioctl(const char* ifname, network_status_t* status) {
     }
     if (len > 0) {
       memcpy(status->ssid, ssid_buf, len);
-      status->ssid[len] = '\0';
+      status->ssid[len] = 0;
     }
   }
 
@@ -750,7 +890,7 @@ static bool get_network_status_rtnetlink(network_widget_t* self, network_status_
       struct ifinfomsg* ifi = (struct ifinfomsg*)NLMSG_DATA(nlh);
       ifaces[n_ifaces].index = ifi->ifi_index;
       ifaces[n_ifaces].running = (ifi->ifi_flags & IFF_RUNNING) != 0;
-      ifaces[n_ifaces].name[0] = '\0';
+      ifaces[n_ifaces].name[0] = 0;
 
       struct rtattr* rta;
       int alen = IFLA_PAYLOAD(nlh);
@@ -761,7 +901,7 @@ static bool get_network_status_rtnetlink(network_widget_t* self, network_status_
             nl = IFNAMSIZ - 1;
           }
           memcpy(ifaces[n_ifaces].name, RTA_DATA(rta), nl);
-          ifaces[n_ifaces].name[nl] = '\0';
+          ifaces[n_ifaces].name[nl] = 0;
           break;
         }
       }
@@ -869,7 +1009,7 @@ static bool get_network_status_rtnetlink(network_widget_t* self, network_status_
   // Get WiFi SSID and signal via ioctl for connected WiFi interfaces.
   for (int i = 0; i < n_ifaces; i++) {
     if (ifaces[i].is_wifi && ifaces[i].running && has_addr[i]) {
-      if (status->ssid[0] == '\0') {
+      if (status->ssid[0] == 0) {
         get_wifi_info_ioctl(ifaces[i].name, status);
       }
     }
@@ -1008,6 +1148,8 @@ static void network_widget_destroy(widget_t* base) {
   for (int n = 0; n < NUM_ICONS; ++n) {
     icon_destroy(self->icons[n]);
   }
+
+  free(self->click_tool);
 
   free(self);
 
@@ -1151,6 +1293,8 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   // Update the visual leftmost position of the widget.
   self->base.x1 = x_pos;
 
+  self->base.clickable = (self->click_tool != NULL);
+
   return true;
 }
 
@@ -1169,10 +1313,13 @@ widget_t* network_widget_create(const config_t* cfg,
                                  .destroy = network_widget_destroy,
                                  .update = network_widget_update,
                                  .draw = network_widget_draw,
+                                 .on_click = network_widget_on_click,
                                  .cfg = cfg,
                                  .txt = txt,
                                  .cluster = cluster,
                              }};
+
+  self->click_tool = resolve_click_tool(cfg);
 
 #ifdef HAS_DBUS
   self->conn = connect_system_bus();

@@ -59,6 +59,10 @@ struct widget_s {
   /// is destroyed).
   const menu_items_t* (*get_menu_items)(widget_t* self);
 
+  /// @brief Handle a click on the widget (optional, NULL if not implemented).
+  /// @param self Widget instance.
+  void (*on_click)(widget_t* self);
+
   // Provided as part of the widget construction.
   const config_t* cfg;            ///< Shared application configuration.
   text_renderer_t* txt;           ///< Shared text renderer.

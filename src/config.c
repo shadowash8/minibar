@@ -49,6 +49,7 @@ static const bool DEFAULT_BATTERY_SHOW_PERCENT = true;
 static const uint32_t DEFAULT_NETWORK_COLOR_NONE = 0x80a0b0ffU;
 static const uint32_t DEFAULT_NETWORK_COLOR_NO_INTERNET = 0xbb9980ffU;
 static const bool DEFAULT_NETWORK_SHOW_SSID = true;
+static const char* DEFAULT_NETWORK_TOOL = "";
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -185,6 +186,7 @@ config_t* config_load(const char* config_filename) {
       .network_color_none = DEFAULT_NETWORK_COLOR_NONE,
       .network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET,
       .network_show_ssid = DEFAULT_NETWORK_SHOW_SSID,
+      .network_tool = strdup(DEFAULT_NETWORK_TOOL),
   };
 
   // Load the config file.
@@ -236,6 +238,9 @@ config_t* config_load(const char* config_filename) {
       self->network_color_no_internet = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "network.show_ssid")) {
       self->network_show_ssid = ini_as_bool(ini);
+    } else if (ini_is_key(ini, "network.tool")) {
+      free((void*)self->network_tool);
+      self->network_tool = strdup(ini_as_str(ini));
     } else {
       LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
     }
@@ -253,5 +258,6 @@ void config_destroy(config_t* self) {
   }
   free((void*)self->theme_font);
   free((void*)self->clock_date_fmt);
+  free((void*)self->network_tool);
   free(self);
 }

@@ -64,6 +64,7 @@ is treated as **false**.
 | `color_none` | color | `80a0b0ff` | Widget color when no network interface is present. |
 | `color_no_internet` | color | `bb9980ff` | Widget color when connected but internet is unreachable. |
 | `show_ssid` | boolean | `true` | Show the Wi-Fi SSID next to the network icon. |
+| `tool` | string | *(auto)* | Command to launch when clicking the widget (e.g. `gnome-control-center network`). Supports arguments. If empty, a fallback list is tried: nm-connection-editor, gnome-control-center, kdeconnect-settings, connman-gtk, etc. |
 
 ## Example
 

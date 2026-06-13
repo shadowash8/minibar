@@ -44,6 +44,7 @@ typedef struct {
   uint32_t network_color_no_internet;  ///< Network connected but no internet color
                                        ///< ("network.color_no_internet").
   bool network_show_ssid;              ///< Show WiFi SSID ("network.show_ssid").
+  const char* network_tool;            ///< Network config tool command ("network.tool").
 } config_t;
 
 /// @brief Load configuration from a file.

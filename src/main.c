@@ -680,11 +680,15 @@ static void pointer_handle_button(void* data,
     // Let the bar know that it was clicked.
     bar_pointer_click(bar, button_id, press);
 
-    // Check if any clickable widget wants to open a menu.
+    // Check if any clickable widget wants to handle this click directly.
     if (press && !bar_has_menu(bar)) {
       widget_t* clicked = bar_widget_at_pos(bar, s_last_mouse_x);
-      if (clicked != NULL && clicked != closed_widget && clicked->get_menu_items != NULL) {
-        bar_open_menu(bar, clicked, s_focused_output->wl_output, s_focused_output->render_width);
+      if (clicked != NULL && clicked != closed_widget) {
+        if (clicked->on_click != NULL) {
+          clicked->on_click(clicked);
+        } else if (clicked->get_menu_items != NULL) {
+          bar_open_menu(bar, clicked, s_focused_output->wl_output, s_focused_output->render_width);
+        }
       }
     }
   }
@@ -904,6 +908,9 @@ int main(int argc, char* const* argv) {
   textdomain(PACKAGE);
 
   log_init(LOG_COLORIZE_AUTO, false, LOG_FACILITY_DAEMON, LOG_CLASS_WARNING);
+
+  // Auto-reap child processes (fork+exec for widget clicks).
+  signal(SIGCHLD, SIG_IGN);
 
   LOG_INFO("%s", MINIBAR_VERSION);
 
