@@ -40,6 +40,17 @@ translated to all the languages found in the po/ folder.
 
 The project uses standard `gettext()` conventions.
 
+## Font rendering
+
+Font rendering is done in text_renderer.c, and is using FreeType, a custom glyph cache and a
+custom LUT-based text shaping solution.
+
+A separate tool, gen_shape_lut, generates the text shaping LUTs from official Unicode data. The
+tool is built and run separately and it generates the LUT file that is committed to the Git repo.
+
+To regenerate the LUT header, run `tools/gen_shape_lut.sh` (downloads UnicodeData.txt and
+ArabicShaping.txt from unicode.org, runs the tool, and formats the output with clang-format).
+
 ## Configuration
 
 minibar has a central configuration (config.c), with defaults that can be overridden by a user ini file (see config.md). The C implementation and config.md shall be kept in sync.

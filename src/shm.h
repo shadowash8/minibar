@@ -33,19 +33,19 @@ typedef struct shm_pool_s shm_pool_t;
 
 /// @brief A single shared memory buffer backed by a Wayland wl_buffer.
 typedef struct {
-  int width;            ///< Buffer width in pixels.
-  int height;           ///< Buffer height in pixels.
-  int stride;           ///< Number of bytes per row.
-  unsigned long cookie; ///< Caller-supplied identifier for this buffer slot.
+  int width;             ///< Buffer width in pixels.
+  int height;            ///< Buffer height in pixels.
+  int stride;            ///< Number of bytes per row.
+  unsigned long cookie;  ///< Caller-supplied identifier for this buffer slot.
 
-  bool busy;            ///< Internal: true while the compositor holds the buffer.
-  size_t size;          ///< Internal: size of the mapped memory region in bytes.
-  void* mmapped;        ///< Internal: pointer to the mapped memory region.
+  bool busy;      ///< Internal: true while the compositor holds the buffer.
+  size_t size;    ///< Internal: size of the mapped memory region in bytes.
+  void* mmapped;  ///< Internal: pointer to the mapped memory region.
 
   struct wl_buffer* wl_buf;  ///< Internal: the underlying Wayland buffer object.
   image_t* img;              ///< Image view over the buffer's pixel memory.
 
-  shm_pool_t* pool;     ///< Internal: owning pool.
+  shm_pool_t* pool;  ///< Internal: owning pool.
 } shm_buffer_t;
 
 /// @brief Create a shared memory pool sized for buffers of the given dimensions.

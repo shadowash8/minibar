@@ -37,6 +37,7 @@
 
 #include "gfx.h"
 #include "icon.h"
+#include "text_shaper.h"
 
 #define LOG_MODULE "text"
 #define LOG_ENABLE_DBG 0
@@ -530,11 +531,19 @@ int text_renderer_measure_string(text_renderer_t* self, const char* str) {
     return 0;
   }
 
+  // Decode to codepoints and Arabic-shape in-place.
+  const size_t max_cp = strlen(str);
+  uint32_t cp_buf[max_cp];
   const char* s = str;
+  size_t n = 0;
+  while (*s != '\0' && n < max_cp) {
+    cp_buf[n++] = utf8_decode(&s);
+  }
+  n = text_shaper_shape(cp_buf, n, cp_buf);
+
   int total_width = 0;
-  while (*s != '\0') {
-    uint32_t cp = utf8_decode(&s);
-    glyph_cache_entry_t* e = glyph_cache_get(self, cp);
+  for (size_t i = 0; i < n; i++) {
+    glyph_cache_entry_t* e = glyph_cache_get(self, cp_buf[i]);
     if (e != NULL) {
       total_width += e->advance;
     }
@@ -562,12 +571,20 @@ void text_renderer_draw_string(text_renderer_t* self,
     return;
   }
 
-  // First pass: Measure the total width of the string.
+  // Decode UTF-8 to a codepoint buffer and apply Arabic shaping.
+  const size_t max_cp = strlen(str);
+  uint32_t cp_buf[max_cp];
   const char* s = str;
+  size_t n = 0;
+  while (*s != '\0' && n < max_cp) {
+    cp_buf[n++] = utf8_decode(&s);
+  }
+  n = text_shaper_shape(cp_buf, n, cp_buf);
+
+  // First pass: Measure the total width of the shaped string.
   int total_width = 0;
-  while (*s != '\0') {
-    uint32_t cp = utf8_decode(&s);
-    glyph_cache_entry_t* e = glyph_cache_get(self, cp);
+  for (size_t i = 0; i < n; i++) {
+    glyph_cache_entry_t* e = glyph_cache_get(self, cp_buf[i]);
     if (e != NULL) {
       total_width += e->advance;
     }
@@ -595,12 +612,11 @@ void text_renderer_draw_string(text_renderer_t* self,
     *right = adjusted_x + total_width;
   }
 
-  // Second pass: Render the string.
+  // Second pass: Render the shaped string.
   if (dir == TEXT_DIR_RTL) {
     int pen_x = adjusted_x + total_width;
-    while (*str != '\0') {
-      uint32_t cp = utf8_decode(&str);
-      glyph_cache_entry_t* e = glyph_cache_get(self, cp);
+    for (size_t i = 0; i < n; i++) {
+      glyph_cache_entry_t* e = glyph_cache_get(self, cp_buf[i]);
       if (e != NULL) {
         pen_x -= e->advance;
 
@@ -614,9 +630,8 @@ void text_renderer_draw_string(text_renderer_t* self,
     }
   } else {
     int pen_x = adjusted_x;
-    while (*str != '\0') {
-      uint32_t cp = utf8_decode(&str);
-      glyph_cache_entry_t* e = glyph_cache_get(self, cp);
+    for (size_t i = 0; i < n; i++) {
+      glyph_cache_entry_t* e = glyph_cache_get(self, cp_buf[i]);
       if (e != NULL) {
         icon_t icon;
         icon_wrap_memory(&icon, e->pixels, e->width, e->height);
