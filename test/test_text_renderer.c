@@ -115,32 +115,31 @@ TEST_MAIN("text renderer") {
 
     // Drawing the empty string must leave the image blank.
     clear_image(img);
-    text_renderer_draw_string(
-        txt, img, "", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+    text_renderer_draw_string(txt, img, "", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK_EQ_INT(count_lit_pixels(img), 0);
 
     // left/right outputs for an empty string must equal the anchor x.
     int left, right;
     text_renderer_draw_string(
-        txt, img, "", 50, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, &left, &right);
+        txt, img, "", 50, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, &left, &right);
     CHECK_EQ_INT(left, 50);
     CHECK_EQ_INT(right, 50);
 
     // NULL renderer: must be a no-op (no crash, no ink).
     clear_image(img);
     text_renderer_draw_string(
-        NULL, img, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        NULL, img, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK_EQ_INT(count_lit_pixels(img), 0);
 
     // NULL image: must not crash.
     text_renderer_draw_string(
-        txt, NULL, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        txt, NULL, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK(true);
 
     // NULL string: must not crash.
     clear_image(img);
     text_renderer_draw_string(
-        txt, img, NULL, 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        txt, img, NULL, 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK_EQ_INT(count_lit_pixels(img), 0);
 
     image_destroy(img);
@@ -154,18 +153,18 @@ TEST_MAIN("text renderer") {
     // A non-empty ASCII string must produce ink somewhere in the image.
     clear_image(img);
     text_renderer_draw_string(
-        txt, img, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        txt, img, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK(count_lit_pixels(img) > 0);
 
     // More characters must produce more ink than fewer characters.
     clear_image(img);
     text_renderer_draw_string(
-        txt, img, "I", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        txt, img, "I", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     int ink_one = count_lit_pixels(img);
 
     clear_image(img);
     text_renderer_draw_string(
-        txt, img, "MMMMMMMM", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        txt, img, "MMMMMMMM", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     int ink_many = count_lit_pixels(img);
 
     CHECK(ink_many > ink_one);
@@ -175,29 +174,13 @@ TEST_MAIN("text renderer") {
     text_renderer_t* large_font = text_renderer_create(NULL, 30);
 
     clear_image(img);
-    text_renderer_draw_string(small_font,
-                              img,
-                              "Hello",
-                              0,
-                              BASELINE,
-                              COLOR_WHITE,
-                              TEXT_ANCHOR_LEFT,
-                              TEXT_DIR_LTR,
-                              NULL,
-                              NULL);
+    text_renderer_draw_string(
+        small_font, img, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     int ink_small = count_lit_pixels(img);
 
     clear_image(img);
-    text_renderer_draw_string(large_font,
-                              img,
-                              "Hello",
-                              0,
-                              BASELINE,
-                              COLOR_WHITE,
-                              TEXT_ANCHOR_LEFT,
-                              TEXT_DIR_LTR,
-                              NULL,
-                              NULL);
+    text_renderer_draw_string(
+        large_font, img, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     int ink_large = count_lit_pixels(img);
 
     CHECK(ink_large > ink_small);
@@ -215,17 +198,17 @@ TEST_MAIN("text renderer") {
     // Multi-byte UTF-8 characters must produce ink.
     clear_image(img);
     text_renderer_draw_string(
-        txt, img, "åäö", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        txt, img, "åäö", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK(count_lit_pixels(img) > 0);
 
     // The codepoint advance for two identical multi-byte characters must be roughly twice the
     // advance for one: verifies the UTF-8 decoder steps by codepoint rather than by byte.
     int left1, right1, left2, right2;
     text_renderer_draw_string(
-        txt, img, "å", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, &left1, &right1);
+        txt, img, "å", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, &left1, &right1);
     int width1 = right1 - left1;
     text_renderer_draw_string(
-        txt, img, "åå", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, &left2, &right2);
+        txt, img, "åå", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, &left2, &right2);
     int width2 = right2 - left2;
 
     // "åå" must have a width of exactly 2 × width("å").
@@ -243,35 +226,19 @@ TEST_MAIN("text renderer") {
 
     // LEFT anchor at x=0: left output must be 0 and text must extend rightward.
     text_renderer_draw_string(
-        txt, img, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, &left, &right);
+        txt, img, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, &left, &right);
     CHECK_EQ_INT(left, 0);
     CHECK(right > 0);
 
     // RIGHT anchor at x=IMG_W: right output must equal IMG_W and text extends leftward.
-    text_renderer_draw_string(txt,
-                              img,
-                              "Hello",
-                              IMG_W,
-                              BASELINE,
-                              COLOR_WHITE,
-                              TEXT_ANCHOR_RIGHT,
-                              TEXT_DIR_LTR,
-                              &left,
-                              &right);
+    text_renderer_draw_string(
+        txt, img, "Hello", IMG_W, BASELINE, COLOR_WHITE, TEXT_ANCHOR_RIGHT, &left, &right);
     CHECK_EQ_INT(right, IMG_W);
     CHECK(left < IMG_W);
 
     // CENTER anchor at x=IMG_W/2: text straddles the anchor point.
-    text_renderer_draw_string(txt,
-                              img,
-                              "Hello",
-                              IMG_W / 2,
-                              BASELINE,
-                              COLOR_WHITE,
-                              TEXT_ANCHOR_CENTER,
-                              TEXT_DIR_LTR,
-                              &left,
-                              &right);
+    text_renderer_draw_string(
+        txt, img, "Hello", IMG_W / 2, BASELINE, COLOR_WHITE, TEXT_ANCHOR_CENTER, &left, &right);
     CHECK(left < IMG_W / 2);
     CHECK(right > IMG_W / 2);
 
@@ -283,36 +250,20 @@ TEST_MAIN("text renderer") {
 
     clear_image(img);
     text_renderer_draw_string(
-        txt, img, "Hello", 5, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        txt, img, "Hello", 5, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK(count_lit_pixels_in_rect(img, 0, 0, half, IMG_H) >
           count_lit_pixels_in_rect(img, half, 0, half, IMG_H));
 
     clear_image(img);
-    text_renderer_draw_string(txt,
-                              img,
-                              "Hello",
-                              IMG_W - 5,
-                              BASELINE,
-                              COLOR_WHITE,
-                              TEXT_ANCHOR_RIGHT,
-                              TEXT_DIR_LTR,
-                              NULL,
-                              NULL);
+    text_renderer_draw_string(
+        txt, img, "Hello", IMG_W - 5, BASELINE, COLOR_WHITE, TEXT_ANCHOR_RIGHT, NULL, NULL);
     CHECK(count_lit_pixels_in_rect(img, half, 0, half, IMG_H) >
           count_lit_pixels_in_rect(img, 0, 0, half, IMG_H));
 
     // CENTER at midpoint: ink must be present on both sides of the midpoint.
     clear_image(img);
-    text_renderer_draw_string(txt,
-                              img,
-                              "MMMMMM",
-                              half,
-                              BASELINE,
-                              COLOR_WHITE,
-                              TEXT_ANCHOR_CENTER,
-                              TEXT_DIR_LTR,
-                              NULL,
-                              NULL);
+    text_renderer_draw_string(
+        txt, img, "MMMMMM", half, BASELINE, COLOR_WHITE, TEXT_ANCHOR_CENTER, NULL, NULL);
     CHECK(count_lit_pixels_in_rect(img, 0, 0, half, IMG_H) > 0);
     CHECK(count_lit_pixels_in_rect(img, half, 0, half, IMG_H) > 0);
 
@@ -328,7 +279,7 @@ TEST_MAIN("text renderer") {
     // (index 2 in BGRA); B and G must stay zero.
     clear_image(img);
     text_renderer_draw_string(
-        txt, img, "Hello", 0, BASELINE, COLOR_RED, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        txt, img, "Hello", 0, BASELINE, COLOR_RED, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK(count_channel_pixels(img, CH_R) > 0);
     CHECK_EQ_INT(count_channel_pixels(img, CH_G), 0);
     CHECK_EQ_INT(count_channel_pixels(img, CH_B), 0);
@@ -337,7 +288,7 @@ TEST_MAIN("text renderer") {
     // and R must stay zero.
     clear_image(img);
     text_renderer_draw_string(
-        txt, img, "Hello", 0, BASELINE, COLOR_BLUE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        txt, img, "Hello", 0, BASELINE, COLOR_BLUE, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK(count_channel_pixels(img, CH_B) > 0);
     CHECK_EQ_INT(count_channel_pixels(img, CH_G), 0);
     CHECK_EQ_INT(count_channel_pixels(img, CH_R), 0);
@@ -353,7 +304,7 @@ TEST_MAIN("text renderer") {
 
     // Measure the logical advance width of "Hello" at this font/size for reuse below.
     text_renderer_draw_string(
-        txt, img, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, &left, &right);
+        txt, img, "Hello", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, &left, &right);
     const int text_width = right - left;
 
     // Partial right-edge clipping: text starts 20px from the right edge, so most of it overflows.
@@ -366,7 +317,7 @@ TEST_MAIN("text renderer") {
                               BASELINE,
                               COLOR_WHITE,
                               TEXT_ANCHOR_LEFT,
-                              TEXT_DIR_LTR,
+
                               NULL,
                               NULL);
     // Nothing should appear more than 10px to the left of the text's anchor x (a generous margin
@@ -377,16 +328,8 @@ TEST_MAIN("text renderer") {
 
     // Completely off screen to the right: no pixels painted; bounds still reflect the real width.
     clear_image(img);
-    text_renderer_draw_string(txt,
-                              img,
-                              "Hello",
-                              IMG_W + 100,
-                              BASELINE,
-                              COLOR_WHITE,
-                              TEXT_ANCHOR_LEFT,
-                              TEXT_DIR_LTR,
-                              &left,
-                              &right);
+    text_renderer_draw_string(
+        txt, img, "Hello", IMG_W + 100, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, &left, &right);
     CHECK_EQ_INT(count_lit_pixels(img), 0);
     CHECK_EQ_INT(left, IMG_W + 100);
     CHECK_EQ_INT(right - left, text_width);  // logical width is position-independent
@@ -394,16 +337,8 @@ TEST_MAIN("text renderer") {
     // Completely off screen to the left (RIGHT anchor puts right=-50, entirely before x=0): no
     // pixels painted; bounds still reflect the real width.
     clear_image(img);
-    text_renderer_draw_string(txt,
-                              img,
-                              "Hello",
-                              -50,
-                              BASELINE,
-                              COLOR_WHITE,
-                              TEXT_ANCHOR_RIGHT,
-                              TEXT_DIR_LTR,
-                              &left,
-                              &right);
+    text_renderer_draw_string(
+        txt, img, "Hello", -50, BASELINE, COLOR_WHITE, TEXT_ANCHOR_RIGHT, &left, &right);
     CHECK_EQ_INT(count_lit_pixels(img), 0);
     CHECK_EQ_INT(right, -50);
     CHECK_EQ_INT(right - left, text_width);  // same logical width
@@ -411,42 +346,16 @@ TEST_MAIN("text renderer") {
     // Vertical bottom clipping: baseline well past the bottom of the image — must not crash.
     clear_image(img);
     text_renderer_draw_string(
-        txt, img, "Hello", 0, IMG_H + 20, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+        txt, img, "Hello", 0, IMG_H + 20, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK(true);
 
     // Vertical top clipping: baseline at y=1 means most cap height is above the image row 0 — must
     // not crash.
     clear_image(img);
-    text_renderer_draw_string(
-        txt, img, "Hello", 0, 1, COLOR_WHITE, TEXT_ANCHOR_LEFT, TEXT_DIR_LTR, NULL, NULL);
+    text_renderer_draw_string(txt, img, "Hello", 0, 1, COLOR_WHITE, TEXT_ANCHOR_LEFT, NULL, NULL);
     CHECK(true);
 
     image_destroy(img);
-    text_renderer_destroy(txt);
-  }
-
-  TEST_CASE("RTL detection") {
-    text_renderer_t* txt = text_renderer_create(NULL, 20);
-
-    // LTR languages.
-    CHECK(!text_renderer_is_rtl(txt, "Hello"));
-    CHECK(!text_renderer_is_rtl(txt, "Hola"));
-    CHECK(!text_renderer_is_rtl(txt, "こんにちは"));
-
-    // RTL languages.
-    CHECK(text_renderer_is_rtl(txt, "مرحبا"));
-    CHECK(text_renderer_is_rtl(txt, "שלום"));
-
-    // Whitespace before RTL text must not confuse detection.
-    CHECK(text_renderer_is_rtl(txt, "  مرحبا"));
-    CHECK(text_renderer_is_rtl(txt, "\tשלום"));
-
-    // NULL and empty input must return false.
-    CHECK(!text_renderer_is_rtl(NULL, "مرحبا"));
-    CHECK(!text_renderer_is_rtl(txt, NULL));
-    CHECK(!text_renderer_is_rtl(txt, ""));
-    CHECK(!text_renderer_is_rtl(txt, "  "));
-
     text_renderer_destroy(txt);
   }
 }

@@ -257,16 +257,8 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
   if (self->base.cfg->battery_show_percent) {
     int y_pos = widget_text_base_y_pos((widget_t*)self, img);
     int left;
-    text_renderer_draw_string(self->base.txt,
-                              img,
-                              bat_str,
-                              x_pos,
-                              y_pos,
-                              color,
-                              TEXT_ANCHOR_RIGHT,
-                              TEXT_DIR_LTR,
-                              &left,
-                              NULL);
+    text_renderer_draw_string(
+        self->base.txt, img, bat_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, &left, NULL);
 
     // Adjust the new rightmost position.
     x_pos = left - (img->height * ICON_SPACING_PERC + 50) / 100;

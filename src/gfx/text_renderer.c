@@ -37,6 +37,7 @@
 
 #include "gfx.h"
 #include "icon.h"
+#include "text_bidi.h"
 #include "text_shaper.h"
 
 #define LOG_MODULE "text"
@@ -320,60 +321,6 @@ static char* find_font(const char* name, FT_Library lib) {
 }
 
 //-------------------------------------------------------------------------------------------------
-// Unicode helpers.
-//-------------------------------------------------------------------------------------------------
-
-static uint32_t utf8_decode(const char** s) {
-  uint8_t c0 = (uint8_t)(*s)[0];
-
-  if (c0 < 0x80) {
-    *s += 1;
-    return c0;
-  }
-
-  if (c0 < 0xC0) {
-    *s += 1;
-    return 0xFFFD;
-  }
-
-  if (c0 < 0xE0) {
-    if (((uint8_t)(*s)[1] & 0xC0) != 0x80) {
-      *s += 1;
-      return 0xFFFD;
-    }
-    uint32_t cp = ((uint32_t)(c0 & 0x1F) << 6) | (uint32_t)((*s)[1] & 0x3F);
-    *s += 2;
-    return cp;
-  }
-
-  if (c0 < 0xF0) {
-    if (((uint8_t)(*s)[1] & 0xC0) != 0x80 || ((uint8_t)(*s)[2] & 0xC0) != 0x80) {
-      *s += 1;
-      return 0xFFFD;
-    }
-    uint32_t cp = ((uint32_t)(c0 & 0x0F) << 12) | ((uint32_t)((*s)[1] & 0x3F) << 6) |
-                  (uint32_t)((*s)[2] & 0x3F);
-    *s += 3;
-    return cp;
-  }
-
-  if (c0 < 0xF8) {
-    if (((uint8_t)(*s)[1] & 0xC0) != 0x80 || ((uint8_t)(*s)[2] & 0xC0) != 0x80 ||
-        ((uint8_t)(*s)[3] & 0xC0) != 0x80) {
-      *s += 1;
-      return 0xFFFD;
-    }
-    uint32_t cp = ((uint32_t)(c0 & 0x07) << 18) | ((uint32_t)((*s)[1] & 0x3F) << 12) |
-                  ((uint32_t)((*s)[2] & 0x3F) << 6) | (uint32_t)((*s)[3] & 0x3F);
-    *s += 4;
-    return cp;
-  }
-
-  *s += 1;
-  return 0xFFFD;
-}
-
-//-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
@@ -475,57 +422,6 @@ void text_renderer_destroy(text_renderer_t* self) {
   free(self);
 }
 
-bool text_renderer_is_rtl(text_renderer_t* self, const char* str) {
-  if (self == NULL || str == NULL) {
-    return false;
-  }
-
-  // Skip leading whitespace.
-  while (*str != '\0' && (unsigned char)*str <= 0x20U) {
-    str++;
-  }
-  if (*str == '\0') {
-    return false;
-  }
-
-  uint32_t cp = utf8_decode(&str);
-
-  // Hebrew: U+0590–U+05FF
-  if (cp >= 0x0590 && cp <= 0x05FF) {
-    return true;
-  }
-  // Arabic: U+0600–U+06FF
-  if (cp >= 0x0600 && cp <= 0x06FF) {
-    return true;
-  }
-  // Syriac: U+0700–U+074F
-  if (cp >= 0x0700 && cp <= 0x074F) {
-    return true;
-  }
-  // Arabic Supplement: U+0750–U+077F
-  if (cp >= 0x0750 && cp <= 0x077F) {
-    return true;
-  }
-  // Arabic Extended-A: U+08A0–U+08FF
-  if (cp >= 0x08A0 && cp <= 0x08FF) {
-    return true;
-  }
-  // Hebrew Presentation Forms: U+FB1D–U+FB4F
-  if (cp >= 0xFB1D && cp <= 0xFB4F) {
-    return true;
-  }
-  // Arabic Presentation Forms-A: U+FB50–U+FDFF
-  if (cp >= 0xFB50 && cp <= 0xFDFF) {
-    return true;
-  }
-  // Arabic Presentation Forms-B: U+FE70–U+FEFF
-  if (cp >= 0xFE70 && cp <= 0xFEFF) {
-    return true;
-  }
-
-  return false;
-}
-
 int text_renderer_measure_string(text_renderer_t* self, const char* str) {
   if (self == NULL || str == NULL) {
     return 0;
@@ -536,7 +432,7 @@ int text_renderer_measure_string(text_renderer_t* self, const char* str) {
   uint32_t cp_buf[max_cp];
   const char* s = str;
   size_t n = 0;
-  while (*s != '\0' && n < max_cp) {
+  while (*s != 0 && n < max_cp) {
     cp_buf[n++] = utf8_decode(&s);
   }
   n = text_shaper_shape(cp_buf, n, cp_buf);
@@ -558,28 +454,37 @@ void text_renderer_draw_string(text_renderer_t* self,
                                int y,
                                uint32_t color,
                                enum text_anchor_t anchor,
-                               enum text_direction_t dir,
                                int* left,
                                int* right) {
+  // If the function fails, the left and right outputs should still be defined.
+  if (left != NULL) {
+    *left = x;
+  }
+  if (right != NULL) {
+    *right = x;
+  }
+
   if (self == NULL || img == NULL || str == NULL) {
-    if (left != NULL) {
-      *left = x;
-    }
-    if (right != NULL) {
-      *right = x;
-    }
     return;
   }
 
-  // Decode UTF-8 to a codepoint buffer and apply Arabic shaping.
+  // Decode UTF-8 to a codepoint buffer.
   const size_t max_cp = strlen(str);
   uint32_t cp_buf[max_cp];
   const char* s = str;
   size_t n = 0;
-  while (*s != '\0' && n < max_cp) {
+  while (*s != 0 && n < max_cp) {
     cp_buf[n++] = utf8_decode(&s);
   }
+
+  // Apply Arabic shaping.
   n = text_shaper_shape(cp_buf, n, cp_buf);
+
+  // Apply bidi.
+  if (!bidi_reorder(cp_buf, n, cp_buf)) {
+    LOG_WARN("bidi failed for string \"%s\"", str);
+    return;
+  }
 
   // First pass: Measure the total width of the shaped string.
   int total_width = 0;
@@ -591,7 +496,7 @@ void text_renderer_draw_string(text_renderer_t* self,
   }
 
   // Compute the anchor-adjusted x coordinate.
-  int adjusted_x = x;
+  int adjusted_x;
   switch (anchor) {
     case TEXT_ANCHOR_CENTER:
       adjusted_x = x - total_width / 2;
@@ -601,6 +506,7 @@ void text_renderer_draw_string(text_renderer_t* self,
       break;
     case TEXT_ANCHOR_LEFT:
     default:
+      adjusted_x = x;
       break;
   }
 
@@ -613,35 +519,18 @@ void text_renderer_draw_string(text_renderer_t* self,
   }
 
   // Second pass: Render the shaped string.
-  if (dir == TEXT_DIR_RTL) {
-    int pen_x = adjusted_x + total_width;
-    for (size_t i = 0; i < n; i++) {
-      glyph_cache_entry_t* e = glyph_cache_get(self, cp_buf[i]);
-      if (e != NULL) {
-        pen_x -= e->advance;
+  int pen_x = adjusted_x;
+  for (size_t i = 0; i < n; i++) {
+    glyph_cache_entry_t* e = glyph_cache_get(self, cp_buf[i]);
+    if (e != NULL) {
+      icon_t icon;
+      icon_wrap_memory(&icon, e->pixels, e->width, e->height);
 
-        icon_t icon;
-        icon_wrap_memory(&icon, e->pixels, e->width, e->height);
+      const int glyph_x = pen_x + e->bitmap_left;
+      const int glyph_y = y - e->bitmap_top;
+      gfx_draw_icon(img, glyph_x, glyph_y, &icon, color);
 
-        const int glyph_x = pen_x + e->bitmap_left;
-        const int glyph_y = y - e->bitmap_top;
-        gfx_draw_icon(img, glyph_x, glyph_y, &icon, color);
-      }
-    }
-  } else {
-    int pen_x = adjusted_x;
-    for (size_t i = 0; i < n; i++) {
-      glyph_cache_entry_t* e = glyph_cache_get(self, cp_buf[i]);
-      if (e != NULL) {
-        icon_t icon;
-        icon_wrap_memory(&icon, e->pixels, e->width, e->height);
-
-        const int glyph_x = pen_x + e->bitmap_left;
-        const int glyph_y = y - e->bitmap_top;
-        gfx_draw_icon(img, glyph_x, glyph_y, &icon, color);
-
-        pen_x += e->advance;
-      }
+      pen_x += e->advance;
     }
   }
 }

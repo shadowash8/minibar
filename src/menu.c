@@ -27,6 +27,7 @@
 #include <wlr-layer-shell-unstable-v1.h>
 
 #include "gfx/gfx.h"
+#include "gfx/text_bidi.h"
 #include "gfx/text_renderer.h"
 #include "shm.h"
 
@@ -302,10 +303,9 @@ void menu_render(menu_t* self) {
 
         if (strcmp(item->caption, "-") != 0) {
           // Draw the caption text.
-          bool is_rtl = text_renderer_is_rtl(self->txt, item->caption);
-          int caption_x = is_rtl ? self->width - layout.pad_x : layout.pad_x;
-          enum text_anchor_t anchor = is_rtl ? TEXT_ANCHOR_RIGHT : TEXT_ANCHOR_LEFT;
-          enum text_direction_t dir = is_rtl ? TEXT_DIR_RTL : TEXT_DIR_LTR;
+          enum text_direction_t dir = primary_text_dir(item->caption);
+          enum text_anchor_t anchor = (dir == TEXT_DIR_RTL) ? TEXT_ANCHOR_RIGHT : TEXT_ANCHOR_LEFT;
+          int caption_x = (anchor == TEXT_ANCHOR_RIGHT) ? self->width - layout.pad_x : layout.pad_x;
           text_renderer_draw_string(self->txt,
                                     buf->img,
                                     item->caption,
@@ -313,7 +313,6 @@ void menu_render(menu_t* self) {
                                     text_y_base + y,
                                     self->cfg->menu_color_fg,
                                     anchor,
-                                    dir,
                                     NULL,
                                     NULL);
         } else {

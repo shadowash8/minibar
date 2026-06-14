@@ -16,6 +16,7 @@ layer-shell protocol (most wlroots-based compositors, including Sway, labwc, etc
 
 * Development packages for all the libraries listed under _runtime_.
 * wayland-protocols
+* gettext (optional, for i18n support)
 
 ## Building
 

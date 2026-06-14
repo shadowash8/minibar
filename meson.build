@@ -130,6 +130,7 @@ executable(
     'src/gfx/icon.c', 'src/gfx/icon.h',
     'src/gfx/icon_makers.c', 'src/gfx/icon_makers.h',
     'src/gfx/image.c', 'src/gfx/image.h',
+    'src/gfx/text_bidi.c', 'src/gfx/text_bidi.h',
     'src/gfx/text_renderer.c', 'src/gfx/text_renderer.h',
     'src/gfx/text_shaper.c', 'src/gfx/text_shaper.h', 'src/gfx/text_shaper_luts.h',
     'src/i18n.h',
@@ -167,9 +168,10 @@ minitest = declare_dependency(
 benchmark_text_renderer = executable(
   'benchmark_text_renderer',
   ['test/benchmark_text_renderer.c',
+   'src/gfx/text_bidi.c',
    'src/gfx/text_renderer.c',
    'src/gfx/text_shaper.c',
-       'src/gfx/text_shaper_luts.h',
+   'src/gfx/text_shaper_luts.h',
    'src/gfx/gfx.c',
    'src/gfx/image.c',
    'src/log.c'],
@@ -179,20 +181,29 @@ test('benchmark text renderer', benchmark_text_renderer)
 test_text_renderer = executable(
   'test_text_renderer',
   ['test/test_text_renderer.c',
+   'src/gfx/text_bidi.c',
    'src/gfx/text_renderer.c',
    'src/gfx/text_shaper.c',
-       'src/gfx/text_shaper_luts.h',
+   'src/gfx/text_shaper_luts.h',
    'src/gfx/gfx.c',
    'src/gfx/image.c',
    'src/log.c'],
   dependencies: [minitest, freetype])
 test('test text renderer', test_text_renderer)
 
+test_text_bidi = executable(
+  'test_text_bidi',
+  ['test/test_text_bidi.c',
+   'src/gfx/text_bidi.c',
+   'src/log.c'],
+  dependencies: [minitest])
+test('test text bidi', test_text_bidi)
+
 test_text_shaper = executable(
   'test_text_shaper',
   ['test/test_text_shaper.c',
    'src/gfx/text_shaper.c',
-       'src/gfx/text_shaper_luts.h',
+   'src/gfx/text_shaper_luts.h',
    'src/log.c'],
   dependencies: [minitest])
 test('test text shaper', test_text_shaper)

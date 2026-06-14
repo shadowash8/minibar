@@ -33,12 +33,6 @@ enum text_anchor_t {
   TEXT_ANCHOR_CENTER,  ///< Center text around x.
 };
 
-/// @brief Text direction for rendering.
-enum text_direction_t {
-  TEXT_DIR_LTR,  ///< Left-to-right (e.g. Latin, CJK).
-  TEXT_DIR_RTL,  ///< Right-to-left (e.g. Arabic, Hebrew).
-};
-
 /// @brief Release resources held by the text renderer factory.
 void text_renderer_deinit(void);
 
@@ -70,15 +64,8 @@ void text_renderer_draw_string(text_renderer_t* self,
                                int y,
                                uint32_t color,
                                enum text_anchor_t anchor,
-                               enum text_direction_t dir,
                                int* left,
                                int* right);
-
-/// @brief Check whether a string starts with a right-to-left script character.
-/// @param self The text renderer.
-/// @param str The string to check.
-/// @returns true if the first non-whitespace codepoint is in an RTL script range.
-bool text_renderer_is_rtl(text_renderer_t* self, const char* str);
 
 /// @brief Measure the width of a string without drawing.
 /// @param self The text renderer.
