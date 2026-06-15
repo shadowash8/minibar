@@ -383,7 +383,7 @@ text_renderer_t* text_renderer_create(const char* font_name, int font_size) {
     goto err;
   }
 
-  if (FT_Set_Pixel_Sizes(self->face, 0, font_size)) {
+  if (FT_Set_Pixel_Sizes(self->face, 0, (FT_UInt)font_size)) {
     LOG_ERR("failed to set pixel size %d for font: %s", font_size, font_name);
     goto err;
   }

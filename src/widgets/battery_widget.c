@@ -101,7 +101,7 @@ static bool read_sysfs_file(const char* dir, const char* filename, char* buf, si
 
 #endif  // __linux__
 
-battery_status_t get_battery_status(battery_widget_t* self) {
+static battery_status_t get_battery_status(battery_widget_t* self) {
   battery_status_t status = {.present = false, .charging = false, .percent = 0};
 
 #ifdef __linux__

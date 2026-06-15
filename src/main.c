@@ -124,6 +124,8 @@ static bool is_primary_output(const output_t* output) {
 static void render(output_t* output);
 
 static void frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
+  (void)time;
+
   output_t* output = (output_t*)data;
 
   wl_callback_destroy(cb);
@@ -199,8 +201,8 @@ static void layer_surface_configure(void* data,
   output_t* output = data;
   zwlr_layer_surface_v1_ack_configure(surface, serial);
 
-  output->render_width = w;
-  output->render_height = h;
+  output->render_width = (int)w;
+  output->render_height = (int)h;
   output->configured = true;
 
   render(output);
@@ -234,6 +236,7 @@ static void output_layer_destroy(output_t* output) {
 }
 
 static void layer_surface_closed(void* data, struct zwlr_layer_surface_v1* surface) {
+  (void)surface;
   output_t* output = data;
 
   // Don’t trust ‘output’ to be valid, in case compositor destroyed
@@ -278,6 +281,14 @@ static void output_geometry(void* data,
                             const char* make,
                             const char* model,
                             int32_t transform) {
+  (void)wl_output;
+  (void)x;
+  (void)y;
+  (void)physical_width;
+  (void)physical_height;
+  (void)subpixel;
+  (void)transform;
+
   output_t* output = data;
 
   free(output->make);
@@ -293,6 +304,9 @@ static void output_mode(void* data,
                         int32_t width,
                         int32_t height,
                         int32_t refresh) {
+  (void)wl_output;
+  (void)refresh;
+
   if ((flags & WL_OUTPUT_MODE_CURRENT) == 0) {
     return;
   }
@@ -303,6 +317,7 @@ static void output_mode(void* data,
 }
 
 static void output_done(void* data, struct wl_output* wl_output) {
+  (void)wl_output;
   output_t* output = data;
   const int width = output->width;
   const int height = output->height;
@@ -312,11 +327,13 @@ static void output_done(void* data, struct wl_output* wl_output) {
 }
 
 static void output_scale(void* data, struct wl_output* wl_output, int32_t factor) {
+  (void)wl_output;
   output_t* output = data;
   output->scale = factor;
 }
 
 static void output_name(void* data, struct wl_output* wl_output, const char* name) {
+  (void)wl_output;
   output_t* output = data;
   free(output->wlr_name);
   output->wlr_name = name != NULL ? strdup(name) : NULL;
@@ -338,6 +355,8 @@ static const struct wl_output_listener output_listener = {
 };
 
 static void shm_format(void* data, struct wl_shm* wl_shm, uint32_t format) {
+  (void)data;
+  (void)wl_shm;
   if (format == WL_SHM_FORMAT_ARGB8888) {
     s_have_argb8888 = true;
   }
@@ -383,7 +402,7 @@ static void add_surface_to_output(output_t* output) {
                                    ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
                                        ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT |
                                        ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
-  zwlr_layer_surface_v1_set_size(layer, 0, bar_height);
+  zwlr_layer_surface_v1_set_size(layer, 0, (uint32_t)bar_height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, bar_height);
 
   output->surf = surf;
@@ -394,6 +413,7 @@ static void add_surface_to_output(output_t* output) {
 }
 
 static void head_handle_name(void* data, struct zwlr_output_head_v1* head, const char* name) {
+  (void)data;
   tll_foreach(s_outputs, it) {
     if (it->item.wlr_name != NULL && strcmp(it->item.wlr_name, name) == 0) {
       it->item.head = head;
@@ -403,6 +423,7 @@ static void head_handle_name(void* data, struct zwlr_output_head_v1* head, const
 }
 
 static void head_handle_finished(void* data, struct zwlr_output_head_v1* head) {
+  (void)data;
   tll_foreach(s_outputs, it) {
     if (it->item.head == head) {
       it->item.head = NULL;
@@ -512,16 +533,22 @@ static const struct zwlr_output_head_v1_listener head_listener = {
 static void manager_handle_head(void* data,
                                 struct zwlr_output_manager_v1* manager,
                                 struct zwlr_output_head_v1* head) {
+  (void)data;
+  (void)manager;
   zwlr_output_head_v1_add_listener(head, &head_listener, NULL);
 }
 
 static void manager_handle_done(void* data,
                                 struct zwlr_output_manager_v1* manager,
                                 uint32_t serial) {
+  (void)data;
+  (void)manager;
   (void)serial;
 }
 
 static void manager_handle_finished(void* data, struct zwlr_output_manager_v1* manager) {
+  (void)data;
+  (void)manager;
   s_output_manager = NULL;
 }
 
@@ -560,6 +587,8 @@ static void pointer_handle_enter(void* data,
                                  struct wl_surface* surface,
                                  wl_fixed_t sx,
                                  wl_fixed_t sy) {
+  (void)data;
+
   LOG_DBG("pointer enter: %.1f, %.1f", wl_fixed_to_double(sx), wl_fixed_to_double(sy));
 
   // Set the cursor to the default one (otherwise we inherit whatever cursor was active when the
@@ -567,9 +596,10 @@ static void pointer_handle_enter(void* data,
   if (s_default_cursor != NULL) {
     struct wl_cursor_image* img = s_default_cursor->images[0];
     wl_surface_attach(s_cursor_surface, wl_cursor_image_get_buffer(img), 0, 0);
-    wl_surface_damage_buffer(s_cursor_surface, 0, 0, img->width, img->height);
+    wl_surface_damage_buffer(s_cursor_surface, 0, 0, (int32_t)img->width, (int32_t)img->height);
     wl_surface_commit(s_cursor_surface);
-    wl_pointer_set_cursor(pointer, serial, s_cursor_surface, img->hotspot_x, img->hotspot_y);
+    wl_pointer_set_cursor(
+        pointer, serial, s_cursor_surface, (int32_t)img->hotspot_x, (int32_t)img->hotspot_y);
   }
 
   // Entered a bar surface.
@@ -599,6 +629,11 @@ static void pointer_handle_leave(void* data,
                                  struct wl_pointer* pointer,
                                  uint32_t serial,
                                  struct wl_surface* surface) {
+  (void)data;
+  (void)pointer;
+  (void)serial;
+  (void)surface;
+
   LOG_DBG("pointer leave");
 
   // Check if leaving a bar surface.
@@ -621,6 +656,10 @@ static void pointer_handle_motion(void* data,
                                   uint32_t time,
                                   wl_fixed_t sx,
                                   wl_fixed_t sy) {
+  (void)data;
+  (void)pointer;
+  (void)time;
+
   LOG_DBG("pointer motion: %.1f, %.1f", wl_fixed_to_double(sx), wl_fixed_to_double(sy));
 
   s_last_mouse_x = (int)(wl_fixed_to_double(sx) + 0.5);
@@ -644,6 +683,11 @@ static void pointer_handle_button(void* data,
                                   uint32_t time,
                                   uint32_t button,
                                   uint32_t state) {
+  (void)data;
+  (void)pointer;
+  (void)serial;
+  (void)time;
+
   LOG_DBG("pointer button: %d -> %d", button, state);
 
   enum mouse_button_t button_id = MOUSE_BTN_LEFT;
@@ -787,6 +831,8 @@ static void seat_handle_capabilities(void* data, struct wl_seat* seat, uint32_t 
 }
 
 static void seat_handle_name(void* data, struct wl_seat* seat, const char* name) {
+  (void)data;
+  (void)seat;
   LOG_INFO("seat name: %s", name);
 }
 
@@ -810,6 +856,7 @@ static void handle_global(void* data,
                           uint32_t name,
                           const char* interface,
                           uint32_t version) {
+  (void)data;
   if (strcmp(interface, wl_compositor_interface.name) == 0) {
     const uint32_t required = 4;
     if (!verify_iface_version(interface, version, required)) {
@@ -880,6 +927,8 @@ static void handle_global(void* data,
 }
 
 static void handle_global_remove(void* data, struct wl_registry* registry, uint32_t name) {
+  (void)data;
+  (void)registry;
   bool removed = false;
   tll_foreach(s_outputs, it) {
     if (it->item.wl_name == name) {
@@ -901,6 +950,9 @@ static const struct wl_registry_listener registry_listener = {
 };
 
 int main(int argc, char* const* argv) {
+  (void)argc;
+  (void)argv;
+
   setlocale(LC_ALL, "");
 
   const char* env_localedir = getenv("MINIBAR_LOCALEDIR");

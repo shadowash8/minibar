@@ -421,6 +421,9 @@ void bar_pointer_move(bar_t* self, int x, int y) {
 }
 
 void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
+  (void)button;
+  (void)press;
+
   if (self == NULL) {
     return;
   }

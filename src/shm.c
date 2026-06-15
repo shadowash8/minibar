@@ -70,6 +70,7 @@ static void buffer_destroy(shm_buffer_t* buf) {
 
 static void buffer_release(void* data, struct wl_buffer* wl_buffer) {
   shm_buffer_t* buffer = data;
+  (void)wl_buffer;
 
   if (buffer->pool != NULL) {
     buffer->busy = false;
@@ -118,9 +119,9 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
   }
 
   // Total size.
-  const uint32_t stride = stride_for_width(width);
-  size = stride * height;
-  if (ftruncate(pool_fd, size) == -1) {
+  const uint32_t stride = (uint32_t)stride_for_width(width);
+  size = (size_t)stride * (size_t)height;
+  if (ftruncate(pool_fd, (off_t)size) == -1) {
     LOG_ERRNO("failed to truncate SHM pool");
     goto err;
   }
@@ -147,7 +148,7 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
     goto err;
   }
 
-  buf = wl_shm_pool_create_buffer(pool, 0, width, height, stride, WL_SHM_FORMAT_ARGB8888);
+  buf = wl_shm_pool_create_buffer(pool, 0, width, height, (int32_t)stride, WL_SHM_FORMAT_ARGB8888);
   if (buf == NULL) {
     LOG_ERR("failed to create SHM buffer");
     goto err;
@@ -159,7 +160,7 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
   close(pool_fd);
   pool_fd = -1;
 
-  pix = image_create(width, height, mmapped, stride);
+  pix = image_create(width, height, mmapped, (int)stride);
   if (pix == NULL) {
     LOG_ERR("failed to create image");
     goto err;
@@ -169,7 +170,7 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
   *self = (shm_buffer_t){
       .width = width,
       .height = height,
-      .stride = stride,
+      .stride = (int)stride,
       .cookie = cookie,
       .busy = true,
       .size = size,
@@ -254,7 +255,7 @@ shm_buffer_t* shm_pool_acquire(shm_pool_t* self, unsigned long cookie) {
   }
 
   // All buffers busy — create a new one if under the limit.
-  if (tll_length(self->buffers) < self->max_buffers) {
+  if (tll_length(self->buffers) < (size_t)self->max_buffers) {
     shm_buffer_t* buf = shm_get_buffer(self->shm, self->width, self->height, cookie);
     if (buf != NULL) {
       buf->pool = self;

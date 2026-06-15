@@ -368,7 +368,7 @@ static enum internet_status_t check_remote_host(const char* host, uint16_t port,
                          "\r\n",
                          host);
 
-  ssize_t sent = send(fd, req, req_len, MSG_NOSIGNAL);
+  ssize_t sent = send(fd, req, (size_t)req_len, MSG_NOSIGNAL);
   if (sent != req_len) {
     close(fd);
     return INET_STAT_LIMITED;
@@ -385,7 +385,7 @@ static enum internet_status_t check_remote_host(const char* host, uint16_t port,
       break;
     }
 
-    ssize_t n = recv(fd, buf + total, sizeof(buf) - 1 - total, 0);
+    ssize_t n = recv(fd, buf + total, sizeof(buf) - 1 - (size_t)total, 0);
     if (n <= 0) {
       break;
     }
@@ -893,8 +893,8 @@ static bool get_network_status_rtnetlink(network_widget_t* self, network_status_
       ifaces[n_ifaces].name[0] = 0;
 
       struct rtattr* rta;
-      int alen = IFLA_PAYLOAD(nlh);
-      for (rta = IFLA_RTA(ifi); RTA_OK(rta, alen); rta = RTA_NEXT(rta, alen)) {
+      unsigned int alen = IFLA_PAYLOAD(nlh);
+      for (rta = IFLA_RTA(ifi); RTA_OK(rta, (int)alen); rta = RTA_NEXT(rta, alen)) {
         if (rta->rta_type == IFLA_IFNAME) {
           size_t nl = RTA_PAYLOAD(rta);
           if (nl >= IFNAMSIZ) {
@@ -973,8 +973,8 @@ static bool get_network_status_rtnetlink(network_widget_t* self, network_status_
         }
 
         struct rtattr* rta;
-        int alen = IFA_PAYLOAD(nlh);
-        for (rta = IFA_RTA(ifa); RTA_OK(rta, alen); rta = RTA_NEXT(rta, alen)) {
+        unsigned int alen = IFA_PAYLOAD(nlh);
+        for (rta = IFA_RTA(ifa); RTA_OK(rta, (int)alen); rta = RTA_NEXT(rta, alen)) {
           if (rta->rta_type == IFA_LOCAL || rta->rta_type == IFA_ADDRESS) {
             struct in_addr* addr = RTA_DATA(rta);
             if (addr->s_addr != 0 && addr->s_addr != htonl(INADDR_LOOPBACK)) {

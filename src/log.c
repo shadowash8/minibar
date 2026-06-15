@@ -80,6 +80,7 @@ static void _log(enum log_class log_class,
                  va_list va) {
   const char* class = "abcd";
   int class_clr = 0;
+  (void)module;
   switch (log_class) {
     case LOG_CLASS_ERROR:
       class = " err";
@@ -100,15 +101,15 @@ static void _log(enum log_class log_class,
   }
 
   char clr[16];
-  snprintf(clr, sizeof(clr), "\e[%dm", class_clr);
-  fprintf(stderr, "%s%s%s: ", colorize ? clr : "", class, colorize ? "\e[0m" : "");
+  snprintf(clr, sizeof(clr), "\033[%dm", class_clr);
+  fprintf(stderr, "%s%s%s: ", colorize ? clr : "", class, colorize ? "\033[0m" : "");
 
   if (colorize) {
-    fprintf(stderr, "\e[2m");
+    fprintf(stderr, "\033[2m");
   }
   fprintf(stderr, "%s:%d: ", file, lineno);
   if (colorize) {
-    fprintf(stderr, "\e[0m");
+    fprintf(stderr, "\033[0m");
   }
 
   vfprintf(stderr, fmt, va);
@@ -157,23 +158,24 @@ static void _sys_log(enum log_class log_class,
 
   // Calculate required size of buffer holding the entire log message
   int required_len = 0;
-  required_len += strlen(module) + 2;  // "%s: "
+  required_len += (int)strlen(module) + 2;  // "%s: "
   required_len += vsnprintf(NULL, 0, fmt, va2);
   va_end(va2);
 
   if (sys_errno != 0) {
-    required_len += strlen(sys_err) + 2;  // ": %s"
+    required_len += (int)strlen(sys_err) + 2;  // ": %s"
   }
 
   // Format the msg
-  char* msg = malloc(required_len + 1);
+  size_t buf_size = (size_t)required_len + 1;
+  char* msg = malloc(buf_size);
   int idx = 0;
 
-  idx += snprintf(&msg[idx], required_len + 1 - idx, "%s: ", module);
-  idx += vsnprintf(&msg[idx], required_len + 1 - idx, fmt, va);
+  idx += snprintf(&msg[idx], buf_size - (size_t)idx, "%s: ", module);
+  idx += vsnprintf(&msg[idx], buf_size - (size_t)idx, fmt, va);
 
   if (sys_errno != 0) {
-    snprintf(&msg[idx], required_len + 1 - idx, ": %s", strerror(sys_errno));
+    snprintf(&msg[idx], buf_size - (size_t)idx, ": %s", strerror(sys_errno));
   }
 
   syslog(level, "%s", msg);

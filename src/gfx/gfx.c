@@ -65,9 +65,9 @@ void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2) 
   uint32_t g2 = (color2 >> 16) & 0xffU;
   uint32_t b2 = (color2 >> 8) & 0xffU;
   uint32_t a2 = (color2 >> 0) & 0xffU;
-  uint32_t denom = img->height > 1 ? (uint32_t)(img->height - 1U) : 1U;
+  uint32_t denom = img->height > 1 ? (uint32_t)img->height - 1U : 1U;
   for (int y = 0; y < img->height; ++y) {
-    uint32_t w2 = (y * 256U) / denom;
+    uint32_t w2 = ((uint32_t)y * 256U) / denom;
     uint32_t w1 = 256U - w2;
     uint32_t r = (r1 * w1 + r2 * w2) >> 8;
     uint32_t g = (g1 * w1 + g2 * w2) >> 8;

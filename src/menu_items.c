@@ -33,12 +33,12 @@ menu_items_t* menu_items_create(int capacity) {
       .size = 0,
   };
 
-  self->items = (menu_item_t*)malloc(capacity * sizeof(menu_item_t));
+  self->items = (menu_item_t*)malloc((size_t)capacity * sizeof(menu_item_t));
   if (self->items == NULL) {
     free(self);
     return NULL;
   }
-  memset(self->items, 0, capacity * sizeof(menu_item_t));
+  memset(self->items, 0, (size_t)capacity * sizeof(menu_item_t));
 
   return self;
 }

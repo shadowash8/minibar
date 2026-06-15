@@ -115,13 +115,14 @@ bool ini_next(ini_t* self) {
   }
 
   // Read the line from the file.
-  ssize_t len = getline(&self->line_buf, &self->line_buf_size, self->f);
-  if (len < 0) {
+  ssize_t line_len = getline(&self->line_buf, &self->line_buf_size, self->f);
+  if (line_len < 0) {
     return false;
   }
   self->line_no += 1;
 
   // Trim and parse the line.
+  const size_t len = (size_t)line_len;
   size_t pos = 0;
 
   // First, get the key.
@@ -140,7 +141,7 @@ bool ini_next(ini_t* self) {
 
   // Was this a section?
   if (*key_start == '[' && key_end > key_start && key_end[-1] == ']') {
-    size_t section_len = min_size_t(key_end - key_start - 2, MAX_KEY_SIZE);
+    size_t section_len = min_size_t((size_t)(key_end - key_start - 2), MAX_KEY_SIZE);
     memcpy(self->section, key_start + 1, section_len);
     self->section[section_len] = 0;
     self->section_len = section_len;
@@ -161,7 +162,7 @@ bool ini_next(ini_t* self) {
   ++pos;
 
   // Construct the "section.key" string.
-  size_t partial_key_len = key_end - key_start;
+  size_t partial_key_len = (size_t)(key_end - key_start);
   if (partial_key_len > 0) {
     size_t full_key_len = self->section_len + 1 + partial_key_len;
     full_key_len = min_size_t(full_key_len, MAX_KEY_SIZE);
@@ -208,7 +209,7 @@ bool ini_next(ini_t* self) {
   }
   self->value = value_start;
   *value_end = 0;
-  self->value_len = value_end - value_start;
+  self->value_len = (size_t)(value_end - value_start);
 
   return true;
 

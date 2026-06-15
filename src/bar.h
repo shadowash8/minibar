@@ -45,6 +45,10 @@ enum mouse_button_t {
 struct bar_s;
 typedef struct bar_s bar_t;
 
+/// @brief Refresh the font used by the bar (e.g. after a DPI/scale change).
+/// @param self The bar instance.
+void bar_refresh_font(bar_t* self);
+
 /// @brief Create a new bar instance from the given configuration.
 /// @param cfg Application configuration.
 /// @param compositor The Wayland compositor global.

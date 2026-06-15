@@ -73,6 +73,8 @@ struct menu_s {
 //-------------------------------------------------------------------------------------------------
 
 static void menu_frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
+  (void)time;
+
   menu_t* self = (menu_t*)data;
 
   wl_callback_destroy(cb);
@@ -105,6 +107,7 @@ static void menu_layer_surface_configure(void* data,
 }
 
 static void menu_layer_surface_closed(void* data, struct zwlr_layer_surface_v1* surface) {
+  (void)surface;
   menu_t* self = (menu_t*)data;
   self->configured = false;
 }
@@ -203,7 +206,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
   zwlr_layer_surface_v1_set_anchor(
       layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
   zwlr_layer_surface_v1_set_margin(layer, y, 0, 0, x);
-  zwlr_layer_surface_v1_set_size(layer, width, height);
+  zwlr_layer_surface_v1_set_size(layer, (uint32_t)width, (uint32_t)height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
 
   self->surf = surf;

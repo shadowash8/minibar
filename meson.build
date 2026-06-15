@@ -116,6 +116,33 @@ tllist = declare_dependency(
 )
 
 #------------------------------------------------------------------------------
+# Extra warnings for src/ only (not test targets).
+#------------------------------------------------------------------------------
+
+extra_warnings = []
+foreach flag : [
+    '-Wextra',
+    '-Wpedantic',
+    '-Wshadow',
+    '-Wstrict-prototypes',
+    '-Wold-style-definition',
+    '-Wmissing-prototypes',
+    '-Wmissing-declarations',
+    '-Wimplicit-fallthrough',
+    '-Wundef',
+    '-Wwrite-strings',
+    '-Wlogical-op',
+    '-Wsign-conversion',
+    '-Wfloat-equal',
+    '-Wredundant-decls',
+    '-Wnested-externs',
+  ]
+  if cc.has_argument(flag)
+    extra_warnings += flag
+  endif
+endforeach
+
+#------------------------------------------------------------------------------
 # The main program.
 #------------------------------------------------------------------------------
 
@@ -145,6 +172,7 @@ executable(
     'src/widgets/widget.h',
     wl_proto_src + wl_proto_headers, version,
     dependencies: [freetype, wayland_client, wayland_cursor, tllist, math, dbus, intl],
+    c_args: extra_warnings,
     install: true)
 
 #------------------------------------------------------------------------------
