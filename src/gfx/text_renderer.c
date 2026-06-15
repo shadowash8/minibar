@@ -423,7 +423,7 @@ void text_renderer_destroy(text_renderer_t* self) {
 }
 
 int text_renderer_measure_string(text_renderer_t* self, const char* str) {
-  if (self == NULL || str == NULL) {
+  if (self == NULL || str == NULL || *str == 0) {
     return 0;
   }
 
@@ -464,7 +464,7 @@ void text_renderer_draw_string(text_renderer_t* self,
     *right = x;
   }
 
-  if (self == NULL || img == NULL || str == NULL) {
+  if (self == NULL || img == NULL || str == NULL || *str == 0) {
     return;
   }
 

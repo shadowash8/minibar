@@ -52,7 +52,7 @@ void log_init(enum log_colorize _colorize,
 
   // Don't use colors if NO_COLOR is defined and not empty
   const char* no_color_str = getenv("NO_COLOR");
-  const bool no_color = no_color_str != NULL && no_color_str[0] != '\0';
+  const bool no_color = no_color_str != NULL && no_color_str[0] != 0;
 
   if (_colorize == LOG_COLORIZE_NEVER) {
     colorize = false;

@@ -92,7 +92,7 @@ static bool read_sysfs_file(const char* dir, const char* filename, char* buf, si
     // Strip trailing newline.
     size_t len = strlen(buf);
     if (len > 0 && buf[len - 1] == '\n') {
-      buf[len - 1] = '\0';
+      buf[len - 1] = 0;
     }
   }
 
@@ -105,7 +105,7 @@ static battery_status_t get_battery_status(battery_widget_t* self) {
   battery_status_t status = {.present = false, .charging = false, .percent = 0};
 
 #ifdef __linux__
-  if (self->path[0] == '\0') {
+  if (self->path[0] == 0) {
     return status;
   }
 
@@ -293,7 +293,7 @@ widget_t* battery_widget_create(const config_t* cfg,
                                  .cluster = cluster,
                              }};
 #ifdef __linux__
-  self->path[0] = '\0';
+  self->path[0] = 0;
 
   DIR* dir = opendir(POWER_SUPPLY_DIR);
   if (dir == NULL) {
@@ -306,7 +306,7 @@ widget_t* battery_widget_create(const config_t* cfg,
     if (strncmp(entry->d_name, "BAT", 3) == 0) {
       if (snprintf(self->path, sizeof(self->path), "%s/%s", POWER_SUPPLY_DIR, entry->d_name) >=
           (int)sizeof(self->path)) {
-        self->path[0] = '\0';
+        self->path[0] = 0;
         LOG_WARN("battery sysfs path too long, ignoring");
       } else {
         LOG_DBG("found battery at %s", self->path);
@@ -317,7 +317,7 @@ widget_t* battery_widget_create(const config_t* cfg,
 
   closedir(dir);
 
-  if (self->path[0] == '\0') {
+  if (self->path[0] == 0) {
     LOG_WARN("no battery found in " POWER_SUPPLY_DIR);
   }
 #endif  // __linux__

@@ -151,7 +151,7 @@ static DBusMessage* dbus_session_by_pid(DBusConnection* conn,
   }
 
   *out_session_id = parse_session_id(reply);
-  if (*out_session_id == NULL || (*out_session_id)[0] == '\0') {
+  if (*out_session_id == NULL || (*out_session_id)[0] == 0) {
     dbus_message_unref(reply);
     return NULL;
   }

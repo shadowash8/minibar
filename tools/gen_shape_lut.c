@@ -174,7 +174,7 @@ static void parse_arabic_shaping(const char* path) {
     if (!semi1) {
       continue;
     }
-    *semi1 = '\0';
+    *semi1 = 0;
     uint32_t cp;
     if (!parse_cp(line, &cp)) {
       continue;
@@ -189,7 +189,7 @@ static void parse_arabic_shaping(const char* path) {
       continue;
     }
     semi2++;  // skip first semicolon
-    *semi3 = '\0';
+    *semi3 = 0;
 
     // trim whitespace from type
     char* type = semi2;
@@ -200,7 +200,7 @@ static void parse_arabic_shaping(const char* path) {
     while (end > type && (end[-1] == ' ' || end[-1] == '\t')) {
       end--;
     }
-    *end = '\0';
+    *end = 0;
 
     uint8_t jt;
     if (strcmp(type, "R") == 0) {
@@ -319,7 +319,7 @@ static void parse_unicode_data(const char* path) {
   while (fgets(line, sizeof(line), f)) {
     size_t len = strlen(line);
     while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
-      line[--len] = '\0';
+      line[--len] = 0;
     }
     if (len == 0) {
       continue;
@@ -331,7 +331,7 @@ static void parse_unicode_data(const char* path) {
     while (nfields < 15) {
       char* semi = strchr(tok, ';');
       if (semi) {
-        *semi = '\0';
+        *semi = 0;
         fields[nfields++] = tok;
         tok = semi + 1;
       } else {
@@ -367,13 +367,13 @@ static void parse_unicode_data(const char* path) {
     if (!close) {
       continue;
     }
-    *close = '\0';
+    *close = 0;
     const char* dec_type = decomp + 1;
     const char* mapping = close + 1;
     while (*mapping == ' ') {
       mapping++;
     }
-    if (*mapping == '\0') {
+    if (*mapping == 0) {
       continue;
     }
 
@@ -384,7 +384,7 @@ static void parse_unicode_data(const char* path) {
       while (*p == ' ') {
         p++;
       }
-      if (*p == '\0') {
+      if (*p == 0) {
         break;
       }
       uint32_t bcp;

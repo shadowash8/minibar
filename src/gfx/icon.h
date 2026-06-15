@@ -53,7 +53,7 @@ void icon_destroy(icon_t* self);
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
 /// @returns an icon (or NULL on failure).
-inline void icon_wrap_memory(icon_t* self, uint8_t* pixels, int width, int height) {
+static inline void icon_wrap_memory(icon_t* self, uint8_t* pixels, int width, int height) {
   self->width = width;
   self->height = height;
   self->pixels = pixels;
