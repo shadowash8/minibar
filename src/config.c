@@ -78,21 +78,53 @@ static const char* concat_paths(const char* a, const char* b) {
   return s_buf;
 }
 
-static const char* find_config_file(const char* requested_filename) {
+static const char* find_system_config_file(void) {
+  const char* dirs = getenv("XDG_CONFIG_DIRS");
+  if (dirs != NULL) {
+    static char dirs_copy[4096];
+    dirs_copy[0] = 0;
+    strncpy(dirs_copy, dirs, sizeof(dirs_copy) - 1);
+    dirs_copy[sizeof(dirs_copy) - 1] = 0;
+
+    const char* sep = ":";
+    char* ctx = NULL;
+    const char* dir = strtok_r(dirs_copy, sep, &ctx);
+    while (dir != NULL) {
+      const char* path = concat_paths(dir, "/minibar/minibar.ini");
+      if (path != NULL && file_exists(path)) {
+        return path;
+      }
+      dir = strtok_r(NULL, sep, &ctx);
+    }
+  } else {
+    const char* path = "/etc/minibar/minibar.ini";
+    if (file_exists(path)) {
+      return path;
+    }
+  }
+  return NULL;
+}
+
+static const char* find_user_config_file(const char* requested_filename) {
   const char* filename = requested_filename;
-  if (!file_exists(filename)) {
-    const char* dir_path = getenv("XDG_CONFIG_HOME");
-    if (dir_path != NULL) {
-      filename = concat_paths(dir_path, "/minibar/minibar.ini");
+  if (filename != NULL && file_exists(filename)) {
+    return filename;
+  }
+  const char* dir_path = getenv("XDG_CONFIG_HOME");
+  if (dir_path != NULL) {
+    filename = concat_paths(dir_path, "/minibar/minibar.ini");
+    if (file_exists(filename)) {
+      return filename;
     }
   }
-  if (!file_exists(filename)) {
-    const char* dir_path = getenv("HOME");
-    if (dir_path != NULL) {
-      filename = concat_paths(dir_path, "/.config/minibar/minibar.ini");
+  dir_path = getenv("HOME");
+  if (dir_path != NULL) {
+    filename = concat_paths(dir_path, "/.config/minibar/minibar.ini");
+    if (file_exists(filename)) {
+      return filename;
     }
   }
-  return filename;
+  return NULL;
 }
 
 static uint32_t from_hex_nibble(char c) {
@@ -157,45 +189,12 @@ static uint32_t str_to_color(const char* str) {
   return col;
 }
 
-//-------------------------------------------------------------------------------------------------
-// Public API.
-//-------------------------------------------------------------------------------------------------
-
-config_t* config_load(const char* config_filename) {
-  // Create the config object.
-  config_t* self = (config_t*)malloc(sizeof(config_t));
-  if (self == NULL) {
-    return NULL;
-  }
-  *self = (config_t){
-      .theme_font = strdup(DEFAULT_THEME_FONT),
-      .theme_height = DEFAULT_THEME_HEIGHT,
-      .theme_color_bg1 = DEFAULT_THEME_COLOR_BG1,
-      .theme_color_bg2 = DEFAULT_THEME_COLOR_BG2,
-      .theme_color_fg = DEFAULT_THEME_COLOR_FG,
-      .theme_color_focus = DEFAULT_THEME_COLOR_FOCUS,
-      .menu_color_bg1 = DEFAULT_MENU_COLOR_BG1,
-      .menu_color_bg2 = DEFAULT_MENU_COLOR_BG2,
-      .menu_color_fg = DEFAULT_MENU_COLOR_FG,
-      .menu_color_focus = DEFAULT_MENU_COLOR_FOCUS,
-      .clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT),
-      .battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING,
-      .battery_color_low = DEFAULT_BATTERY_COLOR_LOW,
-      .battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT,
-      .network_color_none = DEFAULT_NETWORK_COLOR_NONE,
-      .network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET,
-      .network_show_ssid = DEFAULT_NETWORK_SHOW_SSID,
-      .network_tool = strdup(DEFAULT_NETWORK_TOOL),
-  };
-
-  // Load the config file.
-  const char* real_config_filename = find_config_file(config_filename);
-  ini_t* ini = ini_open(real_config_filename);
+static bool load_config_file(config_t* self, const char* filename) {
+  ini_t* ini = ini_open(filename);
   if (ini == NULL) {
-    LOG_WARN("unable to load configuration file %s", real_config_filename);
-    goto done;
+    return false;
   }
-  LOG_INFO("loading configuration file %s", real_config_filename);
+  LOG_INFO("loading configuration file %s", filename);
 
   while (ini_next(ini)) {
     if (!ini_has_key_value(ini)) {
@@ -246,8 +245,52 @@ config_t* config_load(const char* config_filename) {
   }
 
   ini_close(ini);
+  return true;
+}
 
-done:
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
+config_t* config_load(const char* config_filename) {
+  // Create the config object.
+  config_t* self = (config_t*)malloc(sizeof(config_t));
+  if (self == NULL) {
+    return NULL;
+  }
+  *self = (config_t){
+      .theme_font = strdup(DEFAULT_THEME_FONT),
+      .theme_height = DEFAULT_THEME_HEIGHT,
+      .theme_color_bg1 = DEFAULT_THEME_COLOR_BG1,
+      .theme_color_bg2 = DEFAULT_THEME_COLOR_BG2,
+      .theme_color_fg = DEFAULT_THEME_COLOR_FG,
+      .theme_color_focus = DEFAULT_THEME_COLOR_FOCUS,
+      .menu_color_bg1 = DEFAULT_MENU_COLOR_BG1,
+      .menu_color_bg2 = DEFAULT_MENU_COLOR_BG2,
+      .menu_color_fg = DEFAULT_MENU_COLOR_FG,
+      .menu_color_focus = DEFAULT_MENU_COLOR_FOCUS,
+      .clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT),
+      .battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING,
+      .battery_color_low = DEFAULT_BATTERY_COLOR_LOW,
+      .battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT,
+      .network_color_none = DEFAULT_NETWORK_COLOR_NONE,
+      .network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET,
+      .network_show_ssid = DEFAULT_NETWORK_SHOW_SSID,
+      .network_tool = strdup(DEFAULT_NETWORK_TOOL),
+  };
+
+  // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
+  const char* system_config = find_system_config_file();
+  if (system_config != NULL) {
+    load_config_file(self, system_config);
+  }
+
+  // Load the user config file (replaces system config values).
+  const char* user_config = find_user_config_file(config_filename);
+  if (user_config != NULL) {
+    load_config_file(self, user_config);
+  }
+
   return self;
 }
 

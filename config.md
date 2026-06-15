@@ -1,8 +1,12 @@
 # minibar configuration
 
-minibar is configured through an INI file. The file is located at
-`$XDG_CONFIG_HOME/minibar/minibar.ini`, falling back to `~/.config/minibar/minibar.ini` if
-`$XDG_CONFIG_HOME` is not set.
+minibar is configured through INI files, merged from a system-wide and a per-user
+configuration. The system-wide configuration is loaded from the first existing file in
+`$XDG_CONFIG_DIRS` (looking for `minibar/minibar.ini` in each colon-separated directory),
+falling back to `/etc/minibar/minibar.ini` if `$XDG_CONFIG_DIRS` is not set. The user
+configuration is located at `$XDG_CONFIG_HOME/minibar/minibar.ini`, falling back to
+`~/.config/minibar/minibar.ini` if `$XDG_CONFIG_HOME` is not set. Keys defined in the user
+configuration override the system configuration.
 
 ## INI file format
 
