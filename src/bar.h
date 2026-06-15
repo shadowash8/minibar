@@ -140,11 +140,6 @@ bool bar_has_menu(bar_t* self);
 /// @returns The menu's wl_surface, or NULL.
 struct wl_surface* bar_menu_surface(bar_t* self);
 
-/// @brief Get the bar's menu instance (for direct menu API access).
-/// @param self The bar instance.
-/// @returns The menu_t pointer, or NULL.
-menu_t* bar_get_menu(bar_t* self);
-
 /// @brief Forward a pointer-enter event to the menu (also sets initial position).
 /// @param self The bar instance.
 /// @param x Pointer x-coordinate relative to the menu surface.

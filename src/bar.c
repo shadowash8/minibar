@@ -366,13 +366,6 @@ struct wl_surface* bar_menu_surface(bar_t* self) {
   return menu_get_surface(self->menu);
 }
 
-menu_t* bar_get_menu(bar_t* self) {
-  if (self == NULL) {
-    return NULL;
-  }
-  return self->menu;
-}
-
 void bar_menu_pointer_enter(bar_t* self, int x, int y) {
   if (self != NULL && self->menu != NULL) {
     menu_pointer_enter(self->menu, x, y);

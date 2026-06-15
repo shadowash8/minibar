@@ -249,10 +249,6 @@ struct wl_surface* menu_get_surface(menu_t* self) {
   return self != NULL ? self->surf : NULL;
 }
 
-bool menu_is_open(menu_t* self) {
-  return self != NULL && self->configured;
-}
-
 void menu_render(menu_t* self) {
   if (self == NULL || !self->configured) {
     return;

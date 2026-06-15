@@ -94,11 +94,6 @@ widget_t* menu_get_widget(menu_t* self);
 /// @returns The wl_surface pointer, or NULL.
 struct wl_surface* menu_get_surface(menu_t* self);
 
-/// @brief Check whether the menu is currently open (alive).
-/// @param self The menu instance (may be NULL).
-/// @returns true if the menu exists and is ready.
-bool menu_is_open(menu_t* self);
-
 /// @brief Render the current menu content into its buffer and commit.
 ///
 /// Called from the frame callback and on initial configure.
