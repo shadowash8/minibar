@@ -54,9 +54,13 @@ void log_init(enum log_colorize _colorize,
   const char* no_color_str = getenv("NO_COLOR");
   const bool no_color = no_color_str != NULL && no_color_str[0] != '\0';
 
-  colorize = _colorize == LOG_COLORIZE_NEVER    ? false
-             : _colorize == LOG_COLORIZE_ALWAYS ? true
-                                                : !no_color && isatty(STDERR_FILENO);
+  if (_colorize == LOG_COLORIZE_NEVER) {
+    colorize = false;
+  } else if (_colorize == LOG_COLORIZE_ALWAYS) {
+    colorize = true;
+  } else {
+    colorize = !no_color && isatty(STDERR_FILENO);
+  }
   do_syslog = _do_syslog;
 
   if (do_syslog) {
@@ -78,7 +82,7 @@ static void _log(enum log_class log_class,
                  const char* fmt,
                  int sys_errno,
                  va_list va) {
-  const char* class = "abcd";
+  const char* class;
   int class_clr = 0;
   (void)module;
   switch (log_class) {
@@ -97,6 +101,10 @@ static void _log(enum log_class log_class,
     case LOG_CLASS_DEBUG:
       class = " dbg";
       class_clr = 36;
+      break;
+    default:
+      class = " ???";
+      class_clr = 0;
       break;
   }
 
@@ -188,7 +196,8 @@ void log_msg(enum log_class log_class,
              int lineno,
              const char* fmt,
              ...) {
-  va_list ap1, ap2;
+  va_list ap1;
+  va_list ap2;
   va_start(ap1, fmt);
   va_copy(ap2, ap1);
   _log(log_class, module, file, lineno, fmt, 0, ap1);
@@ -203,7 +212,8 @@ void log_errno(enum log_class log_class,
                int lineno,
                const char* fmt,
                ...) {
-  va_list ap1, ap2;
+  va_list ap1;
+  va_list ap2;
   va_start(ap1, fmt);
   va_copy(ap2, ap1);
   _log(log_class, module, file, lineno, fmt, errno, ap1);
@@ -219,7 +229,8 @@ void log_errno_provided(enum log_class log_class,
                         int _errno,
                         const char* fmt,
                         ...) {
-  va_list ap1, ap2;
+  va_list ap1;
+  va_list ap2;
   va_start(ap1, fmt);
   va_copy(ap2, ap1);
   _log(log_class, module, file, lineno, fmt, _errno, ap1);

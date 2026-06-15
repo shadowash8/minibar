@@ -121,7 +121,7 @@ static const char* parse_session_id(DBusMessage* reply) {
     dbus_message_iter_recurse(&iter, &sub);
     if (dbus_message_iter_get_arg_type(&sub) == DBUS_TYPE_STRING) {
       const char* session_id;
-      dbus_message_iter_get_basic(&sub, &session_id);
+      dbus_message_iter_get_basic(&sub, (void*)&session_id);
       return session_id;
     }
   }
@@ -191,7 +191,7 @@ static void dbus_login1_logout(DBusConnection* conn) {
           dbus_message_iter_recurse(&array, &sub);
           if (dbus_message_iter_get_arg_type(&sub) == DBUS_TYPE_STRING) {
             const char* sid;
-            dbus_message_iter_get_basic(&sub, &sid);
+            dbus_message_iter_get_basic(&sub, (void*)&sid);
             if (dbus_message_iter_next(&sub) &&
                 dbus_message_iter_get_arg_type(&sub) == DBUS_TYPE_UINT32) {
               uint32_t u;
@@ -221,8 +221,8 @@ static void dbus_login1_logout(DBusConnection* conn) {
         dbus_message_iter_init_append(msg, &args);
         const char* who = "leader";
         int32_t sig = SIGTERM;
-        if (dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &session_id) &&
-            dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &who) &&
+        if (dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&session_id) &&
+            dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&who) &&
             dbus_message_iter_append_basic(&args, DBUS_TYPE_INT32, &sig)) {
           DBusMessage* reply = login1_call(conn, msg);
           if (reply != NULL) {
@@ -244,7 +244,7 @@ static void dbus_login1_logout(DBusConnection* conn) {
       if (msg != NULL) {
         DBusMessageIter args;
         dbus_message_iter_init_append(msg, &args);
-        if (dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &session_id)) {
+        if (dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&session_id)) {
           DBusMessage* reply = login1_call(conn, msg);
           if (reply != NULL) {
             dbus_message_unref(reply);

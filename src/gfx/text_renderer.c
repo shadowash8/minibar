@@ -92,7 +92,7 @@ static glyph_cache_entry_t* glyph_cache_get(text_renderer_t* txt, uint32_t cp) {
 
   glyph_cache_entry_t entry = {
       .codepoint = cp,
-      .advance = slot->advance.x >> 6,
+      .advance = (int)(slot->advance.x >> 6),
       .bitmap_left = slot->bitmap_left,
       .bitmap_top = slot->bitmap_top,
       .width = (int)bm->width,
@@ -105,7 +105,7 @@ static glyph_cache_entry_t* glyph_cache_get(text_renderer_t* txt, uint32_t cp) {
     if (entry.pixels != NULL) {
       for (unsigned int row = 0; row < bm->rows; ++row) {
         memcpy(
-            &entry.pixels[row * bm->width], &bm->buffer[row * (unsigned int)bm->pitch], bm->width);
+            &entry.pixels[(size_t)row * bm->width], &bm->buffer[(size_t)row * (unsigned int)bm->pitch], bm->width);
       }
     }
   }

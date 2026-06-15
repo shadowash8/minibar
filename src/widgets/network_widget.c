@@ -486,8 +486,8 @@ static DBusMessage* get_property(DBusConnection* conn,
   dbus_message_iter_init_append(msg, &args);
   const char* p_iface = iface;
   const char* p_prop = prop;
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &p_iface) ||
-      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &p_prop)) {
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&p_iface) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&p_prop)) {
     dbus_message_unref(msg);
     return NULL;
   }
@@ -572,7 +572,7 @@ static bool extract_object_path_from_property(DBusMessage* reply, const char** o
   DBusMessageIter var;
   dbus_message_iter_recurse(&iter, &var);
   if (dbus_message_iter_get_arg_type(&var) == DBUS_TYPE_OBJECT_PATH) {
-    dbus_message_iter_get_basic(&var, out);
+    dbus_message_iter_get_basic(&var, (void*)out);
     return true;
   }
   return false;
@@ -613,10 +613,11 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
 
   while (dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_OBJECT_PATH) {
     const char* dev_path;
-    dbus_message_iter_get_basic(&array, &dev_path);
+    dbus_message_iter_get_basic(&array, (void*)&dev_path);
 
     // For each device, get "DeviceType" and "State" properties
-    uint32_t dev_type = 0, dev_state = 0;
+    uint32_t dev_type = 0;
+    uint32_t dev_state = 0;
     DBusMessage* prop_reply;
 
     prop_reply = get_property(conn,
@@ -674,7 +675,7 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
             dbus_message_iter_recurse(&it, &var);
             if (dbus_message_iter_get_arg_type(&var) == DBUS_TYPE_OBJECT_PATH) {
               const char* ap_path;
-              dbus_message_iter_get_basic(&var, &ap_path);
+              dbus_message_iter_get_basic(&var, (void*)&ap_path);
 
               // Get SSID and Strength from AccessPoint
               DBusMessage* ssid_reply = get_property(conn,
@@ -1038,7 +1039,7 @@ static network_status_t get_network_status(network_widget_t* self, bool do_inter
 #endif  // HAS_DBUS
 #if defined(HAS_RTNETLINK)
   if (!got_status) {
-    got_status = get_network_status_rtnetlink(self, &status);
+    get_network_status_rtnetlink(self, &status);
   }
 #endif  // HAS_RTNETLINK
 
@@ -1067,7 +1068,7 @@ static network_status_t get_network_status(network_widget_t* self, bool do_inter
       // Get the status, so far, from the thread.
       enum internet_status_t r = (enum internet_status_t)atomic_load(&self->check_result);
       if (r != INET_STAT_UNKNOWN) {
-        status.internet_status = (enum internet_status_t)r;
+        status.internet_status = r;
       }
     }
   }

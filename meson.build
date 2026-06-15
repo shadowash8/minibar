@@ -131,7 +131,6 @@ foreach flag : [
     '-Wimplicit-fallthrough',
     '-Wundef',
     '-Wwrite-strings',
-    '-Wlogical-op',
     '-Wsign-conversion',
     '-Wfloat-equal',
     '-Wredundant-decls',
@@ -141,6 +140,9 @@ foreach flag : [
     extra_warnings += flag
   endif
 endforeach
+if cc.get_id() == 'gcc'
+  extra_warnings += '-Wlogical-op'
+endif
 
 #------------------------------------------------------------------------------
 # The main program.

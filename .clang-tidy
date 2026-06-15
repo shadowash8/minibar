@@ -1,0 +1,29 @@
+---
+Checks: >
+  clang-analyzer-*,
+  bugprone-*,
+  concurrency-*,
+  misc-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-reserved-identifier,
+  -misc-no-recursion,
+  -misc-include-cleaner,
+  -misc-unused-parameters,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -readability-function-cognitive-complexity,
+  -readability-uppercase-literal-suffix,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -concurrency-mt-unsafe,
+  -clang-analyzer-valist.Uninitialized,
+  -clang-analyzer-core.CallAndMessage,
+  -clang-analyzer-core.NullDereference,
+  -clang-diagnostic-unknown-warning-option,
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'src/.*'
+ExtraArgsBefore:
+  - '-Wno-unknown-warning-option'
+...

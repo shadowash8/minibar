@@ -73,7 +73,7 @@ void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2) 
     uint32_t g = (g1 * w1 + g2 * w2) >> 8;
     uint32_t b = (b1 * w1 + b2 * w2) >> 8;
     uint32_t a = (a1 * w1 + a2 * w2) >> 8;
-    uint8_t* pixel = img->pixels + img->byte_stride * y;
+    uint8_t* pixel = img->pixels + (ptrdiff_t)img->byte_stride * y;
     int x = 0;
 #ifdef __SSE2__
     uint32_t pixel32 = b | (g << 8) | (r << 16) | (a << 24);
@@ -223,7 +223,7 @@ void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t colo
     const int vec_end = icon->width & ~3;  // largest multiple of 4 ≤ e->width
 
     for (int row = row_start; row < row_end; ++row) {
-      const uint8_t* src = &icon->pixels[row * icon->width];
+      const uint8_t* src = &icon->pixels[(ptrdiff_t)row * icon->width];
       uint8_t* dst = &img->pixels[(y + row) * img->byte_stride + x * 4];
 
       // 4-pixel SIMD loop.
@@ -245,7 +245,7 @@ void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t colo
         __m128i iw_hi = _mm_sub_epi16(c255, w_hi);
 
         // Load 4 destination pixels and expand to uint16.
-        __m128i dst4 = _mm_loadu_si128((const __m128i*)(dst + col * 4));
+        __m128i dst4 = _mm_loadu_si128((const __m128i*)(dst + (ptrdiff_t)col * 4));
         __m128i d_lo = _mm_unpacklo_epi8(dst4, zero);  // pixels 0,1
         __m128i d_hi = _mm_unpackhi_epi8(dst4, zero);  // pixels 2,3
 
@@ -257,11 +257,11 @@ void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t colo
         __m128i out_hi = _mm_srli_epi16(
             _mm_add_epi16(_mm_mullo_epi16(d_hi, iw_hi), _mm_mullo_epi16(color_v, w_hi)), 8);
 
-        _mm_storeu_si128((__m128i*)(dst + col * 4), _mm_packus_epi16(out_lo, out_hi));
+        _mm_storeu_si128((__m128i*)(dst + (ptrdiff_t)col * 4), _mm_packus_epi16(out_lo, out_hi));
       }
 
       // Scalar tail for the remaining 0–3 pixels.
-      dst += vec_end * 4;
+      dst += (ptrdiff_t)vec_end * 4;
       for (int col = vec_end; col < icon->width; ++col) {
         uint32_t w = (uint32_t)src[col];
         uint32_t inv_w = 255U - w;
@@ -278,8 +278,8 @@ void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t colo
 
   // Scalar fallback (also handles horizontally-clipped glyphs).
   for (int row = row_start; row < row_end; ++row) {
-    const uint8_t* src = &icon->pixels[row * icon->width];
-    uint8_t* dst = &img->pixels[(y + row) * img->byte_stride + (x + col_start) * 4];
+    const uint8_t* src = &icon->pixels[(ptrdiff_t)row * icon->width];
+    uint8_t* dst = &img->pixels[(ptrdiff_t)(y + row) * img->byte_stride + (ptrdiff_t)(x + col_start) * 4];
     for (int col = col_start; col < col_end; ++col) {
       uint32_t w = (uint32_t)src[col];
       uint32_t inv_w = 255U - w;

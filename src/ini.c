@@ -49,14 +49,14 @@ static size_t min_size_t(size_t a, size_t b) {
 }
 
 static bool is_whitespace(const char c) {
-  int ci = (int)(unsigned char)c;
+  int ci = (unsigned char)c;
   return (ci > 0) && (ci <= 32);
 }
 
 static char to_lower(const char c) {
-  int ci = (int)(unsigned char)c;
-  if ((ci >= (int)'A') && (ci <= (int)'Z')) {
-    return (char)(ci - (int)'A' + (int)'a');
+  int ci = (unsigned char)c;
+  if ((ci >= 'A') && (ci <= 'Z')) {
+    return (char)(ci - 'A' + 'a');
   }
   return c;
 }
@@ -194,10 +194,12 @@ bool ini_next(ini_t* self) {
     const char c = self->line_buf[pos];
     if ((str_end == 0) && ((c == '#') || (c == 0))) {
       break;
-    } else if ((str_end != 0) && (c == str_end)) {
+    }
+    if ((str_end != 0) && (c == str_end)) {
       value_end = &self->line_buf[pos];
       break;
-    } else if (!is_whitespace(c)) {
+    }
+    if (!is_whitespace(c)) {
       value_end = &self->line_buf[pos + 1];
     }
   }
@@ -266,7 +268,7 @@ double ini_as_double(const ini_t* self) {
   }
   locale_t old_locale = uselocale((locale_t)0);
   uselocale(self->c_locale);
-  double value = (double)atof(self->value);
+  double value = atof(self->value);
   uselocale(old_locale);
   return value;
 }

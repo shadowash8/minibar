@@ -977,7 +977,8 @@ int main(int argc, char* const* argv) {
 
   sigprocmask(SIG_BLOCK, &mask, NULL);
 
-  if ((sig_fd = signalfd(-1, &mask, 0)) < 0) {
+  sig_fd = signalfd(-1, &mask, 0);
+  if (sig_fd < 0) {
     LOG_ERRNO("failed to create signal FD");
     goto out;
   }

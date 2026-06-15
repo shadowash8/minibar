@@ -61,7 +61,7 @@ static float sdf_line(int x, int y, float x1, float y1, float x2, float y2) {
   const float dx = x2 - x1;
   const float dy = y2 - y1;
   const float t = (px * dx + py * dy) / (dx * dx + dy * dy);
-  const float tc = t < 0.0F ? 0.0F : (t > 1.0F ? 1.0F : t);
+  const float tc = fminf(fmaxf(t, 0.0F), 1.0F);
   const float rx = px - tc * dx;
   const float ry = py - tc * dy;
   return sqrtf(rx * rx + ry * ry);
@@ -130,7 +130,7 @@ icon_t* make_network_icon(int width, int height, bool present, bool connected) {
 
   // Evaluate the shape for each pixel of the icon.
   for (int y = 0; y < height; ++y) {
-    uint8_t* dst = &icon->pixels[y * width];
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
     for (int x = 0; x < width; ++x) {
       // Calculate the minimum distance to the different shape parts.
       const float d_box1 = sdf_box(x, y, box1_cx, box1_cy, box_w, box_h);
@@ -196,7 +196,7 @@ icon_t* make_wifi_icon(int width, int height, int num_bars) {
 
   // Evaluate the shape for each pixel of the icon.
   for (int y = 0; y < height; ++y) {
-    uint8_t* dst = &icon->pixels[y * width];
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
     for (int x = 0; x < width; ++x) {
       // Calculate the minimum distance to the different shape parts.
       const float d_0 = sdf_point(x, y, cx, cy) - point_size_adjust;
@@ -254,11 +254,11 @@ icon_t* make_power_icon(int width, int height) {
 
   // Evaluate the shape for each pixel of the icon.
   for (int y = 0; y < height; ++y) {
-    uint8_t* dst = &icon->pixels[y * width];
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
     for (int x = 0; x < width; ++x) {
       // Calculate the minimum distance to the different shape parts.
       const float d_line = sdf_line(x, y, (float)cx, line_y1, (float)cx, line_y2);
-      const float d_circle = sdf_arc_inv45(x, y, (float)cx, (float)cy, r);
+      const float d_circle = sdf_arc_inv45(x, y, cx, cy, r);
 
       // Closest distance.
       const float d = fminf(d_line, d_circle);
@@ -284,7 +284,7 @@ icon_t* make_disc_icon(int width, int height, int cx, int cy, float r) {
 
   // Evaluate the shape for each pixel of the icon.
   for (int y = 0; y < height; ++y) {
-    uint8_t* dst = &icon->pixels[y * width];
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
     for (int x = 0; x < width; ++x) {
       // Calculate the minimum distance to the disc center.
       const float d = sdf_point(x, y, cx, cy);

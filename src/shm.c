@@ -142,7 +142,7 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
     // This is not a fatal error.
   }
 
-  pool = wl_shm_create_pool(shm, pool_fd, size);
+  pool = wl_shm_create_pool(shm, pool_fd, (int32_t)size);
   if (pool == NULL) {
     LOG_ERR("failed to create SHM pool");
     goto err;

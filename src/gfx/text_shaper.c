@@ -133,7 +133,8 @@ size_t text_shaper_shape(const uint32_t* input, size_t len, uint32_t* out) {
     }
 
     uint32_t alef = slot[j].cp;
-    uint32_t lig_iso = 0, lig_fin = 0;
+    uint32_t lig_iso = 0;
+    uint32_t lig_fin = 0;
     if (alef == 0x0622u) {
       lig_iso = 0xFEF5u;
       lig_fin = 0xFEF6u;
@@ -256,7 +257,13 @@ size_t text_shaper_shape(const uint32_t* input, size_t len, uint32_t* out) {
     uint32_t out_cp = cp;
     if (info->joining == TEXT_SHAPER_JOINING_D) {
       if (has_right && has_left) {
-        out_cp = info->medial ? info->medial : (info->final ? info->final : info->isolated);
+        if (info->medial) {
+          out_cp = info->medial;
+        } else if (info->final) {
+          out_cp = info->final;
+        } else {
+          out_cp = info->isolated;
+        }
       } else if (has_right) {
         out_cp = info->final ? info->final : info->isolated;
       } else if (has_left) {

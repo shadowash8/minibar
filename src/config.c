@@ -74,8 +74,7 @@ static const char* concat_paths(const char* a, const char* b) {
   if ((a_len + b_len + 1) > sizeof(s_buf)) {
     return NULL;
   }
-  strcpy(s_buf, a);
-  strcat(s_buf, b);
+  snprintf(s_buf, sizeof(s_buf), "%s%s", a, b);
   return s_buf;
 }
 

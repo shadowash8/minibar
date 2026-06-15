@@ -74,7 +74,7 @@ uint32_t utf8_decode(const char** s) {
       *s += 1;
       return REPLACEMENT_CHAR;
     }
-    uint32_t cp = ((uint32_t)(c0 & 0x1FU) << 6) | (uint32_t)((*s)[1] & 0x3FU);
+    uint32_t cp = ((uint32_t)(c0 & 0x1FU) << 6) | (uint32_t)((unsigned char)(*s)[1] & 0x3FU);
     *s += 2;
     return cp;
   }
@@ -84,8 +84,8 @@ uint32_t utf8_decode(const char** s) {
       *s += 1;
       return REPLACEMENT_CHAR;
     }
-    uint32_t cp = ((uint32_t)(c0 & 0x0FU) << 12) | ((uint32_t)((*s)[1] & 0x3FU) << 6) |
-                  (uint32_t)((*s)[2] & 0x3FU);
+    uint32_t cp = ((uint32_t)(c0 & 0x0FU) << 12) | ((uint32_t)((unsigned char)(*s)[1] & 0x3FU) << 6) |
+                  (uint32_t)((unsigned char)(*s)[2] & 0x3FU);
     *s += 3;
     return cp;
   }
@@ -96,8 +96,8 @@ uint32_t utf8_decode(const char** s) {
       *s += 1;
       return REPLACEMENT_CHAR;
     }
-    uint32_t cp = ((uint32_t)(c0 & 0x07U) << 18) | ((uint32_t)((*s)[1] & 0x3FU) << 12) |
-                  ((uint32_t)((*s)[2] & 0x3FU) << 6) | (uint32_t)((*s)[3] & 0x3FU);
+    uint32_t cp = ((uint32_t)(c0 & 0x07U) << 18) | ((uint32_t)((unsigned char)(*s)[1] & 0x3FU) << 12) |
+                  ((uint32_t)((unsigned char)(*s)[2] & 0x3FU) << 6) | (uint32_t)((unsigned char)(*s)[3] & 0x3FU);
     *s += 4;
     return cp;
   }

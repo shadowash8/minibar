@@ -20,6 +20,16 @@ All public API functions in header files (under `src/**`) should have proper Dox
 
 Per-file debug logging is controlled by defining `LOG_ENABLE_DBG` before including `log.h` — set to `1` at the top of the `.c` file, not in the header.
 
+## clang-tidy
+
+The project uses clang-tidy via `.clang-tidy` config with `WarningsAsErrors: '*'`.
+
+- Run on **changed files** (after changes):
+  ```sh
+  git diff --name-only --diff-filter=ACM HEAD -- src/ | grep '\.c$' | xargs clang-tidy -p build
+  ```
+- Run on **all** source files: `tools/run-clang-tidy.sh` (or `find src/ -name '*.c' | xargs clang-tidy -p build`).
+
 ## Architecture
 
 - **Entrypoint**: `src/main.c` — single-executable Wayland client using `wlr-layer-shell-unstable-v1`.
