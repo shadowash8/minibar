@@ -74,6 +74,9 @@ struct bar_s {
 // Horizontal spacing between adjacent widgets (% of the bar height).
 #define WIDGET_SPACING_PERC 60
 
+// Height of the focus indicator (% of the bar height).
+#define FOCUS_HEIGHT_PERC 84
+
 // Font size for the bar (% of the bar height).
 #define BAR_FONT_SIZE_PERC 44
 
@@ -157,7 +160,7 @@ bar_t* bar_create(const config_t* cfg,
 
   // Create the widget focus icons (rounded edges).
   {
-    int h = cfg->theme_height;
+    int h = (cfg->theme_height * FOCUS_HEIGHT_PERC + 50) / 100;
     int w = (h + 1) >> 1;
     float r = (float)w;
     self->focus_left_icon = make_disc_icon(w, h, w, h / 2, r);
@@ -266,15 +269,19 @@ void bar_draw(bar_t* self, image_t* img) {
       if (sensitivity_x1 <= self->mouse_x && self->mouse_x < sensitivity_x2) {
         const uint32_t color = self->cfg->theme_color_focus;
 
+        // Geometry.
+        int focus_height = (self->height * FOCUS_HEIGHT_PERC + 50) / 100;
+        int focus_y0 = (self->height - focus_height + 1) / 2;
+
         // Left rounded edge.
         gfx_draw_icon(
-            img, widget->x1 - self->focus_left_icon->width, 0, self->focus_left_icon, color);
+            img, widget->x1 - self->focus_left_icon->width, focus_y0, self->focus_left_icon, color);
 
         // Middle filled rect.
-        gfx_fill_rect(img, widget->x1, 0, widget->x2 - widget->x1, self->height, color);
+        gfx_fill_rect(img, widget->x1, focus_y0, widget->x2 - widget->x1, focus_height, color);
 
         // Right rounded edge.
-        gfx_draw_icon(img, widget->x2, 0, self->focus_right_icon, color);
+        gfx_draw_icon(img, widget->x2, focus_y0, self->focus_right_icon, color);
       }
     }
   }
