@@ -47,13 +47,15 @@ typedef struct {
 // Menu actions.
 //-------------------------------------------------------------------------------------------------
 
-static void launch_widget_action_firefox(widget_t* base) {
+static void launch_widget_action_firefox(widget_t* base, void* user_data) {
   (void)base;
+  (void)user_data;
   sys_launch_program("firefox");
 }
 
-static void launch_widget_action_terminal(widget_t* base) {
+static void launch_widget_action_terminal(widget_t* base, void* user_data) {
   (void)base;
+  (void)user_data;
   sys_launch_program("foot -T Terminal");
 }
 
@@ -147,8 +149,8 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
 
   // Create the menu items on first call (cached for subsequent calls).
   self->menu_items = menu_items_create(2);
-  menu_items_append(self->menu_items, "Firefox", launch_widget_action_firefox);
-  menu_items_append(self->menu_items, "Terminal", launch_widget_action_terminal);
+  menu_items_append(self->menu_items, "Firefox", launch_widget_action_firefox, NULL);
+  menu_items_append(self->menu_items, "Terminal", launch_widget_action_terminal, NULL);
 
   return self->menu_items;
 }

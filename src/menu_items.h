@@ -25,11 +25,12 @@
 // Forward declaration (menu_action_t only uses widget_t*).
 typedef struct widget_s widget_t;
 
-typedef void (*menu_action_t)(widget_t* self);
+typedef void (*menu_action_t)(widget_t* self, void* user_data);
 
 typedef struct {
   const char* caption;   ///< Translatable item caption. NULL on the sentinel (last) item.
   menu_action_t action;  ///< Callback invoked when the item is clicked.
+  void* user_data;       ///< Opaque user data passed to action callback.
 } menu_item_t;
 
 typedef struct {
@@ -56,13 +57,16 @@ void menu_items_clear(menu_items_t* self);
 /// @param self The menu items instance.
 /// @param caption The menu item caption.
 /// @param action The menu item action.
+/// @param user_data Opaque user data passed to the action callback.
 static inline void menu_items_append(menu_items_t* self,
                                      const char* caption,
-                                     menu_action_t action) {
+                                     menu_action_t action,
+                                     void* user_data) {
   if (self == NULL || self->size >= self->capacity) {
     return;
   }
-  self->items[self->size] = (menu_item_t){.caption = caption, .action = action};
+  self->items[self->size] =
+      (menu_item_t){.caption = caption, .action = action, .user_data = user_data};
   self->size++;
 }
 

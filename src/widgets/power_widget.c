@@ -289,7 +289,8 @@ static void dbus_login1_logout(DBusConnection* conn) {
 
 #endif  // HAS_DBUS
 
-static void power_widget_action_suspend(widget_t* base) {
+static void power_widget_action_suspend(widget_t* base, void* user_data) {
+  (void)user_data;
   power_widget_t* self = (power_widget_t*)base;
   if (self == NULL) {
     return;
@@ -353,12 +354,14 @@ static void logout_dialog_cb(void* user_data, enum dialog_response_t response) {
   power_widget_do_logout((power_widget_t*)base);
 }
 
-static void power_widget_action_restart(widget_t* base) {
+static void power_widget_action_restart(widget_t* base, void* user_data) {
+  (void)user_data;
   base->dialog_factory.open(
       &base->dialog_factory, DIALOG_KIND_OK_CANCEL, _("Restart system?"), restart_dialog_cb, base);
 }
 
-static void power_widget_action_poweroff(widget_t* base) {
+static void power_widget_action_poweroff(widget_t* base, void* user_data) {
+  (void)user_data;
   base->dialog_factory.open(&base->dialog_factory,
                             DIALOG_KIND_OK_CANCEL,
                             _("Power off system?"),
@@ -366,7 +369,8 @@ static void power_widget_action_poweroff(widget_t* base) {
                             base);
 }
 
-static void power_widget_action_logout(widget_t* base) {
+static void power_widget_action_logout(widget_t* base, void* user_data) {
+  (void)user_data;
   base->dialog_factory.open(
       &base->dialog_factory, DIALOG_KIND_OK_CANCEL, _("Log out?"), logout_dialog_cb, base);
 }
@@ -467,11 +471,11 @@ static const menu_items_t* power_widget_get_menu_items(widget_t* base) {
 
   // Create the menu items on first call (cached for subsequent calls).
   self->menu_items = menu_items_create(5);
-  menu_items_append(self->menu_items, _("Suspend"), power_widget_action_suspend);
-  menu_items_append(self->menu_items, _("Restart..."), power_widget_action_restart);
-  menu_items_append(self->menu_items, _("Power Off..."), power_widget_action_poweroff);
-  menu_items_append(self->menu_items, "-", NULL);
-  menu_items_append(self->menu_items, _("Log Out..."), power_widget_action_logout);
+  menu_items_append(self->menu_items, _("Suspend"), power_widget_action_suspend, NULL);
+  menu_items_append(self->menu_items, _("Restart..."), power_widget_action_restart, NULL);
+  menu_items_append(self->menu_items, _("Power Off..."), power_widget_action_poweroff, NULL);
+  menu_items_append(self->menu_items, "-", NULL, NULL);
+  menu_items_append(self->menu_items, _("Log Out..."), power_widget_action_logout, NULL);
 
   return self->menu_items;
 }

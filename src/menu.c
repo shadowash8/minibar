@@ -376,7 +376,7 @@ void menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
   if (item_idx >= 0 && item_idx < self->items->size) {
     menu_item_t* item = &self->items->items[item_idx];
     if (item->action != NULL) {
-      item->action(self->widget);
+      item->action(self->widget, item->user_data);
     }
   }
   self->got_mouse_event = true;
