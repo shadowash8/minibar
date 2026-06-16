@@ -240,3 +240,11 @@ test_text_shaper = executable(
    'src/log.c'],
   dependencies: [minitest])
 test('test text shaper', test_text_shaper)
+
+test_ini = executable(
+  'test_ini',
+  ['test/test_ini.c',
+   'src/ini.c',
+   'src/log.c'],
+  dependencies: [minitest])
+test('test ini', test_ini)

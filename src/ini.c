@@ -134,26 +134,33 @@ bool ini_next(ini_t* self) {
     goto empty_line;
   }
 
-  for (; pos < len && (!is_whitespace(self->line_buf[pos])) && (self->line_buf[pos] != '=');
-       ++pos) {
-  }
-  const char* key_end = &self->line_buf[pos];
-
   // Was this a section?
-  if (*key_start == '[' && key_end > key_start && key_end[-1] == ']') {
-    size_t section_len = min_size_t((size_t)(key_end - key_start - 2), MAX_KEY_SIZE);
-    memcpy(self->section, key_start + 1, section_len);
-    self->section[section_len] = 0;
-    self->section_len = section_len;
+  if (*key_start == '[') {
+    // Find the closing ']'.
+    ++pos;
+    const char* sec_start = &self->line_buf[pos];
+    while (pos < len && self->line_buf[pos] != ']') {
+      ++pos;
+    }
+    if (pos < len) {
+      size_t sec_len = min_size_t((size_t)(&self->line_buf[pos] - sec_start), MAX_KEY_SIZE);
+      memcpy(self->section, sec_start, sec_len);
+      self->section[sec_len] = 0;
+      self->section_len = sec_len;
+    }
     goto empty_line;
   }
 
-  // Skip whitespace.
-  for (; pos < len && is_whitespace(self->line_buf[pos]); ++pos) {
+  // Read key until '='. Allow spaces in key names.
+  const char* key_end = key_start;
+  for (; pos < len && self->line_buf[pos] != '='; ++pos) {
+    if (!is_whitespace(self->line_buf[pos])) {
+      key_end = &self->line_buf[pos + 1];
+    }
   }
 
   // Ensure that we have an equals sign, and skip it.
-  if (self->line_buf[pos] != '=') {
+  if (pos >= len || self->line_buf[pos] != '=') {
     if (pos < len && self->line_buf[pos] != '#') {
       LOG_WARN("line %d: malformed line: \"%s\"", self->line_no, self->line_buf);
     }
@@ -190,9 +197,13 @@ bool ini_next(ini_t* self) {
     ++value_start;
   }
   char* value_end = value_start;
+  const size_t value_offset = (size_t)(value_start - self->line_buf);
   for (; pos < len; ++pos) {
     const char c = self->line_buf[pos];
-    if ((str_end == 0) && ((c == '#') || (c == 0))) {
+    if (str_end == 0 && c == 0) {
+      break;
+    }
+    if (str_end == 0 && c == '#' && pos > value_offset && is_whitespace(self->line_buf[pos - 1])) {
       break;
     }
     if ((str_end != 0) && (c == str_end)) {
