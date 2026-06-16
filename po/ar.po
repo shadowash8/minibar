@@ -42,10 +42,10 @@ msgstr "أأطفئ الحاسوب؟"
 msgid "Log out?"
 msgstr "أاخرج؟"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "ألغِ"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "موافق"

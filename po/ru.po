@@ -42,10 +42,10 @@ msgstr "Выключить систему?"
 msgid "Log out?"
 msgstr "Выйти?"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "Отменить"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "ОК"

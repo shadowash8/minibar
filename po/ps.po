@@ -42,10 +42,10 @@ msgstr "سیستم بندول؟"
 msgid "Log out?"
 msgstr "وتل؟"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "ردول"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "سمه"

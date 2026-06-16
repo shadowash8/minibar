@@ -630,7 +630,7 @@ static void pointer_handle_enter(void* data,
     }
   }
 
-  // Entered the confirmation dialog surface.
+  // Entered the dialog surface.
   tll_foreach(s_outputs, it) {
     if (it->item.bar != NULL && bar_has_dialog(it->item.bar) &&
         surface == bar_dialog_surface(it->item.bar)) {

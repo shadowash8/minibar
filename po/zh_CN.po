@@ -42,10 +42,10 @@ msgstr "关闭系统？"
 msgid "Log out?"
 msgstr "登出？"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "取消"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "确定"

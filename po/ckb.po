@@ -42,10 +42,10 @@ msgstr "سیستەم بیکوژێنەوە؟"
 msgid "Log out?"
 msgstr "بچمە دەرەوە؟"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "پاشگەزبوونەوە"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "باشە"

@@ -45,10 +45,10 @@ msgstr ""
 msgid "Log Out..."
 msgstr ""
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr ""
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr ""

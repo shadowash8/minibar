@@ -42,10 +42,10 @@ msgstr "לכבות את המערכת?"
 msgid "Log out?"
 msgstr "להתנתק?"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "ביטול"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "אישור"

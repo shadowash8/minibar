@@ -42,10 +42,10 @@ msgstr "सिस्टम बंद करें?"
 msgid "Log out?"
 msgstr "लॉग आउट करें?"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "रद्द करें"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "ठीक"

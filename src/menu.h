@@ -27,58 +27,33 @@
 #include "bar.h"
 #include "config.h"
 #include "gfx/text_renderer.h"
-#include "menu_items.h"
 #include "widgets/widget.h"
 
 struct zwlr_layer_shell_v1;
 
 typedef struct menu_s menu_t;
 
-/// @brief Pre-computed layout dimensions for a menu.
-typedef struct {
-  int font_size;    ///< Size of the font (pixels).
-  int item_height;  ///< Height of one menu item (pixels).
-  int pad_x;        ///< Horizontal text padding within an item (pixels).
-  int pad_y;        ///< Vertical text padding within an item (pixels).
-  int menu_width;   ///< Total menu width (pixels).
-  int menu_height;  ///< Total menu height (pixels).
-} menu_layout_t;
-
-/// @brief Compute the layout dimensions for a menu from items and font metrics.
-/// @param txt Text renderer for measuring captions.
-/// @param items The menu items to measure.
-/// @returns A layout description.
-menu_layout_t menu_compute_layout(text_renderer_t* txt, const menu_items_t* items);
-
 /// @brief Create a new menu surface as a layer-shell overlay.
 ///
-/// The menu is positioned at (x, y) in output-logical pixels, below the bar.
+/// The menu is positioned below the bar, centered on the owning widget and clamped to the output.
 ///
 /// @param compositor The Wayland compositor global.
 /// @param layer_shell The layer-shell global.
 /// @param output The output to display the menu on.
 /// @param shm The SHM global.
-/// @param x Output-logical x position (left margin).
-/// @param y Output-logical y position (top margin, typically bar height).
-/// @param width Menu width in output-logical pixels.
-/// @param height Menu height in output-logical pixels.
+/// @param widget The widget that owns this menu.
+/// @param output_width Output width in logical pixels (used for clamping).
 /// @param txt Shared text renderer for menu text (larger font).
 /// @param cfg Application configuration (for menu colors).
-/// @param items Array of menu items (NULL-caption-terminated).
-/// @param widget The widget that owns this menu.
 /// @returns A pointer to the new menu, or NULL on failure.
 menu_t* menu_create(struct wl_compositor* compositor,
                     struct zwlr_layer_shell_v1* layer_shell,
                     struct wl_output* output,
                     struct wl_shm* shm,
-                    int x,
-                    int y,
-                    int width,
-                    int height,
+                    widget_t* widget,
+                    int output_width,
                     text_renderer_t* txt,
-                    const config_t* cfg,
-                    const menu_items_t* items,
-                    widget_t* widget);
+                    const config_t* cfg);
 
 /// @brief Destroy a menu and release all associated resources.
 /// @param self The menu to destroy (may be NULL).
@@ -93,13 +68,6 @@ widget_t* menu_get_widget(menu_t* self);
 /// @param self The menu instance.
 /// @returns The wl_surface pointer, or NULL.
 struct wl_surface* menu_get_surface(menu_t* self);
-
-/// @brief Render the current menu content into its buffer and commit.
-///
-/// Called from the frame callback and on initial configure.
-///
-/// @param self The menu instance.
-void menu_render(menu_t* self);
 
 /// @brief Called when the pointer enters the menu surface.
 /// @param self The menu instance.

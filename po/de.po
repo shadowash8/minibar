@@ -42,10 +42,10 @@ msgstr "System ausschalten?"
 msgid "Log out?"
 msgstr "Abmelden?"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "Abbrechen"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "OK"

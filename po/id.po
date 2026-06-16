@@ -42,10 +42,10 @@ msgstr "Matikan sistem?"
 msgid "Log out?"
 msgstr "Keluar?"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "Batal"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "OK"

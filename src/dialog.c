@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "confirmation_dialog.h"
+#include "dialog.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -32,11 +32,11 @@
 #include "i18n.h"
 #include "shm.h"
 
-#define LOG_MODULE "confirmation_dialog"
+#define LOG_MODULE "dialog"
 #define LOG_ENABLE_DBG 0
 #include "log.h"
 
-struct confirmation_dialog_s {
+struct dialog_s {
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
   struct wl_output* output;
@@ -49,7 +49,6 @@ struct confirmation_dialog_s {
 
   text_renderer_t* txt;
   const config_t* cfg;
-  enum dialog_kind_t kind;
   const char* question;
   const char* btn1_text;
   const char* btn2_text;
@@ -79,17 +78,17 @@ struct confirmation_dialog_s {
 // Frame callback.
 //-------------------------------------------------------------------------------------------------
 
-static void confirmation_dialog_render(confirmation_dialog_t* self);
+static void dialog_render(dialog_t* self);
 
 static void dialog_frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
   (void)time;
 
-  confirmation_dialog_t* self = (confirmation_dialog_t*)data;
+  dialog_t* self = (dialog_t*)data;
 
   wl_callback_destroy(cb);
   self->frame_callback = NULL;
 
-  confirmation_dialog_render(self);
+  dialog_render(self);
 }
 
 static const struct wl_callback_listener dialog_frame_listener = {
@@ -105,19 +104,19 @@ static void dialog_layer_surface_configure(void* data,
                                            uint32_t serial,
                                            uint32_t w,
                                            uint32_t h) {
-  confirmation_dialog_t* self = (confirmation_dialog_t*)data;
+  dialog_t* self = (dialog_t*)data;
   zwlr_layer_surface_v1_ack_configure(surface, serial);
 
   self->width = (int)w;
   self->height = (int)h;
   self->configured = true;
 
-  confirmation_dialog_render(self);
+  dialog_render(self);
 }
 
 static void dialog_layer_surface_closed(void* data, struct zwlr_layer_surface_v1* surface) {
   (void)surface;
-  confirmation_dialog_t* self = (confirmation_dialog_t*)data;
+  dialog_t* self = (dialog_t*)data;
   self->configured = false;
 }
 
@@ -200,23 +199,23 @@ static dialog_layout_t dialog_compute_layout(text_renderer_t* txt,
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-confirmation_dialog_t* confirmation_dialog_create(struct wl_compositor* compositor,
-                                                  struct zwlr_layer_shell_v1* layer_shell,
-                                                  struct wl_output* output,
-                                                  struct wl_shm* shm,
-                                                  int center_x,
-                                                  int center_y,
-                                                  text_renderer_t* txt,
-                                                  const config_t* cfg,
-                                                  enum dialog_kind_t kind,
-                                                  const char* question,
-                                                  dialog_callback_t callback,
-                                                  void* user_data) {
+dialog_t* dialog_create(struct wl_compositor* compositor,
+                        struct zwlr_layer_shell_v1* layer_shell,
+                        struct wl_output* output,
+                        struct wl_shm* shm,
+                        int center_x,
+                        int center_y,
+                        text_renderer_t* txt,
+                        const config_t* cfg,
+                        enum dialog_kind_t kind,
+                        const char* question,
+                        dialog_callback_t callback,
+                        void* user_data) {
   if (compositor == NULL || layer_shell == NULL || txt == NULL || cfg == NULL || question == NULL) {
     return NULL;
   }
 
-  confirmation_dialog_t* self = (confirmation_dialog_t*)malloc(sizeof(confirmation_dialog_t));
+  dialog_t* self = (dialog_t*)malloc(sizeof(dialog_t));
   if (self == NULL) {
     return NULL;
   }
@@ -233,7 +232,7 @@ confirmation_dialog_t* confirmation_dialog_create(struct wl_compositor* composit
   int x = center_x - layout.dialog_width / 2;
   int y = center_y - layout.dialog_height / 2;
 
-  *self = (confirmation_dialog_t){
+  *self = (dialog_t){
       .compositor = compositor,
       .layer_shell = layer_shell,
       .output = output,
@@ -244,7 +243,6 @@ confirmation_dialog_t* confirmation_dialog_create(struct wl_compositor* composit
       .height = layout.dialog_height,
       .txt = txt,
       .cfg = cfg,
-      .kind = kind,
       .question = question,
       .btn1_text = btn1_text,
       .btn2_text = btn2_text,
@@ -280,7 +278,7 @@ confirmation_dialog_t* confirmation_dialog_create(struct wl_compositor* composit
   return self;
 }
 
-void confirmation_dialog_destroy(confirmation_dialog_t* self) {
+void dialog_destroy(dialog_t* self) {
   if (self == NULL) {
     return;
   }
@@ -311,11 +309,11 @@ void confirmation_dialog_destroy(confirmation_dialog_t* self) {
   free(self);
 }
 
-struct wl_surface* confirmation_dialog_get_surface(confirmation_dialog_t* self) {
+struct wl_surface* dialog_get_surface(dialog_t* self) {
   return self != NULL ? self->surf : NULL;
 }
 
-static void confirmation_dialog_render(confirmation_dialog_t* self) {
+static void dialog_render(dialog_t* self) {
   if (self == NULL || !self->configured) {
     return;
   }
@@ -412,7 +410,7 @@ static void confirmation_dialog_render(confirmation_dialog_t* self) {
   wl_surface_commit(self->surf);
 }
 
-void confirmation_dialog_pointer_enter(confirmation_dialog_t* self, int x, int y) {
+void dialog_pointer_enter(dialog_t* self, int x, int y) {
   if (self == NULL) {
     return;
   }
@@ -422,7 +420,7 @@ void confirmation_dialog_pointer_enter(confirmation_dialog_t* self, int x, int y
   self->got_mouse_event = true;
 }
 
-void confirmation_dialog_pointer_leave(confirmation_dialog_t* self) {
+void dialog_pointer_leave(dialog_t* self) {
   if (self == NULL) {
     return;
   }
@@ -430,7 +428,7 @@ void confirmation_dialog_pointer_leave(confirmation_dialog_t* self) {
   self->got_mouse_event = true;
 }
 
-void confirmation_dialog_pointer_move(confirmation_dialog_t* self, int x, int y) {
+void dialog_pointer_move(dialog_t* self, int x, int y) {
   if (self == NULL) {
     return;
   }
@@ -439,7 +437,7 @@ void confirmation_dialog_pointer_move(confirmation_dialog_t* self, int x, int y)
   self->got_mouse_event = true;
 }
 
-bool confirmation_dialog_pointer_click(confirmation_dialog_t* self) {
+bool dialog_pointer_click(dialog_t* self) {
   if (self == NULL || self->responded) {
     return false;
   }

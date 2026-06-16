@@ -42,10 +42,10 @@ msgstr "সিস্টেম পাওয়ার বন্ধ করবেন?"
 msgid "Log out?"
 msgstr "লগআউট করবেন?"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "বাতিল করুন"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "ঠিক আছে"

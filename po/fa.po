@@ -42,10 +42,10 @@ msgstr "خاموش کردن سیستم؟"
 msgid "Log out?"
 msgstr "خروج؟"
 
-#: src/confirmation_dialog.c:222
+#: src/dialog.c:222
 msgid "Cancel"
 msgstr "لغو"
 
-#: src/confirmation_dialog.c:224
+#: src/dialog.c:224
 msgid "OK"
 msgstr "تأیید"
