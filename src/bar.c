@@ -514,8 +514,11 @@ void bar_dialog_pointer_enter(bar_t* self, int x, int y) {
 }
 
 void bar_dialog_pointer_leave(bar_t* self) {
-  if (self != NULL && self->dialog != NULL) {
-    confirmation_dialog_pointer_leave(self->dialog);
+  if (self != NULL) {
+    self->dialog_focused = false;
+    if (self->dialog != NULL) {
+      confirmation_dialog_pointer_leave(self->dialog);
+    }
   }
 }
 
