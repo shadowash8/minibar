@@ -196,7 +196,7 @@ static void network_widget_on_click(widget_t* base) {
     return;
   }
 
-  sys_launch_program(self->click_tool);
+  sys_launch_program(self->click_tool, false);
 }
 
 //------------------------------------------------------------------------------------------------

@@ -36,6 +36,7 @@ int sys_parse_command(char* cmd, char** argv, int max_args);
 
 /// @brief Launch a program in a child process (fork+exec).
 /// @param cmd The command string (e.g. "firefox" or "foot -T Terminal").
-void sys_launch_program(const char* cmd);
+/// @param quiet If true, suppress stdout/stderr from the child process.
+void sys_launch_program(const char* cmd, bool quiet);
 
 #endif  // MINIBAR_SYS_UTILS_H_

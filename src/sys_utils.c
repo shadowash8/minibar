@@ -19,6 +19,7 @@
 
 #include "sys_utils.h"
 
+#include <fcntl.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,7 +96,7 @@ int sys_parse_command(char* cmd, char** argv, int max_args) {
   return argc;
 }
 
-void sys_launch_program(const char* cmd) {
+void sys_launch_program(const char* cmd, bool quiet) {
   if (cmd == NULL || cmd[0] == 0) {
     return;
   }
@@ -103,6 +104,15 @@ void sys_launch_program(const char* cmd) {
   pid_t pid = fork();
   if (pid == 0) {
     // Child process.
+    if (quiet) {
+      int fd = open("/dev/null", O_WRONLY);
+      if (fd >= 0) {
+        dup2(fd, STDOUT_FILENO);
+        dup2(fd, STDERR_FILENO);
+        close(fd);
+      }
+    }
+
     char cmd_buf[512];
     strncpy(cmd_buf, cmd, sizeof(cmd_buf) - 1);
     cmd_buf[sizeof(cmd_buf) - 1] = 0;
@@ -117,4 +127,5 @@ void sys_launch_program(const char* cmd) {
     LOG_ERRNO("fork");
   }
   // Parent: nothing to do — SIGCHLD is ignored so children are auto-reaped.
+  LOG_INFO("launched \"%s\"", cmd);
 }
