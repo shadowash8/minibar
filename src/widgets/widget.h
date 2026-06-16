@@ -30,7 +30,8 @@
 
 enum widget_cluster_t {
   WIDGET_CLUSTER_CENTER = 0,
-  WIDGET_CLUSTER_RIGHT = 1,
+  WIDGET_CLUSTER_LEFT = 1,
+  WIDGET_CLUSTER_RIGHT = 2,
 };
 
 typedef struct widget_s widget_t;

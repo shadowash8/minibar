@@ -69,6 +69,7 @@
 #include "../gfx/gfx.h"
 #include "../gfx/icon.h"
 #include "../gfx/icon_makers.h"
+#include "../sys_utils.h"
 #include "../time_utils.h"
 #include "version.h"
 
@@ -146,72 +147,6 @@ typedef struct {
 // Click tool helpers.
 //-------------------------------------------------------------------------------------------------
 
-#define MAX_CLICK_TOOL_ARGS 8
-
-/// @brief Check if an executable exists on PATH.
-static bool find_on_path(const char* name) {
-  if (name == NULL || name[0] == 0) {
-    return false;
-  }
-  if (strchr(name, '/') != NULL) {
-    return access(name, X_OK) == 0;
-  }
-
-  const char* path = getenv("PATH");
-  if (path == NULL || path[0] == 0) {
-    return false;
-  }
-
-  char full[4096];
-  size_t name_len = strlen(name);
-
-  const char* cur = path;
-  while (*cur) {
-    const char* next = strchr(cur, ':');
-    size_t dir_len = next ? (size_t)(next - cur) : strlen(cur);
-
-    if (dir_len > 0) {
-      if (dir_len + 1 + name_len + 1 <= sizeof(full)) {
-        memcpy(full, cur, dir_len);
-        full[dir_len] = '/';
-        memcpy(full + dir_len + 1, name, name_len + 1);
-        if (access(full, X_OK) == 0) {
-          return true;
-        }
-      }
-    }
-    cur = next ? next + 1 : NULL;
-  }
-  return false;
-}
-
-/// @brief Split a command string into an argv array (destructively modifies @p cmd).
-/// @returns Number of arguments (not counting the NULL terminator).
-static int parse_command(char* cmd, char** argv, int max_args) {
-  if (cmd == NULL || cmd[0] == 0) {
-    return 0;
-  }
-  int argc = 0;
-  char* p = cmd;
-  while (*p && argc < max_args - 1) {
-    while (*p == ' ' || *p == '\t') {
-      p++;
-    }
-    if (!*p) {
-      break;
-    }
-    argv[argc++] = p;
-    while (*p && *p != ' ' && *p != '\t') {
-      p++;
-    }
-    if (*p) {
-      *p++ = 0;
-    }
-  }
-  argv[argc] = NULL;
-  return argc;
-}
-
 /// @brief Resolve the click tool command (configured or fallback).
 /// @returns A strdup'd command string, or NULL if no tool was found.
 static char* resolve_click_tool(const config_t* cfg) {
@@ -244,7 +179,7 @@ static char* resolve_click_tool(const config_t* cfg) {
       if (name_len < sizeof(binary)) {
         memcpy(binary, cmd, name_len);
         binary[name_len] = 0;
-        if (find_on_path(binary)) {
+        if (sys_find_on_path(binary)) {
           return strdup(cmd);
         }
       }
@@ -261,23 +196,7 @@ static void network_widget_on_click(widget_t* base) {
     return;
   }
 
-  pid_t pid = fork();
-  if (pid == 0) {
-    // Child process.
-    char cmd_buf[512];
-    strncpy(cmd_buf, self->click_tool, sizeof(cmd_buf) - 1);
-    cmd_buf[sizeof(cmd_buf) - 1] = 0;
-
-    char* argv[MAX_CLICK_TOOL_ARGS];
-    int argc = parse_command(cmd_buf, argv, MAX_CLICK_TOOL_ARGS);
-    if (argc > 0) {
-      execvp(argv[0], argv);
-    }
-    _exit(1);
-  } else if (pid < 0) {
-    LOG_ERRNO("fork");
-  }
-  // Parent: nothing to do — SIGCHLD is ignored so children are auto-reaped.
+  sys_launch_program(self->click_tool);
 }
 
 //------------------------------------------------------------------------------------------------

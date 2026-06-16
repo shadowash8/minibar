@@ -34,6 +34,7 @@
 
 #include "widgets/battery_widget.h"
 #include "widgets/clock_widget.h"
+#include "widgets/launch_widget.h"
 #include "widgets/network_widget.h"
 #include "widgets/power_widget.h"
 
@@ -41,7 +42,7 @@
 #define LOG_ENABLE_DBG 0
 #include "log.h"
 
-#define NUM_WIDGETS 4
+#define NUM_WIDGETS 5
 
 struct bar_s {
   const config_t* cfg;             // Application configuration.
@@ -167,6 +168,13 @@ void bar_refresh_font(bar_t* self) {
       }
     }
     int widget_idx = 0;
+    self->widgets[widget_idx] = launch_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_LEFT);
+    self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
+        .open = &bar_open_dialog_via_factory,
+        .bar_ptr = self,
+    };
+    widget_idx++;
+
     self->widgets[widget_idx] = clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
     self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
         .open = &bar_open_dialog_via_factory,
@@ -360,6 +368,18 @@ void bar_draw(bar_t* self, image_t* img) {
 
         // Right rounded edge.
         gfx_draw_icon(img, widget->x2, focus_y0, self->focus_right_icon, color);
+      }
+    }
+  }
+
+  // Draw the leftmost widgets (left to right).
+  {
+    int x_pos = widget_spacing;
+    for (int k = 0; k < NUM_WIDGETS; ++k) {
+      widget_t* widget = self->widgets[k];
+      if (widget != NULL && widget->cluster == WIDGET_CLUSTER_LEFT &&
+          widget->draw(widget, img, x_pos)) {
+        x_pos = widget->x2 + widget_spacing;
       }
     }
   }

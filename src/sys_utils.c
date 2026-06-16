@@ -1,0 +1,120 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#include "sys_utils.h"
+
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define LOG_MODULE "sys_utils"
+#define LOG_ENABLE_DBG 0
+#include "log.h"
+
+#define MAX_SYS_ARGS 8
+
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
+bool sys_find_on_path(const char* name) {
+  if (name == NULL || name[0] == 0) {
+    return false;
+  }
+  if (strchr(name, '/') != NULL) {
+    return access(name, X_OK) == 0;
+  }
+
+  const char* path = getenv("PATH");
+  if (path == NULL || path[0] == 0) {
+    return false;
+  }
+
+  char full[4096];
+  size_t name_len = strlen(name);
+
+  const char* cur = path;
+  while (*cur) {
+    const char* next = strchr(cur, ':');
+    size_t dir_len = next ? (size_t)(next - cur) : strlen(cur);
+
+    if (dir_len > 0) {
+      if (dir_len + 1 + name_len + 1 <= sizeof(full)) {
+        memcpy(full, cur, dir_len);
+        full[dir_len] = '/';
+        memcpy(full + dir_len + 1, name, name_len + 1);
+        if (access(full, X_OK) == 0) {
+          return true;
+        }
+      }
+    }
+    cur = next ? next + 1 : NULL;
+  }
+  return false;
+}
+
+int sys_parse_command(char* cmd, char** argv, int max_args) {
+  if (cmd == NULL || cmd[0] == 0) {
+    return 0;
+  }
+  int argc = 0;
+  char* p = cmd;
+  while (*p && argc < max_args - 1) {
+    while (*p == ' ' || *p == '\t') {
+      p++;
+    }
+    if (!*p) {
+      break;
+    }
+    argv[argc++] = p;
+    while (*p && *p != ' ' && *p != '\t') {
+      p++;
+    }
+    if (*p) {
+      *p++ = 0;
+    }
+  }
+  argv[argc] = NULL;
+  return argc;
+}
+
+void sys_launch_program(const char* cmd) {
+  if (cmd == NULL || cmd[0] == 0) {
+    return;
+  }
+
+  pid_t pid = fork();
+  if (pid == 0) {
+    // Child process.
+    char cmd_buf[512];
+    strncpy(cmd_buf, cmd, sizeof(cmd_buf) - 1);
+    cmd_buf[sizeof(cmd_buf) - 1] = 0;
+
+    char* argv[MAX_SYS_ARGS];
+    int argc = sys_parse_command(cmd_buf, argv, MAX_SYS_ARGS);
+    if (argc > 0) {
+      execvp(argv[0], argv);
+    }
+    _exit(1);
+  } else if (pid < 0) {
+    LOG_ERRNO("fork");
+  }
+  // Parent: nothing to do — SIGCHLD is ignored so children are auto-reaped.
+}

@@ -1,0 +1,41 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#ifndef MINIBAR_SYS_UTILS_H_
+#define MINIBAR_SYS_UTILS_H_
+
+#include <stdbool.h>
+
+/// @brief Check if an executable exists on PATH.
+/// @param name The name (or path) of the executable.
+/// @returns true if the executable exists and is executable.
+bool sys_find_on_path(const char* name);
+
+/// @brief Split a command string into an argv array (destructively modifies @p cmd).
+/// @param cmd The command string (will be modified).
+/// @param argv Array to store token pointers.
+/// @param max_args Maximum number of args (including NULL terminator).
+/// @returns Number of arguments (not counting the NULL terminator).
+int sys_parse_command(char* cmd, char** argv, int max_args);
+
+/// @brief Launch a program in a child process (fork+exec).
+/// @param cmd The command string (e.g. "firefox" or "foot -T Terminal").
+void sys_launch_program(const char* cmd);
+
+#endif  // MINIBAR_SYS_UTILS_H_
