@@ -54,4 +54,10 @@ icon_t* make_power_icon(int width, int height);
 /// @returns an icon (or NULL on failure).
 icon_t* make_disc_icon(int width, int height, int cx, int cy, float r);
 
+/// @brief Make an "m" icon.
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @returns an icon (or NULL on failure).
+icon_t* make_m_icon(int width, int height);
+
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_

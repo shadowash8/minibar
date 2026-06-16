@@ -67,7 +67,7 @@ static float sdf_line(int x, int y, float x1, float y1, float x2, float y2) {
   return sqrtf(rx * rx + ry * ry);
 }
 
-static float sdf_arc45(int x, int y, int cx, int cy, float arc_r) {
+static float sdf_arc90(int x, int y, int cx, int cy, float arc_r) {
   // The arc center is in (cx, cy).
   const int dx = iabs(x - cx);
   const int dy = cy - y;
@@ -86,7 +86,23 @@ static float sdf_arc45(int x, int y, int cx, int cy, float arc_r) {
   return sqrtf(dxf * dxf + dyf * dyf);
 }
 
-static float sdf_arc_inv45(int x, int y, int cx, int cy, float arc_r) {
+static float sdf_arc180(int x, int y, float cx, float cy, float arc_r) {
+  // The arc center is in (cx, cy).
+  const float dx = fabsf((float)x - cx);
+  const float dy = cy - (float)y;
+
+  if (dy >= 0.0F) {
+    // Distance to the circle.
+    const float r = sqrtf((float)(dx * dx + dy * dy));
+    return fabsf(r - arc_r);
+  }
+
+  // Distance to the edge point on the arc.
+  const float dxf = dx - arc_r;
+  return sqrtf(dxf * dxf + dy * dy);
+}
+
+static float sdf_arc_inv90(int x, int y, int cx, int cy, float arc_r) {
   // The arc center is in (cx, cy).
   const int dx = iabs(x - cx);
   const int dy = cy - y;
@@ -200,9 +216,9 @@ icon_t* make_wifi_icon(int width, int height, int num_bars) {
     for (int x = 0; x < width; ++x) {
       // Calculate the minimum distance to the different shape parts.
       const float d_0 = sdf_point(x, y, cx, cy) - point_size_adjust;
-      const float d_1 = sdf_arc45(x, y, cx, cy, r1 * 1.1F);
-      const float d_2 = sdf_arc45(x, y, cx, cy, r1 * 2.1F);
-      const float d_3 = sdf_arc45(x, y, cx, cy, r1 * 3.1F);
+      const float d_1 = sdf_arc90(x, y, cx, cy, r1 * 1.1F);
+      const float d_2 = sdf_arc90(x, y, cx, cy, r1 * 2.1F);
+      const float d_3 = sdf_arc90(x, y, cx, cy, r1 * 3.1F);
 
       // Calculate the minimum distance to the bright and dim parts.
       float d_bright = d_0;
@@ -258,7 +274,7 @@ icon_t* make_power_icon(int width, int height) {
     for (int x = 0; x < width; ++x) {
       // Calculate the minimum distance to the different shape parts.
       const float d_line = sdf_line(x, y, (float)cx, line_y1, (float)cx, line_y2);
-      const float d_circle = sdf_arc_inv45(x, y, cx, cy, r);
+      const float d_circle = sdf_arc_inv90(x, y, cx, cy, r);
 
       // Closest distance.
       const float d = fminf(d_line, d_circle);
@@ -293,6 +309,63 @@ icon_t* make_disc_icon(int width, int height, int cx, int cy, float r) {
       // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
       // different icon size.
       const float c = clamp((r + 0.5F) - d);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
+
+icon_t* make_m_icon(int width, int height) {
+  // Create the icon object.
+  icon_t* icon = icon_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size.
+  //
+  //        a1  a2
+  //      |_-_ _-_
+  //      |   |   |
+  //      |   |   |
+  //     l1  l2   l3
+  //
+  const float l1_x = (float)width * 0.1F;
+  const float l1_y1 = (float)height * 0.1F;
+  const float l1_y2 = (float)height * 0.9F;
+  const float l2_x = (float)width * 0.5F;
+  const float ar = (l2_x - l1_x) * 0.5F;
+  const float a1_x = (l1_x + l2_x) * 0.5F;
+  const float a1_y = l1_y1 + ar;
+  const float l2_y1 = a1_y;
+  const float l2_y2 = l1_y2;
+  const float l3_x = (float)width * 0.9F;
+  const float l3_y1 = l2_y1;
+  const float l3_y2 = l2_y2;
+  const float a2_x = (l2_x + l3_x) * 0.5F;
+  const float a2_y = a1_y;
+  const float thickness = 0.08F * (float)height;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts.
+      const float d_l1 = sdf_line(x, y, l1_x, l1_y1, l1_x, l1_y2);
+      const float d_l2 = sdf_line(x, y, l2_x, l2_y1, l2_x, l2_y2);
+      const float d_l3 = sdf_line(x, y, l3_x, l3_y1, l3_x, l3_y2);
+      const float d_a1 = sdf_arc180(x, y, a1_x, a1_y, ar);
+      const float d_a2 = sdf_arc180(x, y, a2_x, a2_y, ar);
+
+      // Closest distance.
+      const float d = fminf(fminf(d_l1, d_l2), fminf(d_l3, fminf(d_a1, d_a2)));
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      const float c = clamp((thickness + 0.5F) - d);
 
       *dst++ = (uint8_t)(255.0F * c);
     }
