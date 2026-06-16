@@ -69,6 +69,12 @@ void bar_destroy(bar_t* self);
 /// @returns The bar height in pixels, before output scaling is applied.
 int bar_unscaled_height(bar_t* self);
 
+/// @brief Set the output dimensions (used for centering overlays).
+/// @param self The bar instance.
+/// @param width Output width in logical pixels.
+/// @param height Output height in logical pixels.
+void bar_set_output_size(bar_t* self, int width, int height);
+
 /// @brief Check if we're animating/focused.
 ///
 /// The purpose of this method is to prevent frame rate throttling so that interactive and animated
@@ -171,5 +177,50 @@ void bar_menu_set_focused(bar_t* self, bool focused);
 /// @param self The bar instance (may be NULL).
 /// @returns true if the menu has pointer focus.
 bool bar_menu_is_focused(bar_t* self);
+
+/// @brief Close the currently open confirmation dialog, if any.
+/// @param self The bar instance.
+void bar_close_dialog(bar_t* self);
+
+/// @brief Check whether the bar currently has an open confirmation dialog.
+/// @param self The bar instance (may be NULL).
+/// @returns true if a dialog is open.
+bool bar_has_dialog(bar_t* self);
+
+/// @brief Get the Wayland surface of the open confirmation dialog, if any.
+/// @param self The bar instance.
+/// @returns The dialog's wl_surface, or NULL.
+struct wl_surface* bar_dialog_surface(bar_t* self);
+
+/// @brief Forward a pointer-enter event to the confirmation dialog.
+/// @param self The bar instance.
+/// @param x Pointer x-coordinate relative to the dialog surface.
+/// @param y Pointer y-coordinate relative to the dialog surface.
+void bar_dialog_pointer_enter(bar_t* self, int x, int y);
+
+/// @brief Forward a pointer-leave event to the confirmation dialog.
+/// @param self The bar instance.
+void bar_dialog_pointer_leave(bar_t* self);
+
+/// @brief Forward a pointer-move event to the confirmation dialog.
+/// @param self The bar instance.
+/// @param x Pointer x-coordinate relative to the dialog surface.
+/// @param y Pointer y-coordinate relative to the dialog surface.
+void bar_dialog_pointer_move(bar_t* self, int x, int y);
+
+/// @brief Forward a pointer-button event to the confirmation dialog.
+/// @param self The bar instance.
+/// @return true if a button was clicked (and the dialog should be closed).
+bool bar_dialog_pointer_click(bar_t* self);
+
+/// @brief Set or clear the dialog-focused flag.
+/// @param self The bar instance.
+/// @param focused The new focus state.
+void bar_dialog_set_focused(bar_t* self, bool focused);
+
+/// @brief Check whether the dialog is currently focused (pointer is over it).
+/// @param self The bar instance (may be NULL).
+/// @returns true if the dialog has pointer focus.
+bool bar_dialog_is_focused(bar_t* self);
 
 #endif  // MINIBAR_BAR_H_

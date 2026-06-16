@@ -26,7 +26,21 @@
 //-------------------------------------------------------------------------------------------------
 
 static enum text_direction_t classify_codepoint(uint32_t cp) {
-  if (cp <= 0x0020U) {  // Whitespace
+  if (cp <= 0x0020U) {  // Whitespace / controls
+    return TEXT_DIR_NEUTRAL;
+  }
+
+  // Punctuation — neutral direction (takes the direction of surrounding text).
+  if ((cp >= 0x0021U && cp <= 0x002FU) ||  // ! " # $ % & ' ( ) * + , - . /
+      (cp >= 0x003AU && cp <= 0x0040U) ||  // : ; < = > ? @
+      (cp >= 0x005BU && cp <= 0x0060U) ||  // [ \ ] ^ _ `
+      (cp >= 0x007BU && cp <= 0x007EU) ||  // { | } ~
+      cp == 0x00A0U ||                     // Non-breaking space
+      cp == 0x2026U) {                     // Horizontal ellipsis …
+    return TEXT_DIR_NEUTRAL;
+  }
+
+  if (cp == 0x200CU || cp == 0x200DU) {  // ZWNJ, ZWJ — format chars, treat as neutral
     return TEXT_DIR_NEUTRAL;
   }
 
@@ -84,7 +98,8 @@ uint32_t utf8_decode(const char** s) {
       *s += 1;
       return REPLACEMENT_CHAR;
     }
-    uint32_t cp = ((uint32_t)(c0 & 0x0FU) << 12) | ((uint32_t)((unsigned char)(*s)[1] & 0x3FU) << 6) |
+    uint32_t cp = ((uint32_t)(c0 & 0x0FU) << 12) |
+                  ((uint32_t)((unsigned char)(*s)[1] & 0x3FU) << 6) |
                   (uint32_t)((unsigned char)(*s)[2] & 0x3FU);
     *s += 3;
     return cp;
@@ -96,8 +111,10 @@ uint32_t utf8_decode(const char** s) {
       *s += 1;
       return REPLACEMENT_CHAR;
     }
-    uint32_t cp = ((uint32_t)(c0 & 0x07U) << 18) | ((uint32_t)((unsigned char)(*s)[1] & 0x3FU) << 12) |
-                  ((uint32_t)((unsigned char)(*s)[2] & 0x3FU) << 6) | (uint32_t)((unsigned char)(*s)[3] & 0x3FU);
+    uint32_t cp = ((uint32_t)(c0 & 0x07U) << 18) |
+                  ((uint32_t)((unsigned char)(*s)[1] & 0x3FU) << 12) |
+                  ((uint32_t)((unsigned char)(*s)[2] & 0x3FU) << 6) |
+                  (uint32_t)((unsigned char)(*s)[3] & 0x3FU);
     *s += 4;
     return cp;
   }
@@ -131,31 +148,40 @@ bool bidi_reorder(const uint32_t* input, size_t len, uint32_t* out) {
   }
 
   // Walk over all the LTR/RTL/Neutral runs, and emit an output in LTR rendering order.
+  // Adjacent neutral and strong characters of the same resolved direction are merged into a
+  // single run so that RTL text and its trailing/leading punctuation is reversed as one block.
   size_t in_pos = 0U;
   bool have_prev = false;
   enum text_direction_t prev_dir = TEXT_DIR_LTR;
   while (in_pos < len) {
-    // Classify the run.
     size_t run_start = in_pos;
     enum text_direction_t dir;
-    if (classify_codepoint(input[in_pos]) == TEXT_DIR_NEUTRAL) {
-      // Neutral run — resolve direction by context.
-      while (in_pos < len && classify_codepoint(input[in_pos]) == TEXT_DIR_NEUTRAL) {
-        ++in_pos;
-      }
 
+    // Resolve the direction for the start of this run.
+    if (classify_codepoint(input[in_pos]) == TEXT_DIR_NEUTRAL) {
+      // Leading neutral(s) — resolve by context.
       if (have_prev) {
         dir = prev_dir;
-      } else if (in_pos < len) {
-        dir = classify_codepoint(input[in_pos]);
       } else {
-        dir = TEXT_DIR_LTR;
+        size_t la = in_pos;
+        while (la < len && classify_codepoint(input[la]) == TEXT_DIR_NEUTRAL) {
+          ++la;
+        }
+        dir = (la < len) ? classify_codepoint(input[la]) : TEXT_DIR_LTR;
       }
     } else {
-      // Strong run.
       dir = classify_codepoint(input[in_pos]);
-      while (in_pos < len && classify_codepoint(input[in_pos]) == dir) {
+    }
+
+    // Consume all characters belonging to this resolved-direction run:
+    // strong chars matching |dir|, plus any neutrals (they take the run's direction).
+    ++in_pos;
+    while (in_pos < len) {
+      enum text_direction_t cdir = classify_codepoint(input[in_pos]);
+      if (cdir == TEXT_DIR_NEUTRAL || cdir == dir) {
         ++in_pos;
+      } else {
+        break;
       }
     }
 

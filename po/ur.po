@@ -14,19 +14,38 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-
-#: src/widgets/power_widget.c:80
+#: src/widgets/power_widget.c:470
 msgid "Suspend"
 msgstr "معطل"
 
-#: src/widgets/power_widget.c:81
-msgid "Restart"
-msgstr "دوبارہ شروع کریں"
+#: src/widgets/power_widget.c:471
+msgid "Restart..."
+msgstr "دوبارہ شروع کریں..."
 
-#: src/widgets/power_widget.c:82
-msgid "Power Off"
-msgstr "بند کریں"
+#: src/widgets/power_widget.c:472
+msgid "Power Off..."
+msgstr "بند کریں..."
 
-#: src/widgets/power_widget.c:83
-msgid "Log Out"
-msgstr "لاگ آؤٹ"
+#: src/widgets/power_widget.c:474
+msgid "Log Out..."
+msgstr "لاگ آؤٹ..."
+
+#: src/widgets/power_widget.c:358
+msgid "Restart system?"
+msgstr "سسٹم دوبارہ شروع کریں؟"
+
+#: src/widgets/power_widget.c:364
+msgid "Power off system?"
+msgstr "سسٹم بند کریں؟"
+
+#: src/widgets/power_widget.c:371
+msgid "Log out?"
+msgstr "لاگ آؤٹ کریں؟"
+
+#: src/confirmation_dialog.c:222
+msgid "Cancel"
+msgstr "منسوخ"
+
+#: src/confirmation_dialog.c:224
+msgid "OK"
+msgstr "ٹھیک"

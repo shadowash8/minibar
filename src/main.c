@@ -205,6 +205,11 @@ static void layer_surface_configure(void* data,
   output->render_height = (int)h;
   output->configured = true;
 
+  if (output->bar != NULL) {
+    int logical_output_height = (output->height + output->scale / 2) / output->scale;
+    bar_set_output_size(output->bar, (int)w, logical_output_height);
+  }
+
   render(output);
 }
 
@@ -568,11 +573,12 @@ static output_t* output_for_surface(struct wl_surface* surface) {
 }
 
 static bar_t* get_active_bar(void) {
-  // Get the bar that is currently focused or has a focused menu.
+  // Get the bar that is currently focused or has a focused menu/dialog.
   bar_t* bar = s_focused_output != NULL ? s_focused_output->bar : NULL;
   if (bar == NULL) {
     tll_foreach(s_outputs, it) {
-      if (it->item.bar != NULL && bar_menu_is_focused(it->item.bar)) {
+      if (it->item.bar != NULL &&
+          (bar_menu_is_focused(it->item.bar) || bar_dialog_is_focused(it->item.bar))) {
         bar = it->item.bar;
         break;
       }
@@ -623,6 +629,17 @@ static void pointer_handle_enter(void* data,
       return;
     }
   }
+
+  // Entered the confirmation dialog surface.
+  tll_foreach(s_outputs, it) {
+    if (it->item.bar != NULL && bar_has_dialog(it->item.bar) &&
+        surface == bar_dialog_surface(it->item.bar)) {
+      bar_dialog_set_focused(it->item.bar, true);
+      bar_dialog_pointer_enter(
+          it->item.bar, (int)(wl_fixed_to_double(sx) + 0.5), (int)(wl_fixed_to_double(sy) + 0.5));
+      return;
+    }
+  }
 }
 
 static void pointer_handle_leave(void* data,
@@ -649,6 +666,15 @@ static void pointer_handle_leave(void* data,
       break;
     }
   }
+
+  // Leaving the dialog surface — tell the dialog that it lost focus.
+  tll_foreach(s_outputs, it) {
+    if (it->item.bar != NULL && bar_has_dialog(it->item.bar) &&
+        bar_dialog_is_focused(it->item.bar)) {
+      bar_dialog_pointer_leave(it->item.bar);
+      break;
+    }
+  }
 }
 
 static void pointer_handle_motion(void* data,
@@ -672,6 +698,8 @@ static void pointer_handle_motion(void* data,
 
   if (bar_menu_is_focused(bar)) {
     bar_menu_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
+  } else if (bar_dialog_is_focused(bar)) {
+    bar_dialog_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
   } else {
     bar_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
   }
@@ -713,19 +741,30 @@ static void pointer_handle_button(void* data,
     if (press) {
       bar_close_menu(bar);
     }
+  } else if (bar_has_dialog(bar) && bar_dialog_is_focused(bar)) {
+    // The dialog was clicked. Dispatch the response and close on press
+    // (only when a button was clicked, not when clicking the background).
+    if (press) {
+      if (bar_dialog_pointer_click(bar)) {
+        bar_close_dialog(bar);
+      }
+    }
   } else {
-    // Clicking the bar (anywhere) closes the menu.
+    // Clicking the bar (anywhere) closes the menu and dialog.
     widget_t* closed_widget = NULL;
     if (press && bar_has_menu(bar)) {
       closed_widget = bar_widget_for_active_menu(bar);
       bar_close_menu(bar);
+    }
+    if (press && bar_has_dialog(bar)) {
+      bar_close_dialog(bar);
     }
 
     // Let the bar know that it was clicked.
     bar_pointer_click(bar, button_id, press);
 
     // Check if any clickable widget wants to handle this click directly.
-    if (press && !bar_has_menu(bar)) {
+    if (press && !bar_has_menu(bar) && !bar_has_dialog(bar)) {
       widget_t* clicked = bar_widget_at_pos(bar, s_last_mouse_x);
       if (clicked != NULL && clicked != closed_widget) {
         if (clicked->on_click != NULL) {

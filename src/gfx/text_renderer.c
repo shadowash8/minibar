@@ -104,8 +104,9 @@ static glyph_cache_entry_t* glyph_cache_get(text_renderer_t* txt, uint32_t cp) {
     entry.pixels = malloc((size_t)bm->width * (size_t)bm->rows);
     if (entry.pixels != NULL) {
       for (unsigned int row = 0; row < bm->rows; ++row) {
-        memcpy(
-            &entry.pixels[(size_t)row * bm->width], &bm->buffer[(size_t)row * (unsigned int)bm->pitch], bm->width);
+        memcpy(&entry.pixels[(size_t)row * bm->width],
+               &bm->buffer[(size_t)row * (unsigned int)bm->pitch],
+               bm->width);
       }
     }
   }

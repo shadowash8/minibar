@@ -25,6 +25,7 @@
 
 #include <wayland-client.h>
 
+#include "confirmation_dialog.h"
 #include "gfx/gfx.h"
 #include "gfx/icon.h"
 #include "gfx/icon_makers.h"
@@ -52,6 +53,7 @@ struct bar_s {
   text_renderer_t* txt;            // FreeType text renderer for the bar.
   text_renderer_t* menu_txt;       // FreeType text renderer for menus.
   int font_size;                   // Size of the bar font.
+  int output_height;               // Output height in logical pixels.
 
   icon_t* focus_left_icon;
   icon_t* focus_right_icon;
@@ -65,6 +67,8 @@ struct bar_s {
   struct wl_shm* shm;
   menu_t* menu;
   bool menu_focused;
+  confirmation_dialog_t* dialog;
+  bool dialog_focused;
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -82,6 +86,48 @@ struct bar_s {
 
 // Font size for menus (% of the bar height).
 #define MENU_FONT_SIZE_PERC 50
+
+//-------------------------------------------------------------------------------------------------
+// Dialog factory (called by widgets through dialog_factory_t).
+//-------------------------------------------------------------------------------------------------
+
+static void bar_open_dialog_via_factory(dialog_factory_t* factory,
+                                        enum dialog_kind_t kind,
+                                        const char* question,
+                                        dialog_callback_t callback,
+                                        void* user_data) {
+  if (factory == NULL) {
+    return;
+  }
+  bar_t* self = (bar_t*)factory->bar_ptr;
+
+  if (self == NULL || question == NULL) {
+    return;
+  }
+
+  // Close any existing menu first.
+  bar_close_menu(self);
+
+  // Close any existing dialog first.
+  bar_close_dialog(self);
+
+  // Center the dialog on the output.
+  int center_x = self->width / 2;
+  int center_y = self->output_height / 2;
+
+  self->dialog = confirmation_dialog_create(self->compositor,
+                                            self->layer_shell,
+                                            NULL,
+                                            self->shm,
+                                            center_x,
+                                            center_y,
+                                            self->menu_txt,
+                                            self->cfg,
+                                            kind,
+                                            question,
+                                            callback,
+                                            user_data);
+}
 
 //-------------------------------------------------------------------------------------------------
 // Private functions.
@@ -121,10 +167,33 @@ void bar_refresh_font(bar_t* self) {
       }
     }
     int widget_idx = 0;
-    self->widgets[widget_idx++] = clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
-    self->widgets[widget_idx++] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-    self->widgets[widget_idx++] = battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-    self->widgets[widget_idx++] = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+    self->widgets[widget_idx] = clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
+    self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
+        .open = &bar_open_dialog_via_factory,
+        .bar_ptr = self,
+    };
+    widget_idx++;
+
+    self->widgets[widget_idx] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+    self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
+        .open = &bar_open_dialog_via_factory,
+        .bar_ptr = self,
+    };
+    widget_idx++;
+
+    self->widgets[widget_idx] = battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+    self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
+        .open = &bar_open_dialog_via_factory,
+        .bar_ptr = self,
+    };
+    widget_idx++;
+
+    self->widgets[widget_idx] = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+    self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
+        .open = &bar_open_dialog_via_factory,
+        .bar_ptr = self,
+    };
+    widget_idx++;
   }
 }
 
@@ -180,6 +249,7 @@ void bar_destroy(bar_t* self) {
   }
 
   bar_close_menu(self);
+  bar_close_dialog(self);
 
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     widget_t* widget = self->widgets[k];
@@ -201,6 +271,14 @@ int bar_unscaled_height(bar_t* self) {
   }
 
   return self->unscaled_height;
+}
+
+void bar_set_output_size(bar_t* self, int width, int height) {
+  if (self == NULL) {
+    return;
+  }
+  (void)width;
+  self->output_height = height;
 }
 
 bool bar_is_animating(bar_t* self) {
@@ -321,6 +399,9 @@ void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int 
     return;
   }
 
+  // Close any existing dialog first.
+  bar_close_dialog(self);
+
   const menu_items_t* menu_items = widget->get_menu_items(widget);
   if (menu_items == NULL) {
     return;
@@ -400,6 +481,65 @@ void bar_menu_set_focused(bar_t* self, bool focused) {
 
 bool bar_menu_is_focused(bar_t* self) {
   return self != NULL && self->menu_focused;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Confirmation dialog management.
+//-------------------------------------------------------------------------------------------------
+
+void bar_close_dialog(bar_t* self) {
+  if (self != NULL && self->dialog != NULL) {
+    confirmation_dialog_destroy(self->dialog);
+    self->dialog = NULL;
+    self->dialog_focused = false;
+  }
+}
+
+bool bar_has_dialog(bar_t* self) {
+  return self != NULL && self->dialog != NULL;
+}
+
+struct wl_surface* bar_dialog_surface(bar_t* self) {
+  if (self == NULL || self->dialog == NULL) {
+    return NULL;
+  }
+  return confirmation_dialog_get_surface(self->dialog);
+}
+
+void bar_dialog_pointer_enter(bar_t* self, int x, int y) {
+  if (self != NULL && self->dialog != NULL) {
+    confirmation_dialog_pointer_enter(self->dialog, x, y);
+    confirmation_dialog_pointer_move(self->dialog, x, y);
+  }
+}
+
+void bar_dialog_pointer_leave(bar_t* self) {
+  if (self != NULL && self->dialog != NULL) {
+    confirmation_dialog_pointer_leave(self->dialog);
+  }
+}
+
+void bar_dialog_pointer_move(bar_t* self, int x, int y) {
+  if (self != NULL && self->dialog != NULL) {
+    confirmation_dialog_pointer_move(self->dialog, x, y);
+  }
+}
+
+bool bar_dialog_pointer_click(bar_t* self) {
+  if (self != NULL && self->dialog != NULL) {
+    return confirmation_dialog_pointer_click(self->dialog);
+  }
+  return false;
+}
+
+void bar_dialog_set_focused(bar_t* self, bool focused) {
+  if (self != NULL) {
+    self->dialog_focused = focused;
+  }
+}
+
+bool bar_dialog_is_focused(bar_t* self) {
+  return self != NULL && self->dialog_focused;
 }
 
 void bar_pointer_enter(bar_t* self) {

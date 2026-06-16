@@ -279,7 +279,8 @@ void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t colo
   // Scalar fallback (also handles horizontally-clipped glyphs).
   for (int row = row_start; row < row_end; ++row) {
     const uint8_t* src = &icon->pixels[(ptrdiff_t)row * icon->width];
-    uint8_t* dst = &img->pixels[(ptrdiff_t)(y + row) * img->byte_stride + (ptrdiff_t)(x + col_start) * 4];
+    uint8_t* dst =
+        &img->pixels[(ptrdiff_t)(y + row) * img->byte_stride + (ptrdiff_t)(x + col_start) * 4];
     for (int col = col_start; col < col_end; ++col) {
       uint32_t w = (uint32_t)src[col];
       uint32_t inv_w = 255U - w;

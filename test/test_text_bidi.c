@@ -42,6 +42,14 @@ TEST_MAIN("text bidi") {
     CHECK_EQ_INT(primary_text_dir("  مرحبا"), TEXT_DIR_RTL);
     CHECK_EQ_INT(primary_text_dir("\tשלום"), TEXT_DIR_RTL);
 
+    // Punctuation before RTL text must not confuse detection.
+    CHECK_EQ_INT(primary_text_dir("...مرحبا"), TEXT_DIR_RTL);
+    CHECK_EQ_INT(primary_text_dir("?שלום"), TEXT_DIR_RTL);
+
+    // Punctuation alone should be LTR.
+    CHECK_EQ_INT(primary_text_dir("..."), TEXT_DIR_LTR);
+    CHECK_EQ_INT(primary_text_dir("...?"), TEXT_DIR_LTR);
+
     // NULL and empty input must return TEXT_DIR_LTR.
     CHECK_EQ_INT(primary_text_dir(NULL), TEXT_DIR_LTR);
     CHECK_EQ_INT(primary_text_dir(""), TEXT_DIR_LTR);
@@ -88,7 +96,7 @@ TEST_MAIN("text bidi") {
     // Neutrals at start resolved by following RTL strong (no previous run).
     {
       const uint32_t input[] = {' ', ' ', ALEF, BET};
-      const uint32_t expected[] = {' ', ' ', BET, ALEF};
+      const uint32_t expected[] = {BET, ALEF, ' ', ' '};
       uint32_t output[4] = {0};
       CHECK_EQ_BOOL(bidi_reorder(input, 4, output), true);
       CHECK_EQ_BUF(output, expected);
@@ -126,6 +134,93 @@ TEST_MAIN("text bidi") {
       const uint32_t expected[] = {'A', DALET, GIMEL, BET, ALEF, 'B'};
       CHECK_EQ_BOOL(bidi_reorder(input, 6, input), true);
       CHECK_EQ_BUF(input, expected);
+    }
+
+    // LTR + trailing punctuation: punctuation stays in place (LTR context).
+    {
+      const uint32_t input[] = {'A', 'B', 'C', '.', '.', '.'};
+      const uint32_t expected[] = {'A', 'B', 'C', '.', '.', '.'};
+      uint32_t output[6] = {0};
+      CHECK_EQ_BOOL(bidi_reorder(input, 6, output), true);
+      CHECK_EQ_BUF(output, expected);
+    }
+
+    // LTR + trailing question mark: punctuation stays in place.
+    {
+      const uint32_t input[] = {'H', 'i', '?'};
+      const uint32_t expected[] = {'H', 'i', '?'};
+      uint32_t output[3] = {0};
+      CHECK_EQ_BOOL(bidi_reorder(input, 3, output), true);
+      CHECK_EQ_BUF(output, expected);
+    }
+
+    // Punctuation before LTR: punctuation stays in place (LTR context).
+    {
+      const uint32_t input[] = {'.', '.', 'A', 'B'};
+      const uint32_t expected[] = {'.', '.', 'A', 'B'};
+      uint32_t output[4] = {0};
+      CHECK_EQ_BOOL(bidi_reorder(input, 4, output), true);
+      CHECK_EQ_BUF(output, expected);
+    }
+
+    // RTL + trailing punctuation (ellipsis): punctuation reversed with RTL run, ending on left.
+    {
+      const uint32_t input[] = {ALEF, BET, '.', '.', '.'};
+      const uint32_t expected[] = {'.', '.', '.', BET, ALEF};
+      uint32_t output[5] = {0};
+      CHECK_EQ_BOOL(bidi_reorder(input, 5, output), true);
+      CHECK_EQ_BUF(output, expected);
+    }
+
+    // RTL + trailing question mark: punctuation reversed with RTL run.
+    {
+      const uint32_t input[] = {ALEF, BET, '?'};
+      const uint32_t expected[] = {'?', BET, ALEF};
+      uint32_t output[3] = {0};
+      CHECK_EQ_BOOL(bidi_reorder(input, 3, output), true);
+      CHECK_EQ_BUF(output, expected);
+    }
+
+    // Punctuation before RTL: punctuation resolved by following RTL, whole run reversed.
+    {
+      const uint32_t input[] = {'.', '.', ALEF, BET};
+      const uint32_t expected[] = {BET, ALEF, '.', '.'};
+      uint32_t output[4] = {0};
+      CHECK_EQ_BOOL(bidi_reorder(input, 4, output), true);
+      CHECK_EQ_BUF(output, expected);
+    }
+
+    // RTL with whitespace in middle: whitespace takes RTL direction, whole run reversed.
+    {
+      const uint32_t input[] = {ALEF, ' ', BET, '!'};
+      const uint32_t expected[] = {'!', BET, ' ', ALEF};
+      uint32_t output[4] = {0};
+      CHECK_EQ_BOOL(bidi_reorder(input, 4, output), true);
+      CHECK_EQ_BUF(output, expected);
+    }
+
+    // RTL with ZWNJ (Persian "Restart...": راه‌اندازی دوباره...).
+    // ZWNJ (U+200C) must be treated as neutral so it merges into the RTL run.
+    {
+#define REH 0x0631
+#define ALEF_AR 0x0627
+#define HEH 0x0647
+#define ZWNJ 0x200C
+#define NOON 0x0646
+#define DAL 0x062F
+#define ZAIN 0x0632
+#define FARSI_YEH 0x06CC
+#define WAW 0x0648
+#define BEH 0x0628
+      const uint32_t input[] = {REH,     ALEF_AR, HEH,       ZWNJ, ALEF_AR, NOON, DAL,
+                                ALEF_AR, ZAIN,    FARSI_YEH, ' ',  DAL,     WAW,  BEH,
+                                ALEF_AR, REH,     HEH,       '.',  '.',     '.'};
+      const uint32_t expected[] = {'.',  '.',     '.',  HEH,       REH,     ALEF_AR, BEH,
+                                   WAW,  DAL,     ' ',  FARSI_YEH, ZAIN,    ALEF_AR, DAL,
+                                   NOON, ALEF_AR, ZWNJ, HEH,       ALEF_AR, REH};
+      uint32_t output[20] = {0};
+      CHECK_EQ_BOOL(bidi_reorder(input, 20, output), true);
+      CHECK_EQ_BUF(output, expected);
     }
 
     // NULL input and NULL output all return false.
