@@ -106,24 +106,15 @@ static void launch_widget_clear_apps(launch_widget_t* self) {
   self->app_count = 0;
 }
 
-static char* make_caption(const char* generic_name, const char* name, const char* desktop_name) {
-  char* caption = NULL;
-
-  if (name != NULL && generic_name != NULL) {
-    size_t len = strlen(name) + strlen(generic_name) + 5;
-    caption = (char*)malloc(len);
-    snprintf(caption, len, "%s (%s)", name, generic_name);
-  } else if (name != NULL) {
-    caption = strdup(name);
-  } else if (generic_name != NULL) {
-    caption = strdup(generic_name);
-  } else {
-    const char* dot = strchr(desktop_name, '.');
-    size_t stem_len = dot ? (size_t)(dot - desktop_name) : strlen(desktop_name);
-    caption = strndup(desktop_name, stem_len);
+static char* make_caption(const char* name, const char* desktop_name) {
+  if (name != NULL) {
+    return strdup(name);
   }
 
-  return caption;
+  // Fallback to the desktop file name without extension.
+  const char* dot = strchr(desktop_name, '.');
+  size_t stem_len = dot ? (size_t)(dot - desktop_name) : strlen(desktop_name);
+  return strndup(desktop_name, stem_len);
 }
 
 static char* strip_exec_field_codes(const char* exec) {
@@ -312,21 +303,15 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   // Pre-build localized key names.
   char n_key_full[128];
   char n_key_short[128];
-  char gn_key_full[128];
-  char gn_key_short[128];
   if (locale_full[0] != 0) {
     snprintf(n_key_full, sizeof(n_key_full), "Desktop Entry.Name[%s]", locale_full);
-    snprintf(gn_key_full, sizeof(gn_key_full), "Desktop Entry.GenericName[%s]", locale_full);
   } else {
     n_key_full[0] = 0;
-    gn_key_full[0] = 0;
   }
   if (locale_short[0] != 0) {
     snprintf(n_key_short, sizeof(n_key_short), "Desktop Entry.Name[%s]", locale_short);
-    snprintf(gn_key_short, sizeof(gn_key_short), "Desktop Entry.GenericName[%s]", locale_short);
   } else {
     n_key_short[0] = 0;
-    gn_key_short[0] = 0;
   }
 
   int last_found_app_id = -1;
@@ -348,12 +333,8 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     }
 
     char* exec = NULL;
-
     char* name = NULL;
     enum key_l10n_level_t name_l10n_level = KEY_L10N_NONE;
-
-    char* generic_name = NULL;
-    enum key_l10n_level_t generic_name_l10n_level = KEY_L10N_NONE;
 
     while (ini_next(ini)) {
       if (!ini_has_key_value(ini)) {
@@ -383,39 +364,18 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
         name = strdup(ini_as_str(ini));
         name_l10n_level = KEY_L10N_SHORT;
       }
-
-      // Extract GenericName - higher internationalization levels have priority.
-      if (generic_name_l10n_level <= KEY_L10N_NONE &&
-          ini_is_key(ini, "Desktop Entry.GenericName")) {
-        free(generic_name);
-        generic_name = strdup(ini_as_str(ini));
-        generic_name_l10n_level = KEY_L10N_NONE;
-      }
-      if (generic_name_l10n_level <= KEY_L10N_FULL && gn_key_full[0] != 0 &&
-          ini_is_key(ini, gn_key_full)) {
-        free(generic_name);
-        generic_name = strdup(ini_as_str(ini));
-        generic_name_l10n_level = KEY_L10N_FULL;
-      }
-      if (generic_name_l10n_level <= KEY_L10N_SHORT && gn_key_short[0] != 0 &&
-          ini_is_key(ini, gn_key_short)) {
-        free(generic_name);
-        generic_name = strdup(ini_as_str(ini));
-        generic_name_l10n_level = KEY_L10N_SHORT;
-      }
     }
 
     ini_close(ini);
 
     if (exec == NULL) {
       free(name);
-      free(generic_name);
       continue;
     }
 
     // Append the new app description.
     char* clean_exec = strip_exec_field_codes(exec);
-    char* caption = make_caption(generic_name, name, g_whitelist[i].filename);
+    char* caption = make_caption(name, g_whitelist[i].filename);
     if (clean_exec != NULL && caption != NULL) {
       application_t app = {.exec = clean_exec, .caption = caption};
       self->apps[self->app_count++] = app;
@@ -426,7 +386,6 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     }
 
     free(name);
-    free(generic_name);
     free(exec);
   }
 
