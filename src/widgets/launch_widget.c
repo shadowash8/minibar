@@ -26,6 +26,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "../config.h"
 #include "../gfx/gfx.h"
 #include "../gfx/icon_makers.h"
 #include "../ini.h"
@@ -56,37 +57,6 @@ typedef struct {
 //-------------------------------------------------------------------------------------------------
 
 #define ICON_HEIGHT_PERC 56  // Height of icons (% of bar height).
-
-typedef struct {
-  const char* filename;  // .desktop filename.
-  int app_id;            // Only one item with the same app_id will be used.
-} whitelist_item_t;
-
-// Opinionated list of apps, with a preference for lightweight yet feature rich alternatives.
-static const whitelist_item_t g_whitelist[] = {
-    {"firefox.desktop", 1},
-    {"ungoogled-chromium.desktop", 1},
-    {"chromium.desktop", 1},
-    {"chrome.desktop", 1},
-
-    {"foot.desktop", 2},
-    {"org.codeberg.dnkl.foot.desktop", 2},
-    {"Alacritty.desktop", 2},
-    {"kitty.desktop", 2},
-    {"debian-xterm.desktop", 2},
-    {"xterm.desktop", 2},
-
-    {"pcmanfm.desktop", 3},
-    {"thunar.desktop", 3},
-    {"nemo.desktop", 3},
-
-    {"libreoffice-writer.desktop", 4},
-    {"libreoffice-calc.desktop", 5},
-    {"libreoffice-impress.desktop", 6},
-    {"gimp.desktop", 7},
-    {"org.inkscape.Inkscape.desktop", 8},
-};
-#define WHITELIST_SIZE (sizeof(g_whitelist) / sizeof(g_whitelist[0]))
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -314,24 +284,62 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     n_key_short[0] = 0;
   }
 
-  int last_found_app_id = -1;
-  for (size_t i = 0; i < WHITELIST_SIZE && self->app_count < MAX_APPS; i++) {
-    char* path = find_desktop_file(g_whitelist[i].filename);
+  bool found_alternative = false;
+  const char* menu_str = self->base.cfg->launch_menu;
+  while (*menu_str != 0) {
+    // Is this an alternative among several alternatives?
+    bool is_alternative = false;
+    if (*menu_str == '|') {
+      is_alternative = true;
+      ++menu_str;
+    } else {
+      found_alternative = false;
+    }
+    if (*menu_str == ',') {
+      ++menu_str;
+    }
+
+    // Skip leading whitespace.
+    for (; *menu_str != 0 && (unsigned char)*menu_str <= 32U; ++menu_str) {
+    }
+    const char* begin = menu_str;
+
+    // Find the end of the menu item filename.
+    for (; *menu_str != 0 && *menu_str != ',' && *menu_str != '|'; ++menu_str) {
+    }
+    const char* end = menu_str;
+
+    // Skip trailing whitespace.
+    size_t len = (size_t)(end - begin);
+    for (; len > 0U && (unsigned char)begin[len - 1] <= 32U; --len) {
+    }
+
+    // Extract the filename.
+    char filename[256];
+    if (len >= sizeof(filename)) {
+      LOG_WARN("too long menu item filename");
+      continue;
+    }
+    memcpy(filename, begin, len);
+    filename[len] = 0;
+
+    // If we already have an alternative for this menu slot, skip this entry.
+    if (is_alternative && found_alternative) {
+      continue;
+    }
+
+    // Find and load the desktop file.
+    char* path = find_desktop_file(filename);
     if (path == NULL) {
       continue;
     }
-
-    // Only include apps of the same id once.
-    if (g_whitelist[i].app_id == last_found_app_id) {
-      continue;
-    }
-
     ini_t* ini = ini_open(path);
     free(path);
     if (ini == NULL) {
       continue;
     }
 
+    // Parse the desktop file.
     char* exec = NULL;
     char* name = NULL;
     enum key_l10n_level_t name_l10n_level = KEY_L10N_NONE;
@@ -353,16 +361,16 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
         name = strdup(ini_as_str(ini));
         name_l10n_level = KEY_L10N_NONE;
       }
-      if (name_l10n_level <= KEY_L10N_FULL && n_key_full[0] != 0 && ini_is_key(ini, n_key_full)) {
-        free(name);
-        name = strdup(ini_as_str(ini));
-        name_l10n_level = KEY_L10N_FULL;
-      }
       if (name_l10n_level <= KEY_L10N_SHORT && n_key_short[0] != 0 &&
           ini_is_key(ini, n_key_short)) {
         free(name);
         name = strdup(ini_as_str(ini));
         name_l10n_level = KEY_L10N_SHORT;
+      }
+      if (name_l10n_level <= KEY_L10N_FULL && n_key_full[0] != 0 && ini_is_key(ini, n_key_full)) {
+        free(name);
+        name = strdup(ini_as_str(ini));
+        name_l10n_level = KEY_L10N_FULL;
       }
     }
 
@@ -375,11 +383,11 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
 
     // Append the new app description.
     char* clean_exec = strip_exec_field_codes(exec);
-    char* caption = make_caption(name, g_whitelist[i].filename);
+    char* caption = make_caption(name, filename);
     if (clean_exec != NULL && caption != NULL) {
       application_t app = {.exec = clean_exec, .caption = caption};
       self->apps[self->app_count++] = app;
-      last_found_app_id = g_whitelist[i].app_id;
+      found_alternative = true;
     } else {
       free(clean_exec);
       free(caption);

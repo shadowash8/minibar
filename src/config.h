@@ -45,6 +45,7 @@ typedef struct {
                                        ///< ("network.color_no_internet").
   bool network_show_ssid;              ///< Show WiFi SSID ("network.show_ssid").
   const char* network_tool;            ///< Network config tool command ("network.tool").
+  const char* launch_menu;             ///< Launch menu definition ("launch.menu").
 } config_t;
 
 /// @brief Load configuration from a file.

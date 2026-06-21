@@ -36,6 +36,8 @@ struct ini_s {
   locale_t c_locale;
   char* line_buf;
   size_t line_buf_size;
+  char* value_buf;
+  size_t value_buf_size;
   char section[MAX_KEY_SIZE + 1];
   size_t section_len;
   char key[MAX_KEY_SIZE + 1];
@@ -62,12 +64,13 @@ static char to_lower(const char c) {
 }
 
 static bool str_equal_ignore_case(const char* a, const char* b) {
-  for (int k = 0; a[k] != 0; ++k) {
+  int k;
+  for (k = 0; a[k] != 0; ++k) {
     if (to_lower(a[k]) != to_lower(b[k])) {
       return false;
     }
   }
-  return true;
+  return b[k] == 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -81,6 +84,8 @@ ini_t* ini_open(const char* filename) {
   }
   *self = (ini_t){
       .line_no = 0,
+      .value_buf = NULL,
+      .value_buf_size = 0,
   };
 
   self->f = fopen(filename, "rb");
@@ -104,6 +109,7 @@ void ini_close(ini_t* self) {
     return;
   }
   free(self->line_buf);
+  free(self->value_buf);
   freelocale(self->c_locale);
   fclose(self->f);
   free(self);
@@ -220,6 +226,78 @@ bool ini_next(ini_t* self) {
       goto empty_line;
     }
   }
+
+  // Check for line continuation (unquoted values ending with '\').
+  if (str_end == 0 && value_end > value_start && *(value_end - 1) == '\\') {
+    size_t current_len = (size_t)(value_end - value_start - 1);
+    size_t needed = current_len + 1;
+    if (needed > self->value_buf_size) {
+      self->value_buf_size = needed + 256;
+      char* new_buf = realloc(self->value_buf, self->value_buf_size);
+      if (new_buf == NULL) {
+        free(self->value_buf);
+        self->value_buf_size = 0;
+        self->value_buf = NULL;
+        goto no_cont;
+      }
+      self->value_buf = new_buf;
+    }
+    memcpy(self->value_buf, value_start, current_len);
+    size_t buf_pos = current_len;
+    self->value_buf[buf_pos] = 0;
+
+    while (true) {
+      ssize_t cont_line_len = getline(&self->line_buf, &self->line_buf_size, self->f);
+      if (cont_line_len < 0) {
+        break;
+      }
+      self->line_no += 1;
+
+      size_t clen = (size_t)cont_line_len;
+      while (clen > 0 && (self->line_buf[clen - 1] == '\n' || self->line_buf[clen - 1] == '\r')) {
+        --clen;
+      }
+
+      size_t cont_start = 0;
+      while (cont_start < clen && is_whitespace(self->line_buf[cont_start])) {
+        ++cont_start;
+      }
+
+      size_t cont_end = clen;
+      while (cont_end > cont_start && is_whitespace(self->line_buf[cont_end - 1])) {
+        --cont_end;
+      }
+
+      bool cont_again = (cont_end > cont_start && self->line_buf[cont_end - 1] == '\\');
+      size_t part_len = cont_again ? (cont_end - 1 - cont_start) : (cont_end - cont_start);
+
+      if (buf_pos + part_len + 1 > self->value_buf_size) {
+        self->value_buf_size = buf_pos + part_len + 256;
+        char* new_buf = realloc(self->value_buf, self->value_buf_size);
+        if (new_buf == NULL) {
+          free(self->value_buf);
+          self->value_buf_size = 0;
+          self->value_buf = NULL;
+          goto no_cont;
+        }
+        self->value_buf = new_buf;
+      }
+
+      memcpy(&self->value_buf[buf_pos], &self->line_buf[cont_start], part_len);
+      buf_pos += part_len;
+      self->value_buf[buf_pos] = 0;
+
+      if (!cont_again) {
+        break;
+      }
+    }
+
+    self->value = self->value_buf;
+    self->value_len = buf_pos;
+    return true;
+  }
+
+no_cont:
   self->value = value_start;
   *value_end = 0;
   self->value_len = (size_t)(value_end - value_start);

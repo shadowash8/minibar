@@ -51,6 +51,43 @@ static const uint32_t DEFAULT_NETWORK_COLOR_NO_INTERNET = 0xbb9980ffU;
 static const bool DEFAULT_NETWORK_SHOW_SSID = true;
 static const char* DEFAULT_NETWORK_TOOL = "";
 
+// Opinionated list of apps, with a preference for lightweight yet feature rich alternatives.
+static const char* DEFAULT_LAUNCH_MENU =
+    // Web browser.
+    "firefox.desktop"
+    "|ungoogled-chromium.desktop"
+    "|chromium.desktop"
+    "|chrome.desktop"
+
+    // Terminal.
+    ",foot.desktop"
+    "|org.codeberg.dnkl.foot.desktop"
+    "|Alacritty.desktop"
+    "|kitty.desktop"
+    "|debian-xterm.desktop"
+    "|xterm.desktop"
+
+    // Text editor.
+    ",org.xfce.mousepad.desktop"
+    "|org.x.editor.desktop"
+    "|org.gnome.TextEditor.desktop"
+    "|org.kde.kate.desktop"
+    "|dev.zed.Zed.desktop"
+
+    // File manager.
+    ",pcmanfm.desktop"
+    "|thunar.desktop"
+    "|nemo.desktop"
+
+    // Office.
+    ",libreoffice-writer.desktop"
+    ",libreoffice-calc.desktop"
+    ",libreoffice-impress.desktop"
+
+    // Graphics.
+    ",gimp.desktop"
+    ",org.inkscape.Inkscape.desktop";
+
 //-------------------------------------------------------------------------------------------------
 // Helpers.
 //-------------------------------------------------------------------------------------------------
@@ -239,6 +276,9 @@ static bool load_config_file(config_t* self, const char* filename) {
     } else if (ini_is_key(ini, "network.tool")) {
       free((void*)self->network_tool);
       self->network_tool = strdup(ini_as_str(ini));
+    } else if (ini_is_key(ini, "launch.menu")) {
+      free((void*)self->launch_menu);
+      self->launch_menu = strdup(ini_as_str(ini));
     } else {
       LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
     }
@@ -277,6 +317,7 @@ config_t* config_load(const char* config_filename) {
       .network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET,
       .network_show_ssid = DEFAULT_NETWORK_SHOW_SSID,
       .network_tool = strdup(DEFAULT_NETWORK_TOOL),
+      .launch_menu = strdup(DEFAULT_LAUNCH_MENU),
   };
 
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
@@ -301,5 +342,6 @@ void config_destroy(config_t* self) {
   free((void*)self->theme_font);
   free((void*)self->clock_date_fmt);
   free((void*)self->network_tool);
+  free((void*)self->launch_menu);
   free(self);
 }

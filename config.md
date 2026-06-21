@@ -17,6 +17,10 @@ The file uses a simple INI syntax:
 - **String values** may optionally be enclosed in `"double"` or `'single'` quotes. Quoted strings
   preserve interior whitespace exactly.
 - **Comments** start with `#` and extend to the end of the line.
+- **Line continuation**: An unquoted value may span multiple lines by ending a line with `\`. The
+  backslash and the newline are removed, and any leading whitespace on the next line is also
+  stripped. Quoted string values do **not** support line continuation — a `\` inside quotes is
+  treated as a literal character.
 
 ## Color format
 
@@ -68,7 +72,35 @@ is treated as **false**.
 | `color_none` | color | `80a0b0ff` | Widget color when no network interface is present. |
 | `color_no_internet` | color | `bb9980ff` | Widget color when connected but internet is unreachable. |
 | `show_ssid` | boolean | `true` | Show the Wi-Fi SSID next to the network icon. |
-| `tool` | string | *(auto)* | Command to launch when clicking the widget (e.g. `gnome-control-center network`). Supports arguments. If empty, a fallback list is tried: nm-connection-editor, gnome-control-center, kdeconnect-settings, connman-gtk, etc. |
+| `tool` | string | *(auto)* | Command to launch when clicking the widget (e.g. `gnome-control-center network`). Supports arguments. If empty, a fallback list is tried (nm-connection-editor, connman-gtk, etc). |
+
+### `[launch]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `menu` | string | *(curated set)* | Comma-separated list of launch menu endtries (see below). |
+
+### `launch.menu` syntax
+
+The `menu` value is a comma-separated list of entries. Each entry is the filename of a
+`.desktop` file (e.g. `firefox.desktop`). Entries are tried in order — the launch menu will
+contain one item per comma-separated entry.
+
+Within a single entry, pipe (`|`) characters separate alternative `.desktop` files. minibar
+tests each alternative in order and uses the first one that is installed on the system. This
+allows specifying a preferred application with graceful fallbacks.
+
+For example:
+```
+menu = firefox.desktop|chromium.desktop, foot.desktop|Alacritty.desktop|xterm.desktop
+```
+This produces a menu with two items: a web browser (Firefox if available, otherwise Chromium)
+and a terminal (foot if available, otherwise Alacritty or xterm).
+
+If none of the alternatives for an entry are installed, that entry is omitted from the menu.
+
+The default value is a curated set covering common desktop categories: web browser, terminal,
+text editor, etc.
 
 ## Example
 
@@ -92,4 +124,9 @@ show_percent   = true
 color_none         = 6272a4
 color_no_internet  = ffb86c
 show_ssid          = true
+
+[launch]
+menu = firefox.desktop | chromium.desktop, \
+       kitty.desktop | Alacritty.desktop, \
+       pcmanfm.desktop
 ```
