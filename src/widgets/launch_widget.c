@@ -68,23 +68,29 @@ enum key_l10n_level_t {
   KEY_L10N_FULL = 2,
 };
 
+static bool str_ends_width(const char* str, const char* ending) {
+  const size_t el = strlen(ending);
+  const size_t sl = strlen(str);
+
+  if (sl < el) {
+    return false;
+  }
+
+  for (size_t i = 0; i < el; ++i) {
+    if (str[sl - el + i] != ending[i]) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 static void launch_widget_clear_apps(launch_widget_t* self) {
   for (int k = 0; k < self->app_count; ++k) {
     free(self->apps[k].exec);
     free(self->apps[k].caption);
   }
   self->app_count = 0;
-}
-
-static char* make_caption(const char* name, const char* desktop_name) {
-  if (name != NULL) {
-    return strdup(name);
-  }
-
-  // Fallback to the desktop file name without extension.
-  const char* dot = strchr(desktop_name, '.');
-  size_t stem_len = dot ? (size_t)(dot - desktop_name) : strlen(desktop_name);
-  return strndup(desktop_name, stem_len);
 }
 
 static char* strip_exec_field_codes(const char* exec) {
@@ -125,6 +131,24 @@ static char* strip_exec_field_codes(const char* exec) {
   *dst = 0;
 
   return result;
+}
+
+static bool exec_exists_on_path(const char* command) {
+  // Extract the exec name from the command line (e.g. "foot" from "foot -T Terminal").
+  const char* exec_end = command;
+  while (*exec_end != ' ' && *exec_end != '\t' && *exec_end != '\0') {
+    exec_end++;
+  }
+  char* exec_name = strndup(command, (size_t)(exec_end - command));
+  if (exec_name == NULL) {
+    return false;
+  }
+
+  // Check if the exec exists on the PATH.
+  bool exec_exists = sys_find_on_path(exec_name);
+  free(exec_name);
+
+  return exec_exists;
 }
 
 // Find a .desktop file first in ~/.local/share/applications/ then in /usr/share/applications/.
@@ -304,7 +328,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     }
     const char* begin = menu_str;
 
-    // Find the end of the menu item filename.
+    // Find the end of the menu item spec.
     for (; *menu_str != 0 && *menu_str != ',' && *menu_str != '|'; ++menu_str) {
     }
     const char* end = menu_str;
@@ -314,87 +338,104 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     for (; len > 0U && (unsigned char)begin[len - 1] <= 32U; --len) {
     }
 
-    // Extract the filename.
-    char filename[256];
-    if (len >= sizeof(filename)) {
+    // Extract the menu item spec.
+    char menu_item_spec[256];
+    if (len >= sizeof(menu_item_spec)) {
       LOG_WARN("too long menu item filename");
       continue;
     }
-    memcpy(filename, begin, len);
-    filename[len] = 0;
+    memcpy(menu_item_spec, begin, len);
+    menu_item_spec[len] = 0;
 
     // If we already have an alternative for this menu slot, skip this entry.
     if (is_alternative && found_alternative) {
       continue;
     }
 
-    // Find and load the desktop file.
-    char* path = find_desktop_file(filename);
-    if (path == NULL) {
-      continue;
-    }
-    ini_t* ini = ini_open(path);
-    free(path);
-    if (ini == NULL) {
-      continue;
-    }
-
-    // Parse the desktop file.
     char* exec = NULL;
     char* name = NULL;
-    enum key_l10n_level_t name_l10n_level = KEY_L10N_NONE;
 
-    while (ini_next(ini)) {
-      if (!ini_has_key_value(ini)) {
+    if (str_ends_width(menu_item_spec, ".desktop")) {
+      // Find and load the desktop file.
+      char* path = find_desktop_file(menu_item_spec);
+      if (path == NULL) {
+        continue;
+      }
+      ini_t* ini = ini_open(path);
+      free(path);
+      if (ini == NULL) {
         continue;
       }
 
-      // Extract Exec.
-      if (ini_is_key(ini, "Desktop Entry.Exec")) {
-        free(exec);
-        exec = strdup(ini_as_str(ini));
+      // Parse the desktop file.
+      enum key_l10n_level_t name_l10n_level = KEY_L10N_NONE;
+
+      while (ini_next(ini)) {
+        if (!ini_has_key_value(ini)) {
+          continue;
+        }
+
+        // Extract Exec.
+        if (ini_is_key(ini, "Desktop Entry.Exec")) {
+          free(exec);
+          exec = strdup(ini_as_str(ini));
+        }
+
+        // Extract Name - higher internationalization levels have priority.
+        if (name_l10n_level <= KEY_L10N_NONE && ini_is_key(ini, "Desktop Entry.Name")) {
+          free(name);
+          name = strdup(ini_as_str(ini));
+          name_l10n_level = KEY_L10N_NONE;
+        }
+        if (name_l10n_level <= KEY_L10N_SHORT && n_key_short[0] != 0 &&
+            ini_is_key(ini, n_key_short)) {
+          free(name);
+          name = strdup(ini_as_str(ini));
+          name_l10n_level = KEY_L10N_SHORT;
+        }
+        if (name_l10n_level <= KEY_L10N_FULL && n_key_full[0] != 0 && ini_is_key(ini, n_key_full)) {
+          free(name);
+          name = strdup(ini_as_str(ini));
+          name_l10n_level = KEY_L10N_FULL;
+        }
       }
 
-      // Extract Name - higher internationalization levels have priority.
-      if (name_l10n_level <= KEY_L10N_NONE && ini_is_key(ini, "Desktop Entry.Name")) {
-        free(name);
-        name = strdup(ini_as_str(ini));
-        name_l10n_level = KEY_L10N_NONE;
+      ini_close(ini);
+
+      if (name == NULL) {
+        // Fallback to the desktop file name without extension.
+        const char* dot = strchr(menu_item_spec, '.');
+        size_t stem_len = dot ? (size_t)(dot - menu_item_spec) : strlen(menu_item_spec);
+        name = strndup(menu_item_spec, stem_len);
       }
-      if (name_l10n_level <= KEY_L10N_SHORT && n_key_short[0] != 0 &&
-          ini_is_key(ini, n_key_short)) {
-        free(name);
-        name = strdup(ini_as_str(ini));
-        name_l10n_level = KEY_L10N_SHORT;
-      }
-      if (name_l10n_level <= KEY_L10N_FULL && n_key_full[0] != 0 && ini_is_key(ini, n_key_full)) {
-        free(name);
-        name = strdup(ini_as_str(ini));
-        name_l10n_level = KEY_L10N_FULL;
+    } else {
+      // The menu entry is a plain shell command (not a .desktop file).
+      const char* colon = strchr(menu_item_spec, ':');
+      if (colon != NULL) {
+        exec = strndup(menu_item_spec, (size_t)(colon - menu_item_spec));
+        name = strdup(colon + 1);
+      } else {
+        exec = strdup(menu_item_spec);
+        name = strdup(menu_item_spec);
       }
     }
 
-    ini_close(ini);
-
-    if (exec == NULL) {
+    if (exec == NULL || !exec_exists_on_path(exec)) {
       free(name);
       continue;
     }
 
     // Append the new app description.
     char* clean_exec = strip_exec_field_codes(exec);
-    char* caption = make_caption(name, filename);
-    if (clean_exec != NULL && caption != NULL) {
-      application_t app = {.exec = clean_exec, .caption = caption};
+    free(exec);
+    if (clean_exec != NULL && name != NULL) {
+      application_t app = {.exec = clean_exec, .caption = name};
       self->apps[self->app_count++] = app;
       found_alternative = true;
     } else {
       free(clean_exec);
-      free(caption);
+      free(name);
     }
-
-    free(name);
-    free(exec);
   }
 
   if (self->app_count > 0) {

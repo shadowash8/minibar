@@ -82,22 +82,18 @@ is treated as **false**.
 
 ### `launch.menu` syntax
 
-The `menu` value is a comma-separated list of entries. Each entry is the filename of a
-`.desktop` file (e.g. `firefox.desktop`). Entries are tried in order — the launch menu will
-contain one item per comma-separated entry.
+The `menu` value is a comma-separated list of entries. Each entry is either the filename of a
+`.desktop` file (e.g. `firefox.desktop`) or a shell command. Entries are tried in order — the
+launch menu will contain one item per comma-separated entry.
 
-Within a single entry, pipe (`|`) characters separate alternative `.desktop` files. minibar
-tests each alternative in order and uses the first one that is installed on the system. This
-allows specifying a preferred application with graceful fallbacks.
+Within a single entry, pipe (`|`) characters separate alternative `.desktop` files or shell
+commands. minibar tests each alternative in order and uses the first one that is installed on
+the system. This allows specifying a preferred application with graceful fallbacks.
 
-For example:
-```
-menu = firefox.desktop|chromium.desktop, foot.desktop|Alacritty.desktop|xterm.desktop
-```
-This produces a menu with two items: a web browser (Firefox if available, otherwise Chromium)
-and a terminal (foot if available, otherwise Alacritty or xterm).
+For shell command entries, you may append `:Name` to set a custom display name in the menu.
+If omitted, the command itself is used as the label.
 
-If none of the alternatives for an entry are installed, that entry is omitted from the menu.
+If none of the alternatives for an entry are available, that entry is omitted from the menu.
 
 The default value is a curated set covering common desktop categories: web browser, terminal,
 text editor, etc.
@@ -128,5 +124,6 @@ show_ssid          = true
 [launch]
 menu = firefox.desktop | chromium.desktop, \
        kitty.desktop | Alacritty.desktop, \
-       pcmanfm.desktop
+       pcmanfm.desktop, \
+       foot htop:Process Monitor
 ```

@@ -52,7 +52,7 @@ bool sys_find_on_path(const char* name) {
   size_t name_len = strlen(name);
 
   const char* cur = path;
-  while (*cur) {
+  while (cur != NULL && *cur != 0) {
     const char* next = strchr(cur, ':');
     size_t dir_len = next ? (size_t)(next - cur) : strlen(cur);
 
@@ -66,7 +66,7 @@ bool sys_find_on_path(const char* name) {
         }
       }
     }
-    cur = next ? next + 1 : NULL;
+    cur = (next != NULL) ? next + 1 : NULL;
   }
   return false;
 }
