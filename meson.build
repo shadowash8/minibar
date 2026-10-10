@@ -1,5 +1,5 @@
 project('minibar', 'c',
-        version: '0.7.0',
+        version: '0.8.0',
         license: 'MIT',
         meson_version: '>=0.58.0',
         default_options: [
