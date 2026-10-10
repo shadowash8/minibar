@@ -109,6 +109,9 @@ static tll(output_t) s_outputs;
 
 output_t* s_focused_output;
 
+// Bar currently holding keyboard focus (i.e. whose menu/dialog surface has keyboard grab).
+static bar_t* s_keyboard_bar;
+
 static output_t* get_primary_output(void) {
   tll_foreach(s_outputs, it) {
     if (it->item.is_primary) {
@@ -234,6 +237,9 @@ static void output_layer_destroy(output_t* output) {
     output->surf = NULL;
   }
   if (output->bar != NULL) {
+    if (s_keyboard_bar == output->bar) {
+      s_keyboard_bar = NULL;
+    }
     bar_destroy(output->bar);
     output->bar = NULL;
   }
@@ -573,6 +579,26 @@ static output_t* output_for_surface(struct wl_surface* surface) {
   return NULL;
 }
 
+// Map a Wayland surface (bar, menu or dialog) back to the bar that owns it.
+static bar_t* bar_for_surface(struct wl_surface* surface) {
+  output_t* output = output_for_surface(surface);
+  if (output != NULL) {
+    return output->bar;
+  }
+
+  tll_foreach(s_outputs, it) {
+    bar_t* bar = it->item.bar;
+    if (bar == NULL) {
+      continue;
+    }
+    if ((bar_has_menu(bar) && surface == bar_menu_surface(bar)) ||
+        (bar_has_dialog(bar) && surface == bar_dialog_surface(bar))) {
+      return bar;
+    }
+  }
+  return NULL;
+}
+
 static bar_t* get_active_bar(void) {
   // Get the bar that is currently focused or has a focused menu/dialog.
   bar_t* bar = s_focused_output != NULL ? s_focused_output->bar : NULL;
@@ -882,8 +908,9 @@ static void keyboard_handle_enter(void* data,
   (void)data;
   (void)keyboard;
   (void)serial;
-  (void)surface;
   (void)keys;
+
+  s_keyboard_bar = bar_for_surface(surface);
   LOG_DBG("keyboard enter");
 }
 
@@ -894,7 +921,13 @@ static void keyboard_handle_leave(void* data,
   (void)data;
   (void)keyboard;
   (void)serial;
-  (void)surface;
+
+  // Only clear if the surface losing focus is still the one we mapped. When a dialog opens, the
+  // focus may already have moved on (leave for the closed menu can arrive after the dialog's
+  // enter), and we must not clear the newly acquired focus.
+  if (bar_for_surface(surface) == s_keyboard_bar) {
+    s_keyboard_bar = NULL;
+  }
   LOG_DBG("keyboard leave");
 }
 
@@ -939,7 +972,7 @@ static void keyboard_handle_key(void* data,
       return;
   }
 
-  bar_t* bar = get_active_bar();
+  bar_t* bar = s_keyboard_bar != NULL ? s_keyboard_bar : get_active_bar();
   if (bar != NULL) {
     bar_key(bar, decoded);
   }

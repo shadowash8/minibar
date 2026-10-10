@@ -69,8 +69,8 @@ struct dialog_s {
 
   int mouse_x;
   int mouse_y;
-  bool focused;
-  bool got_mouse_event;
+  bool got_input_event;
+  int focused_button;
   bool responded;
 };
 
@@ -195,6 +195,32 @@ static dialog_layout_t dialog_compute_layout(text_renderer_t* txt,
   };
 }
 
+// Return the index of the button at the given position (0 = left/Cancel, 1 = right/OK), or -1 if
+// the position is not on a button.
+static int dialog_button_at_pos(const dialog_t* self, int x, int y) {
+  dialog_layout_t layout =
+      dialog_compute_layout(self->txt, self->question, self->btn1_text, self->btn2_text);
+
+  if (y < layout.button_y || y >= layout.button_y + layout.button_h) {
+    return -1;
+  }
+  if (x >= layout.btn1_x && x < layout.btn1_x + layout.btn1_w) {
+    return 0;
+  }
+  if (x >= layout.btn2_x && x < layout.btn2_x + layout.btn2_w) {
+    return 1;
+  }
+  return -1;
+}
+
+// Invoke the dialog callback with the given response and mark the dialog as responded.
+static void dialog_respond(dialog_t* self, enum dialog_response_t response) {
+  self->responded = true;
+  if (self->callback != NULL) {
+    self->callback(self->user_data, response);
+  }
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -251,6 +277,7 @@ dialog_t* dialog_create(struct wl_compositor* compositor,
       .callback = callback,
       .user_data = user_data,
       .configured = false,
+      .focused_button = 1,
       .responded = false,
   };
 
@@ -268,6 +295,10 @@ dialog_t* dialog_create(struct wl_compositor* compositor,
   zwlr_layer_surface_v1_set_margin(layer, y, 0, 0, x);
   zwlr_layer_surface_v1_set_size(layer, (uint32_t)self->width, (uint32_t)self->height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
+
+  // Take keyboard focus so the dialog can be navigated with the keyboard.
+  zwlr_layer_surface_v1_set_keyboard_interactivity(
+      layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
 
   self->surf = surf;
   self->layer = layer;
@@ -325,8 +356,8 @@ static void dialog_render(dialog_t* self) {
   self->frame_callback = wl_surface_frame(self->surf);
   wl_callback_add_listener(self->frame_callback, &dialog_frame_listener, self);
 
-  if ((self->shm_pool == NULL) || self->got_mouse_event) {
-    self->got_mouse_event = false;
+  if ((self->shm_pool == NULL) || self->got_input_event) {
+    self->got_input_event = false;
 
     const int buf_width = self->width;
     const int buf_height = self->height;
@@ -361,9 +392,7 @@ static void dialog_render(dialog_t* self) {
                                 NULL);
 
       // Draw the first button.
-      if (self->focused && self->mouse_y >= layout.button_y &&
-          self->mouse_y < layout.button_y + layout.button_h && self->mouse_x >= layout.btn1_x &&
-          self->mouse_x < layout.btn1_x + layout.btn1_w) {
+      if (self->focused_button == 0) {
         gfx_fill_rect(buf->img,
                       layout.btn1_x,
                       layout.button_y,
@@ -383,9 +412,7 @@ static void dialog_render(dialog_t* self) {
                                 NULL);
 
       // Draw the second button.
-      if (self->focused && self->mouse_y >= layout.button_y &&
-          self->mouse_y < layout.button_y + layout.button_h && self->mouse_x >= layout.btn2_x &&
-          self->mouse_x < layout.btn2_x + layout.btn2_w) {
+      if (self->focused_button == 1) {
         gfx_fill_rect(buf->img,
                       layout.btn2_x,
                       layout.button_y,
@@ -416,16 +443,15 @@ void dialog_pointer_enter(dialog_t* self, int x, int y) {
   }
   self->mouse_x = x;
   self->mouse_y = y;
-  self->focused = true;
-  self->got_mouse_event = true;
+  self->focused_button = dialog_button_at_pos(self, x, y);
+  self->got_input_event = true;
 }
 
 void dialog_pointer_leave(dialog_t* self) {
   if (self == NULL) {
     return;
   }
-  self->focused = false;
-  self->got_mouse_event = true;
+  self->got_input_event = true;
 }
 
 void dialog_pointer_move(dialog_t* self, int x, int y) {
@@ -434,7 +460,8 @@ void dialog_pointer_move(dialog_t* self, int x, int y) {
   }
   self->mouse_x = x;
   self->mouse_y = y;
-  self->got_mouse_event = true;
+  self->focused_button = dialog_button_at_pos(self, x, y);
+  self->got_input_event = true;
 }
 
 bool dialog_pointer_click(dialog_t* self) {
@@ -442,30 +469,52 @@ bool dialog_pointer_click(dialog_t* self) {
     return false;
   }
 
-  dialog_layout_t layout =
-      dialog_compute_layout(self->txt, self->question, self->btn1_text, self->btn2_text);
-
-  bool in_btn1 =
-      (self->mouse_y >= layout.button_y && self->mouse_y < layout.button_y + layout.button_h &&
-       self->mouse_x >= layout.btn1_x && self->mouse_x < layout.btn1_x + layout.btn1_w);
-
-  bool in_btn2 =
-      (self->mouse_y >= layout.button_y && self->mouse_y < layout.button_y + layout.button_h &&
-       self->mouse_x >= layout.btn2_x && self->mouse_x < layout.btn2_x + layout.btn2_w);
-
-  if (in_btn1 || in_btn2) {
-    self->responded = true;
-    if (self->callback != NULL) {
-      enum dialog_response_t response = DIALOG_RESPONSE_CANCEL;
-      if (in_btn1) {
-        response = self->btn1_response;
-      } else if (in_btn2) {
-        response = self->btn2_response;
-      }
-      self->callback(self->user_data, response);
-    }
+  int button = dialog_button_at_pos(self, self->mouse_x, self->mouse_y);
+  if (button == 0) {
+    self->focused_button = 0;
+    self->got_input_event = true;
+    dialog_respond(self, self->btn1_response);
+    return true;
+  }
+  if (button == 1) {
+    self->focused_button = 1;
+    self->got_input_event = true;
+    dialog_respond(self, self->btn2_response);
+    return true;
   }
 
-  self->got_mouse_event = true;
-  return self->responded;
+  return false;
+}
+
+void dialog_key_left(dialog_t* self) {
+  if (self == NULL) {
+    return;
+  }
+  self->focused_button = 0;
+  self->got_input_event = true;
+}
+
+void dialog_key_right(dialog_t* self) {
+  if (self == NULL) {
+    return;
+  }
+  self->focused_button = 1;
+  self->got_input_event = true;
+}
+
+bool dialog_key_activate(dialog_t* self) {
+  if (self == NULL || self->responded) {
+    return false;
+  }
+
+  if (self->focused_button == 0) {
+    dialog_respond(self, self->btn1_response);
+    return true;
+  }
+  if (self->focused_button == 1) {
+    dialog_respond(self, self->btn2_response);
+    return true;
+  }
+
+  return false;
 }

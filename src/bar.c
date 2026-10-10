@@ -586,6 +586,30 @@ void bar_key(bar_t* self, enum key_t key) {
     return;
   }
 
+  if (self->dialog != NULL) {
+    switch (key) {
+      case KEY_CODE_LEFT:
+        dialog_key_left(self->dialog);
+        break;
+      case KEY_CODE_RIGHT:
+        dialog_key_right(self->dialog);
+        break;
+      case KEY_CODE_ENTER:
+        // Activate the focused button and close the dialog (if a button was activated).
+        if (dialog_key_activate(self->dialog)) {
+          bar_close_dialog(self);
+        }
+        break;
+      case KEY_CODE_ESCAPE:
+        // Closing without a response cancels the dialog.
+        bar_close_dialog(self);
+        break;
+      default:
+        break;
+    }
+    return;
+  }
+
   if (self->menu == NULL) {
     return;
   }
