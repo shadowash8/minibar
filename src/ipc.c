@@ -221,6 +221,58 @@ int ipc_accept_command(int listen_fd, char* out, size_t out_size) {
   return 1;
 }
 
+int ipc_send_command(const char* command) {
+  if (command == NULL) {
+    return -1;
+  }
+
+  char path[SOCK_PATH_MAX];
+  if (!build_socket_path(path, sizeof(path))) {
+    return -1;
+  }
+
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0) {
+    LOG_ERRNO("failed to create session socket");
+    return -1;
+  }
+
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path);
+
+  if (connect(fd, (const struct sockaddr*)&addr, sizeof(addr)) != 0) {
+    // ENOENT/ECONNREFUSED simply means no instance is running; not worth logging.
+    close(fd);
+    return -1;
+  }
+
+  // Send the command followed by a newline (the line-delimited protocol).
+  char buf[256];
+  const int n = snprintf(buf, sizeof(buf), "%s\n", command);
+  if (n < 0 || (size_t)n >= sizeof(buf)) {
+    LOG_ERR("session command is too long");
+    close(fd);
+    return -1;
+  }
+
+  size_t sent = 0;
+  while (sent < (size_t)n) {
+    const ssize_t count = send(fd, buf + sent, (size_t)n - sent, MSG_NOSIGNAL);
+    if (count < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      LOG_ERRNO("failed to send session command");
+      close(fd);
+      return -1;
+    }
+    sent += (size_t)count;
+  }
+
+  close(fd);
+  return 0;
+}
+
 void ipc_shutdown(int listen_fd) {
   if (listen_fd >= 0) {
     close(listen_fd);

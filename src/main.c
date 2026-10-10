@@ -20,6 +20,7 @@
 
 #include <assert.h>
 #include <errno.h>
+#include <getopt.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -1155,9 +1156,43 @@ static const struct wl_registry_listener registry_listener = {
     .global_remove = &handle_global_remove,
 };
 
+// Open and focus the launch widget's menu on the primary output. Used to service the
+// "focus-launch" IPC command, e.g. from a compositor key binding.
+static void handle_focus_launch(void) {
+  output_t* output = get_primary_output();
+  if (output == NULL || output->bar == NULL) {
+    LOG_WARN("focus-launch: no bar available");
+    return;
+  }
+
+  widget_t* widget = bar_launch_widget(output->bar);
+  if (widget == NULL) {
+    LOG_WARN("focus-launch: launch widget not available");
+    return;
+  }
+
+  bar_open_menu(output->bar, widget, output->wl_output, output->render_width);
+}
+
 int main(int argc, char* const* argv) {
-  (void)argc;
-  (void)argv;
+  // Parse command line options (long options only).
+  bool opt_focus_launch = false;
+  enum { OPT_FOCUS_LAUNCH = 256 };
+  static const struct option long_options[] = {
+      {"focus-launch", no_argument, NULL, OPT_FOCUS_LAUNCH},
+      {NULL, 0, NULL, 0},
+  };
+
+  int opt;
+  while ((opt = getopt_long(argc, argv, "", long_options, NULL)) != -1) {
+    switch (opt) {
+      case OPT_FOCUS_LAUNCH:
+        opt_focus_launch = true;
+        break;
+      default:
+        return EXIT_FAILURE;
+    }
+  }
 
   setlocale(LC_ALL, "");
 
@@ -1171,6 +1206,19 @@ int main(int argc, char* const* argv) {
   signal(SIGCHLD, SIG_IGN);
 
   LOG_INFO("%s", MINIBAR_VERSION);
+
+  if (optind < argc) {
+    LOG_ERR("unexpected argument: %s", argv[optind]);
+    return EXIT_FAILURE;
+  }
+
+  // Client mode: forward the command to the running instance and return immediately.
+  if (opt_focus_launch) {
+    if (ipc_send_command("focus-launch") != 0) {
+      LOG_DBG("no running instance to focus");
+    }
+    return EXIT_SUCCESS;
+  }
 
   int exit_code = EXIT_FAILURE;
   int sig_fd = -1;
@@ -1311,8 +1359,11 @@ int main(int argc, char* const* argv) {
       // Drain any pending connections.
       char cmd[256];
       while (ipc_accept_command(ipc_fd, cmd, sizeof(cmd)) == 1) {
-        // TODO(m): Act upon actual command.
-        LOG_DBG("session command: %s", cmd);
+        if (strcmp(cmd, "focus-launch") == 0) {
+          handle_focus_launch();
+        } else if (cmd[0] != '\0') {
+          LOG_WARN("ignoring unknown session command: %s", cmd);
+        }
       }
     }
   }

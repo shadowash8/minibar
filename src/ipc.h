@@ -46,6 +46,16 @@ int ipc_listen(bool* already_running);
 /// @returns 1 if a connection was accepted, 0 if there was nothing pending, or -1 on error.
 int ipc_accept_command(int listen_fd, char* out, size_t out_size);
 
+/// @brief Send a command to the instance owning this graphical session's socket.
+///
+/// The command is sent over the same session socket used by ipc_listen(), with a trailing newline
+/// appended. This is a best-effort, non-fatal operation: if no instance is listening, the call
+/// simply fails.
+///
+/// @param command The NUL-terminated command to send.
+/// @returns 0 on success, or -1 if no instance is running or on error.
+int ipc_send_command(const char* command);
+
 /// @brief Stop listening and remove the session socket.
 /// @param listen_fd The listening socket descriptor (may be -1).
 void ipc_shutdown(int listen_fd);

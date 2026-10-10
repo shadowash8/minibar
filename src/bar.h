@@ -143,6 +143,11 @@ widget_t* bar_widget_for_active_menu(bar_t* self);
 /// @returns A pointer to the widget at the given position, or NULL.
 widget_t* bar_widget_at_pos(bar_t* self, int x);
 
+/// @brief Get the launch widget.
+/// @param self The bar instance (may be NULL).
+/// @returns A pointer to the launch widget, or NULL if it is not available.
+widget_t* bar_launch_widget(bar_t* self);
+
 /// @brief Open a popup menu for a clickable widget.
 /// @param self The bar instance.
 /// @param widget The widget whose menu items to display.

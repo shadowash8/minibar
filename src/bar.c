@@ -51,6 +51,7 @@ struct bar_s {
   int width;                       // Scaled bar width.
   int height;                      // Scaled bar height.
   widget_t* widgets[NUM_WIDGETS];  // All widgets.
+  widget_t* launch_widget;         // The launch widget (also stored in widgets[]).
   text_renderer_t* txt;            // FreeType text renderer for the bar.
   text_renderer_t* menu_txt;       // FreeType text renderer for menus.
   int font_size;                   // Size of the bar font.
@@ -169,6 +170,7 @@ void bar_refresh_font(bar_t* self) {
     }
     int widget_idx = 0;
     self->widgets[widget_idx] = launch_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_LEFT);
+    self->launch_widget = self->widgets[widget_idx];
     self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
         .open = &bar_open_dialog_via_factory,
         .bar_ptr = self,
@@ -265,6 +267,7 @@ void bar_destroy(bar_t* self) {
       widget->destroy(widget);
     }
   }
+  self->launch_widget = NULL;
 
   text_renderer_destroy(self->txt);
   text_renderer_destroy(self->menu_txt);
@@ -659,4 +662,11 @@ widget_t* bar_widget_at_pos(bar_t* self, int x) {
     }
   }
   return NULL;
+}
+
+widget_t* bar_launch_widget(bar_t* self) {
+  if (self == NULL) {
+    return NULL;
+  }
+  return self->launch_widget;
 }
