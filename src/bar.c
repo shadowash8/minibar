@@ -581,6 +581,60 @@ void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
   self->got_mouse_event = true;
 }
 
+void bar_key(bar_t* self, enum key_t key) {
+  if (self == NULL) {
+    return;
+  }
+
+  if (self->dialog != NULL) {
+    switch (key) {
+      case KEY_CODE_LEFT:
+        dialog_key_left(self->dialog);
+        break;
+      case KEY_CODE_RIGHT:
+        dialog_key_right(self->dialog);
+        break;
+      case KEY_CODE_ENTER:
+        // Activate the focused button and close the dialog (if a button was activated).
+        if (dialog_key_activate(self->dialog)) {
+          bar_close_dialog(self);
+        }
+        break;
+      case KEY_CODE_ESCAPE:
+        // Closing without a response cancels the dialog.
+        bar_close_dialog(self);
+        break;
+      default:
+        break;
+    }
+    return;
+  }
+
+  if (self->menu == NULL) {
+    return;
+  }
+
+  switch (key) {
+    case KEY_CODE_UP:
+      menu_key_up(self->menu);
+      break;
+    case KEY_CODE_DOWN:
+      menu_key_down(self->menu);
+      break;
+    case KEY_CODE_ENTER:
+      // Activate the selected item and close the menu (if an item was activated).
+      if (menu_key_activate(self->menu)) {
+        bar_close_menu(self);
+      }
+      break;
+    case KEY_CODE_ESCAPE:
+      bar_close_menu(self);
+      break;
+    default:
+      break;
+  }
+}
+
 widget_t* bar_widget_for_active_menu(bar_t* self) {
   if (self == NULL) {
     return NULL;

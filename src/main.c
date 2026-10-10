@@ -63,6 +63,7 @@ static struct zwlr_layer_shell_v1* s_layer_shell;
 static struct zwlr_output_manager_v1* s_output_manager;
 static struct wl_seat* s_seat;
 static struct wl_pointer* s_pointer;
+static struct wl_keyboard* s_keyboard;
 static struct wl_cursor_theme* s_cursor_theme;
 static struct wl_cursor* s_default_cursor;
 static struct wl_surface* s_cursor_surface;
@@ -107,6 +108,9 @@ typedef struct {
 static tll(output_t) s_outputs;
 
 output_t* s_focused_output;
+
+// Bar currently holding keyboard focus (i.e. whose menu/dialog surface has keyboard grab).
+static bar_t* s_keyboard_bar;
 
 static output_t* get_primary_output(void) {
   tll_foreach(s_outputs, it) {
@@ -233,6 +237,9 @@ static void output_layer_destroy(output_t* output) {
     output->surf = NULL;
   }
   if (output->bar != NULL) {
+    if (s_keyboard_bar == output->bar) {
+      s_keyboard_bar = NULL;
+    }
     bar_destroy(output->bar);
     output->bar = NULL;
   }
@@ -572,6 +579,26 @@ static output_t* output_for_surface(struct wl_surface* surface) {
   return NULL;
 }
 
+// Map a Wayland surface (bar, menu or dialog) back to the bar that owns it.
+static bar_t* bar_for_surface(struct wl_surface* surface) {
+  output_t* output = output_for_surface(surface);
+  if (output != NULL) {
+    return output->bar;
+  }
+
+  tll_foreach(s_outputs, it) {
+    bar_t* bar = it->item.bar;
+    if (bar == NULL) {
+      continue;
+    }
+    if ((bar_has_menu(bar) && surface == bar_menu_surface(bar)) ||
+        (bar_has_dialog(bar) && surface == bar_dialog_surface(bar))) {
+      return bar;
+    }
+  }
+  return NULL;
+}
+
 static bar_t* get_active_bar(void) {
   // Get the bar that is currently focused or has a focused menu/dialog.
   bar_t* bar = s_focused_output != NULL ? s_focused_output->bar : NULL;
@@ -857,6 +884,135 @@ static const struct wl_pointer_listener pointer_listener = {
     .frame = &pointer_handle_frame,
 };
 
+static void keyboard_handle_keymap(void* data,
+                                   struct wl_keyboard* keyboard,
+                                   uint32_t format,
+                                   int32_t fd,
+                                   uint32_t size) {
+  (void)data;
+  (void)keyboard;
+  (void)format;
+  (void)size;
+
+  // We do not use the keymap yet (keys are interpreted as raw evdev key codes).
+  if (fd >= 0) {
+    close(fd);
+  }
+}
+
+static void keyboard_handle_enter(void* data,
+                                  struct wl_keyboard* keyboard,
+                                  uint32_t serial,
+                                  struct wl_surface* surface,
+                                  struct wl_array* keys) {
+  (void)data;
+  (void)keyboard;
+  (void)serial;
+  (void)keys;
+
+  s_keyboard_bar = bar_for_surface(surface);
+  LOG_DBG("keyboard enter");
+}
+
+static void keyboard_handle_leave(void* data,
+                                  struct wl_keyboard* keyboard,
+                                  uint32_t serial,
+                                  struct wl_surface* surface) {
+  (void)data;
+  (void)keyboard;
+  (void)serial;
+
+  // Only clear if the surface losing focus is still the one we mapped. When a dialog opens, the
+  // focus may already have moved on (leave for the closed menu can arrive after the dialog's
+  // enter), and we must not clear the newly acquired focus.
+  if (bar_for_surface(surface) == s_keyboard_bar) {
+    s_keyboard_bar = NULL;
+  }
+  LOG_DBG("keyboard leave");
+}
+
+static void keyboard_handle_key(void* data,
+                                struct wl_keyboard* keyboard,
+                                uint32_t serial,
+                                uint32_t time,
+                                uint32_t key,
+                                uint32_t state) {
+  (void)data;
+  (void)keyboard;
+  (void)serial;
+  (void)time;
+
+  if (state != WL_KEYBOARD_KEY_STATE_PRESSED) {
+    return;
+  }
+
+  enum key_t decoded;
+  switch (key) {
+    case KEY_UP:
+      decoded = KEY_CODE_UP;
+      break;
+    case KEY_DOWN:
+      decoded = KEY_CODE_DOWN;
+      break;
+    case KEY_LEFT:
+      decoded = KEY_CODE_LEFT;
+      break;
+    case KEY_RIGHT:
+      decoded = KEY_CODE_RIGHT;
+      break;
+    case KEY_ENTER:
+    case KEY_KPENTER:
+      decoded = KEY_CODE_ENTER;
+      break;
+    case KEY_ESC:
+      decoded = KEY_CODE_ESCAPE;
+      break;
+    default:
+      LOG_DBG("unhandled key: %u", key);
+      return;
+  }
+
+  bar_t* bar = s_keyboard_bar != NULL ? s_keyboard_bar : get_active_bar();
+  if (bar != NULL) {
+    bar_key(bar, decoded);
+  }
+}
+
+static void keyboard_handle_modifiers(void* data,
+                                      struct wl_keyboard* keyboard,
+                                      uint32_t serial,
+                                      uint32_t mods_depressed,
+                                      uint32_t mods_latched,
+                                      uint32_t mods_locked,
+                                      uint32_t group) {
+  (void)data;
+  (void)keyboard;
+  (void)serial;
+  (void)mods_depressed;
+  (void)mods_latched;
+  (void)mods_locked;
+  (void)group;
+}
+
+static void keyboard_handle_repeat_info(void* data,
+                                        struct wl_keyboard* keyboard,
+                                        int32_t rate,
+                                        int32_t delay) {
+  (void)data;
+  (void)keyboard;
+  (void)rate;
+  (void)delay;
+}
+
+static const struct wl_keyboard_listener keyboard_listener = {
+    .keymap = &keyboard_handle_keymap,
+    .enter = &keyboard_handle_enter,
+    .leave = &keyboard_handle_leave,
+    .key = &keyboard_handle_key,
+    .modifiers = &keyboard_handle_modifiers,
+    .repeat_info = &keyboard_handle_repeat_info,
+};
+
 static void seat_handle_capabilities(void* data, struct wl_seat* seat, uint32_t caps) {
   if (caps & WL_SEAT_CAPABILITY_POINTER) {
     s_pointer = wl_seat_get_pointer(seat);
@@ -865,6 +1021,16 @@ static void seat_handle_capabilities(void* data, struct wl_seat* seat, uint32_t 
     if (s_pointer) {
       wl_pointer_destroy(s_pointer);
       s_pointer = NULL;
+    }
+  }
+
+  if (caps & WL_SEAT_CAPABILITY_KEYBOARD) {
+    s_keyboard = wl_seat_get_keyboard(seat);
+    wl_keyboard_add_listener(s_keyboard, &keyboard_listener, data);
+  } else {
+    if (s_keyboard) {
+      wl_keyboard_destroy(s_keyboard);
+      s_keyboard = NULL;
     }
   }
 }
@@ -1146,6 +1312,9 @@ out:
   }
   if (s_pointer != NULL) {
     wl_pointer_destroy(s_pointer);
+  }
+  if (s_keyboard != NULL) {
+    wl_keyboard_destroy(s_keyboard);
   }
   if (s_seat != NULL) {
     wl_seat_destroy(s_seat);

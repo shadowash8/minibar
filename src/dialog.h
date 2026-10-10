@@ -93,4 +93,25 @@ void dialog_pointer_move(dialog_t* self, int x, int y);
 /// @returns true if a button was clicked (and the dialog should be closed).
 bool dialog_pointer_click(dialog_t* self);
 
+/// @brief Called when the left-arrow key is pressed while the dialog is open.
+///
+/// Moves the keyboard focus to the left button.
+/// @param self The dialog instance.
+void dialog_key_left(dialog_t* self);
+
+/// @brief Called when the right-arrow key is pressed while the dialog is open.
+///
+/// Moves the keyboard focus to the right button.
+/// @param self The dialog instance.
+void dialog_key_right(dialog_t* self);
+
+/// @brief Called when the enter/return key is pressed while the dialog is open.
+///
+/// Activates the focused button, if any, and invokes the dialog callback with the corresponding
+/// response.
+///
+/// @param self The dialog instance.
+/// @returns true if a button was activated (and the dialog should be closed).
+bool dialog_key_activate(dialog_t* self);
+
 #endif  // MINIBAR_DIALOG_H_
