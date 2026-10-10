@@ -586,9 +586,29 @@ void bar_key(bar_t* self, enum key_t key) {
     return;
   }
 
-  (void)key;
-  LOG_DBG("key: %d", (int)key);
-  // TODO(m): Dispatch the key to the active menu/dialog (phase 2).
+  if (self->menu == NULL) {
+    return;
+  }
+
+  switch (key) {
+    case KEY_CODE_UP:
+      menu_key_up(self->menu);
+      break;
+    case KEY_CODE_DOWN:
+      menu_key_down(self->menu);
+      break;
+    case KEY_CODE_ENTER:
+      // Activate the selected item and close the menu (if an item was activated).
+      if (menu_key_activate(self->menu)) {
+        bar_close_menu(self);
+      }
+      break;
+    case KEY_CODE_ESCAPE:
+      bar_close_menu(self);
+      break;
+    default:
+      break;
+  }
 }
 
 widget_t* bar_widget_for_active_menu(bar_t* self) {

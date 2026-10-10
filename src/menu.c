@@ -65,8 +65,8 @@ struct menu_s {
 
   int mouse_x;
   int mouse_y;
-  bool focused;
-  bool got_mouse_event;
+  bool got_input_event;
+  int selected_index;
 };
 
 typedef struct {
@@ -84,6 +84,24 @@ typedef struct {
 
 static int calc_menu_item_height(int font_size) {
   return font_size * 3 / 2;
+}
+
+static bool menu_item_is_selectable(const menu_item_t* item) {
+  return item->action != NULL && strcmp(item->caption, "-") != 0;
+}
+
+// Return the index of the menu item at the given y-coordinate (relative to the menu surface), or
+// -1 if the position is outside the item area.
+static int menu_item_index_at_pos(const menu_t* self, int y) {
+  const int pad_y = self->item_height / 3;
+  if (y < pad_y) {
+    return -1;
+  }
+  int index = (y - pad_y) / self->item_height;
+  if (index < 0 || index >= self->items->size) {
+    return -1;
+  }
+  return index;
 }
 
 static menu_layout_t menu_compute_layout(text_renderer_t* txt, const menu_items_t* items) {
@@ -145,8 +163,8 @@ static void menu_render(menu_t* self) {
   wl_callback_add_listener(self->frame_callback, &menu_frame_listener, self);
 
   // Only re-draw the menu if we need to (first time, and after a mouse event).
-  if ((self->shm_pool == NULL) || self->got_mouse_event) {
-    self->got_mouse_event = false;
+  if ((self->shm_pool == NULL) || self->got_input_event) {
+    self->got_input_event = false;
 
     const int buf_width = self->width;
     const int buf_height = self->height;
@@ -175,9 +193,10 @@ static void menu_render(menu_t* self) {
         int y = layout.pad_y + i * layout.item_height;
         menu_item_t* item = &self->items->items[i];
 
-        // Highlight item under the pointer.
-        if (self->focused && item->action != NULL && self->mouse_y >= y &&
-            self->mouse_y < y + layout.item_height) {
+        // Highlight the selected item. The selection follows the pointer, and can also be moved
+        // with the keyboard.
+        bool selected = (self->selected_index == i);
+        if (menu_item_is_selectable(item) && selected) {
           gfx_fill_rect(
               buf->img, 0, y, self->width, layout.item_height, self->cfg->menu_color_focus);
         }
@@ -297,6 +316,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .widget = widget,
       .item_height = layout.item_height,
       .configured = false,
+      .selected_index = -1,
   };
 
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
@@ -313,6 +333,11 @@ menu_t* menu_create(struct wl_compositor* compositor,
   zwlr_layer_surface_v1_set_margin(layer, 0, 0, 0, menu_x);
   zwlr_layer_surface_v1_set_size(layer, (uint32_t)layout.menu_width, (uint32_t)layout.menu_height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
+
+  // Take keyboard focus while the menu is open, so that the menu can be navigated with the
+  // keyboard. Focus is released again when the menu surface is destroyed.
+  zwlr_layer_surface_v1_set_keyboard_interactivity(
+      layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
 
   self->surf = surf;
   self->layer = layer;
@@ -364,16 +389,17 @@ void menu_pointer_enter(menu_t* self, int x, int y) {
   }
   self->mouse_x = x;
   self->mouse_y = y;
-  self->focused = true;
-  self->got_mouse_event = true;
+  // The item under the pointer becomes the selection, so that keyboard navigation continues from
+  // the hovered position.
+  self->selected_index = menu_item_index_at_pos(self, y);
+  self->got_input_event = true;
 }
 
 void menu_pointer_leave(menu_t* self) {
   if (self == NULL) {
     return;
   }
-  self->focused = false;
-  self->got_mouse_event = true;
+  self->got_input_event = true;
 }
 
 void menu_pointer_move(menu_t* self, int x, int y) {
@@ -382,7 +408,10 @@ void menu_pointer_move(menu_t* self, int x, int y) {
   }
   self->mouse_x = x;
   self->mouse_y = y;
-  self->got_mouse_event = true;
+  // The item under the pointer becomes the selection, so that keyboard navigation continues from
+  // the hovered position.
+  self->selected_index = menu_item_index_at_pos(self, y);
+  self->got_input_event = true;
 }
 
 void menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
@@ -390,16 +419,66 @@ void menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
     return;
   }
 
-  // Get the menu layout parameters.
-  menu_layout_t layout = menu_compute_layout(self->txt, self->items);
-
   // Determine which item was clicked and dispatch its action.
-  int item_idx = (self->mouse_y - layout.pad_y) / self->item_height;
-  if (item_idx >= 0 && item_idx < self->items->size) {
+  int item_idx = menu_item_index_at_pos(self, self->mouse_y);
+  if (item_idx >= 0) {
     menu_item_t* item = &self->items->items[item_idx];
-    if (item->action != NULL) {
+    if (menu_item_is_selectable(item)) {
+      // Note: The action may destroy the menu (e.g. by opening a dialog), so record the redraw
+      // state before invoking it.
+      self->got_input_event = true;
       item->action(self->widget, item->user_data);
+      return;
     }
   }
-  self->got_mouse_event = true;
+  self->got_input_event = true;
+}
+
+void menu_key_up(menu_t* self) {
+  if (self == NULL) {
+    return;
+  }
+
+  // If nothing is selected yet, start past the end so that the last selectable item is selected.
+  int start = self->selected_index < 0 ? self->items->size : self->selected_index;
+  for (int i = start - 1; i >= 0; --i) {
+    if (menu_item_is_selectable(&self->items->items[i])) {
+      self->selected_index = i;
+      self->got_input_event = true;
+      return;
+    }
+  }
+}
+
+void menu_key_down(menu_t* self) {
+  if (self == NULL) {
+    return;
+  }
+
+  // If nothing is selected yet, start before the beginning so that the first selectable item is
+  // selected.
+  int start = self->selected_index < 0 ? -1 : self->selected_index;
+  for (int i = start + 1; i < self->items->size; ++i) {
+    if (menu_item_is_selectable(&self->items->items[i])) {
+      self->selected_index = i;
+      self->got_input_event = true;
+      return;
+    }
+  }
+}
+
+bool menu_key_activate(menu_t* self) {
+  if (self == NULL || self->selected_index < 0 || self->selected_index >= self->items->size) {
+    return false;
+  }
+
+  menu_item_t* item = &self->items->items[self->selected_index];
+  if (!menu_item_is_selectable(item)) {
+    return false;
+  }
+
+  // Note: The action may destroy the menu (e.g. by opening a dialog), so do not touch `self` after
+  // this call.
+  item->action(self->widget, item->user_data);
+  return true;
 }

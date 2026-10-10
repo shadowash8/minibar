@@ -91,4 +91,25 @@ void menu_pointer_move(menu_t* self, int x, int y);
 /// @param press true for press, false for release.
 void menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press);
 
+/// @brief Called when the up-arrow key is pressed while the menu is open.
+///
+/// Moves the keyboard selection to the previous selectable item, skipping separators. If no item
+/// is currently selected, the last selectable item is selected. The selection is clamped at the
+/// first selectable item.
+/// @param self The menu instance.
+void menu_key_up(menu_t* self);
+
+/// @brief Called when the down-arrow key is pressed while the menu is open.
+///
+/// Moves the keyboard selection to the next selectable item, skipping separators. If no item is
+/// currently selected, the first selectable item is selected. The selection is clamped at the
+/// last selectable item.
+/// @param self The menu instance.
+void menu_key_down(menu_t* self);
+
+/// @brief Called when the enter/return key is pressed while the menu is open.
+/// @param self The menu instance.
+/// @returns true if a selectable item was activated, false otherwise.
+bool menu_key_activate(menu_t* self);
+
 #endif  // MINIBAR_MENU_H_
