@@ -42,6 +42,10 @@ msgstr "关闭系统？"
 msgid "Log out?"
 msgstr "登出？"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "网络设置..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "取消"

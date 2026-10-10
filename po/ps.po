@@ -42,6 +42,10 @@ msgstr "سیستم بندول؟"
 msgid "Log out?"
 msgstr "وتل؟"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "د شبکې تنظیمات..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "ردول"

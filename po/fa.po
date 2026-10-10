@@ -42,6 +42,10 @@ msgstr "خاموش کردن سیستم؟"
 msgid "Log out?"
 msgstr "خروج؟"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "تنظیمات شبکه..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "لغو"

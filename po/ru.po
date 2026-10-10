@@ -42,6 +42,10 @@ msgstr "Выключить систему?"
 msgid "Log out?"
 msgstr "Выйти?"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "Настройки сети..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "Отменить"

@@ -42,6 +42,10 @@ msgstr "Matikan sistem?"
 msgid "Log out?"
 msgstr "Keluar?"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "Pengaturan Jaringan..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "Batal"

@@ -42,6 +42,10 @@ msgstr "Sistemi kapat?"
 msgid "Log out?"
 msgstr "Oturumu kapat?"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "Ağ Ayarları..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "İptal"

@@ -42,6 +42,10 @@ msgstr "सिस्टम बंद करें?"
 msgid "Log out?"
 msgstr "लॉग आउट करें?"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "नेटवर्क सेटिंग्स..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "रद्द करें"

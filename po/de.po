@@ -42,6 +42,10 @@ msgstr "System ausschalten?"
 msgid "Log out?"
 msgstr "Abmelden?"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "Netzwerkeinstellungen..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "Abbrechen"

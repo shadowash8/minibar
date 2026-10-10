@@ -42,6 +42,10 @@ msgstr "¿Apagar sistema?"
 msgid "Log out?"
 msgstr "¿Cerrar la sesión?"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "Configuración de red..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "Cancelar"

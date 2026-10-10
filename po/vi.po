@@ -42,6 +42,10 @@ msgstr "Tắt máy hệ thống?"
 msgid "Log out?"
 msgstr "Đăng xuất?"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "Cài đặt mạng..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "Thôi"

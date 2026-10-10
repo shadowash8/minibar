@@ -42,6 +42,10 @@ msgstr "سسٹم بند کریں؟"
 msgid "Log out?"
 msgstr "لاگ آؤٹ کریں؟"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "نیٹ ورک کی ترتیبات..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "منسوخ"

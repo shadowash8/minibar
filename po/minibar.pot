@@ -45,6 +45,10 @@ msgstr ""
 msgid "Log Out..."
 msgstr ""
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr ""
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr ""

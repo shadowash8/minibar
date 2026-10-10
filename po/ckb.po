@@ -42,6 +42,10 @@ msgstr "سیستەم بیکوژێنەوە؟"
 msgid "Log out?"
 msgstr "بچمە دەرەوە؟"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "ڕێکخستنەکانی تۆڕ..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "پاشگەزبوونەوە"

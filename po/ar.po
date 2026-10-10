@@ -42,6 +42,10 @@ msgstr "أأطفئ الحاسوب؟"
 msgid "Log out?"
 msgstr "أاخرج؟"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "إعدادات الشبكة..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "ألغِ"

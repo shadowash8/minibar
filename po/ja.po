@@ -42,6 +42,10 @@ msgstr "システムの電源を切りますか？"
 msgid "Log out?"
 msgstr "ログアウトしますか？"
 
+#: src/widgets/network_widget.c:1232
+msgid "Network Settings..."
+msgstr "ネットワーク設定..."
+
 #: src/dialog.c:222
 msgid "Cancel"
 msgstr "キャンセル"

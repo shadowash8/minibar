@@ -69,6 +69,8 @@
 #include "../gfx/gfx.h"
 #include "../gfx/icon.h"
 #include "../gfx/icon_makers.h"
+#include "../i18n.h"
+#include "../menu_items.h"
 #include "../sys_utils.h"
 #include "../time_utils.h"
 #include "version.h"
@@ -131,6 +133,7 @@ typedef struct {
   icon_t* icons[NUM_ICONS];
 
   char* click_tool;
+  menu_items_t* menu_items;
 } network_widget_t;
 
 //-------------------------------------------------------------------------------------------------
@@ -189,8 +192,9 @@ static char* resolve_click_tool(const config_t* cfg) {
   return NULL;
 }
 
-/// @brief Handle a click on the network widget — launch the config tool.
-static void network_widget_on_click(widget_t* base) {
+/// @brief Menu action: launch the network config tool.
+static void network_widget_action_open_settings(widget_t* base, void* user_data) {
+  (void)user_data;
   network_widget_t* self = (network_widget_t*)base;
   if (self == NULL || self->click_tool == NULL) {
     return;
@@ -1070,6 +1074,7 @@ static void network_widget_destroy(widget_t* base) {
   }
 
   free(self->click_tool);
+  menu_items_destroy(self->menu_items);
 
   free(self);
 
@@ -1210,6 +1215,25 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   return true;
 }
 
+static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
+  network_widget_t* self = (network_widget_t*)base;
+  if (self == NULL || self->click_tool == NULL) {
+    return NULL;
+  }
+
+  if (self->menu_items != NULL) {
+    return self->menu_items;
+  }
+
+  // Create the menu items on first call (cached for subsequent calls).
+  // Note: Capacity leaves room for future items (e.g. toggling Wi-Fi on/off).
+  self->menu_items = menu_items_create(4);
+  menu_items_append(
+      self->menu_items, _("Network Settings..."), network_widget_action_open_settings, NULL);
+
+  return self->menu_items;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -1225,7 +1249,7 @@ widget_t* network_widget_create(const config_t* cfg,
                                  .destroy = network_widget_destroy,
                                  .update = network_widget_update,
                                  .draw = network_widget_draw,
-                                 .on_click = network_widget_on_click,
+                                 .get_menu_items = network_widget_get_menu_items,
                                  .cfg = cfg,
                                  .txt = txt,
                                  .cluster = cluster,
