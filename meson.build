@@ -163,6 +163,7 @@ executable(
     'src/gfx/text_shaper.c', 'src/gfx/text_shaper.h', 'src/gfx/text_shaper_luts.h',
     'src/i18n.h',
     'src/ini.c', 'src/ini.h',
+    'src/ipc.c', 'src/ipc.h',
     'src/log.c', 'src/log.h',
     'src/menu.c', 'src/menu.h',
     'src/menu_items.c', 'src/menu_items.h',

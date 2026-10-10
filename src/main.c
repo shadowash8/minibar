@@ -42,6 +42,7 @@
 #include "config.h"
 #include "gfx/text_renderer.h"
 #include "i18n.h"
+#include "ipc.h"
 #include "shm.h"
 #include "time_utils.h"
 #include "version.h"
@@ -1173,6 +1174,7 @@ int main(int argc, char* const* argv) {
 
   int exit_code = EXIT_FAILURE;
   int sig_fd = -1;
+  int ipc_fd = -1;
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -1185,6 +1187,15 @@ int main(int argc, char* const* argv) {
   sig_fd = signalfd(-1, &mask, 0);
   if (sig_fd < 0) {
     LOG_ERRNO("failed to create signal FD");
+    goto out;
+  }
+
+  // Enforce a single instance per user and graphical session.
+  bool already_running = false;
+  ipc_fd = ipc_listen(&already_running);
+  if (already_running) {
+    LOG_INFO("another instance is already running; exiting");
+    exit_code = EXIT_SUCCESS;
     goto out;
   }
 
@@ -1247,6 +1258,7 @@ int main(int argc, char* const* argv) {
     struct pollfd fds[] = {
         {.fd = wl_display_get_fd(s_display), .events = POLLIN},
         {.fd = sig_fd, .events = POLLIN},
+        {.fd = ipc_fd, .events = POLLIN},
     };
     int ret = poll(fds, sizeof(fds) / sizeof(fds[0]), -1);
 
@@ -1294,9 +1306,20 @@ int main(int argc, char* const* argv) {
       exit_code = EXIT_SUCCESS;
       break;
     }
+
+    if (ipc_fd >= 0 && (fds[2].revents & POLLIN)) {
+      // Drain any pending connections.
+      char cmd[256];
+      while (ipc_accept_command(ipc_fd, cmd, sizeof(cmd)) == 1) {
+        // TODO(m): Act upon actual command.
+        LOG_DBG("session command: %s", cmd);
+      }
+    }
   }
 
 out:
+  ipc_shutdown(ipc_fd);
+
   if (sig_fd >= 0) {
     close(sig_fd);
   }

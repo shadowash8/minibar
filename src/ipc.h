@@ -1,0 +1,53 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#ifndef MINIBAR_IPC_H_
+#define MINIBAR_IPC_H_
+
+#include <stdbool.h>
+#include <stddef.h>
+
+/// @brief Start listening for inter-process commands from this graphical session.
+///
+/// The listening socket is placed in $XDG_RUNTIME_DIR and its name is scoped by $WAYLAND_DISPLAY,
+/// so that a single instance is enforced per user and graphical session. A stale socket left
+/// behind by a crashed instance is detected and replaced.
+///
+/// @param already_running Set to true if another instance already owns the session socket.
+/// @returns A listening socket file descriptor, or -1 on error or if another instance is running.
+int ipc_listen(bool* already_running);
+
+/// @brief Accept and read a single pending command from the listening socket.
+///
+/// The call is non-blocking with respect to the listening socket. Once a connection has been
+/// accepted, the call waits briefly for the client to deliver its command. A received command is
+/// NUL-terminated and any trailing newline is stripped. Commands longer than @p out_size - 1 bytes
+/// are truncated.
+///
+/// @param listen_fd The listening socket descriptor returned by ipc_listen().
+/// @param out Buffer to store the received command in.
+/// @param out_size Size of @p out in bytes.
+/// @returns 1 if a connection was accepted, 0 if there was nothing pending, or -1 on error.
+int ipc_accept_command(int listen_fd, char* out, size_t out_size);
+
+/// @brief Stop listening and remove the session socket.
+/// @param listen_fd The listening socket descriptor (may be -1).
+void ipc_shutdown(int listen_fd);
+
+#endif  // MINIBAR_IPC_H_
