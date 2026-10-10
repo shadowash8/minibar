@@ -93,6 +93,8 @@ the system. This allows specifying a preferred application with graceful fallbac
 For shell command entries, you may append `:Name` to set a custom display name in the menu.
 If omitted, the command itself is used as the label.
 
+Specifying `-` as an entry inserts a visual separator.
+
 If none of the alternatives for an entry are available, that entry is omitted from the menu.
 
 The default value is a curated set covering common desktop categories: web browser, terminal,
@@ -125,5 +127,6 @@ show_ssid          = true
 menu = firefox.desktop | chromium.desktop, \
        kitty.desktop | Alacritty.desktop, \
        pcmanfm.desktop, \
+       -, \
        foot htop:Process Monitor
 ```

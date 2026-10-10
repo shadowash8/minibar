@@ -30,6 +30,7 @@
 #include "../gfx/gfx.h"
 #include "../gfx/icon_makers.h"
 #include "../ini.h"
+#include "../menu_items.h"
 #include "../sys_utils.h"
 
 #define LOG_MODULE "launch_widget"
@@ -352,6 +353,15 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
       continue;
     }
 
+    // Is this a separator?
+    if (menu_item_spec[0] == '-' && menu_item_spec[1] == 0) {
+      char* caption = strdup("-");
+      application_t app = {.exec = NULL, .caption = caption};
+      self->apps[self->app_count++] = app;
+      found_alternative = true;
+      continue;
+    }
+
     char* exec = NULL;
     char* name = NULL;
 
@@ -442,7 +452,8 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     self->menu_items = menu_items_create(self->app_count);
     for (int k = 0; k < self->app_count; ++k) {
       application_t* app = &self->apps[k];
-      menu_items_append(self->menu_items, app->caption, launch_widget_action_launch, app);
+      menu_action_t action = (app->exec != NULL) ? launch_widget_action_launch : NULL;
+      menu_items_append(self->menu_items, app->caption, action, app);
     }
   }
 

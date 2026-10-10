@@ -59,6 +59,8 @@ static const char* DEFAULT_LAUNCH_MENU =
     "|chromium.desktop"
     "|chrome.desktop"
 
+    ",-"
+
     // Terminal.
     ",foot.desktop"
     "|org.codeberg.dnkl.foot.desktop"
@@ -79,10 +81,15 @@ static const char* DEFAULT_LAUNCH_MENU =
     "|thunar.desktop"
     "|nemo.desktop"
 
+    ",-"
+
     // Office.
+    ",abiword.desktop"
     ",libreoffice-writer.desktop"
     ",libreoffice-calc.desktop"
     ",libreoffice-impress.desktop"
+
+    ",-"
 
     // Graphics.
     ",gimp.desktop"
