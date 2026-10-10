@@ -42,7 +42,7 @@ successfully. This is intended to be bound to a global compositor key binding, f
 labwc's `rc.xml`:
 
 ```xml
-    <keybind key="W-s">
+    <keybind key="Super_L" onRelease="yes">
       <action name="Execute" command="minibar --focus-launch" />
     </keybind>
 ```
