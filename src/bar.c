@@ -581,6 +581,16 @@ void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
   self->got_mouse_event = true;
 }
 
+void bar_key(bar_t* self, enum key_t key) {
+  if (self == NULL) {
+    return;
+  }
+
+  (void)key;
+  LOG_DBG("key: %d", (int)key);
+  // TODO(m): Dispatch the key to the active menu/dialog (phase 2).
+}
+
 widget_t* bar_widget_for_active_menu(bar_t* self) {
   if (self == NULL) {
     return NULL;

@@ -42,6 +42,15 @@ enum mouse_button_t {
   MOUSE_BTN_OTHER = 3,
 };
 
+enum key_t {
+  KEY_CODE_UP = 0,
+  KEY_CODE_DOWN = 1,
+  KEY_CODE_ENTER = 2,
+  KEY_CODE_ESCAPE = 3,
+  KEY_CODE_LEFT = 4,
+  KEY_CODE_RIGHT = 5,
+};
+
 struct bar_s;
 typedef struct bar_s bar_t;
 
@@ -117,6 +126,11 @@ void bar_pointer_move(bar_t* self, int x, int y);
 /// @param button The mouse button id.
 /// @param press true for press, false for release.
 void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
+
+/// @brief Called when a keyboard key is pressed.
+/// @param self The bar instance.
+/// @param key The decoded key.
+void bar_key(bar_t* self, enum key_t key);
 
 /// @brief Get the widget for which the menu is open (if any).
 /// @param self The bar instance.
