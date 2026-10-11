@@ -1369,15 +1369,19 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
     menu_items_append(self->menu_items,
                       self->status.wifi_enabled ? _("WiFi: On") : _("WiFi: Off"),
                       network_widget_action_toggle_wifi,
-                      NULL);
+                      NULL,
+                      MIS_NONE);
     if (have_settings) {
-      menu_items_append(self->menu_items, "-", NULL, NULL);
+      menu_items_append(self->menu_items, "-", NULL, NULL, MIS_NONE);
     }
   }
 
   if (have_settings) {
-    menu_items_append(
-        self->menu_items, _("Network Settings..."), network_widget_action_open_settings, NULL);
+    menu_items_append(self->menu_items,
+                      _("Network Settings..."),
+                      network_widget_action_open_settings,
+                      NULL,
+                      MIS_NONE);
   }
 
   return self->menu_items;
