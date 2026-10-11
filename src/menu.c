@@ -31,10 +31,14 @@
 #include "gfx/text_renderer.h"
 #include "menu_items.h"
 #include "shm.h"
+#include "time_utils.h"
 
 #define LOG_MODULE "menu"
 #define LOG_ENABLE_DBG 0
 #include "log.h"
+
+// How often (ms) to re-query the widget for menu items while the menu is open.
+#define MENU_REFRESH_INTERVAL_MS 2000
 
 struct menu_s {
   struct wl_compositor* compositor;
@@ -47,6 +51,8 @@ struct menu_s {
   int width;
   int height;
 
+  int output_width;
+
   text_renderer_t* txt;
   const config_t* cfg;
   const menu_items_t* items;
@@ -57,6 +63,10 @@ struct menu_s {
   struct wl_surface* surf;
   struct zwlr_layer_surface_v1* layer;
   bool configured;
+  bool resize_pending;
+  bool contents_dirty;
+
+  uint64_t last_refresh_ms;
 
   struct wl_callback* frame_callback;
 
@@ -157,6 +167,43 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
   };
 }
 
+// Re-query the widget for menu items and re-layout the menu if they changed. Used to refresh
+// dynamic menu content (e.g. the network widget) while the menu is open.
+static void menu_refresh_items(menu_t* self) {
+  if (self->widget == NULL || self->widget->get_menu_items == NULL) {
+    return;
+  }
+
+  const menu_items_t* items = self->widget->get_menu_items(self->widget);
+  if (items == NULL) {
+    return;
+  }
+  self->items = items;
+
+  menu_layout_t layout = menu_compute_layout(self->txt, self->items, self->symbol_icons);
+  if (layout.menu_width != self->width || layout.menu_height != self->height) {
+    // Keep the menu centered on the widget, clamped to the output.
+    int menu_x = (self->widget->x1 + self->widget->x2 - layout.menu_width) / 2;
+    if (menu_x < 0) {
+      menu_x = 0;
+    }
+    if (menu_x + layout.menu_width > self->output_width) {
+      menu_x = self->output_width - layout.menu_width;
+      if (menu_x < 0) {
+        menu_x = 0;
+      }
+    }
+
+    self->x = menu_x;
+    zwlr_layer_surface_v1_set_size(
+        self->layer, (uint32_t)layout.menu_width, (uint32_t)layout.menu_height);
+    zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, 0, menu_x);
+    self->resize_pending = true;
+  }
+
+  self->contents_dirty = true;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Frame callback.
 //-------------------------------------------------------------------------------------------------
@@ -191,9 +238,20 @@ static void menu_render(menu_t* self) {
   self->frame_callback = wl_surface_frame(self->surf);
   wl_callback_add_listener(self->frame_callback, &menu_frame_listener, self);
 
-  // Only re-draw the menu if we need to (first time, and after a mouse event).
-  if ((self->shm_pool == NULL) || self->got_input_event) {
+  // Periodically refresh the menu contents while the menu is open, so that widgets with dynamic
+  // content (e.g. the network widget) can update their menu items.
+  uint64_t now = time_now_ms();
+  if (now - self->last_refresh_ms >= MENU_REFRESH_INTERVAL_MS) {
+    self->last_refresh_ms = now;
+    menu_refresh_items(self);
+  }
+
+  // Only re-draw the menu if we need to (first time, after a mouse event, or refreshed contents).
+  // If a resize was requested, wait for the new configure before drawing.
+  if (!self->resize_pending &&
+      ((self->shm_pool == NULL) || self->got_input_event || self->contents_dirty)) {
     self->got_input_event = false;
+    self->contents_dirty = false;
 
     const int buf_width = self->width;
     const int buf_height = self->height;
@@ -287,6 +345,8 @@ static void menu_layer_surface_configure(void* data,
   self->width = (int)w;
   self->height = (int)h;
   self->configured = true;
+  self->resize_pending = false;
+  self->contents_dirty = true;
 
   menu_render(self);
 }
@@ -350,6 +410,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .y = 0,
       .width = layout.menu_width,
       .height = layout.menu_height,
+      .output_width = output_width,
       .txt = txt,
       .cfg = cfg,
       .items = items,
@@ -359,6 +420,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .configured = false,
       .selected_index = -1,
   };
+  self->last_refresh_ms = time_now_ms();
 
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
   if (surf == NULL) {

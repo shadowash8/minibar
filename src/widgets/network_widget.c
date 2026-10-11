@@ -79,7 +79,10 @@
 #define LOG_ENABLE_DBG 0
 #include "../log.h"
 
-#define MAX_SSID_STR_LEN 33  // Including zero termination.
+#define MAX_SSID_STR_LEN 33          // Including zero termination.
+#define MAX_WIFI_NETWORKS 10         // Max number of WiFi networks shown in the menu.
+#define WIFI_MAX_APS 64              // Max number of access points collected from NetworkManager.
+#define WIFI_SCAN_INTERVAL_MS 10000  // Minimum time between WiFi scan requests (ms).
 
 enum internet_status_t {
   INET_STAT_NONE,
@@ -88,6 +91,12 @@ enum internet_status_t {
   INET_STAT_PORTAL,
   INET_STAT_UNKNOWN,
 };
+
+typedef struct {
+  int strength;
+  bool connected;
+  char ssid[MAX_SSID_STR_LEN];
+} wifi_network_t;
 
 // Icons that we generate and use.
 #define ICON_NETWORK_NONE 0
@@ -131,6 +140,10 @@ typedef struct {
   uint64_t last_internet_poll_time;
 
   network_status_t status;
+
+  wifi_network_t wifi_networks[MAX_WIFI_NETWORKS];
+  int num_wifi_networks;
+  uint64_t last_wifi_scan_time;
 
   icon_t* icons[NUM_ICONS];
 
@@ -567,6 +580,241 @@ static bool extract_object_path_from_property(DBusMessage* reply, const char** o
   return false;
 }
 
+// Add an access point to the collection, de-duplicating by SSID (keeping the strongest signal).
+static void wifi_networks_add(wifi_network_t* aps,
+                              int* count,
+                              const char* ssid,
+                              int strength,
+                              bool connected) {
+  if (ssid == NULL || ssid[0] == 0 || strcmp(ssid, "-") == 0) {
+    return;
+  }
+
+  for (int i = 0; i < *count; ++i) {
+    if (strcmp(aps[i].ssid, ssid) == 0) {
+      if (strength > aps[i].strength) {
+        aps[i].strength = strength;
+      }
+      aps[i].connected = aps[i].connected || connected;
+      return;
+    }
+  }
+
+  if (*count >= WIFI_MAX_APS) {
+    return;
+  }
+
+  snprintf(aps[*count].ssid, MAX_SSID_STR_LEN, "%s", ssid);
+  aps[*count].strength = strength;
+  aps[*count].connected = connected;
+  ++(*count);
+}
+
+// Sort networks: connected first, then by signal strength (descending), then by SSID.
+static int wifi_network_cmp(const void* pa, const void* pb) {
+  const wifi_network_t* a = (const wifi_network_t*)pa;
+  const wifi_network_t* b = (const wifi_network_t*)pb;
+
+  if (a->connected != b->connected) {
+    return a->connected ? -1 : 1;
+  }
+  if (a->strength != b->strength) {
+    return (a->strength > b->strength) ? -1 : 1;
+  }
+  return strcmp(a->ssid, b->ssid);
+}
+
+// Request a scan on the given WiFi device. The scan itself is asynchronous; results show up in
+// NetworkManager's access point list on a later query.
+static void request_wifi_scan(DBusConnection* conn, const char* dev_path) {
+  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.NetworkManager",
+                                                  dev_path,
+                                                  "org.freedesktop.NetworkManager.Device.Wireless",
+                                                  "RequestScan");
+  if (msg == NULL) {
+    return;
+  }
+
+  DBusMessageIter args;
+  dbus_message_iter_init_append(msg, &args);
+  DBusMessageIter dict;
+  if (!dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "{sv}", &dict)) {
+    dbus_message_unref(msg);
+    return;
+  }
+  dbus_message_iter_close_container(&args, &dict);
+
+  DBusError err;
+  dbus_error_init(&err);
+  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, 2000, &err);
+  dbus_message_unref(msg);
+  if (reply == NULL) {
+    LOG_DBG("RequestScan failed: %s", err.message);
+    dbus_error_free(&err);
+  } else {
+    dbus_message_unref(reply);
+  }
+}
+
+// Query NetworkManager for the available WiFi networks and store the (up to MAX_WIFI_NETWORKS)
+// strongest ones in the widget. Also requests a scan, throttled to WIFI_SCAN_INTERVAL_MS.
+static void get_wifi_networks_dbus(network_widget_t* self) {
+  self->num_wifi_networks = 0;
+
+  DBusConnection* conn = self->conn;
+  if (conn == NULL) {
+    return;
+  }
+
+  DBusError err;
+  dbus_error_init(&err);
+
+  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.NetworkManager",
+                                                  "/org/freedesktop/NetworkManager",
+                                                  "org.freedesktop.NetworkManager",
+                                                  "GetDevices");
+  if (msg == NULL) {
+    return;
+  }
+  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, -1, &err);
+  dbus_message_unref(msg);
+  if (reply == NULL) {
+    LOG_ERR("GetDevices failed: %s\n", err.message);
+    dbus_error_free(&err);
+    return;
+  }
+
+  DBusMessageIter iter;
+  if (!dbus_message_iter_init(reply, &iter) ||
+      dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_ARRAY) {
+    dbus_message_unref(reply);
+    return;
+  }
+
+  char wifi_dev_path[256] = "";
+  char active_ap_path[256] = "";
+
+  DBusMessageIter array;
+  dbus_message_iter_recurse(&iter, &array);
+  while (dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_OBJECT_PATH) {
+    const char* dev_path;
+    dbus_message_iter_get_basic(&array, (void*)&dev_path);
+
+    uint32_t dev_type = 0;
+    DBusMessage* prop = get_property(conn,
+                                     "org.freedesktop.NetworkManager",
+                                     dev_path,
+                                     "org.freedesktop.NetworkManager.Device",
+                                     "DeviceType");
+    if (prop != NULL) {
+      extract_uint32_from_property(prop, &dev_type);
+      dbus_message_unref(prop);
+    }
+
+    if (dev_type == NM_DEVICE_TYPE_WIFI) {
+      snprintf(wifi_dev_path, sizeof(wifi_dev_path), "%s", dev_path);
+
+      DBusMessage* ap_reply = get_property(conn,
+                                           "org.freedesktop.NetworkManager",
+                                           dev_path,
+                                           "org.freedesktop.NetworkManager.Device.Wireless",
+                                           "ActiveAccessPoint");
+      if (ap_reply != NULL) {
+        const char* path = NULL;
+        if (extract_object_path_from_property(ap_reply, &path) && path != NULL) {
+          snprintf(active_ap_path, sizeof(active_ap_path), "%s", path);
+        }
+        dbus_message_unref(ap_reply);
+      }
+      break;
+    }
+
+    dbus_message_iter_next(&array);
+  }
+
+  dbus_message_unref(reply);
+
+  if (wifi_dev_path[0] == 0) {
+    return;
+  }
+
+  // Request an active scan now and then, but not more often than WIFI_SCAN_INTERVAL_MS.
+  uint64_t now = time_now_ms();
+  if (self->last_wifi_scan_time == 0 || now - self->last_wifi_scan_time >= WIFI_SCAN_INTERVAL_MS) {
+    self->last_wifi_scan_time = now;
+    request_wifi_scan(conn, wifi_dev_path);
+  }
+
+  // Collect all known access points.
+  DBusMessage* ap_list = call_method(conn,
+                                     "org.freedesktop.NetworkManager",
+                                     wifi_dev_path,
+                                     "org.freedesktop.NetworkManager.Device.Wireless",
+                                     "GetAllAccessPoints");
+  if (ap_list == NULL) {
+    return;
+  }
+  if (!dbus_message_iter_init(ap_list, &iter) ||
+      dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_ARRAY) {
+    dbus_message_unref(ap_list);
+    return;
+  }
+
+  wifi_network_t aps[WIFI_MAX_APS];
+  int n_aps = 0;
+
+  dbus_message_iter_recurse(&iter, &array);
+  while (dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_OBJECT_PATH) {
+    const char* ap_path;
+    dbus_message_iter_get_basic(&array, (void*)&ap_path);
+
+    char ssid[MAX_SSID_STR_LEN] = {0};
+    int strength = 0;
+
+    DBusMessage* ssid_reply = get_property(conn,
+                                           "org.freedesktop.NetworkManager",
+                                           ap_path,
+                                           "org.freedesktop.NetworkManager.AccessPoint",
+                                           "Ssid");
+    if (ssid_reply != NULL) {
+      extract_ssid_from_property(ssid_reply, ssid);
+      dbus_message_unref(ssid_reply);
+    }
+
+    DBusMessage* str_reply = get_property(conn,
+                                          "org.freedesktop.NetworkManager",
+                                          ap_path,
+                                          "org.freedesktop.NetworkManager.AccessPoint",
+                                          "Strength");
+    if (str_reply != NULL) {
+      uint32_t v = 0;
+      if (extract_uint32_from_property(str_reply, &v)) {
+        strength = (int)v;
+      }
+      dbus_message_unref(str_reply);
+    }
+
+    bool connected = (active_ap_path[0] != 0) && (strcmp(ap_path, active_ap_path) == 0);
+    wifi_networks_add(aps, &n_aps, ssid, strength, connected);
+
+    dbus_message_iter_next(&array);
+  }
+  dbus_message_unref(ap_list);
+
+  // Make sure the currently connected network is present (it may be hidden from the scan list).
+  if (self->status.ssid[0] != 0) {
+    wifi_networks_add(aps, &n_aps, self->status.ssid, self->status.strength, true);
+  }
+
+  qsort(aps, (size_t)n_aps, sizeof(aps[0]), wifi_network_cmp);
+
+  int n = n_aps < MAX_WIFI_NETWORKS ? n_aps : MAX_WIFI_NETWORKS;
+  for (int i = 0; i < n; ++i) {
+    self->wifi_networks[i] = aps[i];
+  }
+  self->num_wifi_networks = n;
+}
+
 static bool get_network_status_dbus(network_widget_t* self, network_status_t* status) {
   DBusConnection* conn = self->conn;
   DBusError err;
@@ -772,6 +1020,20 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
 }
 
 #endif  // HAS_DBUS
+
+//------------------------------------------------------------------------------------------------
+// WiFi network list.
+//------------------------------------------------------------------------------------------------
+
+// Refresh the list of available WiFi networks. Only called while the menu is open (from
+// get_menu_items), so that we do not query NetworkManager unnecessarily.
+static void network_widget_refresh_wifi(network_widget_t* self) {
+#ifdef HAS_DBUS
+  get_wifi_networks_dbus(self);
+#else
+  self->num_wifi_networks = 0;
+#endif
+}
 
 //------------------------------------------------------------------------------------------------
 // rtnetlink query logic.
@@ -1084,8 +1346,8 @@ static network_status_t get_network_status(network_widget_t* self, bool do_inter
 // WiFi on/off toggle.
 //-------------------------------------------------------------------------------------------------
 
-/// @brief Whether the WiFi on/off menu item is available.
-static bool network_widget_wifi_toggle_available(const network_widget_t* self) {
+/// @brief Whether the WiFi on/off menu item and the WiFi network list are available.
+static bool network_widget_wifi_available(const network_widget_t* self) {
 #ifdef HAS_DBUS
   return self->conn != NULL && self->status.wifi_present;
 #else
@@ -1113,6 +1375,15 @@ static void network_widget_action_toggle_wifi(widget_t* base, void* user_data) {
     self->status.wifi_enabled = new_state;
   }
 #endif
+}
+
+/// @brief Menu action: connect to a WiFi network.
+///
+/// Not implemented yet (phase 2). The callback is only provided so that the network items are
+/// selectable in the menu.
+static void network_widget_action_connect_network(widget_t* base, void* user_data) {
+  (void)base;
+  (void)user_data;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1328,7 +1599,7 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   // Update the visual leftmost position of the widget.
   self->base.x1 = x_pos;
 
-  self->base.clickable = (self->click_tool != NULL) || network_widget_wifi_toggle_available(self);
+  self->base.clickable = (self->click_tool != NULL) || network_widget_wifi_available(self);
 
   return true;
 }
@@ -1353,17 +1624,27 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
   }
 
   bool have_settings = (self->click_tool != NULL);
-  bool have_wifi = network_widget_wifi_toggle_available(self);
+  bool have_wifi = network_widget_wifi_available(self);
   if (!have_settings && !have_wifi) {
     return NULL;
   }
 
+  // Refresh the WiFi network list. This is only called while a menu is open, so we throttle the
+  // (more expensive) NetworkManager queries to when the list is actually visible.
+  if (have_wifi) {
+    network_widget_refresh_wifi(self);
+  } else {
+    self->num_wifi_networks = 0;
+  }
+
   // (Re)build the menu items on each call so that the WiFi symbol reflects the current state.
   if (self->menu_items == NULL) {
-    self->menu_items = menu_items_create(4);
+    self->menu_items = menu_items_create(4 + MAX_WIFI_NETWORKS);
   } else {
     menu_items_clear(self->menu_items);
   }
+
+  bool any = false;
 
   if (have_wifi) {
     menu_items_append(self->menu_items,
@@ -1371,12 +1652,27 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                       network_widget_action_toggle_wifi,
                       NULL,
                       self->status.wifi_enabled ? MIS_ON : MIS_OFF);
-    if (have_settings) {
+    any = true;
+  }
+
+  if (self->num_wifi_networks > 0) {
+    if (any) {
       menu_items_append(self->menu_items, "-", NULL, NULL, MIS_NONE);
     }
+    for (int i = 0; i < self->num_wifi_networks; ++i) {
+      menu_items_append(self->menu_items,
+                        self->wifi_networks[i].ssid,
+                        network_widget_action_connect_network,
+                        NULL,
+                        MIS_NONE);
+    }
+    any = true;
   }
 
   if (have_settings) {
+    if (any) {
+      menu_items_append(self->menu_items, "-", NULL, NULL, MIS_NONE);
+    }
     menu_items_append(self->menu_items,
                       _("Network Settings..."),
                       network_widget_action_open_settings,
