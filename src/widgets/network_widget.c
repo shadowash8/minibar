@@ -107,6 +107,8 @@ typedef struct {
   bool wifi_up;
   bool lan_conn;
   bool wifi_conn;
+  bool wifi_present;  // A WiFi device exists in NetworkManager.
+  bool wifi_enabled;  // NetworkManager's global WirelessEnabled state.
 } network_status_t;
 
 typedef struct {
@@ -419,6 +421,47 @@ static DBusMessage* get_property(DBusConnection* conn,
   return reply;
 }
 
+// Helper: set a boolean property via org.freedesktop.DBus.Properties.Set.
+static bool set_boolean_property(DBusConnection* conn,
+                                 const char* bus_name,
+                                 const char* obj_path,
+                                 const char* iface,
+                                 const char* prop,
+                                 bool value) {
+  DBusMessage* msg =
+      dbus_message_new_method_call(bus_name, obj_path, "org.freedesktop.DBus.Properties", "Set");
+  if (!msg) {
+    return false;
+  }
+
+  DBusMessageIter args;
+  dbus_message_iter_init_append(msg, &args);
+  const char* p_iface = iface;
+  const char* p_prop = prop;
+  DBusMessageIter var;
+  dbus_bool_t v = value ? TRUE : FALSE;
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&p_iface) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&p_prop) ||
+      !dbus_message_iter_open_container(&args, DBUS_TYPE_VARIANT, "b", &var) ||
+      !dbus_message_iter_append_basic(&var, DBUS_TYPE_BOOLEAN, &v) ||
+      !dbus_message_iter_close_container(&args, &var)) {
+    dbus_message_unref(msg);
+    return false;
+  }
+
+  DBusError err;
+  dbus_error_init(&err);
+  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, -1, &err);
+  dbus_message_unref(msg);
+  if (!reply) {
+    LOG_ERR("failed to set %s: %s", prop, err.message);
+    dbus_error_free(&err);
+    return false;
+  }
+  dbus_message_unref(reply);
+  return true;
+}
+
 // Extract uint32 from variant (returns true on success)
 static bool extract_uint32_from_property(DBusMessage* reply, uint32_t* out) {
   if (!reply) {
@@ -447,6 +490,29 @@ static bool extract_uint32_from_property(DBusMessage* reply, uint32_t* out) {
     return true;
   }
   return false;
+}
+
+// Extract bool from variant (returns true on success)
+static bool extract_bool_from_property(DBusMessage* reply, bool* out) {
+  if (!reply) {
+    return false;
+  }
+  DBusMessageIter iter;
+  if (!dbus_message_iter_init(reply, &iter)) {
+    return false;
+  }
+  if (dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_VARIANT) {
+    return false;
+  }
+  DBusMessageIter var;
+  dbus_message_iter_recurse(&iter, &var);
+  if (dbus_message_iter_get_arg_type(&var) != DBUS_TYPE_BOOLEAN) {
+    return false;
+  }
+  dbus_bool_t v;
+  dbus_message_iter_get_basic(&var, &v);
+  *out = (v != FALSE);
+  return true;
 }
 
 // Extract byte array (SSID is 'ay' variant)
@@ -581,6 +647,8 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
         }
       }
     } else if (dev_type == NM_DEVICE_TYPE_WIFI) {
+      // A WiFi device is present, so WiFi settings are available (even if the radio is off).
+      status->wifi_present = true;
       if (dev_state == NM_DEVICE_STATE_ACTIVATED) {
         // For wifi, get ActiveAccessPoint (object path) from Device.Wireless ActiveAccessPoint
         // property
@@ -685,6 +753,19 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
       }
     }
     dbus_message_unref(conn_reply);
+  }
+
+  // Get the global WiFi radio state (used by the WiFi on/off menu toggle).
+  if (status->wifi_present) {
+    DBusMessage* wifi_reply = get_property(conn,
+                                           "org.freedesktop.NetworkManager",
+                                           "/org/freedesktop/NetworkManager",
+                                           "org.freedesktop.NetworkManager",
+                                           "WirelessEnabled");
+    if (wifi_reply) {
+      extract_bool_from_property(wifi_reply, &status->wifi_enabled);
+      dbus_message_unref(wifi_reply);
+    }
   }
 
   return true;
@@ -1000,6 +1081,41 @@ static network_status_t get_network_status(network_widget_t* self, bool do_inter
 }
 
 //-------------------------------------------------------------------------------------------------
+// WiFi on/off toggle.
+//-------------------------------------------------------------------------------------------------
+
+/// @brief Whether the WiFi on/off menu item is available.
+static bool network_widget_wifi_toggle_available(const network_widget_t* self) {
+#ifdef HAS_DBUS
+  return self->conn != NULL && self->status.wifi_present;
+#else
+  (void)self;
+  return false;
+#endif
+}
+
+/// @brief Menu action: toggle the global WiFi radio (via NetworkManager).
+static void network_widget_action_toggle_wifi(widget_t* base, void* user_data) {
+  (void)user_data;
+  network_widget_t* self = (network_widget_t*)base;
+  if (self == NULL) {
+    return;
+  }
+
+#ifdef HAS_DBUS
+  bool new_state = !self->status.wifi_enabled;
+  if (set_boolean_property(self->conn,
+                           "org.freedesktop.NetworkManager",
+                           "/org/freedesktop/NetworkManager",
+                           "org.freedesktop.NetworkManager",
+                           "WirelessEnabled",
+                           new_state)) {
+    self->status.wifi_enabled = new_state;
+  }
+#endif
+}
+
+//-------------------------------------------------------------------------------------------------
 // Graphics rendering logic.
 //-------------------------------------------------------------------------------------------------
 
@@ -1115,7 +1231,9 @@ static bool network_widget_update(widget_t* base) {
       status.internet_status != self->status.internet_status ||
       (strcmp(status.ssid, self->status.ssid) != 0) || status.lan_up != self->status.lan_up ||
       status.wifi_up != self->status.wifi_up || status.lan_conn != self->status.lan_conn ||
-      status.wifi_conn != self->status.wifi_conn) {
+      status.wifi_conn != self->status.wifi_conn ||
+      status.wifi_present != self->status.wifi_present ||
+      status.wifi_enabled != self->status.wifi_enabled) {
     self->status = status;
     return true;
   }
@@ -1210,7 +1328,7 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   // Update the visual leftmost position of the widget.
   self->base.x1 = x_pos;
 
-  self->base.clickable = (self->click_tool != NULL);
+  self->base.clickable = (self->click_tool != NULL) || network_widget_wifi_toggle_available(self);
 
   return true;
 }
@@ -1230,19 +1348,37 @@ static void network_widget_reconfigure(widget_t* base) {
 
 static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
   network_widget_t* self = (network_widget_t*)base;
-  if (self == NULL || self->click_tool == NULL) {
+  if (self == NULL) {
     return NULL;
   }
 
-  if (self->menu_items != NULL) {
-    return self->menu_items;
+  bool have_settings = (self->click_tool != NULL);
+  bool have_wifi = network_widget_wifi_toggle_available(self);
+  if (!have_settings && !have_wifi) {
+    return NULL;
   }
 
-  // Create the menu items on first call (cached for subsequent calls).
-  // Note: Capacity leaves room for future items (e.g. toggling Wi-Fi on/off).
-  self->menu_items = menu_items_create(4);
-  menu_items_append(
-      self->menu_items, _("Network Settings..."), network_widget_action_open_settings, NULL);
+  // (Re)build the menu items on each call so that the WiFi caption reflects the current state.
+  if (self->menu_items == NULL) {
+    self->menu_items = menu_items_create(4);
+  } else {
+    menu_items_clear(self->menu_items);
+  }
+
+  if (have_wifi) {
+    menu_items_append(self->menu_items,
+                      self->status.wifi_enabled ? _("WiFi: On") : _("WiFi: Off"),
+                      network_widget_action_toggle_wifi,
+                      NULL);
+    if (have_settings) {
+      menu_items_append(self->menu_items, "-", NULL, NULL);
+    }
+  }
+
+  if (have_settings) {
+    menu_items_append(
+        self->menu_items, _("Network Settings..."), network_widget_action_open_settings, NULL);
+  }
 
   return self->menu_items;
 }
