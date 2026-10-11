@@ -50,6 +50,7 @@ struct menu_s {
   text_renderer_t* txt;
   const config_t* cfg;
   const menu_items_t* items;
+  const icon_t* const* symbol_icons;
   widget_t* widget;
   int item_height;
 
@@ -74,6 +75,8 @@ typedef struct {
   int item_height;
   int pad_x;
   int pad_y;
+  int symbol_w;
+  int symbol_gap;
   int menu_width;
   int menu_height;
 } menu_layout_t;
@@ -90,6 +93,15 @@ static bool menu_item_is_selectable(const menu_item_t* item) {
   return item->action != NULL && strcmp(item->caption, "-") != 0;
 }
 
+// Return the symbol icon to render for a menu item, or NULL if it has no (usable) symbol.
+static const icon_t* menu_item_symbol_icon(const menu_item_t* item,
+                                           const icon_t* const* symbol_icons) {
+  if (item->symbol == MIS_NONE || symbol_icons == NULL) {
+    return NULL;
+  }
+  return symbol_icons[item->symbol];
+}
+
 // Return the index of the menu item at the given y-coordinate (relative to the menu surface), or
 // -1 if the position is outside the item area.
 static int menu_item_index_at_pos(const menu_t* self, int y) {
@@ -104,17 +116,32 @@ static int menu_item_index_at_pos(const menu_t* self, int y) {
   return index;
 }
 
-static menu_layout_t menu_compute_layout(text_renderer_t* txt, const menu_items_t* items) {
+static menu_layout_t menu_compute_layout(text_renderer_t* txt,
+                                         const menu_items_t* items,
+                                         const icon_t* const* symbol_icons) {
   int font_size = text_renderer_font_size(txt);
   int item_height = calc_menu_item_height(font_size);
   int pad_x = (item_height * 2) / 3;
   int pad_y = item_height / 3;
 
-  int max_text_w = 0;
+  // Determine the width of the (right-aligned) symbol column.
+  int symbol_w = 0;
+  for (int i = 0; i < items->size; i++) {
+    const icon_t* icon = menu_item_symbol_icon(&items->items[i], symbol_icons);
+    if (icon != NULL && icon->width > symbol_w) {
+      symbol_w = icon->width;
+    }
+  }
+  int symbol_gap = (symbol_w > 0) ? item_height / 4 : 0;
+
+  int max_item_w = 0;
   for (int i = 0; i < items->size; i++) {
     int w = text_renderer_measure_string(txt, items->items[i].caption);
-    if (w > max_text_w) {
-      max_text_w = w;
+    if (menu_item_symbol_icon(&items->items[i], symbol_icons) != NULL) {
+      w += symbol_gap + symbol_w;
+    }
+    if (w > max_item_w) {
+      max_item_w = w;
     }
   }
 
@@ -123,7 +150,9 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt, const menu_items_
       .item_height = item_height,
       .pad_x = pad_x,
       .pad_y = pad_y,
-      .menu_width = max_text_w + 2 * pad_x,
+      .symbol_w = symbol_w,
+      .symbol_gap = symbol_gap,
+      .menu_width = max_item_w + 2 * pad_x,
       .menu_height = items->size * item_height + 2 * pad_y,
   };
 }
@@ -185,7 +214,7 @@ static void menu_render(menu_t* self) {
       gfx_fill_vertical_gradient(buf->img, self->cfg->menu_color_bg1, self->cfg->menu_color_bg2);
 
       // Compute dimensions.
-      menu_layout_t layout = menu_compute_layout(self->txt, self->items);
+      menu_layout_t layout = menu_compute_layout(self->txt, self->items, self->symbol_icons);
       int text_y_base = (layout.item_height * 4 + layout.font_size * 3) / 8;
 
       // Draw menu items.
@@ -202,10 +231,20 @@ static void menu_render(menu_t* self) {
         }
 
         if (strcmp(item->caption, "-") != 0) {
+          // Draw the symbol (right-aligned), if any.
+          int content_right = self->width - layout.pad_x;
+          const icon_t* symbol = menu_item_symbol_icon(item, self->symbol_icons);
+          if (symbol != NULL) {
+            int symbol_x = content_right - symbol->width;
+            int symbol_y = y + (layout.item_height - symbol->height) / 2;
+            gfx_draw_icon(buf->img, symbol_x, symbol_y, symbol, self->cfg->menu_color_fg);
+            content_right = symbol_x - layout.symbol_gap;
+          }
+
           // Draw the caption text.
           enum text_direction_t dir = primary_text_dir(item->caption);
           enum text_anchor_t anchor = (dir == TEXT_DIR_RTL) ? TEXT_ANCHOR_RIGHT : TEXT_ANCHOR_LEFT;
-          int caption_x = (anchor == TEXT_ANCHOR_RIGHT) ? self->width - layout.pad_x : layout.pad_x;
+          int caption_x = (anchor == TEXT_ANCHOR_RIGHT) ? content_right : layout.pad_x;
           text_renderer_draw_string(self->txt,
                                     buf->img,
                                     item->caption,
@@ -274,7 +313,8 @@ menu_t* menu_create(struct wl_compositor* compositor,
                     widget_t* widget,
                     int output_width,
                     text_renderer_t* txt,
-                    const config_t* cfg) {
+                    const config_t* cfg,
+                    const icon_t* const* symbol_icons) {
   if (compositor == NULL || layer_shell == NULL || txt == NULL || cfg == NULL || widget == NULL ||
       widget->get_menu_items == NULL) {
     return NULL;
@@ -285,7 +325,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
     return NULL;
   }
 
-  menu_layout_t layout = menu_compute_layout(txt, items);
+  menu_layout_t layout = menu_compute_layout(txt, items, symbol_icons);
 
   // Center the menu on the widget, clamped to the output width.
   int menu_x = (widget->x1 + widget->x2 - layout.menu_width) / 2;
@@ -313,6 +353,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .txt = txt,
       .cfg = cfg,
       .items = items,
+      .symbol_icons = symbol_icons,
       .widget = widget,
       .item_height = layout.item_height,
       .configured = false,

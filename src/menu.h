@@ -26,6 +26,7 @@
 
 #include "bar.h"
 #include "config.h"
+#include "gfx/icon.h"
 #include "gfx/text_renderer.h"
 #include "widgets/widget.h"
 
@@ -45,6 +46,8 @@ typedef struct menu_s menu_t;
 /// @param output_width Output width in logical pixels (used for clamping).
 /// @param txt Shared text renderer for menu text (larger font).
 /// @param cfg Application configuration (for menu colors).
+/// @param symbol_icons Array of icons indexed by menu_item_symbol_t, used to render item symbols
+/// (owned by the caller, must remain valid for the lifetime of the menu). May be NULL.
 /// @returns A pointer to the new menu, or NULL on failure.
 menu_t* menu_create(struct wl_compositor* compositor,
                     struct zwlr_layer_shell_v1* layer_shell,
@@ -53,7 +56,8 @@ menu_t* menu_create(struct wl_compositor* compositor,
                     widget_t* widget,
                     int output_width,
                     text_renderer_t* txt,
-                    const config_t* cfg);
+                    const config_t* cfg,
+                    const icon_t* const* symbol_icons);
 
 /// @brief Destroy a menu and release all associated resources.
 /// @param self The menu to destroy (may be NULL).

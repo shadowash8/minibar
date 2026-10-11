@@ -31,6 +31,7 @@ typedef enum {
   MIS_NONE = 0,
   MIS_ON = 1,
   MIS_OFF = 2,
+  MIS_COUNT,  ///< Number of symbols (including MIS_NONE).
 } menu_item_symbol_t;
 
 typedef struct {
