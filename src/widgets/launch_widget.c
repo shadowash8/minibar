@@ -442,6 +442,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     }
 
     if (exec == NULL || !exec_exists_on_path(exec)) {
+      free(exec);
       free(name);
       continue;
     }
