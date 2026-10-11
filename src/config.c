@@ -21,12 +21,16 @@
 
 #include "ini.h"
 
+#include <errno.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #define LOG_MODULE "config"
 #define LOG_ENABLE_DBG 0
@@ -295,6 +299,63 @@ static bool load_config_file(config_t* self, const char* filename) {
   return true;
 }
 
+static void unwatch_config_file(config_t* self) {
+  if (self->watch.fd != -1) {
+    if (self->watch.wd != -1) {
+      inotify_rm_watch(self->watch.fd, self->watch.wd);
+      self->watch.wd = -1;
+    }
+    close(self->watch.fd);
+    self->watch.fd = -1;
+  }
+  free(self->watch.filename);
+  self->watch.filename = NULL;
+}
+
+static void watch_config_file(config_t* self, const char* filename) {
+  // Get the parent directory path, which is what we want to place a watch on (e.g. in case an
+  // editor saves to the file by creating a new file and renaming it).
+  const char* slash = strrchr(filename, '/');
+  if (slash == NULL || slash == filename) {
+    return;
+  }
+  char* dir_path = strndup(filename, (size_t)(slash - filename));
+  if (dir_path == NULL) {
+    return;
+  }
+
+  // Make sure we don't leave a previous watch armed (e.g. when reloading the configuration).
+  unwatch_config_file(self);
+
+  // Set up an inotify watch on the directory. The watch is non-blocking so that it can be polled
+  // together with the other file descriptors in the main event loop.
+  self->watch.fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+  if (self->watch.fd == -1) {
+    LOG_ERRNO("failed to create inotify instance");
+    goto done;
+  }
+
+  const uint32_t mask =
+      IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF;
+  self->watch.wd = inotify_add_watch(self->watch.fd, dir_path, mask);
+  if (self->watch.wd == -1) {
+    LOG_ERRNO("failed to watch directory %s", dir_path);
+    close(self->watch.fd);
+    self->watch.fd = -1;
+    goto done;
+  }
+
+  // Remember the basename so that we can filter out events for other files in the directory.
+  self->watch.filename = strdup(slash + 1);
+  if (self->watch.filename == NULL) {
+    unwatch_config_file(self);
+    goto done;
+  }
+
+done:
+  free(dir_path);
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -325,6 +386,9 @@ config_t* config_load(const char* config_filename) {
       .network_show_ssid = DEFAULT_NETWORK_SHOW_SSID,
       .network_tool = strdup(DEFAULT_NETWORK_TOOL),
       .launch_menu = strdup(DEFAULT_LAUNCH_MENU),
+      .watch.fd = -1,
+      .watch.wd = -1,
+      .watch.filename = NULL,
   };
 
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
@@ -337,6 +401,7 @@ config_t* config_load(const char* config_filename) {
   const char* user_config = find_user_config_file(config_filename);
   if (user_config != NULL) {
     load_config_file(self, user_config);
+    watch_config_file(self, user_config);
   }
 
   return self;
@@ -346,9 +411,53 @@ void config_destroy(config_t* self) {
   if (self == NULL) {
     return;
   }
+  unwatch_config_file(self);
   free((void*)self->theme_font);
   free((void*)self->clock_date_fmt);
   free((void*)self->network_tool);
   free((void*)self->launch_menu);
   free(self);
+}
+
+bool config_watch_triggered(config_t* self) {
+  if (self == NULL || self->watch.fd == -1 || self->watch.filename == NULL) {
+    return false;
+  }
+
+  bool triggered = false;
+  union {
+    struct inotify_event ev;
+    char buf[sizeof(struct inotify_event) + NAME_MAX + 1];
+  } event_buf;
+
+  while (true) {
+    const ssize_t len = read(self->watch.fd, event_buf.buf, sizeof(event_buf.buf));
+    if (len == -1) {
+      if (errno == EINTR) {
+        continue;
+      }
+      if (errno != EAGAIN) {
+        LOG_ERRNO("failed to read inotify events");
+      }
+      break;
+    }
+    if (len == 0) {
+      break;
+    }
+
+    for (const char* ptr = event_buf.buf; ptr < event_buf.buf + len;) {
+      const struct inotify_event* ev = (const struct inotify_event*)ptr;
+
+      // Events affecting the watched directory itself (e.g. it was removed or moved away) are
+      // always relevant. Events for other files in the directory are filtered out.
+      if ((ev->mask & (IN_DELETE_SELF | IN_MOVE_SELF)) != 0 ||
+          (ev->len > 0 && strcmp(ev->name, self->watch.filename) == 0)) {
+        triggered = true;
+      }
+
+      ptr += sizeof(struct inotify_event) + ev->len;
+    }
+  }
+
+  return triggered;
 }

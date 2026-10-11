@@ -1307,6 +1307,7 @@ int main(int argc, char* const* argv) {
         {.fd = wl_display_get_fd(s_display), .events = POLLIN},
         {.fd = sig_fd, .events = POLLIN},
         {.fd = ipc_fd, .events = POLLIN},
+        {.fd = s_cfg->watch.fd, .events = POLLIN},
     };
     int ret = poll(fds, sizeof(fds) / sizeof(fds[0]), -1);
 
@@ -1364,6 +1365,13 @@ int main(int argc, char* const* argv) {
         } else if (cmd[0] != '\0') {
           LOG_WARN("ignoring unknown session command: %s", cmd);
         }
+      }
+    }
+
+    if (fds[3].revents & POLLIN) {
+      if (config_watch_triggered(s_cfg)) {
+        // TODO(m): Reload the config and reconfigure the bar(s).
+        LOG_INFO("user configuration modified: %s", s_cfg->watch.filename);
       }
     }
   }
