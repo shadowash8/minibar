@@ -153,11 +153,8 @@ static const char* find_system_config_file(void) {
   return NULL;
 }
 
-static const char* find_user_config_file(const char* requested_filename) {
-  const char* filename = requested_filename;
-  if (filename != NULL && file_exists(filename)) {
-    return filename;
-  }
+static const char* find_user_config_file(void) {
+  const char* filename = NULL;
   const char* dir_path = getenv("XDG_CONFIG_HOME");
   if (dir_path != NULL) {
     filename = concat_paths(dir_path, "/minibar/minibar.ini");
@@ -356,40 +353,37 @@ done:
   free(dir_path);
 }
 
-//-------------------------------------------------------------------------------------------------
-// Public API.
-//-------------------------------------------------------------------------------------------------
+static void free_config_strings(config_t* self) {
+  free((void*)self->theme_font);
+  free((void*)self->clock_date_fmt);
+  free((void*)self->network_tool);
+  free((void*)self->launch_menu);
+}
 
-config_t* config_load(const char* config_filename) {
-  // Create the config object.
-  config_t* self = (config_t*)malloc(sizeof(config_t));
-  if (self == NULL) {
-    return NULL;
-  }
-  *self = (config_t){
-      .theme_font = strdup(DEFAULT_THEME_FONT),
-      .theme_height = DEFAULT_THEME_HEIGHT,
-      .theme_color_bg1 = DEFAULT_THEME_COLOR_BG1,
-      .theme_color_bg2 = DEFAULT_THEME_COLOR_BG2,
-      .theme_color_fg = DEFAULT_THEME_COLOR_FG,
-      .theme_color_focus = DEFAULT_THEME_COLOR_FOCUS,
-      .menu_color_bg1 = DEFAULT_MENU_COLOR_BG1,
-      .menu_color_bg2 = DEFAULT_MENU_COLOR_BG2,
-      .menu_color_fg = DEFAULT_MENU_COLOR_FG,
-      .menu_color_focus = DEFAULT_MENU_COLOR_FOCUS,
-      .clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT),
-      .battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING,
-      .battery_color_low = DEFAULT_BATTERY_COLOR_LOW,
-      .battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT,
-      .network_color_none = DEFAULT_NETWORK_COLOR_NONE,
-      .network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET,
-      .network_show_ssid = DEFAULT_NETWORK_SHOW_SSID,
-      .network_tool = strdup(DEFAULT_NETWORK_TOOL),
-      .launch_menu = strdup(DEFAULT_LAUNCH_MENU),
-      .watch.fd = -1,
-      .watch.wd = -1,
-      .watch.filename = NULL,
-  };
+static void load_config_inplace(config_t* self) {
+  free_config_strings(self);
+  unwatch_config_file(self);
+
+  // Set the default config.
+  self->theme_font = strdup(DEFAULT_THEME_FONT);
+  self->theme_height = DEFAULT_THEME_HEIGHT;
+  self->theme_color_bg1 = DEFAULT_THEME_COLOR_BG1;
+  self->theme_color_bg2 = DEFAULT_THEME_COLOR_BG2;
+  self->theme_color_fg = DEFAULT_THEME_COLOR_FG;
+  self->theme_color_focus = DEFAULT_THEME_COLOR_FOCUS;
+  self->menu_color_bg1 = DEFAULT_MENU_COLOR_BG1;
+  self->menu_color_bg2 = DEFAULT_MENU_COLOR_BG2;
+  self->menu_color_fg = DEFAULT_MENU_COLOR_FG;
+  self->menu_color_focus = DEFAULT_MENU_COLOR_FOCUS;
+  self->clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT);
+  self->battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING;
+  self->battery_color_low = DEFAULT_BATTERY_COLOR_LOW;
+  self->battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT;
+  self->network_color_none = DEFAULT_NETWORK_COLOR_NONE;
+  self->network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET;
+  self->network_show_ssid = DEFAULT_NETWORK_SHOW_SSID;
+  self->network_tool = strdup(DEFAULT_NETWORK_TOOL);
+  self->launch_menu = strdup(DEFAULT_LAUNCH_MENU);
 
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
   const char* system_config = find_system_config_file();
@@ -398,11 +392,31 @@ config_t* config_load(const char* config_filename) {
   }
 
   // Load the user config file (replaces system config values).
-  const char* user_config = find_user_config_file(config_filename);
+  const char* user_config = find_user_config_file();
   if (user_config != NULL) {
     load_config_file(self, user_config);
     watch_config_file(self, user_config);
   }
+}
+
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
+config_t* config_load(void) {
+  // Create the config object.
+  config_t* self = (config_t*)malloc(sizeof(config_t));
+  if (self == NULL) {
+    return NULL;
+  }
+
+  // Clear the config.
+  *self = (config_t){0};
+  self->watch.fd = -1;
+  self->watch.wd = -1;
+  self->watch.filename = NULL;
+
+  load_config_inplace(self);
 
   return self;
 }
@@ -412,10 +426,7 @@ void config_destroy(config_t* self) {
     return;
   }
   unwatch_config_file(self);
-  free((void*)self->theme_font);
-  free((void*)self->clock_date_fmt);
-  free((void*)self->network_tool);
-  free((void*)self->launch_menu);
+  free_config_strings(self);
   free(self);
 }
 
@@ -460,4 +471,12 @@ bool config_watch_triggered(config_t* self) {
   }
 
   return triggered;
+}
+
+void config_reload(config_t* self) {
+  if (self == NULL) {
+    return;
+  }
+
+  load_config_inplace(self);
 }

@@ -1247,7 +1247,7 @@ int main(int argc, char* const* argv) {
     goto out;
   }
 
-  s_cfg = config_load(NULL);
+  s_cfg = config_load();
   if (s_cfg == NULL) {
     LOG_ERR("failed to load the application configuraiton");
     goto out;
@@ -1370,8 +1370,11 @@ int main(int argc, char* const* argv) {
 
     if (fds[3].revents & POLLIN) {
       if (config_watch_triggered(s_cfg)) {
-        // TODO(m): Reload the config and reconfigure the bar(s).
         LOG_INFO("user configuration modified: %s", s_cfg->watch.filename);
+
+        // Reload the config and reconfigure the bar(s).
+        config_reload(s_cfg);
+        // TODO(m): Rreconfigure the bar(s).
       }
     }
   }
