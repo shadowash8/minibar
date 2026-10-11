@@ -259,6 +259,18 @@ static bool launch_widget_draw(widget_t* base, image_t* img, int x_pos) {
   return true;
 }
 
+static void launch_widget_reconfigure(widget_t* base) {
+  launch_widget_t* self = (launch_widget_t*)base;
+  if (self == NULL) {
+    return;
+  }
+
+  // Invalidate the cached menu so that it is re-parsed from the new configuration.
+  menu_items_destroy(self->menu_items);
+  self->menu_items = NULL;
+  launch_widget_clear_apps(self);
+}
+
 static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   launch_widget_t* self = (launch_widget_t*)base;
   if (self == NULL) {
@@ -478,6 +490,7 @@ widget_t* launch_widget_create(const config_t* cfg,
               .update = launch_widget_update,
               .draw = launch_widget_draw,
               .get_menu_items = launch_widget_get_menu_items,
+              .reconfigure = launch_widget_reconfigure,
               .cfg = cfg,
               .txt = txt,
               .cluster = cluster,

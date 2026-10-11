@@ -21,6 +21,7 @@
 
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include <wayland-client.h>
@@ -55,6 +56,8 @@ struct bar_s {
   text_renderer_t* txt;            // FreeType text renderer for the bar.
   text_renderer_t* menu_txt;       // FreeType text renderer for menus.
   int font_size;                   // Size of the bar font.
+  char* font_name;                 // Name of the font used by the text renderers.
+  bool force_redraw;               // Force a redraw on the next dirty check.
   int output_height;               // Output height in logical pixels.
 
   icon_t* focus_left_icon;
@@ -135,6 +138,71 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
 // Private functions.
 //-------------------------------------------------------------------------------------------------
 
+// Recreate the text renderers and the widgets from the current configuration. Assumes
+// self->font_size has already been set.
+static void bar_recreate_text_and_widgets(bar_t* self) {
+  // Create/recreate bar text renderer.
+  text_renderer_destroy(self->txt);
+  self->txt = text_renderer_create(self->cfg->theme_font, self->font_size);
+  if (self->txt == NULL) {
+    LOG_WARN("failed to create text renderer");
+    return;
+  }
+
+  // Create/recreate menu text renderer.
+  int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
+  text_renderer_destroy(self->menu_txt);
+  self->menu_txt = text_renderer_create(self->cfg->theme_font, menu_font_size);
+
+  // Remember which font the renderers were created from.
+  free(self->font_name);
+  self->font_name = strdup(self->cfg->theme_font);
+
+  // Recreate the widgets (they need the correct text renderer instance).
+  for (int k = 0; k < NUM_WIDGETS; ++k) {
+    widget_t* widget = self->widgets[k];
+    if (widget != NULL) {
+      widget->destroy(widget);
+    }
+  }
+  int widget_idx = 0;
+  self->widgets[widget_idx] = launch_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_LEFT);
+  self->launch_widget = self->widgets[widget_idx];
+  self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
+      .open = &bar_open_dialog_via_factory,
+      .bar_ptr = self,
+  };
+  widget_idx++;
+
+  self->widgets[widget_idx] = clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
+  self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
+      .open = &bar_open_dialog_via_factory,
+      .bar_ptr = self,
+  };
+  widget_idx++;
+
+  self->widgets[widget_idx] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
+      .open = &bar_open_dialog_via_factory,
+      .bar_ptr = self,
+  };
+  widget_idx++;
+
+  self->widgets[widget_idx] = battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
+      .open = &bar_open_dialog_via_factory,
+      .bar_ptr = self,
+  };
+  widget_idx++;
+
+  self->widgets[widget_idx] = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
+      .open = &bar_open_dialog_via_factory,
+      .bar_ptr = self,
+  };
+  widget_idx++;
+}
+
 void bar_refresh_font(bar_t* self) {
   if (self == NULL) {
     return;
@@ -145,66 +213,64 @@ void bar_refresh_font(bar_t* self) {
   if (font_size < 6) {
     font_size = 6;
   }
-  if (font_size != self->font_size) {
+
+  const bool font_name_changed =
+      (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->theme_font) != 0);
+
+  if (font_size != self->font_size || font_name_changed) {
     self->font_size = font_size;
+    bar_recreate_text_and_widgets(self);
+  }
+}
 
-    // Create/recreate bar text renderer.
-    text_renderer_destroy(self->txt);
-    self->txt = text_renderer_create(self->cfg->theme_font, self->font_size);
-    if (self->txt == NULL) {
-      LOG_WARN("failed to create text renderer");
-      return;
-    }
+// (Re)create the rounded focus indicator icons from the current bar height.
+static void bar_refresh_focus_icons(bar_t* self) {
+  icon_destroy(self->focus_left_icon);
+  icon_destroy(self->focus_right_icon);
 
-    // Create/recreate menu text renderer.
-    int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
-    text_renderer_destroy(self->menu_txt);
-    self->menu_txt = text_renderer_create(self->cfg->theme_font, menu_font_size);
+  int h = (self->unscaled_height * FOCUS_HEIGHT_PERC + 50) / 100;
+  int w = (h + 1) >> 1;
+  float r = (float)w;
+  self->focus_left_icon = make_disc_icon(w, h, w, h / 2, r);
+  self->focus_right_icon = make_disc_icon(w, h, -1, h / 2, r);
+}
 
-    // Recreate the widgets (they need the correct text renderer instance).
+bool bar_reconfigure(bar_t* self) {
+  if (self == NULL) {
+    return false;
+  }
+
+  // Close any transient UI (its widgets are about to be refreshed/recreated).
+  bar_close_menu(self);
+  bar_close_dialog(self);
+
+  // A changed bar height affects the focus indicator icons.
+  const bool height_changed = (self->unscaled_height != self->cfg->theme_height);
+  if (height_changed) {
+    self->unscaled_height = self->cfg->theme_height;
+    bar_refresh_focus_icons(self);
+  }
+
+  // A changed font requires new text renderers, which in turn requires recreating the widgets (they
+  // reference the text renderer). Otherwise, let the widgets refresh their own config-derived
+  // state.
+  const bool font_name_changed =
+      (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->theme_font) != 0);
+  if (font_name_changed) {
+    bar_refresh_font(self);
+  } else {
     for (int k = 0; k < NUM_WIDGETS; ++k) {
       widget_t* widget = self->widgets[k];
-      if (widget != NULL) {
-        widget->destroy(widget);
+      if (widget != NULL && widget->reconfigure != NULL) {
+        widget->reconfigure(widget);
       }
     }
-    int widget_idx = 0;
-    self->widgets[widget_idx] = launch_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_LEFT);
-    self->launch_widget = self->widgets[widget_idx];
-    self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
-        .open = &bar_open_dialog_via_factory,
-        .bar_ptr = self,
-    };
-    widget_idx++;
-
-    self->widgets[widget_idx] = clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
-    self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
-        .open = &bar_open_dialog_via_factory,
-        .bar_ptr = self,
-    };
-    widget_idx++;
-
-    self->widgets[widget_idx] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-    self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
-        .open = &bar_open_dialog_via_factory,
-        .bar_ptr = self,
-    };
-    widget_idx++;
-
-    self->widgets[widget_idx] = battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-    self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
-        .open = &bar_open_dialog_via_factory,
-        .bar_ptr = self,
-    };
-    widget_idx++;
-
-    self->widgets[widget_idx] = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-    self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
-        .open = &bar_open_dialog_via_factory,
-        .bar_ptr = self,
-    };
-    widget_idx++;
   }
+
+  // Make sure the new theme is applied even if the dimensions have not changed.
+  self->force_redraw = true;
+
+  return height_changed;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -235,16 +301,12 @@ bar_t* bar_create(const config_t* cfg,
       .width = -1,
       .height = -1,
       .font_size = -1,
+      .font_name = NULL,
+      .force_redraw = false,
   };
 
   // Create the widget focus icons (rounded edges).
-  {
-    int h = (cfg->theme_height * FOCUS_HEIGHT_PERC + 50) / 100;
-    int w = (h + 1) >> 1;
-    float r = (float)w;
-    self->focus_left_icon = make_disc_icon(w, h, w, h / 2, r);
-    self->focus_right_icon = make_disc_icon(w, h, -1, h / 2, r);
-  }
+  bar_refresh_focus_icons(self);
 
   return self;
 
@@ -273,6 +335,7 @@ void bar_destroy(bar_t* self) {
   text_renderer_destroy(self->menu_txt);
   icon_destroy(self->focus_left_icon);
   icon_destroy(self->focus_right_icon);
+  free(self->font_name);
   free(self);
 }
 
@@ -328,6 +391,12 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
   if (self->got_mouse_event) {
     need_redraw = true;
     self->got_mouse_event = false;
+  }
+
+  // If the configuration changed we may need to redraw (e.g. new theme colors).
+  if (self->force_redraw) {
+    need_redraw = true;
+    self->force_redraw = false;
   }
 
   return need_redraw;

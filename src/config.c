@@ -21,12 +21,16 @@
 
 #include "ini.h"
 
+#include <errno.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #define LOG_MODULE "config"
 #define LOG_ENABLE_DBG 0
@@ -149,11 +153,8 @@ static const char* find_system_config_file(void) {
   return NULL;
 }
 
-static const char* find_user_config_file(const char* requested_filename) {
-  const char* filename = requested_filename;
-  if (filename != NULL && file_exists(filename)) {
-    return filename;
-  }
+static const char* find_user_config_file(void) {
+  const char* filename = NULL;
   const char* dir_path = getenv("XDG_CONFIG_HOME");
   if (dir_path != NULL) {
     filename = concat_paths(dir_path, "/minibar/minibar.ini");
@@ -295,37 +296,94 @@ static bool load_config_file(config_t* self, const char* filename) {
   return true;
 }
 
-//-------------------------------------------------------------------------------------------------
-// Public API.
-//-------------------------------------------------------------------------------------------------
-
-config_t* config_load(const char* config_filename) {
-  // Create the config object.
-  config_t* self = (config_t*)malloc(sizeof(config_t));
-  if (self == NULL) {
-    return NULL;
+static void unwatch_config_file(config_t* self) {
+  if (self->watch.fd != -1) {
+    if (self->watch.wd != -1) {
+      inotify_rm_watch(self->watch.fd, self->watch.wd);
+      self->watch.wd = -1;
+    }
+    close(self->watch.fd);
+    self->watch.fd = -1;
   }
-  *self = (config_t){
-      .theme_font = strdup(DEFAULT_THEME_FONT),
-      .theme_height = DEFAULT_THEME_HEIGHT,
-      .theme_color_bg1 = DEFAULT_THEME_COLOR_BG1,
-      .theme_color_bg2 = DEFAULT_THEME_COLOR_BG2,
-      .theme_color_fg = DEFAULT_THEME_COLOR_FG,
-      .theme_color_focus = DEFAULT_THEME_COLOR_FOCUS,
-      .menu_color_bg1 = DEFAULT_MENU_COLOR_BG1,
-      .menu_color_bg2 = DEFAULT_MENU_COLOR_BG2,
-      .menu_color_fg = DEFAULT_MENU_COLOR_FG,
-      .menu_color_focus = DEFAULT_MENU_COLOR_FOCUS,
-      .clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT),
-      .battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING,
-      .battery_color_low = DEFAULT_BATTERY_COLOR_LOW,
-      .battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT,
-      .network_color_none = DEFAULT_NETWORK_COLOR_NONE,
-      .network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET,
-      .network_show_ssid = DEFAULT_NETWORK_SHOW_SSID,
-      .network_tool = strdup(DEFAULT_NETWORK_TOOL),
-      .launch_menu = strdup(DEFAULT_LAUNCH_MENU),
-  };
+  free(self->watch.filename);
+  self->watch.filename = NULL;
+}
+
+static void watch_config_file(config_t* self, const char* filename) {
+  // Get the parent directory path, which is what we want to place a watch on (e.g. in case an
+  // editor saves to the file by creating a new file and renaming it).
+  const char* slash = strrchr(filename, '/');
+  if (slash == NULL || slash == filename) {
+    return;
+  }
+  char* dir_path = strndup(filename, (size_t)(slash - filename));
+  if (dir_path == NULL) {
+    return;
+  }
+
+  // Make sure we don't leave a previous watch armed (e.g. when reloading the configuration).
+  unwatch_config_file(self);
+
+  // Set up an inotify watch on the directory. The watch is non-blocking so that it can be polled
+  // together with the other file descriptors in the main event loop.
+  self->watch.fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+  if (self->watch.fd == -1) {
+    LOG_ERRNO("failed to create inotify instance");
+    goto done;
+  }
+
+  const uint32_t mask =
+      IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF;
+  self->watch.wd = inotify_add_watch(self->watch.fd, dir_path, mask);
+  if (self->watch.wd == -1) {
+    LOG_ERRNO("failed to watch directory %s", dir_path);
+    close(self->watch.fd);
+    self->watch.fd = -1;
+    goto done;
+  }
+
+  // Remember the basename so that we can filter out events for other files in the directory.
+  self->watch.filename = strdup(slash + 1);
+  if (self->watch.filename == NULL) {
+    unwatch_config_file(self);
+    goto done;
+  }
+
+done:
+  free(dir_path);
+}
+
+static void free_config_strings(config_t* self) {
+  free((void*)self->theme_font);
+  free((void*)self->clock_date_fmt);
+  free((void*)self->network_tool);
+  free((void*)self->launch_menu);
+}
+
+static void load_config_inplace(config_t* self) {
+  free_config_strings(self);
+  unwatch_config_file(self);
+
+  // Set the default config.
+  self->theme_font = strdup(DEFAULT_THEME_FONT);
+  self->theme_height = DEFAULT_THEME_HEIGHT;
+  self->theme_color_bg1 = DEFAULT_THEME_COLOR_BG1;
+  self->theme_color_bg2 = DEFAULT_THEME_COLOR_BG2;
+  self->theme_color_fg = DEFAULT_THEME_COLOR_FG;
+  self->theme_color_focus = DEFAULT_THEME_COLOR_FOCUS;
+  self->menu_color_bg1 = DEFAULT_MENU_COLOR_BG1;
+  self->menu_color_bg2 = DEFAULT_MENU_COLOR_BG2;
+  self->menu_color_fg = DEFAULT_MENU_COLOR_FG;
+  self->menu_color_focus = DEFAULT_MENU_COLOR_FOCUS;
+  self->clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT);
+  self->battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING;
+  self->battery_color_low = DEFAULT_BATTERY_COLOR_LOW;
+  self->battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT;
+  self->network_color_none = DEFAULT_NETWORK_COLOR_NONE;
+  self->network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET;
+  self->network_show_ssid = DEFAULT_NETWORK_SHOW_SSID;
+  self->network_tool = strdup(DEFAULT_NETWORK_TOOL);
+  self->launch_menu = strdup(DEFAULT_LAUNCH_MENU);
 
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
   const char* system_config = find_system_config_file();
@@ -334,10 +392,31 @@ config_t* config_load(const char* config_filename) {
   }
 
   // Load the user config file (replaces system config values).
-  const char* user_config = find_user_config_file(config_filename);
+  const char* user_config = find_user_config_file();
   if (user_config != NULL) {
     load_config_file(self, user_config);
+    watch_config_file(self, user_config);
   }
+}
+
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
+config_t* config_load(void) {
+  // Create the config object.
+  config_t* self = (config_t*)malloc(sizeof(config_t));
+  if (self == NULL) {
+    return NULL;
+  }
+
+  // Clear the config.
+  *self = (config_t){0};
+  self->watch.fd = -1;
+  self->watch.wd = -1;
+  self->watch.filename = NULL;
+
+  load_config_inplace(self);
 
   return self;
 }
@@ -346,9 +425,58 @@ void config_destroy(config_t* self) {
   if (self == NULL) {
     return;
   }
-  free((void*)self->theme_font);
-  free((void*)self->clock_date_fmt);
-  free((void*)self->network_tool);
-  free((void*)self->launch_menu);
+  unwatch_config_file(self);
+  free_config_strings(self);
   free(self);
+}
+
+bool config_watch_triggered(config_t* self) {
+  if (self == NULL || self->watch.fd == -1 || self->watch.filename == NULL) {
+    return false;
+  }
+
+  bool triggered = false;
+  union {
+    struct inotify_event ev;
+    char buf[sizeof(struct inotify_event) + NAME_MAX + 1];
+  } event_buf;
+
+  while (true) {
+    const ssize_t len = read(self->watch.fd, event_buf.buf, sizeof(event_buf.buf));
+    if (len == -1) {
+      if (errno == EINTR) {
+        continue;
+      }
+      if (errno != EAGAIN) {
+        LOG_ERRNO("failed to read inotify events");
+      }
+      break;
+    }
+    if (len == 0) {
+      break;
+    }
+
+    for (const char* ptr = event_buf.buf; ptr < event_buf.buf + len;) {
+      const struct inotify_event* ev = (const struct inotify_event*)ptr;
+
+      // Events affecting the watched directory itself (e.g. it was removed or moved away) are
+      // always relevant. Events for other files in the directory are filtered out.
+      if ((ev->mask & (IN_DELETE_SELF | IN_MOVE_SELF)) != 0 ||
+          (ev->len > 0 && strcmp(ev->name, self->watch.filename) == 0)) {
+        triggered = true;
+      }
+
+      ptr += sizeof(struct inotify_event) + ev->len;
+    }
+  }
+
+  return triggered;
+}
+
+void config_reload(config_t* self) {
+  if (self == NULL) {
+    return;
+  }
+
+  load_config_inplace(self);
 }

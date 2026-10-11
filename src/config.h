@@ -46,15 +46,30 @@ typedef struct {
   bool network_show_ssid;              ///< Show WiFi SSID ("network.show_ssid").
   const char* network_tool;            ///< Network config tool command ("network.tool").
   const char* launch_menu;             ///< Launch menu definition ("launch.menu").
+
+  struct {
+    int fd;          ///< inotify event queue file descriptor for the user config dir.
+    int wd;          ///< inotify watch descriptor for the user config dir.
+    char* filename;  ///< Basename of the user config file (for event filtering).
+  } watch;
 } config_t;
 
 /// @brief Load configuration from a file.
-/// @param config_filename Path to the INI configuration file.
 /// @returns A pointer to the loaded configuration, or NULL on failure.
-config_t* config_load(const char* config_filename);
+config_t* config_load(void);
 
 /// @brief Destroy a configuration object and frees all associated resources.
 /// @param self The configuration to destroy.
 void config_destroy(config_t* self);
+
+/// @brief Check for pending inotify events on the watched config directory.
+/// @param self The configuration to inspect.
+/// @returns true if an event affecting the user config file was observed. The event queue is
+/// drained.
+bool config_watch_triggered(config_t* self);
+
+/// @brief Reload the configuration in-place.
+/// @param self The configuration to reload.
+void config_reload(config_t* self);
 
 #endif  // MINIBAR_CONFIG_H_

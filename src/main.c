@@ -1156,6 +1156,31 @@ static const struct wl_registry_listener registry_listener = {
     .global_remove = &handle_global_remove,
 };
 
+// Reconfigure a single output's bar after a configuration change, resizing the layer surface if the
+// bar height changed.
+static void reconfigure_output(output_t* output) {
+  if (output == NULL || output->bar == NULL) {
+    return;
+  }
+
+  const bool height_changed = bar_reconfigure(output->bar);
+
+  if (height_changed && output->layer != NULL) {
+    const int bar_height = bar_unscaled_height(output->bar);
+    zwlr_layer_surface_v1_set_size(output->layer, 0, (uint32_t)bar_height);
+    zwlr_layer_surface_v1_set_exclusive_zone(output->layer, bar_height);
+    if (output->surf != NULL) {
+      wl_surface_commit(output->surf);
+    }
+  }
+}
+
+static void reconfigure_all_outputs(void) {
+  tll_foreach(s_outputs, it) {
+    reconfigure_output(&it->item);
+  }
+}
+
 // Open and focus the launch widget's menu on the primary output. Used to service the
 // "focus-launch" IPC command, e.g. from a compositor key binding.
 static void handle_focus_launch(void) {
@@ -1247,7 +1272,7 @@ int main(int argc, char* const* argv) {
     goto out;
   }
 
-  s_cfg = config_load(NULL);
+  s_cfg = config_load();
   if (s_cfg == NULL) {
     LOG_ERR("failed to load the application configuraiton");
     goto out;
@@ -1307,6 +1332,7 @@ int main(int argc, char* const* argv) {
         {.fd = wl_display_get_fd(s_display), .events = POLLIN},
         {.fd = sig_fd, .events = POLLIN},
         {.fd = ipc_fd, .events = POLLIN},
+        {.fd = s_cfg->watch.fd, .events = POLLIN},
     };
     int ret = poll(fds, sizeof(fds) / sizeof(fds[0]), -1);
 
@@ -1364,6 +1390,16 @@ int main(int argc, char* const* argv) {
         } else if (cmd[0] != '\0') {
           LOG_WARN("ignoring unknown session command: %s", cmd);
         }
+      }
+    }
+
+    if (fds[3].revents & POLLIN) {
+      if (config_watch_triggered(s_cfg)) {
+        LOG_INFO("user configuration modified: %s", s_cfg->watch.filename);
+
+        // Reload the config and reconfigure the bar(s).
+        config_reload(s_cfg);
+        reconfigure_all_outputs();
       }
     }
   }
