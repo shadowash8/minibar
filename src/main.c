@@ -1156,6 +1156,31 @@ static const struct wl_registry_listener registry_listener = {
     .global_remove = &handle_global_remove,
 };
 
+// Reconfigure a single output's bar after a configuration change, resizing the layer surface if the
+// bar height changed.
+static void reconfigure_output(output_t* output) {
+  if (output == NULL || output->bar == NULL) {
+    return;
+  }
+
+  const bool height_changed = bar_reconfigure(output->bar);
+
+  if (height_changed && output->layer != NULL) {
+    const int bar_height = bar_unscaled_height(output->bar);
+    zwlr_layer_surface_v1_set_size(output->layer, 0, (uint32_t)bar_height);
+    zwlr_layer_surface_v1_set_exclusive_zone(output->layer, bar_height);
+    if (output->surf != NULL) {
+      wl_surface_commit(output->surf);
+    }
+  }
+}
+
+static void reconfigure_all_outputs(void) {
+  tll_foreach(s_outputs, it) {
+    reconfigure_output(&it->item);
+  }
+}
+
 // Open and focus the launch widget's menu on the primary output. Used to service the
 // "focus-launch" IPC command, e.g. from a compositor key binding.
 static void handle_focus_launch(void) {
@@ -1374,7 +1399,7 @@ int main(int argc, char* const* argv) {
 
         // Reload the config and reconfigure the bar(s).
         config_reload(s_cfg);
-        // TODO(m): Rreconfigure the bar(s).
+        reconfigure_all_outputs();
       }
     }
   }

@@ -58,6 +58,14 @@ typedef struct bar_s bar_t;
 /// @param self The bar instance.
 void bar_refresh_font(bar_t* self);
 
+/// @brief Reconfigure the bar after the application configuration has changed.
+///
+/// Closes any open menu/dialog and applies the new configuration (theme height, font, colors and
+/// widget-specific settings).
+/// @param self The bar instance.
+/// @returns true if the bar height changed and the layer surface needs to be resized.
+bool bar_reconfigure(bar_t* self);
+
 /// @brief Create a new bar instance from the given configuration.
 /// @param cfg Application configuration.
 /// @param compositor The Wayland compositor global.

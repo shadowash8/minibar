@@ -61,6 +61,14 @@ struct widget_s {
   /// is destroyed).
   const menu_items_t* (*get_menu_items)(widget_t* self);
 
+  /// @brief Refresh configuration-derived state (optional, NULL if not implemented).
+  ///
+  /// Called by the bar when the application configuration has changed. Widgets that cache values
+  /// derived from the configuration (e.g. parsed menu items or resolved commands) must refresh
+  /// them here.
+  /// @param self Widget instance.
+  void (*reconfigure)(widget_t* self);
+
   /// @brief Handle a click on the widget (optional, NULL if not implemented).
   /// @param self Widget instance.
   void (*on_click)(widget_t* self);

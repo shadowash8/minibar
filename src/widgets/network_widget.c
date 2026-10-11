@@ -1215,6 +1215,19 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   return true;
 }
 
+static void network_widget_reconfigure(widget_t* base) {
+  network_widget_t* self = (network_widget_t*)base;
+  if (self == NULL) {
+    return;
+  }
+
+  // Re-resolve the configured network tool and invalidate the cached menu.
+  free(self->click_tool);
+  self->click_tool = resolve_click_tool(self->base.cfg);
+  menu_items_destroy(self->menu_items);
+  self->menu_items = NULL;
+}
+
 static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
   network_widget_t* self = (network_widget_t*)base;
   if (self == NULL || self->click_tool == NULL) {
@@ -1250,6 +1263,7 @@ widget_t* network_widget_create(const config_t* cfg,
                                  .update = network_widget_update,
                                  .draw = network_widget_draw,
                                  .get_menu_items = network_widget_get_menu_items,
+                                 .reconfigure = network_widget_reconfigure,
                                  .cfg = cfg,
                                  .txt = txt,
                                  .cluster = cluster,
