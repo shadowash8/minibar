@@ -67,6 +67,22 @@ static float sdf_line(int x, int y, float x1, float y1, float x2, float y2) {
   return sqrtf(rx * rx + ry * ry);
 }
 
+static float sdf_disc(int x, int y, float cx, float cy, float r) {
+  const float dx = (float)x - cx;
+  const float dy = (float)y - cy;
+  return sqrtf(dx * dx + dy * dy) - r;
+}
+
+static float sdf_capsule_h(int x, int y, float x1, float x2, float cy, float r) {
+  // Signed distance to a horizontal capsule (a line segment with rounded ends). Negative inside.
+  const float px = (float)x;
+  const float py = (float)y;
+  const float cx = fminf(fmaxf(px, x1), x2);
+  const float dx = px - cx;
+  const float dy = py - cy;
+  return sqrtf(dx * dx + dy * dy) - r;
+}
+
 static float sdf_arc90(int x, int y, int cx, int cy, float arc_r) {
   // The arc center is in (cx, cy).
   const int dx = iabs(x - cx);
@@ -93,7 +109,7 @@ static float sdf_arc180(int x, int y, float cx, float cy, float arc_r) {
 
   if (dy >= 0.0F) {
     // Distance to the circle.
-    const float r = sqrtf((float)(dx * dx + dy * dy));
+    const float r = sqrtf(dx * dx + dy * dy);
     return fabsf(r - arc_r);
   }
 
@@ -366,6 +382,48 @@ icon_t* make_m_icon(int width, int height) {
       // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
       // different icon size.
       const float c = clamp((thickness + 0.5F) - d);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
+
+icon_t* make_onoff_icon(int width, int height, bool on) {
+  // Create the icon object.
+  icon_t* icon = icon_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size.
+  const float cy = 0.5F * (float)height;
+  const float bar_r = 0.35F * (float)height;  // Radius (half height) of the track.
+  const float btn_r = 0.8F * bar_r;           // The button is slightly smaller than the track.
+  float bar_x1 = bar_r;
+  float bar_x2 = (float)width - bar_r;
+  if (bar_x2 < bar_x1) {
+    bar_x1 = bar_x2 = 0.5F * (float)width;
+  }
+
+  // The button is positioned to the left (off) or to the right (on).
+  const float btn_cx = on ? bar_x2 : bar_x1;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // The background track (semi-grey) and the button (full-bright).
+      const float d_bar = sdf_capsule_h(x, y, bar_x1, bar_x2, cy, bar_r);
+      const float d_btn = sdf_disc(x, y, btn_cx, cy, btn_r);
+
+      // Convert the distance to a gray scale value.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      const float c_bright = clamp(0.5F - d_btn);
+      const float c_dim = clamp(0.5F - d_bar);
+      const float c = clamp(c_bright + 0.4F * c_dim);
 
       *dst++ = (uint8_t)(255.0F * c);
     }
