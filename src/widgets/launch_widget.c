@@ -322,6 +322,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   }
 
   bool found_alternative = false;
+  bool has_pending_separator = false;
   const char* menu_str = self->base.cfg->launch_menu;
   while (*menu_str != 0) {
     // Is this an alternative among several alternatives?
@@ -367,9 +368,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
 
     // Is this a separator?
     if (menu_item_spec[0] == '-' && menu_item_spec[1] == 0) {
-      char* caption = strdup("-");
-      application_t app = {.exec = NULL, .caption = caption};
-      self->apps[self->app_count++] = app;
+      has_pending_separator = true;
       found_alternative = true;
       continue;
     }
@@ -451,6 +450,15 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     char* clean_exec = strip_exec_field_codes(exec);
     free(exec);
     if (clean_exec != NULL && name != NULL) {
+      // If we have a pending separator, now is the time to insert it.
+      if (has_pending_separator) {
+        char* caption = strdup("-");
+        application_t app = {.exec = NULL, .caption = caption};
+        self->apps[self->app_count++] = app;
+        has_pending_separator = false;
+      }
+
+      // Append the actual app.
       application_t app = {.exec = clean_exec, .caption = name};
       self->apps[self->app_count++] = app;
       found_alternative = true;
@@ -460,6 +468,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     }
   }
 
+  // Create the menu.
   if (self->app_count > 0) {
     self->menu_items = menu_items_create(self->app_count);
     for (int k = 0; k < self->app_count; ++k) {
