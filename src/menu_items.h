@@ -20,6 +20,7 @@
 #ifndef MINIBAR_MENU_ITEMS_H_
 #define MINIBAR_MENU_ITEMS_H_
 
+#include <stdbool.h>
 #include <stddef.h>
 
 // Forward declaration (menu_action_t only uses widget_t*).
@@ -39,6 +40,7 @@ typedef struct {
   menu_action_t action;       ///< Callback invoked when the item is clicked.
   void* user_data;            ///< Opaque user data passed to action callback.
   menu_item_symbol_t symbol;  ///< Optional graphical symbol (to the right of the caption).
+  bool enabled;               ///< Whether the item is selectable (and drawn non-dimmed).
 } menu_item_t;
 
 typedef struct {
@@ -61,6 +63,12 @@ void menu_items_destroy(menu_items_t* self);
 /// @param self The menu items instance.
 void menu_items_clear(menu_items_t* self);
 
+/// @brief Set whether a menu item is enabled (selectable).
+/// @param self The menu items instance.
+/// @param index The index of the menu item.
+/// @param enabled Whether the menu item is enabled.
+void menu_items_set_enabled(menu_items_t* self, int index, bool enabled);
+
 /// @brief Append a menu item to a menu items instance.
 /// @param self The menu items instance.
 /// @param caption The menu item caption.
@@ -75,8 +83,11 @@ static inline void menu_items_append(menu_items_t* self,
   if (self == NULL || self->size >= self->capacity) {
     return;
   }
-  self->items[self->size] =
-      (menu_item_t){.caption = caption, .action = action, .user_data = user_data, .symbol = symbol};
+  self->items[self->size] = (menu_item_t){.caption = caption,
+                                          .action = action,
+                                          .user_data = user_data,
+                                          .symbol = symbol,
+                                          .enabled = true};
   self->size++;
 }
 

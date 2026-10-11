@@ -100,7 +100,7 @@ static int calc_menu_item_height(int font_size) {
 }
 
 static bool menu_item_is_selectable(const menu_item_t* item) {
-  return item->action != NULL && strcmp(item->caption, "-") != 0;
+  return item->enabled && item->action != NULL && strcmp(item->caption, "-") != 0;
 }
 
 // Return the symbol icon to render for a menu item, or NULL if it has no (usable) symbol.
@@ -289,13 +289,18 @@ static void menu_render(menu_t* self) {
         }
 
         if (strcmp(item->caption, "-") != 0) {
+          // Disabled items are drawn dimmed.
+          uint32_t item_color =
+              item->enabled ? self->cfg->menu_color_fg
+                            : gfx_mean_color(self->cfg->menu_color_fg, self->cfg->menu_color_bg2);
+
           // Draw the symbol (right-aligned), if any.
           int content_right = self->width - layout.pad_x;
           const icon_t* symbol = menu_item_symbol_icon(item, self->symbol_icons);
           if (symbol != NULL) {
             int symbol_x = content_right - symbol->width;
             int symbol_y = y + (layout.item_height - symbol->height) / 2;
-            gfx_draw_icon(buf->img, symbol_x, symbol_y, symbol, self->cfg->menu_color_fg);
+            gfx_draw_icon(buf->img, symbol_x, symbol_y, symbol, item_color);
             content_right = symbol_x - layout.symbol_gap;
           }
 
@@ -308,7 +313,7 @@ static void menu_render(menu_t* self) {
                                     item->caption,
                                     caption_x,
                                     text_y_base + y,
-                                    self->cfg->menu_color_fg,
+                                    item_color,
                                     anchor,
                                     NULL,
                                     NULL);
