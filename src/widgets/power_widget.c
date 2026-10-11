@@ -471,11 +471,12 @@ static const menu_items_t* power_widget_get_menu_items(widget_t* base) {
 
   // Create the menu items on first call (cached for subsequent calls).
   self->menu_items = menu_items_create(5);
-  menu_items_append(self->menu_items, _("Suspend"), power_widget_action_suspend, NULL);
-  menu_items_append(self->menu_items, _("Restart..."), power_widget_action_restart, NULL);
-  menu_items_append(self->menu_items, _("Power Off..."), power_widget_action_poweroff, NULL);
-  menu_items_append(self->menu_items, "-", NULL, NULL);
-  menu_items_append(self->menu_items, _("Log Out..."), power_widget_action_logout, NULL);
+  menu_items_append(self->menu_items, _("Suspend"), power_widget_action_suspend, NULL, MIS_NONE);
+  menu_items_append(self->menu_items, _("Restart..."), power_widget_action_restart, NULL, MIS_NONE);
+  menu_items_append(
+      self->menu_items, _("Power Off..."), power_widget_action_poweroff, NULL, MIS_NONE);
+  menu_items_append(self->menu_items, "-", NULL, NULL, MIS_NONE);
+  menu_items_append(self->menu_items, _("Log Out..."), power_widget_action_logout, NULL, MIS_NONE);
 
   return self->menu_items;
 }

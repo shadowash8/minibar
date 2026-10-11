@@ -442,6 +442,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     }
 
     if (exec == NULL || !exec_exists_on_path(exec)) {
+      free(exec);
       free(name);
       continue;
     }
@@ -474,7 +475,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     for (int k = 0; k < self->app_count; ++k) {
       application_t* app = &self->apps[k];
       menu_action_t action = (app->exec != NULL) ? launch_widget_action_launch : NULL;
-      menu_items_append(self->menu_items, app->caption, action, app);
+      menu_items_append(self->menu_items, app->caption, action, app, MIS_NONE);
     }
   }
 

@@ -57,3 +57,10 @@ void menu_items_clear(menu_items_t* self) {
   }
   self->size = 0;
 }
+
+void menu_items_set_enabled(menu_items_t* self, int index, bool enabled) {
+  if (self == NULL || index < 0 || index >= self->size) {
+    return;
+  }
+  self->items[index].enabled = enabled;
+}

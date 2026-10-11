@@ -62,6 +62,7 @@ struct bar_s {
 
   icon_t* focus_left_icon;
   icon_t* focus_right_icon;
+  icon_t* menu_symbol_icons[MIS_COUNT];  // Indexed by menu_item_symbol_t (MIS_NONE unused).
   bool focused;
   int mouse_x;
   int mouse_y;
@@ -91,6 +92,9 @@ struct bar_s {
 
 // Font size for menus (% of the bar height).
 #define MENU_FONT_SIZE_PERC 50
+
+// Menu symbol width (% of the symbol height).
+#define MENU_SYMBOL_ASPECT_PERC 180
 
 //-------------------------------------------------------------------------------------------------
 // Dialog factory (called by widgets through dialog_factory_t).
@@ -137,6 +141,24 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
 //-------------------------------------------------------------------------------------------------
 // Private functions.
 //-------------------------------------------------------------------------------------------------
+
+// (Re)create the menu item symbol icons from the current menu font size.
+static void bar_refresh_menu_symbol_icons(bar_t* self) {
+  for (int i = 0; i < MIS_COUNT; ++i) {
+    icon_destroy(self->menu_symbol_icons[i]);
+    self->menu_symbol_icons[i] = NULL;
+  }
+
+  const int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
+  if (menu_font_size < 1) {
+    return;
+  }
+
+  const int h = menu_font_size;
+  const int w = (menu_font_size * MENU_SYMBOL_ASPECT_PERC + 50) / 100;
+  self->menu_symbol_icons[MIS_ON] = make_onoff_icon(w, h, true);
+  self->menu_symbol_icons[MIS_OFF] = make_onoff_icon(w, h, false);
+}
 
 // Recreate the text renderers and the widgets from the current configuration. Assumes
 // self->font_size has already been set.
@@ -201,6 +223,9 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
       .bar_ptr = self,
   };
   widget_idx++;
+
+  // Refresh the menu symbols (their size depends on the menu font size).
+  bar_refresh_menu_symbol_icons(self);
 }
 
 void bar_refresh_font(bar_t* self) {
@@ -335,6 +360,9 @@ void bar_destroy(bar_t* self) {
   text_renderer_destroy(self->menu_txt);
   icon_destroy(self->focus_left_icon);
   icon_destroy(self->focus_right_icon);
+  for (int i = 0; i < MIS_COUNT; ++i) {
+    icon_destroy(self->menu_symbol_icons[i]);
+  }
   free(self->font_name);
   free(self);
 }
@@ -504,7 +532,8 @@ void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int 
                            widget,
                            output_width,
                            self->menu_txt,
-                           self->cfg);
+                           self->cfg,
+                           (const icon_t* const*)self->menu_symbol_icons);
 }
 
 void bar_close_menu(bar_t* self) {

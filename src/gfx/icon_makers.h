@@ -60,4 +60,11 @@ icon_t* make_disc_icon(int width, int height, int cx, int cy, float r);
 /// @returns an icon (or NULL on failure).
 icon_t* make_m_icon(int width, int height);
 
+/// @brief Make an on/off toggle icon.
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @param on Set this to true if the toggle should be active.
+/// @returns an icon (or NULL on failure).
+icon_t* make_onoff_icon(int width, int height, bool on);
+
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_
