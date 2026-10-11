@@ -1,5 +1,5 @@
 # SOME DESCRIPTIVE TITLE.
-# Copyright (C) YEAR Marcus Geelnard
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
 # This file is distributed under the same license as the minibar package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-11 11:30+0200\n"
+"POT-Creation-Date: 2026-10-11 13:17+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -37,23 +37,19 @@ msgstr ""
 msgid "Restart..."
 msgstr ""
 
-#: src/widgets/power_widget.c:476
+#: src/widgets/power_widget.c:477
 msgid "Power Off..."
 msgstr ""
 
-#: src/widgets/power_widget.c:478
+#: src/widgets/power_widget.c:479
 msgid "Log Out..."
 msgstr ""
 
 #: src/widgets/network_widget.c:1370
-msgid "WiFi: On"
+msgid "WiFi"
 msgstr ""
 
-#: src/widgets/network_widget.c:1370
-msgid "WiFi: Off"
-msgstr ""
-
-#: src/widgets/network_widget.c:1380
+#: src/widgets/network_widget.c:1381
 msgid "Network Settings..."
 msgstr ""
 

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-11 11:30+0200\n"
+"POT-Creation-Date: 2026-10-11 13:17+0200\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Hindi\n"
@@ -35,23 +35,19 @@ msgstr "निलंबित करें"
 msgid "Restart..."
 msgstr "पुनर्प्रारंभ करें..."
 
-#: src/widgets/power_widget.c:476
+#: src/widgets/power_widget.c:477
 msgid "Power Off..."
 msgstr "बंद करें..."
 
-#: src/widgets/power_widget.c:478
+#: src/widgets/power_widget.c:479
 msgid "Log Out..."
 msgstr "लॉग आउट..."
 
 #: src/widgets/network_widget.c:1370
-msgid "WiFi: On"
-msgstr "वाई-फ़ाई: चालू"
+msgid "WiFi"
+msgstr "वाई-फ़ाई"
 
-#: src/widgets/network_widget.c:1370
-msgid "WiFi: Off"
-msgstr "वाई-फ़ाई: बंद"
-
-#: src/widgets/network_widget.c:1380
+#: src/widgets/network_widget.c:1381
 msgid "Network Settings..."
 msgstr "नेटवर्क सेटिंग्स..."
 

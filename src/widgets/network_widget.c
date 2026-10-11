@@ -1358,7 +1358,7 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
     return NULL;
   }
 
-  // (Re)build the menu items on each call so that the WiFi caption reflects the current state.
+  // (Re)build the menu items on each call so that the WiFi symbol reflects the current state.
   if (self->menu_items == NULL) {
     self->menu_items = menu_items_create(4);
   } else {
@@ -1367,10 +1367,10 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
 
   if (have_wifi) {
     menu_items_append(self->menu_items,
-                      self->status.wifi_enabled ? _("WiFi: On") : _("WiFi: Off"),
+                      _("WiFi"),
                       network_widget_action_toggle_wifi,
                       NULL,
-                      MIS_NONE);
+                      self->status.wifi_enabled ? MIS_ON : MIS_OFF);
     if (have_settings) {
       menu_items_append(self->menu_items, "-", NULL, NULL, MIS_NONE);
     }
