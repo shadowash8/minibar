@@ -125,6 +125,8 @@ typedef struct {
   bool wifi_conn;
   bool wifi_present;  // A WiFi device exists in NetworkManager.
   bool wifi_enabled;  // NetworkManager's global WirelessEnabled state.
+  bool lan_present;   // A wired (Ethernet) device exists in NetworkManager.
+  bool lan_enabled;   // Whether the wired device currently has an active connection.
 } network_status_t;
 
 typedef struct {
@@ -153,6 +155,8 @@ typedef struct {
   int num_wifi_networks;
   uint64_t last_wifi_scan_time;
   char wifi_dev_path[256];
+  char lan_dev_path[256];   // Object path of the wired (Ethernet) device.
+  char lan_conn_path[256];  // Last active connection path on the wired device.
 
   icon_t* icons[NUM_ICONS];
 
@@ -1148,6 +1152,39 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
     }
 
     if (dev_type == NM_DEVICE_TYPE_ETHERNET) {
+      status->lan_present = true;
+      snprintf(self->lan_dev_path, sizeof(self->lan_dev_path), "%s", dev_path);
+
+      // ActiveConnection: object path of the active connection, or "/" if none.
+      DBusMessage* ac_reply = get_property(conn,
+                                           "org.freedesktop.NetworkManager",
+                                           dev_path,
+                                           "org.freedesktop.NetworkManager.Device",
+                                           "ActiveConnection");
+      if (ac_reply) {
+        const char* ac_path = NULL;
+        if (extract_object_path_from_property(ac_reply, &ac_path) && ac_path && ac_path[0] &&
+            strcmp(ac_path, "/") != 0) {
+          status->lan_enabled = true;
+
+          // Resolve the settings connection path so that we can re-activate it later with
+          // ActivateConnection.
+          DBusMessage* conn_reply = get_property(conn,
+                                                 "org.freedesktop.NetworkManager",
+                                                 ac_path,
+                                                 "org.freedesktop.NetworkManager.Connection.Active",
+                                                 "Connection");
+          if (conn_reply) {
+            const char* c_path = NULL;
+            if (extract_object_path_from_property(conn_reply, &c_path) && c_path && c_path[0]) {
+              snprintf(self->lan_conn_path, sizeof(self->lan_conn_path), "%s", c_path);
+            }
+            dbus_message_unref(conn_reply);
+          }
+        }
+        dbus_message_unref(ac_reply);
+      }
+
       if (dev_state == NM_DEVICE_STATE_ACTIVATED) {
         status->lan_up = true;
         prop_reply = get_property(conn,
@@ -1647,6 +1684,45 @@ static void network_widget_action_toggle_wifi(widget_t* base, void* user_data) {
 #endif
 }
 
+/// @brief Whether the Wired on/off menu item is available.
+static bool network_widget_lan_available(const network_widget_t* self) {
+#ifdef HAS_DBUS
+  return self->conn != NULL && self->status.lan_present;
+#else
+  (void)self;
+  return false;
+#endif
+}
+
+/// @brief Menu action: toggle the wired (Ethernet) connection on/off (via NetworkManager).
+static void network_widget_action_toggle_lan(widget_t* base, void* user_data) {
+  (void)user_data;
+  network_widget_t* self = (network_widget_t*)base;
+  if (self == NULL) {
+    return;
+  }
+
+#ifdef HAS_DBUS
+  if (self->status.lan_enabled) {
+    // Connected: disconnect the device.
+    DBusMessage* msg = call_method(self->conn,
+                                   "org.freedesktop.NetworkManager",
+                                   self->lan_dev_path,
+                                   "org.freedesktop.NetworkManager.Device",
+                                   "Disconnect");
+    if (msg) {
+      dbus_message_unref(msg);
+    }
+  } else {
+    // Disconnected: re-activate a connection on the device. Prefer the last known profile,
+    // otherwise let NetworkManager pick the best connection for the device by passing "/"
+    // (NetworkManager picks the best connection to activate for the given path).
+    const char* conn_path = self->lan_conn_path[0] != 0 ? self->lan_conn_path : "/";
+    request_connection_activation(self->conn, conn_path, self->lan_dev_path, "/");
+  }
+#endif
+}
+
 /// @brief Menu action: connect to a WiFi network.
 ///
 /// Networks with a saved NM connection profile are activated with that profile (using its stored
@@ -1796,7 +1872,9 @@ static bool network_widget_update(widget_t* base) {
       status.wifi_up != self->status.wifi_up || status.lan_conn != self->status.lan_conn ||
       status.wifi_conn != self->status.wifi_conn ||
       status.wifi_present != self->status.wifi_present ||
-      status.wifi_enabled != self->status.wifi_enabled) {
+      status.lan_present != self->status.lan_present ||
+      status.wifi_enabled != self->status.wifi_enabled ||
+      status.lan_enabled != self->status.lan_enabled) {
     self->status = status;
     return true;
   }
@@ -1891,7 +1969,8 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   // Update the visual leftmost position of the widget.
   self->base.x1 = x_pos;
 
-  self->base.clickable = (self->click_tool != NULL) || network_widget_wifi_available(self);
+  self->base.clickable = (self->click_tool != NULL) || network_widget_wifi_available(self) ||
+                         network_widget_lan_available(self);
 
   return true;
 }
@@ -1917,7 +1996,8 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
 
   bool have_settings = (self->click_tool != NULL);
   bool have_wifi = network_widget_wifi_available(self);
-  if (!have_settings && !have_wifi) {
+  bool have_lan = network_widget_lan_available(self);
+  if (!have_settings && !have_wifi && !have_lan) {
     return NULL;
   }
 
@@ -1931,12 +2011,21 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
 
   // (Re)build the menu items on each call so that the WiFi symbol reflects the current state.
   if (self->menu_items == NULL) {
-    self->menu_items = menu_items_create(4 + MAX_WIFI_NETWORKS);
+    self->menu_items = menu_items_create(5 + MAX_WIFI_NETWORKS);
   } else {
     menu_items_clear(self->menu_items);
   }
 
   bool any = false;
+
+  if (have_lan) {
+    menu_items_append(self->menu_items,
+                      _("Wired"),
+                      network_widget_action_toggle_lan,
+                      NULL,
+                      self->status.lan_enabled ? MIS_ON : MIS_OFF);
+    any = true;
+  }
 
   if (have_wifi) {
     menu_items_append(self->menu_items,

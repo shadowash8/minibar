@@ -47,6 +47,10 @@ msgstr "Выйти..."
 msgid "WiFi"
 msgstr "Wi-Fi"
 
+#: src/widgets.network_widget.c:2004
+msgid "Wired"
+msgstr "Проводное"
+
 #: src/widgets/network_widget.c:1381
 msgid "Network Settings..."
 msgstr "Настройки сети..."

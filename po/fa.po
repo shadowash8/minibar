@@ -47,6 +47,10 @@ msgstr "خروج..."
 msgid "WiFi"
 msgstr "وای‌فای"
 
+#: src/widgets.network_widget.c:2004
+msgid "Wired"
+msgstr "کابلی"
+
 #: src/widgets/network_widget.c:1381
 msgid "Network Settings..."
 msgstr "تنظیمات شبکه..."

@@ -47,6 +47,10 @@ msgstr "لاگ آؤٹ..."
 msgid "WiFi"
 msgstr "وائی فائی"
 
+#: src/widgets.network_widget.c:2004
+msgid "Wired"
+msgstr "وائرڈ"
+
 #: src/widgets/network_widget.c:1381
 msgid "Network Settings..."
 msgstr "نیٹ ورک کی ترتیبات..."

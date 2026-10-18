@@ -47,6 +47,10 @@ msgstr "लॉग आउट..."
 msgid "WiFi"
 msgstr "वाई-फ़ाई"
 
+#: src/widgets.network_widget.c:2004
+msgid "Wired"
+msgstr "तारयुक्त"
+
 #: src/widgets/network_widget.c:1381
 msgid "Network Settings..."
 msgstr "नेटवर्क सेटिंग्स..."

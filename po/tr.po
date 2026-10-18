@@ -47,6 +47,10 @@ msgstr "Oturumu Kapat..."
 msgid "WiFi"
 msgstr "WiFi"
 
+#: src/widgets.network_widget.c:2004
+msgid "Wired"
+msgstr "Kablolu"
+
 #: src/widgets/network_widget.c:1381
 msgid "Network Settings..."
 msgstr "Ağ Ayarları..."

@@ -47,6 +47,10 @@ msgstr "ログアウト..."
 msgid "WiFi"
 msgstr "WiFi"
 
+#: src/widgets.network_widget.c:2004
+msgid "Wired"
+msgstr "有線"
+
 #: src/widgets/network_widget.c:1381
 msgid "Network Settings..."
 msgstr "ネットワーク設定..."

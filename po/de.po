@@ -47,6 +47,10 @@ msgstr "Abmelden..."
 msgid "WiFi"
 msgstr "WLAN"
 
+#: src/widgets.network_widget.c:2004
+msgid "Wired"
+msgstr "Verkabelt"
+
 #: src/widgets/network_widget.c:1381
 msgid "Network Settings..."
 msgstr "Netzwerkeinstellungen..."

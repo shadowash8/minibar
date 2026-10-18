@@ -47,6 +47,10 @@ msgstr "Encerrar sessão..."
 msgid "WiFi"
 msgstr "WiFi"
 
+#: src/widgets.network_widget.c:2004
+msgid "Wired"
+msgstr "Com fio"
+
 #: src/widgets/network_widget.c:1381
 msgid "Network Settings..."
 msgstr "Configurações de Rede..."
