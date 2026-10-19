@@ -399,7 +399,7 @@ icon_t* make_onoff_icon(int width, int height, bool on) {
 
   // Define shape parameters depending on the icon size.
   const float cy = 0.5F * (float)height;
-  const float bar_r = 0.35F * (float)height;  // Radius (half height) of the track.
+  const float bar_r = 0.45F * (float)height;  // Radius of the track.
   const float btn_r = 0.8F * bar_r;           // The button is slightly smaller than the track.
   float bar_x1 = bar_r;
   float bar_x2 = (float)width - bar_r;
