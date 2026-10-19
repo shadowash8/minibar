@@ -2049,7 +2049,7 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                         self->menu_entries[i].ssid,
                         enabled ? network_widget_action_connect_network : NULL,
                         &self->menu_entries[i],
-                        MIS_NONE);
+                        self->menu_entries[i].connected ? MIS_CHECK : MIS_NONE);
       menu_items_set_enabled(self->menu_items, self->menu_items->size - 1, enabled);
     }
     any = true;

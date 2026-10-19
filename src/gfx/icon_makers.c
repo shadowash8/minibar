@@ -431,3 +431,41 @@ icon_t* make_onoff_icon(int width, int height, bool on) {
 
   return icon;
 }
+
+icon_t* make_check_icon(int width, int height) {
+  // Create the icon object.
+  icon_t* icon = icon_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size. The check mark consists of two strokes that
+  // meet in a vertex (v1 = short stroke start, v2 = vertex, v3 = long stroke end).
+  const float v1_x = 0.15F * (float)width;
+  const float v1_y = 0.55F * (float)height;
+  const float v2_x = 0.4F * (float)width;
+  const float v2_y = 0.8F * (float)height;
+  const float v3_x = 0.85F * (float)width;
+  const float v3_y = 0.2F * (float)height;
+  const float thickness = 0.06F * (float)height;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts.
+      const float d_short = sdf_line(x, y, v1_x, v1_y, v2_x, v2_y);
+      const float d_long = sdf_line(x, y, v2_x, v2_y, v3_x, v3_y);
+      const float d = fminf(d_short, d_long);
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      const float c = clamp((thickness + 0.5F) - d);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
