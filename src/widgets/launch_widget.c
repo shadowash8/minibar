@@ -27,9 +27,10 @@
 #include <unistd.h>
 
 #include "../config.h"
+#include "../desktop_database.h"
+#include "../desktop_entry.h"
 #include "../gfx/gfx.h"
 #include "../gfx/icon_makers.h"
-#include "../ini.h"
 #include "../menu_items.h"
 #include "../sys_utils.h"
 
@@ -49,6 +50,7 @@ typedef struct {
   widget_t base;
   icon_t* icon;
   menu_items_t* menu_items;
+  desktop_database_t* db;
   application_t apps[MAX_APPS];
   int app_count;
 } launch_widget_t;
@@ -62,12 +64,6 @@ typedef struct {
 //-------------------------------------------------------------------------------------------------
 // Helpers.
 //-------------------------------------------------------------------------------------------------
-
-enum key_l10n_level_t {
-  KEY_L10N_NONE = 0,
-  KEY_L10N_SHORT = 1,
-  KEY_L10N_FULL = 2,
-};
 
 static bool str_ends_width(const char* str, const char* ending) {
   const size_t el = strlen(ending);
@@ -152,28 +148,29 @@ static bool exec_exists_on_path(const char* command) {
   return exec_exists;
 }
 
-// Find a .desktop file first in ~/.local/share/applications/ then in /usr/share/applications/.
-static char* find_desktop_file(const char* name) {
-  // Try ~/.local/share/applications/ first.
-  const char* home = getenv("HOME");
-  if (home != NULL) {
-    char path[4096];
-    int len = snprintf(path, sizeof(path), "%s/.local/share/applications/%s", home, name);
-    if (len > 0 && (size_t)len < sizeof(path) && access(path, F_OK) == 0) {
-      return strdup(path);
+// Check if a command exists on the PATH (first token of the command line).
+static bool command_exists_on_path(const char* command) {
+  if (command == NULL || command[0] == '\0') {
+    return false;
+  }
+  return exec_exists_on_path(command);
+}
+
+// Build a desktop entry ID from a configured .desktop filename (replace '/' with '-').
+static char* desktop_id_from_menu_spec(const char* spec) {
+  if (spec == NULL) {
+    return NULL;
+  }
+  char* id = strdup(spec);
+  if (id == NULL) {
+    return NULL;
+  }
+  for (char* c = id; *c != '\0'; ++c) {
+    if (*c == '/') {
+      *c = '-';
     }
   }
-
-  // Then try /usr/share/applications/.
-  {
-    char path[4096];
-    int len = snprintf(path, sizeof(path), "/usr/share/applications/%s", name);
-    if (len > 0 && (size_t)len < sizeof(path) && access(path, F_OK) == 0) {
-      return strdup(path);
-    }
-  }
-
-  return NULL;
+  return id;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -222,6 +219,9 @@ static void launch_widget_destroy(widget_t* base) {
   icon_destroy(self->icon);
   menu_items_destroy(self->menu_items);
   launch_widget_clear_apps(self);
+  if (self->db != NULL) {
+    desktop_database_destroy(self->db);
+  }
 
   free(self);
 
@@ -281,45 +281,13 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     return self->menu_items;
   }
 
-  // Parse locale from LANG env var.
-  // LANG format: "en_US.UTF-8" → full = "en_US", short = "en".
-  char locale_full[64] = "";
-  char locale_short[8] = "";
-  {
-    const char* lang = getenv("LANG");
-    if (lang != NULL && lang[0] != 0) {
-      const char* dot = strchr(lang, '.');
-      size_t len = dot ? (size_t)(dot - lang) : strlen(lang);
-      if (len > 0 && len < sizeof(locale_full)) {
-        memcpy(locale_full, lang, len);
-        locale_full[len] = 0;
-      }
-      const char* underscore = strchr(locale_full, '_');
-      if (underscore != NULL) {
-        size_t short_len = (size_t)(underscore - locale_full);
-        if (short_len > 0 && short_len < sizeof(locale_short)) {
-          memcpy(locale_short, locale_full, short_len);
-          locale_short[short_len] = 0;
-        }
-      }
-    }
+  if (self->db == NULL) {
+    return NULL;
   }
+
+  desktop_database_refresh(self->db);
 
   launch_widget_clear_apps(self);
-
-  // Pre-build localized key names.
-  char n_key_full[128];
-  char n_key_short[128];
-  if (locale_full[0] != 0) {
-    snprintf(n_key_full, sizeof(n_key_full), "Desktop Entry.Name[%s]", locale_full);
-  } else {
-    n_key_full[0] = 0;
-  }
-  if (locale_short[0] != 0) {
-    snprintf(n_key_short, sizeof(n_key_short), "Desktop Entry.Name[%s]", locale_short);
-  } else {
-    n_key_short[0] = 0;
-  }
 
   bool found_alternative = false;
   bool has_pending_separator = false;
@@ -377,57 +345,48 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     char* name = NULL;
 
     if (str_ends_width(menu_item_spec, ".desktop")) {
-      // Find and load the desktop file.
-      char* path = find_desktop_file(menu_item_spec);
-      if (path == NULL) {
+      // Look up the desktop entry in the database.
+      char* id = desktop_id_from_menu_spec(menu_item_spec);
+      if (id == NULL) {
         continue;
       }
-      ini_t* ini = ini_open(path);
-      free(path);
-      if (ini == NULL) {
+      desktop_entry_t* entry = desktop_database_find(self->db, id);
+      free(id);
+      if (entry == NULL) {
+        continue;
+      }
+      if (!entry->is_application || entry->hidden || entry->nodisplay) {
         continue;
       }
 
-      // Parse the desktop file.
-      enum key_l10n_level_t name_l10n_level = KEY_L10N_NONE;
-
-      while (ini_next(ini)) {
-        if (!ini_has_key_value(ini)) {
-          continue;
-        }
-
-        // Extract Exec.
-        if (ini_is_key(ini, "Desktop Entry.Exec")) {
-          free(exec);
-          exec = strdup(ini_as_str(ini));
-        }
-
-        // Extract Name - higher internationalization levels have priority.
-        if (name_l10n_level <= KEY_L10N_NONE && ini_is_key(ini, "Desktop Entry.Name")) {
-          free(name);
-          name = strdup(ini_as_str(ini));
-          name_l10n_level = KEY_L10N_NONE;
-        }
-        if (name_l10n_level <= KEY_L10N_SHORT && n_key_short[0] != 0 &&
-            ini_is_key(ini, n_key_short)) {
-          free(name);
-          name = strdup(ini_as_str(ini));
-          name_l10n_level = KEY_L10N_SHORT;
-        }
-        if (name_l10n_level <= KEY_L10N_FULL && n_key_full[0] != 0 && ini_is_key(ini, n_key_full)) {
-          free(name);
-          name = strdup(ini_as_str(ini));
-          name_l10n_level = KEY_L10N_FULL;
-        }
-      }
-
-      ini_close(ini);
-
-      if (name == NULL) {
+      if (entry->name != NULL && entry->name[0] != '\0') {
+        name = strdup(entry->name);
+      } else {
         // Fallback to the desktop file name without extension.
         const char* dot = strchr(menu_item_spec, '.');
         size_t stem_len = dot ? (size_t)(dot - menu_item_spec) : strlen(menu_item_spec);
         name = strndup(menu_item_spec, stem_len);
+      }
+
+      if (entry->exec == NULL || entry->exec[0] == '\0') {
+        free(name);
+        name = NULL;
+        continue;
+      }
+      exec = strdup(entry->exec);
+
+      bool exec_ok = false;
+      if (entry->try_exec != NULL && entry->try_exec[0] != '\0') {
+        exec_ok = command_exists_on_path(entry->try_exec);
+      } else {
+        exec_ok = command_exists_on_path(exec);
+      }
+      if (!exec_ok) {
+        free(exec);
+        free(name);
+        exec = NULL;
+        name = NULL;
+        continue;
       }
     } else {
       // The menu entry is a plain shell command (not a .desktop file).
@@ -439,10 +398,15 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
         exec = strdup(menu_item_spec);
         name = strdup(menu_item_spec);
       }
+
+      if (exec == NULL || !exec_exists_on_path(exec)) {
+        free(exec);
+        free(name);
+        continue;
+      }
     }
 
-    if (exec == NULL || !exec_exists_on_path(exec)) {
-      free(exec);
+    if (exec == NULL) {
       free(name);
       continue;
     }
@@ -450,12 +414,16 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     // Append the new app description.
     char* clean_exec = strip_exec_field_codes(exec);
     free(exec);
-    if (clean_exec != NULL && name != NULL) {
+    if (clean_exec != NULL && name != NULL && self->app_count < MAX_APPS) {
       // If we have a pending separator, now is the time to insert it.
       if (has_pending_separator) {
-        char* caption = strdup("-");
-        application_t app = {.exec = NULL, .caption = caption};
-        self->apps[self->app_count++] = app;
+        if (self->app_count < MAX_APPS) {
+          char* caption = strdup("-");
+          if (caption != NULL) {
+            application_t app = {.exec = NULL, .caption = caption};
+            self->apps[self->app_count++] = app;
+          }
+        }
         has_pending_separator = false;
       }
 
@@ -472,10 +440,12 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   // Create the menu.
   if (self->app_count > 0) {
     self->menu_items = menu_items_create(self->app_count);
-    for (int k = 0; k < self->app_count; ++k) {
-      application_t* app = &self->apps[k];
-      menu_action_t action = (app->exec != NULL) ? launch_widget_action_launch : NULL;
-      menu_items_append(self->menu_items, app->caption, action, app, MIS_NONE);
+    if (self->menu_items != NULL) {
+      for (int k = 0; k < self->app_count; ++k) {
+        application_t* app = &self->apps[k];
+        menu_action_t action = (app->exec != NULL) ? launch_widget_action_launch : NULL;
+        menu_items_append(self->menu_items, app->caption, action, app, MIS_NONE);
+      }
     }
   }
 
@@ -505,7 +475,15 @@ widget_t* launch_widget_create(const config_t* cfg,
               .txt = txt,
               .cluster = cluster,
           },
+      .icon = NULL,
+      .menu_items = NULL,
+      .db = desktop_database_create(),
+      .app_count = 0,
   };
+  if (self->db == NULL) {
+    free(self);
+    return NULL;
+  }
 
   LOG_INFO("launch widget created");
 
