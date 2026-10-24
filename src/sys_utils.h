@@ -22,6 +22,17 @@
 
 #include <stdbool.h>
 
+/// @brief Joins a directory and a file name into a path.
+///
+/// The result is always of the form "dir/name", with exactly one '/' between the two parts (a
+/// trailing '/' in |dir| results in "//", which is harmless to the file system APIs).
+///
+/// @param dir The directory part of the path.
+/// @param name The name to append.
+/// @returns a newly allocated path string that the caller must free, or NULL if either argument
+/// is NULL or on allocation failure.
+char* sys_join_path(const char* dir, const char* name);
+
 /// @brief Check if an executable exists on PATH.
 /// @param name The name (or path) of the executable.
 /// @returns true if the executable exists and is executable.

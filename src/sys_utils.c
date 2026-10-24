@@ -21,6 +21,7 @@
 
 #include <fcntl.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -34,6 +35,30 @@
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
+
+char* sys_join_path(const char* dir, const char* name) {
+  if (dir == NULL || name == NULL) {
+    return NULL;
+  }
+
+  // Allocate memory for the result path. 1 byte for '/', 1 byte for the terminating NUL.
+  const size_t dir_len = strlen(dir);
+  const size_t name_len = strlen(name);
+  const size_t path_size = dir_len + name_len + 2;
+  char* path = (char*)malloc(path_size);
+  if (path == NULL) {
+    return NULL;
+  }
+
+  // Construct the path.
+  const int written = snprintf(path, path_size, "%s/%s", dir, name);
+  if (written < 0 || (size_t)written >= path_size) {
+    free(path);
+    return NULL;
+  }
+
+  return path;
+}
 
 bool sys_find_on_path(const char* name) {
   if (name == NULL || name[0] == 0) {

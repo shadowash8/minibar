@@ -1,0 +1,61 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#ifndef MINIBAR_DESKTOP_ENTRY_H_
+#define MINIBAR_DESKTOP_ENTRY_H_
+
+#include <stdbool.h>
+
+/// @brief A loaded .desktop file.
+/// @note All strings are owned by the struct and NULL when the key was absent.
+/// @note The Name, GenericName, Comment and Keywords fields contain the best localized value for
+/// the current locale (LC_MESSAGES), falling back to the unlocalized value when no localized
+/// variant exists.
+typedef struct desktop_entry_s {
+  char* name;
+  char* generic_name;
+  char* comment;
+  char* exec;
+  char* icon;
+  char* try_exec;
+  char* keywords;       // Raw semicolon-separated list.
+  char* only_show_in;   // Raw semicolon-separated list.
+  char* not_show_in;    // Raw semicolon-separated list.
+  bool is_application;  ///< True if Type=Application.
+  bool hidden;
+  bool nodisplay;
+} desktop_entry_t;
+
+/// @brief Load a desktop entry from file.
+///
+/// Reads one .desktop file into a new desktop_entry_t. Keys outside of a [Desktop Entry] group
+/// and keys that are not listed above are ignored. An entry whose file contains no recognized
+/// keys is still returned (all of its string fields are then NULL).
+///
+/// @param path Path to the .desktop file. Must not be NULL.
+/// @returns a newly created desktop entry object that the caller must destroy with
+/// desktop_entry_destroy(), or NULL if @p path is NULL, does not refer to a regular file, or the
+/// file cannot be read.
+desktop_entry_t* load_desktop_file(const char* path);
+
+/// @brief Destroy a desktop entry.
+/// @param self The desktop entry object.
+void desktop_entry_destroy(desktop_entry_t* self);
+
+#endif  // MINIBAR_DESKTOP_ENTRY_H_

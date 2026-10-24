@@ -24,6 +24,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "string_utils.h"
+
 #define LOG_MODULE "ini"
 #define LOG_ENABLE_DBG 1
 #include "log.h"
@@ -48,29 +50,6 @@ struct ini_s {
 
 static size_t min_size_t(size_t a, size_t b) {
   return (a < b) ? a : b;
-}
-
-static bool is_whitespace(const char c) {
-  int ci = (unsigned char)c;
-  return (ci > 0) && (ci <= 32);
-}
-
-static char to_lower(const char c) {
-  int ci = (unsigned char)c;
-  if ((ci >= 'A') && (ci <= 'Z')) {
-    return (char)(ci - 'A' + 'a');
-  }
-  return c;
-}
-
-static bool str_equal_ignore_case(const char* a, const char* b) {
-  int k;
-  for (k = 0; a[k] != 0; ++k) {
-    if (to_lower(a[k]) != to_lower(b[k])) {
-      return false;
-    }
-  }
-  return b[k] == 0;
 }
 
 //-------------------------------------------------------------------------------------------------
