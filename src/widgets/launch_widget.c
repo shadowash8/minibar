@@ -33,6 +33,7 @@
 #include "../gfx/icon_makers.h"
 #include "../menu_items.h"
 #include "../sys_utils.h"
+#include "../time_utils.h"
 
 #define LOG_MODULE "launch_widget"
 #define LOG_ENABLE_DBG 0
@@ -51,6 +52,7 @@ typedef struct {
   icon_t* icon;
   menu_items_t* menu_items;
   desktop_database_t* db;
+  uint64_t last_db_refresh_time;
   application_t apps[MAX_APPS];
   int app_count;
 } launch_widget_t;
@@ -59,7 +61,8 @@ typedef struct {
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define ICON_HEIGHT_PERC 56  // Height of icons (% of bar height).
+#define ICON_HEIGHT_PERC 56           // Height of icons (% of bar height).
+#define DB_REFRESH_INTERVAL_MS 10000  // Minimum time between desktop DB refreshes (ms).
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -277,16 +280,28 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     return NULL;
   }
 
-  if (self->menu_items != NULL) {
+  // Can we use the cached menu? Even if we have a cached launch menu we refresh it (refresh the
+  // desktop database and re-build the menu) at regular intervals in order to catch changes in
+  // installed programs. Since this function is only called when the menu is visible, the menu will
+  // typically be refreshed when the menu is opened.
+  uint64_t now = time_now_ms();
+  if (self->menu_items != NULL && self->last_db_refresh_time > 0U &&
+      (now - self->last_db_refresh_time) < DB_REFRESH_INTERVAL_MS) {
     return self->menu_items;
   }
+  self->last_db_refresh_time = now;
 
+  LOG_DBG("refreshing the desktop entry DB");
+
+  // Refresh the database (might take a few ms as it scans all installed apps on the system).
   if (self->db == NULL) {
     return NULL;
   }
-
   desktop_database_refresh(self->db);
 
+  // Clear menu and apps.
+  menu_items_destroy(self->menu_items);
+  self->menu_items = NULL;
   launch_widget_clear_apps(self);
 
   bool found_alternative = false;
