@@ -396,6 +396,8 @@ static int worker_thread(void* arg) {
 
 #ifdef HAS_DBUS
 
+static const char* NM_BUS_NAME = "org.freedesktop.NetworkManager";
+
 static DBusConnection* connect_system_bus(void) {
   DBusError err;
   dbus_error_init(&err);
@@ -407,29 +409,46 @@ static DBusConnection* connect_system_bus(void) {
   return conn;
 }
 
-// Helper: call method and get reply message
-static DBusMessage* call_method(DBusConnection* conn,
-                                const char* bus_name,
-                                const char* obj_path,
-                                const char* iface,
-                                const char* method) {
-  DBusMessage* msg = dbus_message_new_method_call(bus_name, obj_path, iface, method);
+// Helper: call method with custom timeout and optional error logging
+static DBusMessage* nm_call_method_timeout(DBusConnection* conn,
+                                           const char* obj_path,
+                                           const char* iface,
+                                           const char* method,
+                                           int timeout_ms) {
+  DBusMessage* msg = dbus_message_new_method_call(NM_BUS_NAME, obj_path, iface, method);
   if (!msg) {
     return NULL;
   }
-  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, -1, NULL);
+  DBusError err;
+  dbus_error_init(&err);
+  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, timeout_ms, &err);
   dbus_message_unref(msg);
+  if (reply == NULL) {
+    if (dbus_error_is_set(&err)) {
+      LOG_ERR("D-Bus call %s.%s failed: %s", iface, method, err.message);
+    }
+    dbus_error_free(&err);
+    return NULL;
+  }
+  dbus_error_free(&err);
   return reply;
 }
 
+// Helper: call method and get reply message
+static DBusMessage* nm_call_method(DBusConnection* conn,
+                                   const char* obj_path,
+                                   const char* iface,
+                                   const char* method) {
+  return nm_call_method_timeout(conn, obj_path, iface, method, -1);
+}
+
 // Helper: get property via org.freedesktop.DBus.Properties.Get (returns reply msg)
-static DBusMessage* get_property(DBusConnection* conn,
-                                 const char* bus_name,
-                                 const char* obj_path,
-                                 const char* iface,
-                                 const char* prop) {
+static DBusMessage* nm_get_property(DBusConnection* conn,
+                                    const char* obj_path,
+                                    const char* iface,
+                                    const char* prop) {
   DBusMessage* msg =
-      dbus_message_new_method_call(bus_name, obj_path, "org.freedesktop.DBus.Properties", "Get");
+      dbus_message_new_method_call(NM_BUS_NAME, obj_path, "org.freedesktop.DBus.Properties", "Get");
   if (!msg) {
     return NULL;
   }
@@ -442,20 +461,29 @@ static DBusMessage* get_property(DBusConnection* conn,
     dbus_message_unref(msg);
     return NULL;
   }
-  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, -1, NULL);
+  DBusError err;
+  dbus_error_init(&err);
+  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, -1, &err);
   dbus_message_unref(msg);
+  if (reply == NULL) {
+    if (dbus_error_is_set(&err)) {
+      LOG_ERR("D-Bus Get %s.%s failed: %s", iface, prop, err.message);
+    }
+    dbus_error_free(&err);
+    return NULL;
+  }
+  dbus_error_free(&err);
   return reply;
 }
 
 // Helper: set a boolean property via org.freedesktop.DBus.Properties.Set.
-static bool set_boolean_property(DBusConnection* conn,
-                                 const char* bus_name,
+static bool nm_set_bool_property(DBusConnection* conn,
                                  const char* obj_path,
                                  const char* iface,
                                  const char* prop,
                                  bool value) {
   DBusMessage* msg =
-      dbus_message_new_method_call(bus_name, obj_path, "org.freedesktop.DBus.Properties", "Set");
+      dbus_message_new_method_call(NM_BUS_NAME, obj_path, "org.freedesktop.DBus.Properties", "Set");
   if (!msg) {
     return false;
   }
@@ -591,6 +619,84 @@ static bool extract_object_path_from_property(DBusMessage* reply, const char** o
     return true;
   }
   return false;
+}
+
+// Typed property getters (combine get_property + extract + unref)
+static bool nm_get_uint32_property(DBusConnection* conn,
+                                   const char* obj_path,
+                                   const char* iface,
+                                   const char* prop,
+                                   uint32_t* out) {
+  if (conn == NULL || out == NULL) {
+    return false;
+  }
+  DBusMessage* reply = nm_get_property(conn, obj_path, iface, prop);
+  if (reply == NULL) {
+    return false;
+  }
+  bool ok = extract_uint32_from_property(reply, out);
+  dbus_message_unref(reply);
+  return ok;
+}
+
+static bool nm_get_bool_property(DBusConnection* conn,
+                                 const char* obj_path,
+                                 const char* iface,
+                                 const char* prop,
+                                 bool* out) {
+  if (conn == NULL || out == NULL) {
+    return false;
+  }
+  DBusMessage* reply = nm_get_property(conn, obj_path, iface, prop);
+  if (reply == NULL) {
+    return false;
+  }
+  bool ok = extract_bool_from_property(reply, out);
+  dbus_message_unref(reply);
+  return ok;
+}
+
+static bool nm_get_object_path_property(DBusConnection* conn,
+                                        const char* obj_path,
+                                        const char* iface,
+                                        const char* prop,
+                                        char* out,
+                                        size_t outlen) {
+  if (conn == NULL || out == NULL || outlen == 0) {
+    return false;
+  }
+  out[0] = '\0';
+  DBusMessage* reply = nm_get_property(conn, obj_path, iface, prop);
+  if (reply == NULL) {
+    return false;
+  }
+  const char* path = NULL;
+  bool ok = extract_object_path_from_property(reply, &path);
+  if (ok && path != NULL && path[0] != '\0') {
+    snprintf(out, outlen, "%s", path);
+    ok = true;
+  } else {
+    ok = false;
+  }
+  dbus_message_unref(reply);
+  return ok;
+}
+
+static void nm_get_ssid_property(DBusConnection* conn,
+                                 const char* obj_path,
+                                 const char* iface,
+                                 const char* prop,
+                                 char ssid_str[MAX_SSID_STR_LEN]) {
+  ssid_str[0] = 0;
+  if (conn == NULL) {
+    return;
+  }
+  DBusMessage* reply = nm_get_property(conn, obj_path, iface, prop);
+  if (reply == NULL) {
+    return;
+  }
+  extract_ssid_from_property(reply, ssid_str);
+  dbus_message_unref(reply);
 }
 
 // Add an access point to the collection, de-duplicating by SSID (keeping the strongest signal).
@@ -744,7 +850,7 @@ static bool wifi_settings_extract_ssid(DBusMessage* reply, char ssid_str[MAX_SSI
 // Match saved NM connection profiles against the collected networks by SSID, filling in each
 // network's conn_path. Only wireless connection profiles are considered.
 static void get_wifi_profiles(DBusConnection* conn, wifi_network_t* aps, int n) {
-  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.NetworkManager",
+  DBusMessage* msg = dbus_message_new_method_call(NM_BUS_NAME,
                                                   "/org/freedesktop/NetworkManager/Settings",
                                                   "org.freedesktop.NetworkManager.Settings",
                                                   "ListConnections");
@@ -770,11 +876,8 @@ static void get_wifi_profiles(DBusConnection* conn, wifi_network_t* aps, int n) 
     const char* conn_path;
     dbus_message_iter_get_basic(&array, (void*)&conn_path);
 
-    DBusMessage* settings_reply = call_method(conn,
-                                              "org.freedesktop.NetworkManager",
-                                              conn_path,
-                                              "org.freedesktop.NetworkManager.Settings.Connection",
-                                              "GetSettings");
+    DBusMessage* settings_reply = nm_call_method(
+        conn, conn_path, "org.freedesktop.NetworkManager.Settings.Connection", "GetSettings");
     if (settings_reply != NULL) {
       char ssid[MAX_SSID_STR_LEN] = {0};
       if (wifi_settings_extract_ssid(settings_reply, ssid) && ssid[0] != 0) {
@@ -797,7 +900,7 @@ static bool request_connection_activation(DBusConnection* conn,
                                           const char* conn_path,
                                           const char* dev_path,
                                           const char* ap_path) {
-  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.NetworkManager",
+  DBusMessage* msg = dbus_message_new_method_call(NM_BUS_NAME,
                                                   "/org/freedesktop/NetworkManager",
                                                   "org.freedesktop.NetworkManager",
                                                   "ActivateConnection");
@@ -831,7 +934,7 @@ static bool request_connection_activation(DBusConnection* conn,
 static bool request_activate_open_network(DBusConnection* conn,
                                           const char* dev_path,
                                           const char* ap_path) {
-  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.NetworkManager",
+  DBusMessage* msg = dbus_message_new_method_call(NM_BUS_NAME,
                                                   "/org/freedesktop/NetworkManager",
                                                   "org.freedesktop.NetworkManager",
                                                   "AddAndActivateConnection2");
@@ -905,7 +1008,7 @@ static void get_wifi_networks_dbus(network_widget_t* self) {
   DBusError err;
   dbus_error_init(&err);
 
-  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.NetworkManager",
+  DBusMessage* msg = dbus_message_new_method_call(NM_BUS_NAME,
                                                   "/org/freedesktop/NetworkManager",
                                                   "org.freedesktop.NetworkManager",
                                                   "GetDevices");
@@ -937,30 +1040,21 @@ static void get_wifi_networks_dbus(network_widget_t* self) {
     dbus_message_iter_get_basic(&array, (void*)&dev_path);
 
     uint32_t dev_type = 0;
-    DBusMessage* prop = get_property(conn,
-                                     "org.freedesktop.NetworkManager",
-                                     dev_path,
-                                     "org.freedesktop.NetworkManager.Device",
-                                     "DeviceType");
-    if (prop != NULL) {
-      extract_uint32_from_property(prop, &dev_type);
-      dbus_message_unref(prop);
-    }
+    nm_get_uint32_property(
+        conn, dev_path, "org.freedesktop.NetworkManager.Device", "DeviceType", &dev_type);
 
     if (dev_type == NM_DEVICE_TYPE_WIFI) {
       snprintf(wifi_dev_path, sizeof(wifi_dev_path), "%s", dev_path);
 
-      DBusMessage* ap_reply = get_property(conn,
-                                           "org.freedesktop.NetworkManager",
-                                           dev_path,
-                                           "org.freedesktop.NetworkManager.Device.Wireless",
-                                           "ActiveAccessPoint");
-      if (ap_reply != NULL) {
-        const char* path = NULL;
-        if (extract_object_path_from_property(ap_reply, &path) && path != NULL) {
-          snprintf(active_ap_path, sizeof(active_ap_path), "%s", path);
-        }
-        dbus_message_unref(ap_reply);
+      char ap_path_buf[256] = "";
+      if (nm_get_object_path_property(conn,
+                                      dev_path,
+                                      "org.freedesktop.NetworkManager.Device.Wireless",
+                                      "ActiveAccessPoint",
+                                      ap_path_buf,
+                                      sizeof(ap_path_buf)) &&
+          ap_path_buf[0] != '\0' && strcmp(ap_path_buf, "/") != 0) {
+        snprintf(active_ap_path, sizeof(active_ap_path), "%s", ap_path_buf);
       }
       break;
     }
@@ -983,11 +1077,8 @@ static void get_wifi_networks_dbus(network_widget_t* self) {
   }
 
   // Collect all known access points.
-  DBusMessage* ap_list = call_method(conn,
-                                     "org.freedesktop.NetworkManager",
-                                     wifi_dev_path,
-                                     "org.freedesktop.NetworkManager.Device.Wireless",
-                                     "GetAllAccessPoints");
+  DBusMessage* ap_list = nm_call_method(
+      conn, wifi_dev_path, "org.freedesktop.NetworkManager.Device.Wireless", "GetAllAccessPoints");
   if (ap_list == NULL) {
     return;
   }
@@ -1010,59 +1101,23 @@ static void get_wifi_networks_dbus(network_widget_t* self) {
     uint32_t flags = 0;
     uint32_t wpa_flags = 0;
     uint32_t rsn_flags = 0;
+    uint32_t v = 0;
 
-    DBusMessage* ssid_reply = get_property(conn,
-                                           "org.freedesktop.NetworkManager",
-                                           ap_path,
-                                           "org.freedesktop.NetworkManager.AccessPoint",
-                                           "Ssid");
-    if (ssid_reply != NULL) {
-      extract_ssid_from_property(ssid_reply, ssid);
-      dbus_message_unref(ssid_reply);
-    }
+    nm_get_ssid_property(conn, ap_path, "org.freedesktop.NetworkManager.AccessPoint", "Ssid", ssid);
 
-    DBusMessage* str_reply = get_property(conn,
-                                          "org.freedesktop.NetworkManager",
-                                          ap_path,
-                                          "org.freedesktop.NetworkManager.AccessPoint",
-                                          "Strength");
-    if (str_reply != NULL) {
-      uint32_t v = 0;
-      if (extract_uint32_from_property(str_reply, &v)) {
-        strength = (int)v;
-      }
-      dbus_message_unref(str_reply);
+    if (nm_get_uint32_property(
+            conn, ap_path, "org.freedesktop.NetworkManager.AccessPoint", "Strength", &v)) {
+      strength = (int)v;
     }
 
     // Determine whether the AP is open (no password required): no legacy privacy (WEP) flag and no
     // WPA/RSN capabilities advertised.
-    DBusMessage* flags_reply = get_property(conn,
-                                            "org.freedesktop.NetworkManager",
-                                            ap_path,
-                                            "org.freedesktop.NetworkManager.AccessPoint",
-                                            "Flags");
-    if (flags_reply != NULL) {
-      extract_uint32_from_property(flags_reply, &flags);
-      dbus_message_unref(flags_reply);
-    }
-    DBusMessage* wpa_reply = get_property(conn,
-                                          "org.freedesktop.NetworkManager",
-                                          ap_path,
-                                          "org.freedesktop.NetworkManager.AccessPoint",
-                                          "WpaFlags");
-    if (wpa_reply != NULL) {
-      extract_uint32_from_property(wpa_reply, &wpa_flags);
-      dbus_message_unref(wpa_reply);
-    }
-    DBusMessage* rsn_reply = get_property(conn,
-                                          "org.freedesktop.NetworkManager",
-                                          ap_path,
-                                          "org.freedesktop.NetworkManager.AccessPoint",
-                                          "RsnFlags");
-    if (rsn_reply != NULL) {
-      extract_uint32_from_property(rsn_reply, &rsn_flags);
-      dbus_message_unref(rsn_reply);
-    }
+    nm_get_uint32_property(
+        conn, ap_path, "org.freedesktop.NetworkManager.AccessPoint", "Flags", &flags);
+    nm_get_uint32_property(
+        conn, ap_path, "org.freedesktop.NetworkManager.AccessPoint", "WpaFlags", &wpa_flags);
+    nm_get_uint32_property(
+        conn, ap_path, "org.freedesktop.NetworkManager.AccessPoint", "RsnFlags", &rsn_flags);
 
     bool open = ((flags & NM_802_11_AP_FLAGS_PRIVACY) == 0) && (wpa_flags == 0) && (rsn_flags == 0);
     bool connected = (active_ap_path[0] != 0) && (strcmp(ap_path, active_ap_path) == 0);
@@ -1094,7 +1149,7 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
   DBusError err;
   dbus_error_init(&err);
 
-  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.NetworkManager",
+  DBusMessage* msg = dbus_message_new_method_call(NM_BUS_NAME,
                                                   "/org/freedesktop/NetworkManager",
                                                   "org.freedesktop.NetworkManager",
                                                   "GetDevices");
@@ -1129,76 +1184,52 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
     // For each device, get "DeviceType" and "State" properties
     uint32_t dev_type = 0;
     uint32_t dev_state = 0;
-    DBusMessage* prop_reply;
 
-    prop_reply = get_property(conn,
-                              "org.freedesktop.NetworkManager",
-                              dev_path,
-                              "org.freedesktop.NetworkManager.Device",
-                              "DeviceType");
-    if (prop_reply) {
-      extract_uint32_from_property(prop_reply, &dev_type);
-      dbus_message_unref(prop_reply);
-    }
-
-    prop_reply = get_property(conn,
-                              "org.freedesktop.NetworkManager",
-                              dev_path,
-                              "org.freedesktop.NetworkManager.Device",
-                              "State");
-    if (prop_reply) {
-      extract_uint32_from_property(prop_reply, &dev_state);
-      dbus_message_unref(prop_reply);
-    }
+    nm_get_uint32_property(
+        conn, dev_path, "org.freedesktop.NetworkManager.Device", "DeviceType", &dev_type);
+    nm_get_uint32_property(
+        conn, dev_path, "org.freedesktop.NetworkManager.Device", "State", &dev_state);
 
     if (dev_type == NM_DEVICE_TYPE_ETHERNET) {
       status->lan_present = true;
       snprintf(self->lan_dev_path, sizeof(self->lan_dev_path), "%s", dev_path);
 
       // ActiveConnection: object path of the active connection, or "/" if none.
-      DBusMessage* ac_reply = get_property(conn,
-                                           "org.freedesktop.NetworkManager",
-                                           dev_path,
-                                           "org.freedesktop.NetworkManager.Device",
-                                           "ActiveConnection");
-      if (ac_reply) {
-        const char* ac_path = NULL;
-        if (extract_object_path_from_property(ac_reply, &ac_path) && ac_path && ac_path[0] &&
-            strcmp(ac_path, "/") != 0) {
-          status->lan_enabled = true;
+      char ac_path[256] = "";
+      if (nm_get_object_path_property(conn,
+                                      dev_path,
+                                      "org.freedesktop.NetworkManager.Device",
+                                      "ActiveConnection",
+                                      ac_path,
+                                      sizeof(ac_path)) &&
+          ac_path[0] != '\0' && strcmp(ac_path, "/") != 0) {
+        status->lan_enabled = true;
 
-          // Resolve the settings connection path so that we can re-activate it later with
-          // ActivateConnection.
-          DBusMessage* conn_reply = get_property(conn,
-                                                 "org.freedesktop.NetworkManager",
-                                                 ac_path,
-                                                 "org.freedesktop.NetworkManager.Connection.Active",
-                                                 "Connection");
-          if (conn_reply) {
-            const char* c_path = NULL;
-            if (extract_object_path_from_property(conn_reply, &c_path) && c_path && c_path[0]) {
-              snprintf(self->lan_conn_path, sizeof(self->lan_conn_path), "%s", c_path);
-            }
-            dbus_message_unref(conn_reply);
-          }
+        // Resolve the settings connection path so that we can re-activate it later with
+        // ActivateConnection.
+        char c_path[256] = "";
+        if (nm_get_object_path_property(conn,
+                                        ac_path,
+                                        "org.freedesktop.NetworkManager.Connection.Active",
+                                        "Connection",
+                                        c_path,
+                                        sizeof(c_path)) &&
+            c_path[0] != '\0') {
+          snprintf(self->lan_conn_path, sizeof(self->lan_conn_path), "%s", c_path);
         }
-        dbus_message_unref(ac_reply);
       }
 
       if (dev_state == NM_DEVICE_STATE_ACTIVATED) {
         status->lan_up = true;
-        prop_reply = get_property(conn,
-                                  "org.freedesktop.NetworkManager",
-                                  dev_path,
-                                  "org.freedesktop.NetworkManager.Device",
-                                  "Ip4Config");
-        if (prop_reply) {
-          const char* path;
-          if (extract_object_path_from_property(prop_reply, &path) && path && path[0] &&
-              strcmp(path, "/") != 0) {
-            status->lan_conn = true;
-          }
-          dbus_message_unref(prop_reply);
+        char ip4_path[256] = "";
+        if (nm_get_object_path_property(conn,
+                                        dev_path,
+                                        "org.freedesktop.NetworkManager.Device",
+                                        "Ip4Config",
+                                        ip4_path,
+                                        sizeof(ip4_path)) &&
+            ip4_path[0] != '\0' && strcmp(ip4_path, "/") != 0) {
+          status->lan_conn = true;
         }
       }
     } else if (dev_type == NM_DEVICE_TYPE_WIFI) {
@@ -1208,60 +1239,39 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
         // For wifi, get ActiveAccessPoint (object path) from Device.Wireless ActiveAccessPoint
         // property
         status->wifi_up = true;
-        DBusMessage* ap_reply = get_property(conn,
-                                             "org.freedesktop.NetworkManager",
-                                             dev_path,
-                                             "org.freedesktop.NetworkManager.Device.Wireless",
-                                             "ActiveAccessPoint");
-        if (ap_reply) {
-          DBusMessageIter it;
-          if (dbus_message_iter_init(ap_reply, &it) &&
-              dbus_message_iter_get_arg_type(&it) == DBUS_TYPE_VARIANT) {
-            DBusMessageIter var;
-            dbus_message_iter_recurse(&it, &var);
-            if (dbus_message_iter_get_arg_type(&var) == DBUS_TYPE_OBJECT_PATH) {
-              const char* ap_path;
-              dbus_message_iter_get_basic(&var, (void*)&ap_path);
-
-              // Get SSID and Strength from AccessPoint
-              DBusMessage* ssid_reply = get_property(conn,
-                                                     "org.freedesktop.NetworkManager",
-                                                     ap_path,
-                                                     "org.freedesktop.NetworkManager.AccessPoint",
-                                                     "Ssid");
-              DBusMessage* str_reply = get_property(conn,
-                                                    "org.freedesktop.NetworkManager",
-                                                    ap_path,
-                                                    "org.freedesktop.NetworkManager.AccessPoint",
-                                                    "Strength");
-              if (ssid_reply) {
-                extract_ssid_from_property(ssid_reply, status->ssid);
-                dbus_message_unref(ssid_reply);
-              }
-              if (str_reply) {
-                uint32_t v;
-                if (extract_uint32_from_property(str_reply, &v)) {
-                  status->strength = (int)v;
-                }
-                dbus_message_unref(str_reply);
-              }
-            }
+        char ap_path_cur[256] = "";
+        if (nm_get_object_path_property(conn,
+                                        dev_path,
+                                        "org.freedesktop.NetworkManager.Device.Wireless",
+                                        "ActiveAccessPoint",
+                                        ap_path_cur,
+                                        sizeof(ap_path_cur)) &&
+            ap_path_cur[0] != '\0' && strcmp(ap_path_cur, "/") != 0) {
+          // Get SSID and Strength from AccessPoint
+          uint32_t v = 0;
+          nm_get_ssid_property(conn,
+                               ap_path_cur,
+                               "org.freedesktop.NetworkManager.AccessPoint",
+                               "Ssid",
+                               status->ssid);
+          if (nm_get_uint32_property(conn,
+                                     ap_path_cur,
+                                     "org.freedesktop.NetworkManager.AccessPoint",
+                                     "Strength",
+                                     &v)) {
+            status->strength = (int)v;
           }
-          dbus_message_unref(ap_reply);
         }
         // Check if the Wifi device has an IPv4 config to determine L3 connectivity
-        prop_reply = get_property(conn,
-                                  "org.freedesktop.NetworkManager",
-                                  dev_path,
-                                  "org.freedesktop.NetworkManager.Device",
-                                  "Ip4Config");
-        if (prop_reply) {
-          const char* path;
-          if (extract_object_path_from_property(prop_reply, &path) && path && path[0] &&
-              strcmp(path, "/") != 0) {
-            status->wifi_conn = true;
-          }
-          dbus_message_unref(prop_reply);
+        char ip4_path[256] = "";
+        if (nm_get_object_path_property(conn,
+                                        dev_path,
+                                        "org.freedesktop.NetworkManager.Device",
+                                        "Ip4Config",
+                                        ip4_path,
+                                        sizeof(ip4_path)) &&
+            ip4_path[0] != '\0' && strcmp(ip4_path, "/") != 0) {
+          status->wifi_conn = true;
         }
       }
     }
@@ -1271,56 +1281,40 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
 
   dbus_message_unref(reply);
 
-  // Get overall connectivity
-  DBusMessage* conn_reply = call_method(conn,
-                                        "org.freedesktop.NetworkManager",
-                                        "/org/freedesktop/NetworkManager",
-                                        "org.freedesktop.NetworkManager",
-                                        "GetConnectivity");
-  if (conn_reply) {
-    DBusMessageIter it;
-    if (dbus_message_iter_init(conn_reply, &it)) {
-      int32_t val = 0;
-      if (dbus_message_iter_get_arg_type(&it) == DBUS_TYPE_INT32) {
-        dbus_message_iter_get_basic(&it, &val);
-      } else if (dbus_message_iter_get_arg_type(&it) == DBUS_TYPE_UINT32) {
-        uint32_t uv;
-        dbus_message_iter_get_basic(&it, &uv);
-        val = (int)uv;
-      }
-      switch (val) {
-        case NM_CONNECTIVITY_FULL:
-          status->internet_status = INET_STAT_FULL;
-          break;
-        case NM_CONNECTIVITY_LIMITED:
-          status->internet_status = INET_STAT_LIMITED;
-          break;
-        case NM_CONNECTIVITY_PORTAL:
-          status->internet_status = INET_STAT_PORTAL;
-          break;
-        case NM_CONNECTIVITY_NONE:
-          status->internet_status = INET_STAT_NONE;
-          break;
-        case NM_CONNECTIVITY_UNKNOWN:
-        default:
-          status->internet_status = INET_STAT_UNKNOWN;
-          break;
-      }
+  // Get overall connectivity.
+  uint32_t connectivity = NM_CONNECTIVITY_UNKNOWN;
+  if (nm_get_uint32_property(conn,
+                             "/org/freedesktop/NetworkManager",
+                             "org.freedesktop.NetworkManager",
+                             "Connectivity",
+                             &connectivity)) {
+    switch (connectivity) {
+      case NM_CONNECTIVITY_FULL:
+        status->internet_status = INET_STAT_FULL;
+        break;
+      case NM_CONNECTIVITY_LIMITED:
+        status->internet_status = INET_STAT_LIMITED;
+        break;
+      case NM_CONNECTIVITY_PORTAL:
+        status->internet_status = INET_STAT_PORTAL;
+        break;
+      case NM_CONNECTIVITY_NONE:
+        status->internet_status = INET_STAT_NONE;
+        break;
+      case NM_CONNECTIVITY_UNKNOWN:
+      default:
+        status->internet_status = INET_STAT_UNKNOWN;
+        break;
     }
-    dbus_message_unref(conn_reply);
   }
 
   // Get the global WiFi radio state (used by the WiFi on/off menu toggle).
   if (status->wifi_present) {
-    DBusMessage* wifi_reply = get_property(conn,
-                                           "org.freedesktop.NetworkManager",
-                                           "/org/freedesktop/NetworkManager",
-                                           "org.freedesktop.NetworkManager",
-                                           "WirelessEnabled");
-    if (wifi_reply) {
-      extract_bool_from_property(wifi_reply, &status->wifi_enabled);
-      dbus_message_unref(wifi_reply);
-    }
+    nm_get_bool_property(conn,
+                         "/org/freedesktop/NetworkManager",
+                         "org.freedesktop.NetworkManager",
+                         "WirelessEnabled",
+                         &status->wifi_enabled);
   }
 
   return true;
@@ -1673,8 +1667,7 @@ static void network_widget_action_toggle_wifi(widget_t* base, void* user_data) {
 
 #ifdef HAS_DBUS
   bool new_state = !self->status.wifi_enabled;
-  if (set_boolean_property(self->conn,
-                           "org.freedesktop.NetworkManager",
+  if (nm_set_bool_property(self->conn,
                            "/org/freedesktop/NetworkManager",
                            "org.freedesktop.NetworkManager",
                            "WirelessEnabled",
@@ -1705,11 +1698,8 @@ static void network_widget_action_toggle_lan(widget_t* base, void* user_data) {
 #ifdef HAS_DBUS
   if (self->status.lan_enabled) {
     // Connected: disconnect the device.
-    DBusMessage* msg = call_method(self->conn,
-                                   "org.freedesktop.NetworkManager",
-                                   self->lan_dev_path,
-                                   "org.freedesktop.NetworkManager.Device",
-                                   "Disconnect");
+    DBusMessage* msg = nm_call_method(
+        self->conn, self->lan_dev_path, "org.freedesktop.NetworkManager.Device", "Disconnect");
     if (msg) {
       dbus_message_unref(msg);
     }
