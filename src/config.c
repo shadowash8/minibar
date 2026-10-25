@@ -85,6 +85,11 @@ static const char* DEFAULT_LAUNCH_MENU =
     "|thunar.desktop"
     "|nemo.desktop"
 
+    // Calculator.
+    ",galculator.desktop"
+    "|qalculate-gtk.desktop"
+    "|org.gnome.Calculator.desktop"
+
     ",-"
 
     // Office.
