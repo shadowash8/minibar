@@ -55,6 +55,10 @@ msgstr "Kabel"
 msgid "Network Settings..."
 msgstr "Pengaturan Jaringan..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "Jalankan..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "Batal"

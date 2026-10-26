@@ -55,6 +55,10 @@ msgstr "קווי"
 msgid "Network Settings..."
 msgstr "הגדרות רשת..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "הפעלה..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "ביטול"

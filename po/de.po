@@ -55,6 +55,10 @@ msgstr "Verkabelt"
 msgid "Network Settings..."
 msgstr "Netzwerkeinstellungen..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "Starten..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "Abbrechen"

@@ -55,6 +55,10 @@ msgstr "Kablolu"
 msgid "Network Settings..."
 msgstr "Ağ Ayarları..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "Başlat..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "İptal"

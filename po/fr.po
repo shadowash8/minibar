@@ -55,6 +55,10 @@ msgstr "Filaire"
 msgid "Network Settings..."
 msgstr "Paramètres réseau..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "Lancer..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "Annuler"

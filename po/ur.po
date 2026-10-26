@@ -55,6 +55,10 @@ msgstr "وائرڈ"
 msgid "Network Settings..."
 msgstr "نیٹ ورک کی ترتیبات..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "شروع کریں..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "منسوخ"

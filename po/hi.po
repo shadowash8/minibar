@@ -55,6 +55,10 @@ msgstr "तारयुक्त"
 msgid "Network Settings..."
 msgstr "नेटवर्क सेटिंग्स..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "लॉन्च करें..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "रद्द करें"

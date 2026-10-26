@@ -55,6 +55,10 @@ msgstr "کابلی"
 msgid "Network Settings..."
 msgstr "د شبکې تنظیمات..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "پیلول..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "ردول"

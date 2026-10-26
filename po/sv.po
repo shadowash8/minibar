@@ -55,6 +55,10 @@ msgstr "Trådbundet"
 msgid "Network Settings..."
 msgstr "Nätverksinställningar..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "Starta..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "Avbryt"

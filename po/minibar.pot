@@ -57,6 +57,10 @@ msgstr ""
 msgid "Network Settings..."
 msgstr ""
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr ""
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr ""

@@ -2,4 +2,5 @@
 # Paths are relative to the project root.
 src/widgets/power_widget.c
 src/widgets/network_widget.c
+src/widgets/launch_widget.c
 src/dialog.c

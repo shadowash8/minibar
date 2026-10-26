@@ -55,6 +55,10 @@ msgstr "تێلی"
 msgid "Network Settings..."
 msgstr "ڕێکخستنەکانی تۆڕ..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "دەستپێکردن..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "پاشگەزبوونەوە"

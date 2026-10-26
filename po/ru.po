@@ -55,6 +55,10 @@ msgstr "Проводное"
 msgid "Network Settings..."
 msgstr "Настройки сети..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "Запустить..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "Отменить"

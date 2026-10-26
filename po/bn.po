@@ -55,6 +55,10 @@ msgstr "তারযুক্ত"
 msgid "Network Settings..."
 msgstr "নেটওয়ার্ক সেটিংস..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "চালু করুন..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "বাতিল করুন"

@@ -55,6 +55,10 @@ msgstr "سلكي"
 msgid "Network Settings..."
 msgstr "إعدادات الشبكة..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "تشغيل..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "ألغِ"

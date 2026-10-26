@@ -55,6 +55,10 @@ msgstr "کابلی"
 msgid "Network Settings..."
 msgstr "تنظیمات شبکه..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "اجرا..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "لغو"

@@ -55,6 +55,10 @@ msgstr "Có dây"
 msgid "Network Settings..."
 msgstr "Cài đặt mạng..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "Khởi chạy..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "Thôi"

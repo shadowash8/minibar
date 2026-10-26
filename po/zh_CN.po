@@ -55,6 +55,10 @@ msgstr "有线"
 msgid "Network Settings..."
 msgstr "网络设置..."
 
+#: src/widgets/launch_widget.c:472
+msgid "Launch..."
+msgstr "启动..."
+
 #: src/dialog.c:251
 msgid "Cancel"
 msgstr "取消"
