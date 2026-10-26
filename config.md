@@ -5,8 +5,13 @@ configuration. The system-wide configuration is loaded from the first existing f
 `$XDG_CONFIG_DIRS` (looking for `minibar/minibar.ini` in each colon-separated directory),
 falling back to `/etc/minibar/minibar.ini` if `$XDG_CONFIG_DIRS` is not set. The user
 configuration is located at `$XDG_CONFIG_HOME/minibar/minibar.ini`, falling back to
-`~/.config/minibar/minibar.ini` if `$XDG_CONFIG_HOME` is not set. Keys defined in the user
-configuration override the system configuration.
+`~/.config/minibar/minibar.ini` if `$XDG_CONFIG_HOME` is not set (or if no configuration file
+exists there). Keys defined in the user configuration override the system configuration.
+
+The user configuration file is monitored for changes, and the configuration is automatically
+reloaded when the file is modified, replaced or removed.
+
+Unrecognized keys are ignored (a warning is logged).
 
 ## INI file format
 
@@ -49,7 +54,19 @@ is treated as **false**.
 | `height` | integer | `32` | Bar height in pixels. |
 | `color_bg1` | color | `111111ff` | Top color of the vertical background gradient. |
 | `color_bg2` | color | `151515ff` | Bottom color of the vertical background gradient. |
-| `color_fg` | color | `eaeaeaff` | Foreground color used for all text. |
+| `color_fg` | color | `eaeaeaff` | Foreground color used for all text in the bar. |
+| `color_focus` | color | `383838ff` | Highlight color drawn behind a clickable widget when hovered by the mouse. |
+
+### `[menu]`
+
+These colors are used for popup menus and dialogs.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `color_bg1` | color | `f0f0f0f0` | Top color of the vertical background gradient. |
+| `color_bg2` | color | `fafafafa` | Bottom color of the vertical background gradient. |
+| `color_fg` | color | `3d3d3dff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |
+| `color_focus` | color | `d8d8d8ff` | Highlight color of the hovered menu item or focused dialog button. |
 
 ### `[clock]`
 
@@ -78,7 +95,7 @@ is treated as **false**.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `menu` | string | *(curated set)* | Comma-separated list of launch menu endtries (see below). |
+| `menu` | string | *(curated set)* | Comma-separated list of launch menu entries (see below). |
 
 ### `launch.menu` syntax
 
@@ -98,7 +115,7 @@ Specifying `-` as an entry inserts a visual separator.
 If none of the alternatives for an entry are available, that entry is omitted from the menu.
 
 The default value is a curated set covering common desktop categories: web browser, terminal,
-text editor, etc.
+text editor, file manager, calculator, office applications and graphics applications.
 
 ## Example
 
@@ -109,6 +126,13 @@ height        = 28
 color_bg1     = 1a1a2e
 color_bg2     = 16213e
 color_fg      = e0e0e0
+color_focus   = 2a2a4e
+
+[menu]
+color_bg1     = f0f0f0f0
+color_bg2     = fafafafa
+color_fg      = 3d3d3d
+color_focus   = d8d8d8
 
 [clock]
 date_fmt      = %a %Y-%m-%d  %H:%M
