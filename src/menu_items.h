@@ -33,6 +33,7 @@ typedef enum {
   MIS_ON = 1,
   MIS_OFF = 2,
   MIS_CHECK = 3,
+  MIS_SEARCH = 4,
   MIS_COUNT,  ///< Number of symbols (including MIS_NONE).
 } menu_item_symbol_t;
 

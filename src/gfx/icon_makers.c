@@ -469,3 +469,46 @@ icon_t* make_check_icon(int width, int height) {
 
   return icon;
 }
+
+icon_t* make_search_icon(int width, int height) {
+  // Create the icon object.
+  icon_t* icon = icon_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size. The looking glass consists of a circular
+  // ring (the lens) and a straight handle pointing down-right at a 45 degree angle.
+  const float cx = 0.42F * (float)width;
+  const float cy = 0.42F * (float)height;
+  const float r = 0.28F * (float)height;
+  const float thickness = 0.07F * (float)height;
+  const float SQRT1_2 = 0.707106781186547524400844F;
+  const float handle_x1 = cx + SQRT1_2 * r;
+  const float handle_y1 = cy + SQRT1_2 * r;
+  const float handle_len = 0.3F * (float)height;
+  const float handle_x2 = handle_x1 + SQRT1_2 * handle_len;
+  const float handle_y2 = handle_y1 + SQRT1_2 * handle_len;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts.
+      const float d_ring = fabsf(sdf_disc(x, y, cx, cy, r));
+      const float d_handle = sdf_line(x, y, handle_x1, handle_y1, handle_x2, handle_y2);
+
+      // Closest distance.
+      const float d = fminf(d_ring, d_handle);
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      const float c = clamp((thickness + 0.5F) - d);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}

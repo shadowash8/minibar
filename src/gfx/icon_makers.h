@@ -73,4 +73,10 @@ icon_t* make_onoff_icon(int width, int height, bool on);
 /// @returns an icon (or NULL on failure).
 icon_t* make_check_icon(int width, int height);
 
+/// @brief Make a search (looking glass) icon.
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @returns an icon (or NULL on failure).
+icon_t* make_search_icon(int width, int height);
+
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_

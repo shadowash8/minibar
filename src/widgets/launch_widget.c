@@ -31,6 +31,7 @@
 #include "../desktop_entry.h"
 #include "../gfx/gfx.h"
 #include "../gfx/icon_makers.h"
+#include "../i18n.h"
 #include "../menu_items.h"
 #include "../sys_utils.h"
 #include "../time_utils.h"
@@ -174,6 +175,17 @@ static char* desktop_id_from_menu_spec(const char* spec) {
     }
   }
   return id;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Search-and-launch action.
+//-------------------------------------------------------------------------------------------------
+
+static void launch_widget_action_search(widget_t* base, void* user_data) {
+  (void)user_data;
+  launch_widget_t* self = (launch_widget_t*)base;
+  (void)self;
+  // TODO(m): Implement me!
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -453,14 +465,18 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   }
 
   // Create the menu.
-  if (self->app_count > 0) {
-    self->menu_items = menu_items_create(self->app_count);
-    if (self->menu_items != NULL) {
-      for (int k = 0; k < self->app_count; ++k) {
-        application_t* app = &self->apps[k];
-        menu_action_t action = (app->exec != NULL) ? launch_widget_action_launch : NULL;
-        menu_items_append(self->menu_items, app->caption, action, app, MIS_NONE);
-      }
+  self->menu_items = menu_items_create(2 + self->app_count);
+  if (self->menu_items != NULL) {
+    // Add the quick-search menu item at the top.
+    menu_items_append(
+        self->menu_items, _("Launch..."), launch_widget_action_search, NULL, MIS_SEARCH);
+    menu_items_append(self->menu_items, "-", NULL, NULL, MIS_NONE);
+
+    // Add all the found applications to the menu.
+    for (int k = 0; k < self->app_count; ++k) {
+      application_t* app = &self->apps[k];
+      menu_action_t action = (app->exec != NULL) ? launch_widget_action_launch : NULL;
+      menu_items_append(self->menu_items, app->caption, action, app, MIS_NONE);
     }
   }
 

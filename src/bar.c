@@ -159,6 +159,7 @@ static void bar_refresh_menu_symbol_icons(bar_t* self) {
   self->menu_symbol_icons[MIS_ON] = make_onoff_icon(w, h, true);
   self->menu_symbol_icons[MIS_OFF] = make_onoff_icon(w, h, false);
   self->menu_symbol_icons[MIS_CHECK] = make_check_icon(h, h);
+  self->menu_symbol_icons[MIS_SEARCH] = make_search_icon(h, h);
 }
 
 // Recreate the text renderers and the widgets from the current configuration. Assumes
