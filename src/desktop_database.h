@@ -48,7 +48,7 @@ void desktop_database_refresh(desktop_database_t* self);
 /// desktop_database_refresh() or desktop_database_destroy() call.
 desktop_entry_t* desktop_database_find(const desktop_database_t* self, const char* entry_id);
 
-/// @brief Query desktop items from the database.
+/// @brief Query desktop app entries from the database.
 /// @param self The desktop database object.
 /// @param query The query string. Must not be NULL.
 /// @param[out] matches An array of at least @p max_matches entries that will be populated with
@@ -59,9 +59,9 @@ desktop_entry_t* desktop_database_find(const desktop_database_t* self, const cha
 /// argument is invalid.
 /// @note The returned entries are owned by the database and share the lifetime documented for
 /// desktop_database_get().
-int desktop_database_query(const desktop_database_t* self,
-                           const char* query,
-                           desktop_entry_t** matches,
-                           int max_matches);
+int desktop_database_query_apps(const desktop_database_t* self,
+                                const char* query,
+                                desktop_entry_t** matches,
+                                int max_matches);
 
 #endif  // MINIBAR_DESKTOP_DATABASE_H_

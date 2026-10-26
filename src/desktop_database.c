@@ -408,6 +408,83 @@ static int score_entry(const desktop_entry_t* entry,
   return total;
 }
 
+static int desktop_database_query(const desktop_database_t* self,
+                                  const char* query,
+                                  desktop_entry_t** matches,
+                                  int max_matches,
+                                  bool (*filter_fun)(const desktop_entry_t* entry)) {
+  // Split the query into whitespace-separated tokens. They point into this copy, which lives for
+  // the duration of the query; tokens beyond QUERY_MAX_TOKENS are ignored.
+  char* query_copy = strdup(query);
+  if (query_copy == NULL) {
+    return 0;
+  }
+  const char* tokens[QUERY_MAX_TOKENS];
+  size_t token_lens[QUERY_MAX_TOKENS];
+  int token_count = 0;
+  char* save_ptr = NULL;
+  for (char* token = strtok_r(query_copy, " \t\n\r", &save_ptr);
+       token != NULL && token_count < QUERY_MAX_TOKENS;
+       token = strtok_r(NULL, " \t\n\r", &save_ptr)) {
+    tokens[token_count] = token;
+    token_lens[token_count] = strlen(token);
+    ++token_count;
+  }
+  if (token_count == 0) {
+    // An empty or whitespace-only query never matches anything.
+    free(query_copy);
+    return 0;
+  }
+
+  // Never allocate scores for more results than the database can produce: a caller that passes a
+  // huge max_matches must not turn into a huge (failing) allocation.
+  const int score_count = (self->size < max_matches) ? self->size : max_matches;
+  if (score_count == 0) {
+    free(query_copy);
+    return 0;
+  }
+  int* scores = (int*)malloc((size_t)score_count * sizeof(int));
+  if (scores == NULL) {
+    free(query_copy);
+    return 0;
+  }
+
+  // Single pass over the database: keep the best |max_matches| scores with an insertion into the
+  // (already sorted) result array. Entries are only displaced on a strictly greater score, so
+  // equally good matches keep the database's precedence order.
+  int count = 0;
+  for (int i = 0; i < self->size; ++i) {
+    if (!filter_fun(self->entries[i])) {
+      continue;
+    }
+    const int score = score_entry(self->entries[i], tokens, token_lens, token_count);
+    if (score == QUERY_NO_MATCH) {
+      continue;
+    }
+    if (count == max_matches && score <= scores[count - 1]) {
+      continue;  // Worse than everything already in the result.
+    }
+
+    int position = count;
+    while (position > 0 && score > scores[position - 1]) {
+      --position;
+    }
+    if (count < max_matches) {
+      ++count;
+    }
+    for (int j = count - 1; j > position; --j) {
+      matches[j] = matches[j - 1];
+      scores[j] = scores[j - 1];
+    }
+    matches[position] = self->entries[i];
+    scores[position] = score;
+  }
+
+  free(scores);
+  free(query_copy);
+  return count;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -463,82 +540,17 @@ desktop_entry_t* desktop_database_find(const desktop_database_t* self, const cha
     return NULL;
   }
 
-  return (desktop_entry_t*)hash_map_get(self->ids, entry_id);
+  desktop_entry_t* entry = (desktop_entry_t*)hash_map_get(self->ids, entry_id);
+  return desktop_entry_is_application(entry) ? entry : NULL;
 }
 
-int desktop_database_query(const desktop_database_t* self,
-                           const char* query,
-                           desktop_entry_t** matches,
-                           int max_matches) {
+int desktop_database_query_apps(const desktop_database_t* self,
+                                const char* query,
+                                desktop_entry_t** matches,
+                                int max_matches) {
   if (self == NULL || query == NULL || matches == NULL || max_matches <= 0) {
     return 0;
   }
 
-  // Split the query into whitespace-separated tokens. They point into this copy, which lives for
-  // the duration of the query; tokens beyond QUERY_MAX_TOKENS are ignored.
-  char* query_copy = strdup(query);
-  if (query_copy == NULL) {
-    return 0;
-  }
-  const char* tokens[QUERY_MAX_TOKENS];
-  size_t token_lens[QUERY_MAX_TOKENS];
-  int token_count = 0;
-  char* save_ptr = NULL;
-  for (char* token = strtok_r(query_copy, " \t\n\r", &save_ptr);
-       token != NULL && token_count < QUERY_MAX_TOKENS;
-       token = strtok_r(NULL, " \t\n\r", &save_ptr)) {
-    tokens[token_count] = token;
-    token_lens[token_count] = strlen(token);
-    ++token_count;
-  }
-  if (token_count == 0) {
-    // An empty or whitespace-only query never matches anything.
-    free(query_copy);
-    return 0;
-  }
-
-  // Never allocate scores for more results than the database can produce: a caller that passes a
-  // huge max_matches must not turn into a huge (failing) allocation.
-  const int score_count = (self->size < max_matches) ? self->size : max_matches;
-  if (score_count == 0) {
-    free(query_copy);
-    return 0;
-  }
-  int* scores = (int*)malloc((size_t)score_count * sizeof(int));
-  if (scores == NULL) {
-    free(query_copy);
-    return 0;
-  }
-
-  // Single pass over the database: keep the best |max_matches| scores with an insertion into the
-  // (already sorted) result array. Entries are only displaced on a strictly greater score, so
-  // equally good matches keep the database's precedence order.
-  int count = 0;
-  for (int i = 0; i < self->size; ++i) {
-    int score = score_entry(self->entries[i], tokens, token_lens, token_count);
-    if (score == QUERY_NO_MATCH) {
-      continue;
-    }
-    if (count == max_matches && score <= scores[count - 1]) {
-      continue;  // Worse than everything already in the result.
-    }
-
-    int position = count;
-    while (position > 0 && score > scores[position - 1]) {
-      --position;
-    }
-    if (count < max_matches) {
-      ++count;
-    }
-    for (int j = count - 1; j > position; --j) {
-      matches[j] = matches[j - 1];
-      scores[j] = scores[j - 1];
-    }
-    matches[position] = self->entries[i];
-    scores[position] = score;
-  }
-
-  free(scores);
-  free(query_copy);
-  return count;
+  return desktop_database_query(self, query, matches, max_matches, desktop_entry_is_application);
 }

@@ -268,3 +268,11 @@ void desktop_entry_destroy(desktop_entry_t* self) {
   free(self->not_show_in);
   free(self);
 }
+
+bool desktop_entry_is_application(const desktop_entry_t* self) {
+  if (self == NULL) {
+    return false;
+  }
+  return self->is_application && (!self->hidden) && (!self->nodisplay) && (self->exec != NULL) &&
+         (self->exec[0] != '\0');
+}

@@ -58,4 +58,9 @@ desktop_entry_t* load_desktop_file(const char* path);
 /// @param self The desktop entry object.
 void desktop_entry_destroy(desktop_entry_t* self);
 
+/// @brief Check if a desktop entry is an executable application.
+/// @param self The desktop entry object.
+/// @returns true if the desktop entry represent an executable application that isn't hidden.
+bool desktop_entry_is_application(const desktop_entry_t* self);
+
 #endif  // MINIBAR_DESKTOP_ENTRY_H_
