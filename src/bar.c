@@ -33,6 +33,7 @@
 #include "gfx/text_renderer.h"
 #include "launcher.h"
 #include "menu.h"
+#include "string_utils.h"
 
 #include "widgets/battery_widget.h"
 #include "widgets/clock_widget.h"
@@ -151,7 +152,8 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
 //-------------------------------------------------------------------------------------------------
 
 static void bar_open_launcher_via_factory(launcher_factory_t* factory,
-                                          struct desktop_database_s* db) {
+                                          struct desktop_database_s* db,
+                                          const char* initial_query) {
   if (factory == NULL) {
     return;
   }
@@ -159,12 +161,21 @@ static void bar_open_launcher_via_factory(launcher_factory_t* factory,
   if (self == NULL) {
     return;
   }
-  bar_open_launcher(self, db);
+  bar_open_launcher(self, db, initial_query);
 }
 
 //-------------------------------------------------------------------------------------------------
 // Private functions.
 //-------------------------------------------------------------------------------------------------
+
+static bool is_whitespace_only(const char* text) {
+  for (; *text != 0; ++text) {
+    if (!is_whitespace(*text)) {
+      return false;
+    }
+  }
+  return true;
+}
 
 // (Re)create the menu item symbol icons from the current menu font size.
 static void bar_refresh_menu_symbol_icons(bar_t* self) {
@@ -635,7 +646,7 @@ bool bar_menu_is_focused(bar_t* self) {
 // Launcher management.
 //-------------------------------------------------------------------------------------------------
 
-void bar_open_launcher(bar_t* self, struct desktop_database_s* db) {
+void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* initial_query) {
   if (self == NULL || db == NULL) {
     return;
   }
@@ -658,7 +669,8 @@ void bar_open_launcher(bar_t* self, struct desktop_database_s* db) {
                                    self->unscaled_height,
                                    self->menu_txt,
                                    self->cfg,
-                                   db);
+                                   db,
+                                   initial_query);
 }
 
 void bar_close_launcher(bar_t* self) {
@@ -879,6 +891,19 @@ void bar_key(bar_t* self, const key_event_t* event) {
     case KEY_CODE_ESCAPE:
       bar_close_menu(self);
       break;
+    case KEY_CODE_NONE: {
+      // Forward typed text to the menu's widget (e.g. type-to-search in the launch menu). The
+      // widget may close the menu.
+      if (event->text[0] == 0 || event->ctrl || event->alt || event->super ||
+          is_whitespace_only(event->text)) {
+        break;
+      }
+      widget_t* widget = menu_get_widget(self->menu);
+      if (widget != NULL && widget->on_text != NULL) {
+        widget->on_text(widget, event->text);
+      }
+      break;
+    }
     default:
       break;
   }

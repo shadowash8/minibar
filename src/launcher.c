@@ -504,7 +504,8 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
                             int bar_height,
                             text_renderer_t* txt,
                             const config_t* cfg,
-                            desktop_database_t* db) {
+                            desktop_database_t* db,
+                            const char* initial_query) {
   if (compositor == NULL || layer_shell == NULL || shm == NULL || txt == NULL || cfg == NULL ||
       db == NULL) {
     return NULL;
@@ -555,6 +556,9 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
       .selected_index = -1,
   };
   text_edit_init(&self->edit);
+  if (initial_query != NULL && text_edit_insert(&self->edit, initial_query)) {
+    launcher_refresh_results(self);
+  }
 
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
   if (surf == NULL) {

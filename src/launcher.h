@@ -48,6 +48,7 @@ typedef struct launcher_s launcher_t;
 /// @param txt Shared text renderer for menu text.
 /// @param cfg Application configuration (for menu colors).
 /// @param db Borrowed desktop entry database.
+/// @param initial_query Initial search text (may be NULL or empty).
 /// @returns A new launcher, or NULL on failure.
 launcher_t* launcher_create(struct wl_compositor* compositor,
                             struct zwlr_layer_shell_v1* layer_shell,
@@ -58,7 +59,8 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
                             int bar_height,
                             text_renderer_t* txt,
                             const config_t* cfg,
-                            desktop_database_t* db);
+                            desktop_database_t* db,
+                            const char* initial_query);
 
 /// @brief Destroy a launcher and release all associated resources.
 /// @param self The launcher to destroy (may be NULL).

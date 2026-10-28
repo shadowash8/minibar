@@ -250,7 +250,8 @@ bool bar_dialog_is_focused(bar_t* self);
 /// valid until the launcher is closed.
 /// @param self The bar instance.
 /// @param db The desktop database to query.
-void bar_open_launcher(bar_t* self, struct desktop_database_s* db);
+/// @param initial_query Initial search text (may be NULL or empty).
+void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* initial_query);
 
 /// @brief Close the launcher overlay, if any.
 /// @param self The bar instance.

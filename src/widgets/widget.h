@@ -74,6 +74,12 @@ struct widget_s {
   /// @param self Widget instance.
   void (*on_click)(widget_t* self);
 
+  /// @brief Handle text typed while the widget's menu is open (optional, NULL if not implemented).
+  /// @param self Widget instance.
+  /// @param text The typed UTF-8 text (non-empty).
+  /// @returns true if the text was consumed.
+  bool (*on_text)(widget_t* self, const char* text);
+
   // Provided as part of the widget construction.
   const config_t* cfg;                  ///< Shared application configuration.
   text_renderer_t* txt;                 ///< Shared text renderer.

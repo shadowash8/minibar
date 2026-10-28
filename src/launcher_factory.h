@@ -27,7 +27,10 @@ typedef struct launcher_factory_s {
   /// @brief Open the launcher using the given desktop database.
   /// @param factory The factory instance.
   /// @param db The desktop database to query. It is borrowed by the launcher.
-  void (*open)(struct launcher_factory_s* factory, struct desktop_database_s* db);
+  /// @param initial_query Initial search text (may be NULL or empty).
+  void (*open)(struct launcher_factory_s* factory,
+               struct desktop_database_s* db,
+               const char* initial_query);
 
   /// @brief Opaque pointer to the owning bar.
   void* bar_ptr;

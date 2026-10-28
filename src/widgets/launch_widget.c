@@ -149,9 +149,7 @@ static void launch_widget_refresh_db(launch_widget_t* self) {
   self->last_db_refresh_time = time_now_ms();
 }
 
-static void launch_widget_action_search(widget_t* base, void* user_data) {
-  (void)user_data;
-  launch_widget_t* self = (launch_widget_t*)base;
+static void launch_widget_open_launcher(launch_widget_t* self, const char* initial_query) {
   if (self == NULL || self->base.launcher_factory.open == NULL) {
     return;
   }
@@ -164,7 +162,17 @@ static void launch_widget_action_search(widget_t* base, void* user_data) {
     launch_widget_refresh_db(self);
   }
 
-  self->base.launcher_factory.open(&self->base.launcher_factory, self->db);
+  self->base.launcher_factory.open(&self->base.launcher_factory, self->db, initial_query);
+}
+
+static void launch_widget_action_search(widget_t* base, void* user_data) {
+  (void)user_data;
+  launch_widget_open_launcher((launch_widget_t*)base, NULL);
+}
+
+static bool launch_widget_on_text(widget_t* base, const char* text) {
+  launch_widget_open_launcher((launch_widget_t*)base, text);
+  return true;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -480,6 +488,7 @@ widget_t* launch_widget_create(const config_t* cfg,
               .draw = launch_widget_draw,
               .get_menu_items = launch_widget_get_menu_items,
               .reconfigure = launch_widget_reconfigure,
+              .on_text = launch_widget_on_text,
               .cfg = cfg,
               .txt = txt,
               .cluster = cluster,
