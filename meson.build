@@ -167,6 +167,7 @@ executable(
     'src/hash_map.h',
     'src/i18n.h',
     'src/ini.c', 'src/ini.h',
+    'src/input.c', 'src/input.h',
     'src/ipc.c', 'src/ipc.h',
     'src/log.c', 'src/log.h',
     'src/menu.c', 'src/menu.h',
