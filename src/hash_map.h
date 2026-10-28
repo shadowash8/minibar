@@ -25,17 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/// @brief Calculate the 64-bit hash of a string.
-/// @param str The string.
-/// @returns the FNV-1a 64-bit hash of the string.
-static inline uint64_t hash_map_fnv1a64(const char* str) {
-  uint64_t hash = UINT64_C(14695981039346656037);
-  while (*str) {
-    hash ^= (unsigned char)*str++;
-    hash *= UINT64_C(1099511628211);
-  }
-  return hash;
-}
+#include "hash_utils.h"
 
 /// @brief The result of inserting a key-value pair into a @ref hash_map_t.
 typedef enum hash_map_insert_result_e {
@@ -120,7 +110,7 @@ static inline void* hash_map_get(const hash_map_t* self, const char* key) {
     return NULL;
   }
 
-  const uint64_t hash = hash_map_fnv1a64(key);
+  const uint64_t hash = hash_fnv1a64(key);
   int index = (int)(hash & (uint64_t)(self->capacity - 1));
   while (self->slots[index].key != NULL) {
     if (self->slots[index].hash == hash && strcmp(self->slots[index].key, key) == 0) {
@@ -184,7 +174,7 @@ static inline hash_map_insert_result_t hash_map_insert(hash_map_t* self, char* k
     return HASH_MAP_INVALID_ARGUMENT;
   }
 
-  const uint64_t hash = hash_map_fnv1a64(key);
+  const uint64_t hash = hash_fnv1a64(key);
   if (self->capacity > 0) {
     int index = (int)(hash & (uint64_t)(self->capacity - 1));
     while (self->slots[index].key != NULL) {
