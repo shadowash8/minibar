@@ -39,6 +39,7 @@
 #include "icon.h"
 #include "text_bidi.h"
 #include "text_shaper.h"
+#include "../string_utils.h"
 
 #define LOG_MODULE "text"
 #define LOG_ENABLE_DBG 0

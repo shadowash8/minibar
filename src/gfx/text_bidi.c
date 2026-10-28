@@ -21,6 +21,8 @@
 
 #include <string.h>
 
+#include "../string_utils.h"
+
 //-------------------------------------------------------------------------------------------------
 // Helpers.
 //-------------------------------------------------------------------------------------------------
@@ -62,66 +64,6 @@ static enum text_direction_t classify_codepoint(uint32_t cp) {
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
-
-uint32_t utf8_decode(const char** s) {
-  if (s == NULL || *s == NULL) {
-    return 0U;
-  }
-
-  // For bad UTF-8 sequences, return Replacement Character "�".
-  static const uint32_t REPLACEMENT_CHAR = 0xFFFDU;
-
-  uint8_t c0 = (uint8_t)(*s)[0];
-
-  if (c0 < 0x80U) {
-    *s += 1;
-    return c0;
-  }
-
-  if (c0 < 0xC0U) {
-    *s += 1;
-    return REPLACEMENT_CHAR;
-  }
-
-  if (c0 < 0xE0U) {
-    if (((uint8_t)(*s)[1] & 0xC0U) != 0x80U) {
-      *s += 1;
-      return REPLACEMENT_CHAR;
-    }
-    uint32_t cp = ((uint32_t)(c0 & 0x1FU) << 6) | (uint32_t)((unsigned char)(*s)[1] & 0x3FU);
-    *s += 2;
-    return cp;
-  }
-
-  if (c0 < 0xF0U) {
-    if (((uint8_t)(*s)[1] & 0xC0U) != 0x80U || ((uint8_t)(*s)[2] & 0xC0U) != 0x80U) {
-      *s += 1;
-      return REPLACEMENT_CHAR;
-    }
-    uint32_t cp = ((uint32_t)(c0 & 0x0FU) << 12) |
-                  ((uint32_t)((unsigned char)(*s)[1] & 0x3FU) << 6) |
-                  (uint32_t)((unsigned char)(*s)[2] & 0x3FU);
-    *s += 3;
-    return cp;
-  }
-
-  if (c0 < 0xF8U) {
-    if (((uint8_t)(*s)[1] & 0xC0U) != 0x80U || ((uint8_t)(*s)[2] & 0xC0U) != 0x80U ||
-        ((uint8_t)(*s)[3] & 0xC0U) != 0x80U) {
-      *s += 1;
-      return REPLACEMENT_CHAR;
-    }
-    uint32_t cp = ((uint32_t)(c0 & 0x07U) << 18) |
-                  ((uint32_t)((unsigned char)(*s)[1] & 0x3FU) << 12) |
-                  ((uint32_t)((unsigned char)(*s)[2] & 0x3FU) << 6) |
-                  (uint32_t)((unsigned char)(*s)[3] & 0x3FU);
-    *s += 4;
-    return cp;
-  }
-
-  *s += 1;
-  return REPLACEMENT_CHAR;
-}
 
 enum text_direction_t primary_text_dir(const char* str) {
   if (str == NULL) {

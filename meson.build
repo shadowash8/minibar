@@ -174,7 +174,7 @@ executable(
     'src/menu.c', 'src/menu.h',
     'src/menu_items.c', 'src/menu_items.h',
     'src/shm.c', 'src/shm.h',
-    'src/string_utils.h',
+    'src/string_utils.c', 'src/string_utils.h',
     'src/sys_utils.c', 'src/sys_utils.h',
     'src/text_edit.c', 'src/text_edit.h',
     'src/time_utils.h',
@@ -216,7 +216,8 @@ benchmark_text_renderer = executable(
    'src/gfx/text_shaper_luts.h',
    'src/gfx/gfx.c',
    'src/gfx/image.c',
-   'src/log.c'],
+   'src/log.c',
+   'src/string_utils.c'],
   dependencies: [minitest, freetype])
 test('benchmark text renderer', benchmark_text_renderer)
 
@@ -229,7 +230,8 @@ test_text_renderer = executable(
    'src/gfx/text_shaper_luts.h',
    'src/gfx/gfx.c',
    'src/gfx/image.c',
-   'src/log.c'],
+   'src/log.c',
+   'src/string_utils.c'],
   dependencies: [minitest, freetype])
 test('test text renderer', test_text_renderer)
 
@@ -237,7 +239,7 @@ test_text_bidi = executable(
   'test_text_bidi',
   ['test/test_text_bidi.c',
    'src/gfx/text_bidi.c',
-   'src/log.c'],
+   'src/string_utils.c'],
   dependencies: [minitest])
 test('test text bidi', test_text_bidi)
 
@@ -245,17 +247,24 @@ test_text_shaper = executable(
   'test_text_shaper',
   ['test/test_text_shaper.c',
    'src/gfx/text_shaper.c',
-   'src/gfx/text_shaper_luts.h',
-   'src/log.c'],
+   'src/gfx/text_shaper_luts.h'],
   dependencies: [minitest])
 test('test text shaper', test_text_shaper)
 
 test_text_edit = executable(
   'test_text_edit',
   ['test/test_text_edit.c',
-   'src/text_edit.c'],
+   'src/text_edit.c',
+   'src/string_utils.c'],
   dependencies: [minitest])
 test('test text edit', test_text_edit)
+
+test_string_utils = executable(
+  'test_string_utils',
+  ['test/test_string_utils.c',
+   'src/string_utils.c'],
+  dependencies: [minitest])
+test('test string utils', test_string_utils)
 
 test_ini = executable(
   'test_ini',

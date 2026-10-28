@@ -22,90 +22,19 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "string_utils.h"
+
 //-------------------------------------------------------------------------------------------------
-// UTF-8 helpers.
+// Private.
 //-------------------------------------------------------------------------------------------------
-
-static bool is_control_codepoint(uint32_t cp) {
-  return cp < 0x20U || (cp >= 0x7fU && cp <= 0x9fU);
-}
-
-static size_t utf8_sequence_length(unsigned char lead) {
-  if (lead < 0x80U) {
-    return 1;
-  }
-  if ((lead & 0xe0U) == 0xc0U) {
-    return 2;
-  }
-  if ((lead & 0xf0U) == 0xe0U) {
-    return 3;
-  }
-  if ((lead & 0xf8U) == 0xf0U) {
-    return 4;
-  }
-  return 0;
-}
-
-// Decode the UTF-8 codepoint starting at |offset|. Returns false for invalid sequences.
-static bool utf8_decode(const char* text,
-                        size_t len,
-                        size_t offset,
-                        uint32_t* codepoint,
-                        size_t* seq_len) {
-  if (offset >= len) {
-    return false;
-  }
-
-  const unsigned char lead = (unsigned char)text[offset];
-  const size_t n = utf8_sequence_length(lead);
-  if (n == 0 || offset + n > len) {
-    return false;
-  }
-
-  for (size_t i = 1; i < n; ++i) {
-    if (((unsigned char)text[offset + i] & 0xc0U) != 0x80U) {
-      return false;
-    }
-  }
-
-  uint32_t cp = 0;
-  switch (n) {
-    case 1:
-      cp = lead;
-      break;
-    case 2:
-      cp = (uint32_t)(lead & 0x1fU);
-      break;
-    case 3:
-      cp = (uint32_t)(lead & 0x0fU);
-      break;
-    case 4:
-      cp = (uint32_t)(lead & 0x07U);
-      break;
-    default:
-      return false;
-  }
-  for (size_t i = 1; i < n; ++i) {
-    cp = (cp << 6) | (uint32_t)((unsigned char)text[offset + i] & 0x3fU);
-  }
-
-  if ((n == 2 && cp < 0x80U) || (n == 3 && cp < 0x800U) || (n == 4 && cp < 0x10000U) ||
-      cp > 0x10ffffU || (cp >= 0xd800U && cp <= 0xdfffU)) {
-    return false;
-  }
-
-  *codepoint = cp;
-  *seq_len = n;
-  return true;
-}
 
 static size_t next_cursor(const text_edit_t* self) {
-  size_t seq_len = 0;
-  uint32_t codepoint = 0;
-  if (utf8_decode(self->text, self->len, self->cursor, &codepoint, &seq_len)) {
-    return self->cursor + seq_len;
+  if (self->cursor >= self->len) {
+    return self->cursor;
   }
-  return self->cursor < self->len ? self->cursor + 1 : self->cursor;
+  const char* ptr = &self->text[self->cursor];
+  (void)utf8_decode(&ptr);
+  return (size_t)(ptr - self->text);
 }
 
 static size_t prev_cursor(const text_edit_t* self) {
@@ -141,25 +70,19 @@ bool text_edit_insert(text_edit_t* self, const char* text) {
   const size_t text_len = strlen(text);
 
   // Validate the whole string before modifying the buffer.
-  size_t pos = 0;
-  while (pos < text_len) {
-    uint32_t codepoint = 0;
-    size_t seq_len = 0;
-    if (!utf8_decode(text, text_len, pos, &codepoint, &seq_len) ||
-        is_control_codepoint(codepoint)) {
+  const char* ptr = text;
+  while (*ptr != 0) {
+    if (is_control_codepoint(utf8_decode(&ptr))) {
       return false;
     }
-    pos += seq_len;
   }
 
   bool changed = false;
-  pos = 0;
+  size_t pos = 0;
   while (pos < text_len) {
-    uint32_t codepoint = 0;
-    size_t seq_len = 0;
-    if (!utf8_decode(text, text_len, pos, &codepoint, &seq_len)) {
-      break;
-    }
+    const char* next = &text[pos];
+    (void)utf8_decode(&next);
+    const size_t seq_len = (size_t)(next - &text[pos]);
     if (self->len + seq_len > TEXT_EDIT_MAX_BYTES) {
       break;
     }

@@ -31,11 +31,6 @@ enum text_direction_t {
   TEXT_DIR_NEUTRAL,  ///< Neutral direction (e.g. whitespace).
 };
 
-/// @brief Decode a single Unicode codepoint from a UTF-8 string.
-/// @param[in,out] str Pointer to the string (updated to point at the start of the next codepoint).
-/// @returns the Unicode codepoint as a 32-bit integer.
-uint32_t utf8_decode(const char** str);
-
 /// @brief Determine the primary text direction of a string (LTR or RTL).
 ///
 /// The primary text direction is mainly used for determining if a string should be rendered
