@@ -9,6 +9,7 @@ layer-shell protocol (most wlroots-based compositors, including Sway, labwc, etc
 
 * wayland-client
 * wayland-cursor
+* xkbcommon
 * freetype2
 * dbus (optional, for more accurate NetworkManager support)
 

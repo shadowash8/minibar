@@ -70,6 +70,7 @@ freetype = dependency('freetype2')
 wayland_protocols = dependency('wayland-protocols')
 wayland_client = dependency('wayland-client')
 wayland_cursor = dependency('wayland-cursor')
+xkbcommon = dependency('xkbcommon')
 
 dbus = dependency('dbus-1', required: false)
 if dbus.found()
@@ -182,7 +183,7 @@ executable(
     'src/widgets/power_widget.c', 'src/widgets/power_widget.h',
     'src/widgets/widget.h',
     wl_proto_src + wl_proto_headers, version,
-    dependencies: [freetype, wayland_client, wayland_cursor, tllist, math, dbus, intl],
+    dependencies: [freetype, wayland_client, wayland_cursor, xkbcommon, tllist, math, dbus, intl],
     c_args: extra_warnings,
     install: true)
 
