@@ -169,6 +169,7 @@ executable(
     'src/ini.c', 'src/ini.h',
     'src/input.c', 'src/input.h',
     'src/ipc.c', 'src/ipc.h',
+    'src/key_repeat.c', 'src/key_repeat.h',
     'src/launcher.c', 'src/launcher.h', 'src/launcher_factory.h',
     'src/log.c', 'src/log.h',
     'src/menu.c', 'src/menu.h',
@@ -273,3 +274,11 @@ test_ini = executable(
    'src/log.c'],
   dependencies: [minitest])
 test('test ini', test_ini)
+
+test_key_repeat = executable(
+  'test_key_repeat',
+  ['test/test_key_repeat.c',
+   'src/key_repeat.c',
+   'src/log.c'],
+  dependencies: [minitest])
+test('test key repeat', test_key_repeat)

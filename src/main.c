@@ -45,6 +45,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "ipc.h"
+#include "key_repeat.h"
 #include "shm.h"
 #include "time_utils.h"
 #include "version.h"
@@ -68,6 +69,7 @@ static struct wl_seat* s_seat;
 static struct wl_pointer* s_pointer;
 static struct wl_keyboard* s_keyboard;
 static input_t* s_input;
+static key_repeat_t* s_key_repeat;
 static struct wl_cursor_theme* s_cursor_theme;
 static struct wl_cursor* s_default_cursor;
 static struct wl_surface* s_cursor_surface;
@@ -113,8 +115,12 @@ static tll(output_t) s_outputs;
 
 output_t* s_focused_output;
 
-// Bar currently holding keyboard focus (i.e. whose menu/dialog surface has keyboard grab).
-static bar_t* s_keyboard_bar;
+// Surface currently holding keyboard focus (i.e. a menu/dialog/launcher surface with keyboard
+// grab). Only compared, never dereferenced: it may be stale if the surface was destroyed.
+static struct wl_surface* s_keyboard_surface;
+
+// Surface that had keyboard focus when the currently repeating key was pressed.
+static struct wl_surface* s_repeat_surface;
 
 static output_t* get_primary_output(void) {
   tll_foreach(s_outputs, it) {
@@ -241,9 +247,6 @@ static void output_layer_destroy(output_t* output) {
     output->surf = NULL;
   }
   if (output->bar != NULL) {
-    if (s_keyboard_bar == output->bar) {
-      s_keyboard_bar = NULL;
-    }
     bar_destroy(output->bar);
     output->bar = NULL;
   }
@@ -604,6 +607,11 @@ static bar_t* bar_for_surface(struct wl_surface* surface) {
   return NULL;
 }
 
+// Get the bar owning the keyboard-focused surface, or NULL if that surface is gone.
+static bar_t* keyboard_bar(void) {
+  return s_keyboard_surface != NULL ? bar_for_surface(s_keyboard_surface) : NULL;
+}
+
 static bar_t* get_active_bar(void) {
   // Get the bar that is currently focused or has a focused menu/dialog/launcher.
   bar_t* bar = s_focused_output != NULL ? s_focused_output->bar : NULL;
@@ -937,6 +945,7 @@ static void keyboard_handle_keymap(void* data,
     return;
   }
 
+  key_repeat_stop(s_key_repeat);
   input_handle_keymap(s_input, fd, size);
 }
 
@@ -950,7 +959,8 @@ static void keyboard_handle_enter(void* data,
   (void)serial;
   (void)keys;
 
-  s_keyboard_bar = bar_for_surface(surface);
+  key_repeat_stop(s_key_repeat);
+  s_keyboard_surface = surface;
   LOG_DBG("keyboard enter");
 }
 
@@ -962,11 +972,14 @@ static void keyboard_handle_leave(void* data,
   (void)keyboard;
   (void)serial;
 
-  // Only clear if the surface losing focus is still the one we mapped. When a dialog opens, the
+  key_repeat_stop(s_key_repeat);
+
+  // Only clear if the surface losing focus is still the focused one. When a dialog opens, the
   // focus may already have moved on (leave for the closed menu can arrive after the dialog's
-  // enter), and we must not clear the newly acquired focus.
-  if (bar_for_surface(surface) == s_keyboard_bar) {
-    s_keyboard_bar = NULL;
+  // enter), and we must not clear the newly acquired focus. The surface is NULL if we have already
+  // destroyed it.
+  if (surface != NULL && surface == s_keyboard_surface) {
+    s_keyboard_surface = NULL;
   }
   LOG_DBG("keyboard leave");
 }
@@ -983,7 +996,15 @@ static void keyboard_handle_key(void* data,
   (void)time;
 
   if (state != WL_KEYBOARD_KEY_STATE_PRESSED) {
+    key_repeat_release(s_key_repeat, key);
     return;
+  }
+
+  // A new repeatable key press replaces any currently repeating key. Non-repeating keys (e.g.
+  // modifiers) leave the current repeat running.
+  const bool repeats = input_key_repeats(s_input, key);
+  if (repeats) {
+    key_repeat_stop(s_key_repeat);
   }
 
   key_event_t event;
@@ -992,10 +1013,45 @@ static void keyboard_handle_key(void* data,
     return;
   }
 
-  bar_t* bar = s_keyboard_bar != NULL ? s_keyboard_bar : get_active_bar();
-  if (bar != NULL) {
-    bar_key(bar, &event);
+  bar_t* focus_bar = keyboard_bar();
+  bar_t* bar = focus_bar != NULL ? focus_bar : get_active_bar();
+  if (bar == NULL) {
+    return;
   }
+
+  // Only repeat keys that are sent to a focused minibar surface, and never repeat Enter or Escape
+  // (to avoid unintended repeated activation/close actions).
+  if (repeats && focus_bar != NULL && event.key != KEY_CODE_ENTER && event.key != KEY_CODE_ESCAPE) {
+    s_repeat_surface = s_keyboard_surface;
+    key_repeat_start(s_key_repeat, key);
+  }
+
+  bar_key(bar, &event);
+}
+
+static void handle_key_repeat(void) {
+  uint32_t key = 0;
+  if (!key_repeat_dispatch(s_key_repeat, &key)) {
+    return;
+  }
+
+  // Cancel the repeat if the keyboard focus moved, or if the surface that received the initial key
+  // press has been destroyed.
+  bar_t* bar = s_repeat_surface == s_keyboard_surface ? keyboard_bar() : NULL;
+  if (bar == NULL) {
+    key_repeat_stop(s_key_repeat);
+    return;
+  }
+
+  // Translate the key again, so that the current modifiers and layout are respected.
+  key_event_t event;
+  if (!input_translate_key(s_input, key, &event) || event.key == KEY_CODE_ENTER ||
+      event.key == KEY_CODE_ESCAPE) {
+    key_repeat_stop(s_key_repeat);
+    return;
+  }
+
+  bar_key(bar, &event);
 }
 
 static void keyboard_handle_modifiers(void* data,
@@ -1018,8 +1074,8 @@ static void keyboard_handle_repeat_info(void* data,
                                         int32_t delay) {
   (void)data;
   (void)keyboard;
-  (void)rate;
-  (void)delay;
+
+  key_repeat_set_info(s_key_repeat, rate, delay);
 }
 
 static const struct wl_keyboard_listener keyboard_listener = {
@@ -1047,6 +1103,7 @@ static void seat_handle_capabilities(void* data, struct wl_seat* seat, uint32_t 
     wl_keyboard_add_listener(s_keyboard, &keyboard_listener, data);
   } else {
     if (s_keyboard) {
+      key_repeat_stop(s_key_repeat);
       wl_keyboard_destroy(s_keyboard);
       s_keyboard = NULL;
     }
@@ -1300,6 +1357,12 @@ int main(int argc, char* const* argv) {
     goto out;
   }
 
+  s_key_repeat = key_repeat_create();
+  if (s_key_repeat == NULL) {
+    LOG_ERR("failed to create the key repeat timer");
+    goto out;
+  }
+
   s_display = wl_display_connect(NULL);
   if (s_display == NULL) {
     LOG_ERR("failed to connect to wayland; no compositor running?");
@@ -1355,6 +1418,7 @@ int main(int argc, char* const* argv) {
         {.fd = sig_fd, .events = POLLIN},
         {.fd = ipc_fd, .events = POLLIN},
         {.fd = s_cfg->watch.fd, .events = POLLIN},
+        {.fd = key_repeat_get_fd(s_key_repeat), .events = POLLIN},
     };
     int ret = poll(fds, sizeof(fds) / sizeof(fds[0]), -1);
 
@@ -1424,6 +1488,10 @@ int main(int argc, char* const* argv) {
         reconfigure_all_outputs();
       }
     }
+
+    if (fds[4].revents & POLLIN) {
+      handle_key_repeat();
+    }
   }
 
 out:
@@ -1448,6 +1516,8 @@ out:
   if (s_keyboard != NULL) {
     wl_keyboard_destroy(s_keyboard);
   }
+  key_repeat_destroy(s_key_repeat);
+  s_key_repeat = NULL;
   input_destroy(s_input);
   s_input = NULL;
   if (s_seat != NULL) {

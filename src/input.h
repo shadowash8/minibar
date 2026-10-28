@@ -86,4 +86,13 @@ void input_handle_modifiers(input_t* self,
 /// @returns true if the key is a recognized special key or produces text.
 bool input_translate_key(input_t* self, uint32_t keycode, key_event_t* out);
 
+/// @brief Check whether a key should auto-repeat when held, according to the keymap.
+///
+/// Modifier keys, for instance, typically do not repeat. Without a keymap, all keys are reported
+/// as repeating.
+/// @param self The input object.
+/// @param keycode The Wayland evdev key code.
+/// @returns true if the key repeats.
+bool input_key_repeats(input_t* self, uint32_t keycode);
+
 #endif  // MINIBAR_INPUT_H_

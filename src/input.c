@@ -238,3 +238,10 @@ bool input_translate_key(input_t* self, uint32_t keycode, key_event_t* out) {
 
   return out->key != KEY_CODE_NONE || out->text[0] != 0;
 }
+
+bool input_key_repeats(input_t* self, uint32_t keycode) {
+  if (self == NULL || self->keymap == NULL) {
+    return true;
+  }
+  return xkb_keymap_key_repeats(self->keymap, (xkb_keycode_t)(keycode + 8U)) != 0;
+}
