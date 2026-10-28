@@ -26,6 +26,7 @@
 #include "../dialog_factory.h"
 #include "../gfx/image.h"
 #include "../gfx/text_renderer.h"
+#include "../launcher_factory.h"
 #include "../menu_items.h"
 
 enum widget_cluster_t {
@@ -74,10 +75,11 @@ struct widget_s {
   void (*on_click)(widget_t* self);
 
   // Provided as part of the widget construction.
-  const config_t* cfg;              ///< Shared application configuration.
-  text_renderer_t* txt;             ///< Shared text renderer.
-  enum widget_cluster_t cluster;    ///< Which cluster the widget belongs to.
-  dialog_factory_t dialog_factory;  ///< Confirmation dialog factory (set by bar).
+  const config_t* cfg;                  ///< Shared application configuration.
+  text_renderer_t* txt;                 ///< Shared text renderer.
+  enum widget_cluster_t cluster;        ///< Which cluster the widget belongs to.
+  dialog_factory_t dialog_factory;      ///< Confirmation dialog factory (set by bar).
+  launcher_factory_t launcher_factory;  ///< Launcher factory (set by bar for the launch widget).
 
   // Provided by the widget to the bar (updated by draw()).
   int x1;          ///< The leftmost extent of the widget.

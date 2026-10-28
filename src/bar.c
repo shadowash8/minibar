@@ -31,6 +31,7 @@
 #include "gfx/icon.h"
 #include "gfx/icon_makers.h"
 #include "gfx/text_renderer.h"
+#include "launcher.h"
 #include "menu.h"
 
 #include "widgets/battery_widget.h"
@@ -47,34 +48,38 @@
 
 struct bar_s {
   const config_t* cfg;             // Application configuration.
-  int unscaled_height;             // Unscaled bar height (from configuration).
-  int scale;                       // The scale factor.
-  int width;                       // Scaled bar width.
-  int height;                      // Scaled bar height.
   widget_t* widgets[NUM_WIDGETS];  // All widgets.
   widget_t* launch_widget;         // The launch widget (also stored in widgets[]).
   text_renderer_t* txt;            // FreeType text renderer for the bar.
   text_renderer_t* menu_txt;       // FreeType text renderer for menus.
-  int font_size;                   // Size of the bar font.
   char* font_name;                 // Name of the font used by the text renderers.
-  bool force_redraw;               // Force a redraw on the next dirty check.
-  int output_height;               // Output height in logical pixels.
-
+  struct wl_output* output;        // The output the bar is shown on.
   icon_t* focus_left_icon;
   icon_t* focus_right_icon;
   icon_t* menu_symbol_icons[MIS_COUNT];  // Indexed by menu_item_symbol_t (MIS_NONE unused).
-  bool focused;
-  int mouse_x;
-  int mouse_y;
-  bool got_mouse_event;
-
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
   struct wl_shm* shm;
   menu_t* menu;
-  bool menu_focused;
   dialog_t* dialog;
+  launcher_t* launcher;
+
+  int unscaled_height;  // Unscaled bar height (from configuration).
+  int scale;            // The scale factor.
+  int width;            // Scaled bar width.
+  int height;           // Scaled bar height.
+  int font_size;        // Size of the bar font.
+  int output_width;     // Output width in logical pixels.
+  int output_height;    // Output height in logical pixels.
+  int mouse_x;
+  int mouse_y;
+
+  bool force_redraw;  // Force a redraw on the next dirty check.
+  bool focused;
+  bool got_mouse_event;
+  bool menu_focused;
   bool dialog_focused;
+  bool launcher_focused;
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -120,6 +125,9 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
   // Close any existing dialog first.
   bar_close_dialog(self);
 
+  // Close any existing launcher first.
+  bar_close_launcher(self);
+
   // Center the dialog on the output.
   int center_x = self->width / 2;
   int center_y = self->output_height / 2;
@@ -136,6 +144,22 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
                                question,
                                callback,
                                user_data);
+}
+
+//-------------------------------------------------------------------------------------------------
+// Launcher factory (called by widgets through launcher_factory_t).
+//-------------------------------------------------------------------------------------------------
+
+static void bar_open_launcher_via_factory(launcher_factory_t* factory,
+                                          struct desktop_database_s* db) {
+  if (factory == NULL) {
+    return;
+  }
+  bar_t* self = (bar_t*)factory->bar_ptr;
+  if (self == NULL) {
+    return;
+  }
+  bar_open_launcher(self, db);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -165,6 +189,9 @@ static void bar_refresh_menu_symbol_icons(bar_t* self) {
 // Recreate the text renderers and the widgets from the current configuration. Assumes
 // self->font_size has already been set.
 static void bar_recreate_text_and_widgets(bar_t* self) {
+  // The launcher borrows the launch widget's database, so close it before recreating the widgets.
+  bar_close_launcher(self);
+
   // Create/recreate bar text renderer.
   text_renderer_destroy(self->txt);
   self->txt = text_renderer_create(self->cfg->theme_font, self->font_size);
@@ -194,6 +221,10 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   self->launch_widget = self->widgets[widget_idx];
   self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
       .open = &bar_open_dialog_via_factory,
+      .bar_ptr = self,
+  };
+  self->widgets[widget_idx]->launcher_factory = (launcher_factory_t){
+      .open = &bar_open_launcher_via_factory,
       .bar_ptr = self,
   };
   widget_idx++;
@@ -270,6 +301,7 @@ bool bar_reconfigure(bar_t* self) {
   // Close any transient UI (its widgets are about to be refreshed/recreated).
   bar_close_menu(self);
   bar_close_dialog(self);
+  bar_close_launcher(self);
 
   // A changed bar height affects the focus indicator icons.
   const bool height_changed = (self->unscaled_height != self->cfg->theme_height);
@@ -349,6 +381,7 @@ void bar_destroy(bar_t* self) {
 
   bar_close_menu(self);
   bar_close_dialog(self);
+  bar_close_launcher(self);
 
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     widget_t* widget = self->widgets[k];
@@ -377,12 +410,21 @@ int bar_unscaled_height(bar_t* self) {
   return self->unscaled_height;
 }
 
-void bar_set_output_size(bar_t* self, int width, int height) {
+void bar_set_output(bar_t* self, struct wl_output* output, int width, int height) {
   if (self == NULL) {
     return;
   }
-  (void)width;
+
+  const bool changed =
+      self->output != output || self->output_width != width || self->output_height != height;
+  self->output = output;
+  self->output_width = width;
   self->output_height = height;
+
+  // The launcher geometry depends on the output dimensions.
+  if (changed) {
+    bar_close_launcher(self);
+  }
 }
 
 bool bar_is_animating(bar_t* self) {
@@ -527,6 +569,9 @@ void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int 
   // Close any existing menu first.
   bar_close_menu(self);
 
+  // Close any existing launcher first.
+  bar_close_launcher(self);
+
   self->menu = menu_create(self->compositor,
                            self->layer_shell,
                            output,
@@ -584,6 +629,100 @@ void bar_menu_set_focused(bar_t* self, bool focused) {
 
 bool bar_menu_is_focused(bar_t* self) {
   return self != NULL && self->menu_focused;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Launcher management.
+//-------------------------------------------------------------------------------------------------
+
+void bar_open_launcher(bar_t* self, struct desktop_database_s* db) {
+  if (self == NULL || db == NULL) {
+    return;
+  }
+
+  bar_close_menu(self);
+  bar_close_dialog(self);
+  bar_close_launcher(self);
+
+  if (self->output == NULL) {
+    LOG_WARN("no output available for the launcher");
+    return;
+  }
+
+  self->launcher = launcher_create(self->compositor,
+                                   self->layer_shell,
+                                   self->output,
+                                   self->shm,
+                                   self->output_width,
+                                   self->output_height,
+                                   self->unscaled_height,
+                                   self->menu_txt,
+                                   self->cfg,
+                                   db);
+}
+
+void bar_close_launcher(bar_t* self) {
+  if (self != NULL && self->launcher != NULL) {
+    launcher_destroy(self->launcher);
+    self->launcher = NULL;
+    self->launcher_focused = false;
+  }
+}
+
+bool bar_has_launcher(bar_t* self) {
+  return self != NULL && self->launcher != NULL;
+}
+
+struct wl_surface* bar_launcher_surface(bar_t* self) {
+  if (self == NULL || self->launcher == NULL) {
+    return NULL;
+  }
+  return launcher_get_surface(self->launcher);
+}
+
+void bar_launcher_pointer_enter(bar_t* self, int x, int y) {
+  if (self != NULL && self->launcher != NULL) {
+    launcher_pointer_enter(self->launcher, x, y);
+  }
+}
+
+void bar_launcher_pointer_leave(bar_t* self) {
+  if (self != NULL) {
+    self->launcher_focused = false;
+    if (self->launcher != NULL) {
+      launcher_pointer_leave(self->launcher);
+    }
+  }
+}
+
+void bar_launcher_pointer_move(bar_t* self, int x, int y) {
+  if (self != NULL && self->launcher != NULL) {
+    launcher_pointer_move(self->launcher, x, y);
+  }
+}
+
+bool bar_launcher_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
+  if (self != NULL && self->launcher != NULL) {
+    return launcher_pointer_click(self->launcher, button, press);
+  }
+  return false;
+}
+
+void bar_launcher_set_focused(bar_t* self, bool focused) {
+  if (self != NULL) {
+    self->launcher_focused = focused;
+  }
+}
+
+bool bar_launcher_is_focused(bar_t* self) {
+  return self != NULL && self->launcher_focused;
+}
+
+bool bar_launcher_key(bar_t* self, const key_event_t* event) {
+  if (self == NULL || self->launcher == NULL) {
+    return false;
+  }
+  return launcher_key(self->launcher, event);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -684,13 +823,20 @@ void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
   self->got_mouse_event = true;
 }
 
-void bar_key(bar_t* self, enum key_t key) {
-  if (self == NULL) {
+void bar_key(bar_t* self, const key_event_t* event) {
+  if (self == NULL || event == NULL) {
+    return;
+  }
+
+  if (self->launcher != NULL) {
+    if (bar_launcher_key(self, event)) {
+      bar_close_launcher(self);
+    }
     return;
   }
 
   if (self->dialog != NULL) {
-    switch (key) {
+    switch (event->key) {
       case KEY_CODE_LEFT:
         dialog_key_left(self->dialog);
         break;
@@ -717,7 +863,7 @@ void bar_key(bar_t* self, enum key_t key) {
     return;
   }
 
-  switch (key) {
+  switch (event->key) {
     case KEY_CODE_UP:
       menu_key_up(self->menu);
       break;

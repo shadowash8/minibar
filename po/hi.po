@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-11 13:17+0200\n"
+"POT-Creation-Date: 2026-10-28 19:33+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Hindi\n"
@@ -43,19 +43,19 @@ msgstr "बंद करें..."
 msgid "Log Out..."
 msgstr "लॉग आउट..."
 
-#: src/widgets/network_widget.c:1370
-msgid "WiFi"
-msgstr "वाई-फ़ाई"
-
-#: src/widgets.network_widget.c:2004
+#: src/widgets/network_widget.c:2013
 msgid "Wired"
 msgstr "तारयुक्त"
 
-#: src/widgets/network_widget.c:1381
+#: src/widgets/network_widget.c:2022
+msgid "WiFi"
+msgstr "वाई-फ़ाई"
+
+#: src/widgets/network_widget.c:2053
 msgid "Network Settings..."
 msgstr "नेटवर्क सेटिंग्स..."
 
-#: src/widgets/launch_widget.c:472
+#: src/widgets/launch_widget.c:450
 msgid "Launch..."
 msgstr "लॉन्च करें..."
 
@@ -66,3 +66,11 @@ msgstr "रद्द करें"
 #: src/dialog.c:253
 msgid "OK"
 msgstr "ठीक"
+
+#: src/launcher.c:355
+msgid "Search..."
+msgstr "खोजें..."
+
+#: src/launcher.c:413
+msgid "No matches"
+msgstr "कोई मेल नहीं"

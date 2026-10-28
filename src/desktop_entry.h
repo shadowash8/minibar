@@ -58,6 +58,20 @@ desktop_entry_t* load_desktop_file(const char* path);
 /// @param self The desktop entry object.
 void desktop_entry_destroy(desktop_entry_t* self);
 
+/// @brief Build an executable command line from a desktop entry's Exec field.
+///
+/// Removes desktop-entry field codes (e.g. %U, %f, %%) and trims trailing whitespace.
+/// @param self The desktop entry object (may be NULL).
+/// @returns a newly allocated command string that the caller must free, or NULL if the entry has
+/// no Exec field or on allocation failure.
+char* desktop_entry_build_exec(const desktop_entry_t* self);
+
+/// @brief Remove desktop-entry field codes from an Exec string.
+/// @param exec The raw Exec string (may be NULL).
+/// @returns a newly allocated string that the caller must free, or NULL on allocation failure or
+/// if @p exec is NULL.
+char* desktop_entry_strip_field_codes(const char* exec);
+
 /// @brief Check if a desktop entry is an executable application.
 /// @param self The desktop entry object.
 /// @returns true if the desktop entry represent an executable application that isn't hidden.

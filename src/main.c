@@ -43,6 +43,7 @@
 #include "config.h"
 #include "gfx/text_renderer.h"
 #include "i18n.h"
+#include "input.h"
 #include "ipc.h"
 #include "shm.h"
 #include "time_utils.h"
@@ -66,6 +67,7 @@ static struct zwlr_output_manager_v1* s_output_manager;
 static struct wl_seat* s_seat;
 static struct wl_pointer* s_pointer;
 static struct wl_keyboard* s_keyboard;
+static input_t* s_input;
 static struct wl_cursor_theme* s_cursor_theme;
 static struct wl_cursor* s_default_cursor;
 static struct wl_surface* s_cursor_surface;
@@ -213,7 +215,7 @@ static void layer_surface_configure(void* data,
 
   if (output->bar != NULL) {
     int logical_output_height = (output->height + output->scale / 2) / output->scale;
-    bar_set_output_size(output->bar, (int)w, logical_output_height);
+    bar_set_output(output->bar, output->wl_output, (int)w, logical_output_height);
   }
 
   render(output);
@@ -581,7 +583,7 @@ static output_t* output_for_surface(struct wl_surface* surface) {
   return NULL;
 }
 
-// Map a Wayland surface (bar, menu or dialog) back to the bar that owns it.
+// Map a Wayland surface (bar, menu, dialog or launcher) back to the bar that owns it.
 static bar_t* bar_for_surface(struct wl_surface* surface) {
   output_t* output = output_for_surface(surface);
   if (output != NULL) {
@@ -594,7 +596,8 @@ static bar_t* bar_for_surface(struct wl_surface* surface) {
       continue;
     }
     if ((bar_has_menu(bar) && surface == bar_menu_surface(bar)) ||
-        (bar_has_dialog(bar) && surface == bar_dialog_surface(bar))) {
+        (bar_has_dialog(bar) && surface == bar_dialog_surface(bar)) ||
+        (bar_has_launcher(bar) && surface == bar_launcher_surface(bar))) {
       return bar;
     }
   }
@@ -602,12 +605,13 @@ static bar_t* bar_for_surface(struct wl_surface* surface) {
 }
 
 static bar_t* get_active_bar(void) {
-  // Get the bar that is currently focused or has a focused menu/dialog.
+  // Get the bar that is currently focused or has a focused menu/dialog/launcher.
   bar_t* bar = s_focused_output != NULL ? s_focused_output->bar : NULL;
   if (bar == NULL) {
     tll_foreach(s_outputs, it) {
       if (it->item.bar != NULL &&
-          (bar_menu_is_focused(it->item.bar) || bar_dialog_is_focused(it->item.bar))) {
+          (bar_menu_is_focused(it->item.bar) || bar_dialog_is_focused(it->item.bar) ||
+           bar_launcher_is_focused(it->item.bar))) {
         bar = it->item.bar;
         break;
       }
@@ -669,6 +673,17 @@ static void pointer_handle_enter(void* data,
       return;
     }
   }
+
+  // Entered the launcher surface.
+  tll_foreach(s_outputs, it) {
+    if (it->item.bar != NULL && bar_has_launcher(it->item.bar) &&
+        surface == bar_launcher_surface(it->item.bar)) {
+      bar_launcher_set_focused(it->item.bar, true);
+      bar_launcher_pointer_enter(
+          it->item.bar, (int)(wl_fixed_to_double(sx) + 0.5), (int)(wl_fixed_to_double(sy) + 0.5));
+      return;
+    }
+  }
 }
 
 static void pointer_handle_leave(void* data,
@@ -704,6 +719,15 @@ static void pointer_handle_leave(void* data,
       break;
     }
   }
+
+  // Leaving the launcher surface only clears focus; it does not close the launcher.
+  tll_foreach(s_outputs, it) {
+    if (it->item.bar != NULL && bar_has_launcher(it->item.bar) &&
+        bar_launcher_is_focused(it->item.bar)) {
+      bar_launcher_pointer_leave(it->item.bar);
+      break;
+    }
+  }
 }
 
 static void pointer_handle_motion(void* data,
@@ -725,7 +749,9 @@ static void pointer_handle_motion(void* data,
     return;
   }
 
-  if (bar_menu_is_focused(bar)) {
+  if (bar_launcher_is_focused(bar)) {
+    bar_launcher_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
+  } else if (bar_menu_is_focused(bar)) {
     bar_menu_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
   } else if (bar_dialog_is_focused(bar)) {
     bar_dialog_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
@@ -764,7 +790,14 @@ static void pointer_handle_button(void* data,
     return;
   }
 
-  if (bar_has_menu(bar) && bar_menu_is_focused(bar)) {
+  if (bar_has_launcher(bar) && bar_launcher_is_focused(bar)) {
+    // The launcher was clicked. Launch the clicked result and close on press.
+    if (press) {
+      if (bar_launcher_pointer_click(bar, button_id, press)) {
+        bar_close_launcher(bar);
+      }
+    }
+  } else if (bar_has_menu(bar) && bar_menu_is_focused(bar)) {
     // The menu was clicked. Dispatch the action and close on press.
     bar_menu_pointer_click(bar, button_id, press);
     if (press) {
@@ -779,7 +812,7 @@ static void pointer_handle_button(void* data,
       }
     }
   } else {
-    // Clicking the bar (anywhere) closes the menu and dialog.
+    // Clicking the bar (anywhere) closes the menu, dialog and launcher.
     widget_t* closed_widget = NULL;
     if (press && bar_has_menu(bar)) {
       closed_widget = bar_widget_for_active_menu(bar);
@@ -787,6 +820,9 @@ static void pointer_handle_button(void* data,
     }
     if (press && bar_has_dialog(bar)) {
       bar_close_dialog(bar);
+    }
+    if (press && bar_has_launcher(bar)) {
+      bar_close_launcher(bar);
     }
 
     // Let the bar know that it was clicked.
@@ -893,13 +929,15 @@ static void keyboard_handle_keymap(void* data,
                                    uint32_t size) {
   (void)data;
   (void)keyboard;
-  (void)format;
-  (void)size;
 
-  // We do not use the keymap yet (keys are interpreted as raw evdev key codes).
-  if (fd >= 0) {
-    close(fd);
+  if (format != WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1) {
+    if (fd >= 0) {
+      close(fd);
+    }
+    return;
   }
+
+  input_handle_keymap(s_input, fd, size);
 }
 
 static void keyboard_handle_enter(void* data,
@@ -948,35 +986,15 @@ static void keyboard_handle_key(void* data,
     return;
   }
 
-  enum key_t decoded;
-  switch (key) {
-    case KEY_UP:
-      decoded = KEY_CODE_UP;
-      break;
-    case KEY_DOWN:
-      decoded = KEY_CODE_DOWN;
-      break;
-    case KEY_LEFT:
-      decoded = KEY_CODE_LEFT;
-      break;
-    case KEY_RIGHT:
-      decoded = KEY_CODE_RIGHT;
-      break;
-    case KEY_ENTER:
-    case KEY_KPENTER:
-      decoded = KEY_CODE_ENTER;
-      break;
-    case KEY_ESC:
-      decoded = KEY_CODE_ESCAPE;
-      break;
-    default:
-      LOG_DBG("unhandled key: %u", key);
-      return;
+  key_event_t event;
+  if (!input_translate_key(s_input, key, &event)) {
+    LOG_DBG("unhandled key: %u", key);
+    return;
   }
 
   bar_t* bar = s_keyboard_bar != NULL ? s_keyboard_bar : get_active_bar();
   if (bar != NULL) {
-    bar_key(bar, decoded);
+    bar_key(bar, &event);
   }
 }
 
@@ -990,10 +1008,8 @@ static void keyboard_handle_modifiers(void* data,
   (void)data;
   (void)keyboard;
   (void)serial;
-  (void)mods_depressed;
-  (void)mods_latched;
-  (void)mods_locked;
-  (void)group;
+
+  input_handle_modifiers(s_input, mods_depressed, mods_latched, mods_locked, group);
 }
 
 static void keyboard_handle_repeat_info(void* data,
@@ -1278,6 +1294,12 @@ int main(int argc, char* const* argv) {
     goto out;
   }
 
+  s_input = input_create();
+  if (s_input == NULL) {
+    LOG_ERR("failed to create the input translator");
+    goto out;
+  }
+
   s_display = wl_display_connect(NULL);
   if (s_display == NULL) {
     LOG_ERR("failed to connect to wayland; no compositor running?");
@@ -1426,6 +1448,8 @@ out:
   if (s_keyboard != NULL) {
     wl_keyboard_destroy(s_keyboard);
   }
+  input_destroy(s_input);
+  s_input = NULL;
   if (s_seat != NULL) {
     wl_seat_destroy(s_seat);
   }

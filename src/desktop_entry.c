@@ -269,6 +269,53 @@ void desktop_entry_destroy(desktop_entry_t* self) {
   free(self);
 }
 
+char* desktop_entry_strip_field_codes(const char* exec) {
+  if (exec == NULL) {
+    return NULL;
+  }
+
+  char* result = strdup(exec);
+  if (result == NULL) {
+    return NULL;
+  }
+
+  char* src = result;
+  char* dst = result;
+
+  // Strip field codes from a desktop file Exec string (e.g. %U, %f, %%).
+  while (*src != 0) {
+    if (*src == '%' && *(src + 1) != 0) {
+      char code = *(src + 1);
+      if (code == '%') {
+        *dst++ = '%';
+        src += 2;
+      } else if ((code >= 'a' && code <= 'z') || (code >= 'A' && code <= 'Z')) {
+        src += 2;
+      } else {
+        *dst++ = *src++;
+      }
+    } else {
+      *dst++ = *src++;
+    }
+  }
+  *dst = 0;
+
+  // Trim trailing whitespace.
+  while (dst > result && (dst[-1] == ' ' || dst[-1] == '\t')) {
+    dst--;
+  }
+  *dst = 0;
+
+  return result;
+}
+
+char* desktop_entry_build_exec(const desktop_entry_t* self) {
+  if (self == NULL || self->exec == NULL) {
+    return NULL;
+  }
+  return desktop_entry_strip_field_codes(self->exec);
+}
+
 bool desktop_entry_is_application(const desktop_entry_t* self) {
   if (self == NULL) {
     return false;

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-11 13:17+0200\n"
+"POT-Creation-Date: 2026-10-28 19:33+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Hebrew\n"
@@ -43,19 +43,19 @@ msgstr "כיבוי..."
 msgid "Log Out..."
 msgstr "יציאה..."
 
-#: src/widgets/network_widget.c:1370
-msgid "WiFi"
-msgstr "Wi-Fi"
-
-#: src/widgets.network_widget.c:2004
+#: src/widgets/network_widget.c:2013
 msgid "Wired"
 msgstr "קווי"
 
-#: src/widgets/network_widget.c:1381
+#: src/widgets/network_widget.c:2022
+msgid "WiFi"
+msgstr "Wi-Fi"
+
+#: src/widgets/network_widget.c:2053
 msgid "Network Settings..."
 msgstr "הגדרות רשת..."
 
-#: src/widgets/launch_widget.c:472
+#: src/widgets/launch_widget.c:450
 msgid "Launch..."
 msgstr "הפעלה..."
 
@@ -66,3 +66,11 @@ msgstr "ביטול"
 #: src/dialog.c:253
 msgid "OK"
 msgstr "אישור"
+
+#: src/launcher.c:355
+msgid "Search..."
+msgstr "חיפוש..."
+
+#: src/launcher.c:413
+msgid "No matches"
+msgstr "אין תוצאות"

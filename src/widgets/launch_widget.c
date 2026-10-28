@@ -94,46 +94,6 @@ static void launch_widget_clear_apps(launch_widget_t* self) {
   self->app_count = 0;
 }
 
-static char* strip_exec_field_codes(const char* exec) {
-  if (exec == NULL) {
-    return NULL;
-  }
-
-  char* result = strdup(exec);
-  if (result == NULL) {
-    return NULL;
-  }
-
-  char* src = result;
-  char* dst = result;
-
-  // Strip field codes from a desktop file Exec string (e.g. %U, %f, %%).
-  while (*src != 0) {
-    if (*src == '%' && *(src + 1) != 0) {
-      char code = *(src + 1);
-      if (code == '%') {
-        *dst++ = '%';
-        src += 2;
-      } else if ((code >= 'a' && code <= 'z') || (code >= 'A' && code <= 'Z')) {
-        src += 2;
-      } else {
-        *dst++ = *src++;
-      }
-    } else {
-      *dst++ = *src++;
-    }
-  }
-  *dst = 0;
-
-  // Trim trailing whitespace.
-  while (dst > result && (dst[-1] == ' ' || dst[-1] == '\t')) {
-    dst--;
-  }
-  *dst = 0;
-
-  return result;
-}
-
 static bool exec_exists_on_path(const char* command) {
   // Extract the exec name from the command line (e.g. "foot" from "foot -T Terminal").
   const char* exec_end = command;
@@ -181,11 +141,30 @@ static char* desktop_id_from_menu_spec(const char* spec) {
 // Search-and-launch action.
 //-------------------------------------------------------------------------------------------------
 
+static void launch_widget_refresh_db(launch_widget_t* self) {
+  if (self == NULL || self->db == NULL) {
+    return;
+  }
+  desktop_database_refresh(self->db);
+  self->last_db_refresh_time = time_now_ms();
+}
+
 static void launch_widget_action_search(widget_t* base, void* user_data) {
   (void)user_data;
   launch_widget_t* self = (launch_widget_t*)base;
-  (void)self;
-  // TODO(m): Implement me!
+  if (self == NULL || self->base.launcher_factory.open == NULL) {
+    return;
+  }
+
+  // Make sure the borrowed database is populated before the launcher queries it. The launcher
+  // itself never refreshes the database.
+  const uint64_t now = time_now_ms();
+  if (self->last_db_refresh_time == 0U ||
+      (now - self->last_db_refresh_time) >= DB_REFRESH_INTERVAL_MS) {
+    launch_widget_refresh_db(self);
+  }
+
+  self->base.launcher_factory.open(&self->base.launcher_factory, self->db);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -296,12 +275,11 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   // desktop database and re-build the menu) at regular intervals in order to catch changes in
   // installed programs. Since this function is only called when the menu is visible, the menu will
   // typically be refreshed when the menu is opened.
-  uint64_t now = time_now_ms();
+  const uint64_t now = time_now_ms();
   if (self->menu_items != NULL && self->last_db_refresh_time > 0U &&
       (now - self->last_db_refresh_time) < DB_REFRESH_INTERVAL_MS) {
     return self->menu_items;
   }
-  self->last_db_refresh_time = now;
 
   LOG_DBG("refreshing the desktop entry DB");
 
@@ -309,7 +287,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   if (self->db == NULL) {
     return NULL;
   }
-  desktop_database_refresh(self->db);
+  launch_widget_refresh_db(self);
 
   // Clear menu and apps.
   menu_items_destroy(self->menu_items);
@@ -439,7 +417,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     }
 
     // Append the new app description.
-    char* clean_exec = strip_exec_field_codes(exec);
+    char* clean_exec = desktop_entry_strip_field_codes(exec);
     free(exec);
     if (clean_exec != NULL && name != NULL && self->app_count < MAX_APPS) {
       // If we have a pending separator, now is the time to insert it.

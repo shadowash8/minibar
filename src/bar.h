@@ -24,8 +24,10 @@
 
 #include "config.h"
 #include "gfx/image.h"
+#include "input.h"
 #include "widgets/widget.h"
 
+struct desktop_database_s;
 struct wl_compositor;
 struct wl_output;
 struct wl_shm;
@@ -40,15 +42,6 @@ enum mouse_button_t {
   MOUSE_BTN_RIGHT = 1,
   MOUSE_BTN_MIDDLE = 2,
   MOUSE_BTN_OTHER = 3,
-};
-
-enum key_t {
-  KEY_CODE_UP = 0,
-  KEY_CODE_DOWN = 1,
-  KEY_CODE_ENTER = 2,
-  KEY_CODE_ESCAPE = 3,
-  KEY_CODE_LEFT = 4,
-  KEY_CODE_RIGHT = 5,
 };
 
 struct bar_s;
@@ -86,11 +79,12 @@ void bar_destroy(bar_t* self);
 /// @returns The bar height in pixels, before output scaling is applied.
 int bar_unscaled_height(bar_t* self);
 
-/// @brief Set the output dimensions (used for centering overlays).
+/// @brief Set the output and its dimensions (used for centering overlays).
 /// @param self The bar instance.
+/// @param output The Wayland output the bar is shown on.
 /// @param width Output width in logical pixels.
 /// @param height Output height in logical pixels.
-void bar_set_output_size(bar_t* self, int width, int height);
+void bar_set_output(bar_t* self, struct wl_output* output, int width, int height);
 
 /// @brief Check if we're animating/focused.
 ///
@@ -137,8 +131,8 @@ void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
 
 /// @brief Called when a keyboard key is pressed.
 /// @param self The bar instance.
-/// @param key The decoded key.
-void bar_key(bar_t* self, enum key_t key);
+/// @param event The translated key event.
+void bar_key(bar_t* self, const key_event_t* event);
 
 /// @brief Get the widget for which the menu is open (if any).
 /// @param self The bar instance.
@@ -249,5 +243,66 @@ void bar_dialog_set_focused(bar_t* self, bool focused);
 /// @param self The bar instance (may be NULL).
 /// @returns true if the dialog has pointer focus.
 bool bar_dialog_is_focused(bar_t* self);
+
+/// @brief Open the launcher overlay.
+///
+/// Closes any open menu or dialog first. The database is borrowed by the launcher and must remain
+/// valid until the launcher is closed.
+/// @param self The bar instance.
+/// @param db The desktop database to query.
+void bar_open_launcher(bar_t* self, struct desktop_database_s* db);
+
+/// @brief Close the launcher overlay, if any.
+/// @param self The bar instance.
+void bar_close_launcher(bar_t* self);
+
+/// @brief Check whether the bar currently has an open launcher.
+/// @param self The bar instance (may be NULL).
+/// @returns true if the launcher is open.
+bool bar_has_launcher(bar_t* self);
+
+/// @brief Get the Wayland surface of the open launcher, if any.
+/// @param self The bar instance.
+/// @returns The launcher's wl_surface, or NULL.
+struct wl_surface* bar_launcher_surface(bar_t* self);
+
+/// @brief Forward a pointer-enter event to the launcher.
+/// @param self The bar instance.
+/// @param x Pointer x-coordinate relative to the launcher surface.
+/// @param y Pointer y-coordinate relative to the launcher surface.
+void bar_launcher_pointer_enter(bar_t* self, int x, int y);
+
+/// @brief Forward a pointer-leave event to the launcher.
+/// @param self The bar instance.
+void bar_launcher_pointer_leave(bar_t* self);
+
+/// @brief Forward a pointer-move event to the launcher.
+/// @param self The bar instance.
+/// @param x Pointer x-coordinate relative to the launcher surface.
+/// @param y Pointer y-coordinate relative to the launcher surface.
+void bar_launcher_pointer_move(bar_t* self, int x, int y);
+
+/// @brief Forward a pointer-button event to the launcher.
+/// @param self The bar instance.
+/// @param button The mouse button id.
+/// @param press true for press, false for release.
+/// @return true if a result was launched (and the launcher should be closed).
+bool bar_launcher_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
+
+/// @brief Set or clear the launcher-focused flag.
+/// @param self The bar instance.
+/// @param focused The new focus state.
+void bar_launcher_set_focused(bar_t* self, bool focused);
+
+/// @brief Check whether the launcher is currently focused (pointer is over it).
+/// @param self The bar instance (may be NULL).
+/// @returns true if the launcher has pointer focus.
+bool bar_launcher_is_focused(bar_t* self);
+
+/// @brief Forward a key event to the launcher.
+/// @param self The bar instance.
+/// @param event The translated key event.
+/// @returns true if the launcher should be closed.
+bool bar_launcher_key(bar_t* self, const key_event_t* event);
 
 #endif  // MINIBAR_BAR_H_

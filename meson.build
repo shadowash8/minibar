@@ -169,6 +169,7 @@ executable(
     'src/ini.c', 'src/ini.h',
     'src/input.c', 'src/input.h',
     'src/ipc.c', 'src/ipc.h',
+    'src/launcher.c', 'src/launcher.h', 'src/launcher_factory.h',
     'src/log.c', 'src/log.h',
     'src/menu.c', 'src/menu.h',
     'src/menu_items.c', 'src/menu_items.h',
