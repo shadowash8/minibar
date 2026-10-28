@@ -173,6 +173,7 @@ executable(
     'src/shm.c', 'src/shm.h',
     'src/string_utils.h',
     'src/sys_utils.c', 'src/sys_utils.h',
+    'src/text_edit.c', 'src/text_edit.h',
     'src/time_utils.h',
     'src/widgets/battery_widget.c', 'src/widgets/battery_widget.h',
     'src/widgets/clock_widget.c', 'src/widgets/clock_widget.h',
@@ -245,6 +246,13 @@ test_text_shaper = executable(
    'src/log.c'],
   dependencies: [minitest])
 test('test text shaper', test_text_shaper)
+
+test_text_edit = executable(
+  'test_text_edit',
+  ['test/test_text_edit.c',
+   'src/text_edit.c'],
+  dependencies: [minitest])
+test('test text edit', test_text_edit)
 
 test_ini = executable(
   'test_ini',
