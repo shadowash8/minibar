@@ -111,9 +111,20 @@ version = custom_target(
   output: 'version.h',
   command: [env, 'LC_ALL=C', generate_version_sh, meson.project_version(), '@CURRENT_SOURCE_DIR@', '@OUTPUT@'])
 
+#------------------------------------------------------------------------------
+# Third party libraries.
+#------------------------------------------------------------------------------
+
 tllist = declare_dependency(
   sources: ['third_party/tllist/tllist.h'],
   include_directories: 'third_party/tllist',
+)
+
+stb_image_lib = static_library(
+  'stb_image',
+  'third_party/stb/stb_image_impl.c',
+  'third_party/stb/stb_image.h',
+  c_args: ['-w']
 )
 
 #------------------------------------------------------------------------------
@@ -186,6 +197,7 @@ executable(
     'src/widgets/power_widget.c', 'src/widgets/power_widget.h',
     'src/widgets/widget.h',
     wl_proto_src + wl_proto_headers, version,
+    link_with: stb_image_lib,
     dependencies: [freetype, wayland_client, wayland_cursor, xkbcommon, tllist, math, dbus, intl],
     c_args: extra_warnings,
     install: true)

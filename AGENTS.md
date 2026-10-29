@@ -38,7 +38,7 @@ The project uses clang-tidy via `.clang-tidy` config with `WarningsAsErrors: '*'
   - `destroy()` — free resources.
   - `update()` — poll state; returns `true` if a redraw is needed.
   - `draw()` — paint the widget right-to-left into an image.
-- **Vendored libraries**: `tllist` (typed linked list, `third_party/tllist/`), `minitest` (unit test framework, `third_party/minitest/`).
+- **Vendored libraries**: `tllist` (typed linked list, `third_party/tllist/`), `minitest` (unit test framework, `third_party/minitest/`), `stb_image` (PNG-only image decoder, `third_party/stb/`).
 - **Tests**: run with `meson test` or `ninja -C build test`.
 - **Dependencies**: should be kept to a minimum.
 - **Philospohy**: Resource efficient (minimal CPU and memory overhead) and self contained.
