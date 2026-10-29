@@ -79,4 +79,15 @@ void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t c
 /// @param color The color (in RGBA8888 format).
 void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t color);
 
+/// @brief Draw an image onto another image, using per-pixel alpha blending.
+///
+/// Both images use B8G8R8A8 pixel memory. The source image is drawn at its natural size; callers
+/// that need a different size should scale the image once beforehand.
+///
+/// @param img The target image.
+/// @param x The x coordinate of the upper left corner.
+/// @param y The y coordinate of the upper left corner.
+/// @param src The source image.
+void gfx_draw_image(image_t* img, int x, int y, const image_t* src);
+
 #endif  // MINIBAR_GFX_GFX_H_

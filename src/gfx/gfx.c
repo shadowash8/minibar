@@ -190,6 +190,58 @@ void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t c
   }
 }
 
+// Blend one channel: (src * alpha + dst * (255 - alpha)) / 255, rounded.
+static inline uint8_t blend_channel(uint8_t src, uint8_t dst, uint32_t alpha) {
+  const uint32_t t = (uint32_t)src * alpha + (uint32_t)dst * (255U - alpha);
+  return (uint8_t)((t + 1U + (t >> 8)) >> 8);
+}
+
+void gfx_draw_image(image_t* img, int x, int y, const image_t* src) {
+  if (img == NULL || src == NULL || src->pixels == NULL) {
+    return;
+  }
+
+  // Clip the source rectangle to the destination image.
+  int src_x = x < 0 ? -x : 0;
+  int src_y = y < 0 ? -y : 0;
+  const int dst_x = x + src_x;
+  const int dst_y = y + src_y;
+  int width = src->width - src_x;
+  int height = src->height - src_y;
+  if (dst_x + width > img->width) {
+    width = img->width - dst_x;
+  }
+  if (dst_y + height > img->height) {
+    height = img->height - dst_y;
+  }
+
+  for (int row = 0; row < height; ++row) {
+    const uint8_t* src_pixel =
+        src->pixels + (ptrdiff_t)(src_y + row) * src->byte_stride + (ptrdiff_t)src_x * 4;
+    uint8_t* dst_pixel =
+        img->pixels + (ptrdiff_t)(dst_y + row) * img->byte_stride + (ptrdiff_t)dst_x * 4;
+
+    for (int col = 0; col < width; ++col) {
+      const uint32_t alpha = src_pixel[3];
+      if (alpha == 255U) {
+        dst_pixel[0] = src_pixel[0];
+        dst_pixel[1] = src_pixel[1];
+        dst_pixel[2] = src_pixel[2];
+        dst_pixel[3] = 255U;
+      } else if (alpha != 0U) {
+        dst_pixel[0] = blend_channel(src_pixel[0], dst_pixel[0], alpha);
+        dst_pixel[1] = blend_channel(src_pixel[1], dst_pixel[1], alpha);
+        dst_pixel[2] = blend_channel(src_pixel[2], dst_pixel[2], alpha);
+        const uint32_t dst_alpha = dst_pixel[3];
+        const uint32_t out_alpha = alpha + (dst_alpha * (255U - alpha) + 127U) / 255U;
+        dst_pixel[3] = (uint8_t)(out_alpha > 255U ? 255U : out_alpha);
+      }
+      src_pixel += 4;
+      dst_pixel += 4;
+    }
+  }
+}
+
 void gfx_draw_icon(image_t* img, int x, int y, const icon_t* icon, uint32_t color) {
   if (img == NULL || icon == NULL) {
     return;

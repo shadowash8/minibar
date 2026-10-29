@@ -296,6 +296,16 @@ test_key_repeat = executable(
    'src/log.c'],
   dependencies: [minitest])
 test('test key repeat', test_key_repeat)
+
+test_gfx = executable(
+  'test_gfx',
+  ['test/test_gfx.c',
+   'src/gfx/gfx.c',
+   'src/gfx/image.c',
+   'src/log.c'],
+  dependencies: [minitest])
+test('test gfx', test_gfx)
+
 test_data_dir = join_paths(meson.current_source_dir(), 'test', 'data')
 test_env = ['TEST_DATA_DIR=' + test_data_dir]
 

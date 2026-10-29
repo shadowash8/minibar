@@ -1,0 +1,210 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+// BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#include "../src/gfx/gfx.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+#include <minitest.h>
+
+//-------------------------------------------------------------------------------------------------
+// Helpers.
+//-------------------------------------------------------------------------------------------------
+
+static void set_pixel(image_t* img, int x, int y, uint8_t b, uint8_t g, uint8_t r, uint8_t a) {
+  uint8_t* pixel = img->pixels + (ptrdiff_t)y * img->byte_stride + (ptrdiff_t)x * 4;
+  pixel[0] = b;
+  pixel[1] = g;
+  pixel[2] = r;
+  pixel[3] = a;
+}
+
+static void
+check_pixel(const image_t* img, int x, int y, uint8_t b, uint8_t g, uint8_t r, uint8_t a) {
+  const uint8_t* pixel = img->pixels + (ptrdiff_t)y * img->byte_stride + (ptrdiff_t)x * 4;
+  CHECK_EQ_INT(pixel[0], b);
+  CHECK_EQ_INT(pixel[1], g);
+  CHECK_EQ_INT(pixel[2], r);
+  CHECK_EQ_INT(pixel[3], a);
+}
+
+static void fill_image(image_t* img, uint8_t b, uint8_t g, uint8_t r, uint8_t a) {
+  for (int y = 0; y < img->height; ++y) {
+    for (int x = 0; x < img->width; ++x) {
+      set_pixel(img, x, y, b, g, r, a);
+    }
+  }
+}
+
+//-------------------------------------------------------------------------------------------------
+// Unit tests.
+//-------------------------------------------------------------------------------------------------
+
+TEST_MAIN("gfx image drawing") {
+  TEST_CASE("opaque source overwrites destination") {
+    image_t* dst = image_create(3, 2, NULL, 0);
+    image_t* src = image_create(2, 1, NULL, 0);
+    CHECK(dst != NULL);
+    CHECK(src != NULL);
+    if (dst == NULL || src == NULL) {
+      image_destroy(dst);
+      image_destroy(src);
+      return;
+    }
+
+    fill_image(dst, 10, 20, 30, 255);
+    set_pixel(src, 0, 0, 1, 2, 3, 255);
+    set_pixel(src, 1, 0, 4, 5, 6, 255);
+
+    gfx_draw_image(dst, 1, 0, src);
+
+    check_pixel(dst, 0, 0, 10, 20, 30, 255);
+    check_pixel(dst, 1, 0, 1, 2, 3, 255);
+    check_pixel(dst, 2, 0, 4, 5, 6, 255);
+    check_pixel(dst, 0, 1, 10, 20, 30, 255);
+
+    image_destroy(dst);
+    image_destroy(src);
+  }
+
+  TEST_CASE("semi-transparent source is alpha blended") {
+    image_t* dst = image_create(1, 1, NULL, 0);
+    image_t* src = image_create(1, 1, NULL, 0);
+    CHECK(dst != NULL);
+    CHECK(src != NULL);
+    if (dst == NULL || src == NULL) {
+      image_destroy(dst);
+      image_destroy(src);
+      return;
+    }
+
+    set_pixel(dst, 0, 0, 10, 20, 30, 255);
+    set_pixel(src, 0, 0, 200, 100, 50, 128);
+
+    gfx_draw_image(dst, 0, 0, src);
+
+    // (src * 128 + dst * 127) / 255, rounded.
+    check_pixel(dst, 0, 0, 105, 60, 40, 255);
+
+    image_destroy(dst);
+    image_destroy(src);
+  }
+
+  TEST_CASE("transparent source leaves destination untouched") {
+    image_t* dst = image_create(1, 1, NULL, 0);
+    image_t* src = image_create(1, 1, NULL, 0);
+    CHECK(dst != NULL);
+    CHECK(src != NULL);
+    if (dst == NULL || src == NULL) {
+      image_destroy(dst);
+      image_destroy(src);
+      return;
+    }
+
+    set_pixel(dst, 0, 0, 10, 20, 30, 40);
+    set_pixel(src, 0, 0, 200, 100, 50, 0);
+
+    gfx_draw_image(dst, 0, 0, src);
+
+    check_pixel(dst, 0, 0, 10, 20, 30, 40);
+
+    image_destroy(dst);
+    image_destroy(src);
+  }
+
+  TEST_CASE("negative coordinates clip the source") {
+    image_t* dst = image_create(3, 3, NULL, 0);
+    image_t* src = image_create(2, 2, NULL, 0);
+    CHECK(dst != NULL);
+    CHECK(src != NULL);
+    if (dst == NULL || src == NULL) {
+      image_destroy(dst);
+      image_destroy(src);
+      return;
+    }
+
+    fill_image(dst, 10, 20, 30, 255);
+    set_pixel(src, 0, 0, 1, 1, 1, 255);
+    set_pixel(src, 1, 0, 2, 2, 2, 255);
+    set_pixel(src, 0, 1, 3, 3, 3, 255);
+    set_pixel(src, 1, 1, 4, 4, 4, 255);
+
+    gfx_draw_image(dst, -1, -1, src);
+
+    // Only the bottom-right source pixel is visible at (0, 0).
+    check_pixel(dst, 0, 0, 4, 4, 4, 255);
+    check_pixel(dst, 1, 0, 10, 20, 30, 255);
+    check_pixel(dst, 0, 1, 10, 20, 30, 255);
+
+    image_destroy(dst);
+    image_destroy(src);
+  }
+
+  TEST_CASE("drawing past the right and bottom edges is clipped") {
+    image_t* dst = image_create(3, 3, NULL, 0);
+    image_t* src = image_create(2, 2, NULL, 0);
+    CHECK(dst != NULL);
+    CHECK(src != NULL);
+    if (dst == NULL || src == NULL) {
+      image_destroy(dst);
+      image_destroy(src);
+      return;
+    }
+
+    fill_image(dst, 10, 20, 30, 255);
+    set_pixel(src, 0, 0, 1, 1, 1, 255);
+    set_pixel(src, 1, 0, 2, 2, 2, 255);
+    set_pixel(src, 0, 1, 3, 3, 3, 255);
+    set_pixel(src, 1, 1, 4, 4, 4, 255);
+
+    gfx_draw_image(dst, 2, 2, src);
+
+    // Only the top-left source pixel is visible at (2, 2).
+    check_pixel(dst, 2, 2, 1, 1, 1, 255);
+    check_pixel(dst, 1, 2, 10, 20, 30, 255);
+    check_pixel(dst, 2, 1, 10, 20, 30, 255);
+
+    image_destroy(dst);
+    image_destroy(src);
+  }
+
+  TEST_CASE("null images are ignored") {
+    image_t* dst = image_create(1, 1, NULL, 0);
+    image_t* src = image_create(1, 1, NULL, 0);
+    CHECK(dst != NULL);
+    CHECK(src != NULL);
+    if (dst == NULL || src == NULL) {
+      image_destroy(dst);
+      image_destroy(src);
+      return;
+    }
+
+    set_pixel(dst, 0, 0, 10, 20, 30, 255);
+    set_pixel(src, 0, 0, 1, 2, 3, 255);
+
+    gfx_draw_image(NULL, 0, 0, src);
+    gfx_draw_image(dst, 0, 0, NULL);
+    check_pixel(dst, 0, 0, 10, 20, 30, 255);
+
+    image_destroy(dst);
+    image_destroy(src);
+  }
+}
