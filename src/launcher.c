@@ -28,6 +28,7 @@
 #include "desktop_entry.h"
 #include "gfx/gfx.h"
 #include "i18n.h"
+#include "icon_cache.h"
 #include "shm.h"
 #include "sys_utils.h"
 #include "text_edit.h"
@@ -53,6 +54,10 @@ typedef struct {
   int field_h;
   int list_y;
   int visible_rows;
+  int text_pad;
+  int icon_size;
+  int icon_x;
+  int text_x;
 } launcher_layout_t;
 
 struct launcher_s {
@@ -67,6 +72,7 @@ struct launcher_s {
   text_renderer_t* txt;
   const config_t* cfg;
   desktop_database_t* db;
+  icon_cache_t* icons;
 
   struct wl_surface* surf;
   struct zwlr_layer_surface_v1* layer;
@@ -121,6 +127,19 @@ static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
     field_w = 1;
   }
 
+  int text_pad = row_height / 3;
+  if (text_pad < 1) {
+    text_pad = 1;
+  }
+  int icon_size = row_height * 3 / 4;
+  if (icon_size < 1) {
+    icon_size = 1;
+  }
+  int icon_gap = row_height / 3;
+  if (icon_gap < 1) {
+    icon_gap = 1;
+  }
+
   return (launcher_layout_t){
       .font_size = font_size,
       .row_height = row_height,
@@ -132,6 +151,10 @@ static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
       .field_h = field_h,
       .list_y = pad_y + field_h + pad_y,
       .visible_rows = LAUNCHER_VISIBLE_ROWS,
+      .text_pad = text_pad,
+      .icon_size = icon_size,
+      .icon_x = pad_x + text_pad,
+      .text_x = pad_x + text_pad + icon_size + icon_gap,
   };
 }
 
@@ -326,7 +349,6 @@ static void launcher_draw(launcher_t* self, image_t* img) {
 
   const launcher_layout_t layout = launcher_compute_layout(self);
   const int font_size = layout.font_size;
-  const int text_pad = layout.row_height / 3 > 0 ? layout.row_height / 3 : 1;
 
   // Search field background.
   gfx_fill_rect(img,
@@ -353,7 +375,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
     text_renderer_draw_string(self->txt,
                               &field_img,
                               _("Search..."),
-                              text_pad,
+                              layout.text_pad,
                               field_baseline,
                               self->cfg->menu_color_fg,
                               TEXT_ANCHOR_LEFT,
@@ -366,7 +388,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
     prefix[cursor] = 0;
     const int caret_x = text_renderer_measure_string(self->txt, prefix);
 
-    int available = layout.field_w - 2 * text_pad - 2;
+    int available = layout.field_w - 2 * layout.text_pad - 2;
     if (available < 1) {
       available = 1;
     }
@@ -384,7 +406,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
     text_renderer_draw_string(self->txt,
                               &field_img,
                               query,
-                              text_pad - scroll,
+                              layout.text_pad - scroll,
                               field_baseline,
                               self->cfg->menu_color_fg,
                               TEXT_ANCHOR_LEFT,
@@ -396,7 +418,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
       caret_w = 1;
     }
     const int caret_max_x = layout.field_w > caret_w ? layout.field_w - caret_w : 0;
-    int draw_caret_x = clamp_int(text_pad + caret_x - scroll, 0, caret_max_x);
+    int draw_caret_x = clamp_int(layout.text_pad + caret_x - scroll, 0, caret_max_x);
     int caret_y = (layout.field_h - font_size) / 2;
     if (caret_y < 0) {
       caret_y = 0;
@@ -439,13 +461,21 @@ static void launcher_draw(launcher_t* self, image_t* img) {
                     self->cfg->menu_color_focus);
     }
 
+    const image_t* icon =
+        self->icons != NULL ? icon_cache_get(self->icons, self->results[index]->icon) : NULL;
+    if (icon != NULL) {
+      const int icon_y = row_y + (layout.row_height - icon->height) / 2;
+      const int icon_x = layout.icon_x + (layout.icon_size - icon->width) / 2;
+      gfx_draw_image(img, icon_x, icon_y, icon);
+    }
+
     char name_buffer[256];
     const char* name = result_display_name(self->results[index], name_buffer, sizeof(name_buffer));
     const int row_baseline = (layout.row_height * 4 + font_size * 3) / 8;
     text_renderer_draw_string(self->txt,
                               img,
                               name,
-                              layout.field_x + text_pad,
+                              layout.text_x,
                               row_y + row_baseline,
                               self->cfg->menu_color_fg,
                               TEXT_ANCHOR_LEFT,
@@ -556,13 +586,18 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
       .selected_index = -1,
   };
   text_edit_init(&self->edit);
+  int icon_size = row_height * 3 / 4;
+  if (icon_size < 1) {
+    icon_size = 1;
+  }
+  self->icons = icon_cache_create(icon_size);
   if (initial_query != NULL && text_edit_insert(&self->edit, initial_query)) {
     launcher_refresh_results(self);
   }
 
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
   if (surf == NULL) {
-    free(self);
+    launcher_destroy(self);
     return NULL;
   }
 
@@ -570,7 +605,7 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
       layer_shell, surf, output, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "minibar-launcher");
   if (layer == NULL) {
     wl_surface_destroy(surf);
-    free(self);
+    launcher_destroy(self);
     return NULL;
   }
 
@@ -604,6 +639,9 @@ void launcher_destroy(launcher_t* self) {
     shm_pool_destroy(self->shm_pool);
     self->shm_pool = NULL;
   }
+
+  icon_cache_destroy(self->icons);
+  self->icons = NULL;
 
   if (self->layer != NULL) {
     zwlr_layer_surface_v1_destroy(self->layer);
