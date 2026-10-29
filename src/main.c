@@ -798,6 +798,8 @@ static void pointer_handle_button(void* data,
     return;
   }
 
+  const bool had_launcher = bar_has_launcher(bar);
+
   if (bar_has_launcher(bar) && bar_launcher_is_focused(bar)) {
     // The launcher was clicked. Launch the clicked result and close on press.
     if (press) {
@@ -847,6 +849,10 @@ static void pointer_handle_button(void* data,
         }
       }
     }
+  }
+
+  if (had_launcher && !bar_has_launcher(bar)) {
+    input_reset_compose(s_input);
   }
 }
 
@@ -960,6 +966,7 @@ static void keyboard_handle_enter(void* data,
   (void)keys;
 
   key_repeat_stop(s_key_repeat);
+  input_reset_compose(s_input);
   s_keyboard_surface = surface;
   LOG_DBG("keyboard enter");
 }
@@ -973,6 +980,7 @@ static void keyboard_handle_leave(void* data,
   (void)serial;
 
   key_repeat_stop(s_key_repeat);
+  input_reset_compose(s_input);
 
   // Only clear if the surface losing focus is still the focused one. When a dialog opens, the
   // focus may already have moved on (leave for the closed menu can arrive after the dialog's
@@ -982,6 +990,16 @@ static void keyboard_handle_leave(void* data,
     s_keyboard_surface = NULL;
   }
   LOG_DBG("keyboard leave");
+}
+
+// Dispatch a key event to the bar. If the event closed the launcher, cancel any pending compose
+// sequence so it cannot leak into the next launcher session.
+static void dispatch_key_event(bar_t* bar, const key_event_t* event) {
+  const bool had_launcher = bar_has_launcher(bar);
+  bar_key(bar, event);
+  if (had_launcher && !bar_has_launcher(bar)) {
+    input_reset_compose(s_input);
+  }
 }
 
 static void keyboard_handle_key(void* data,
@@ -1008,8 +1026,12 @@ static void keyboard_handle_key(void* data,
   }
 
   key_event_t event;
-  if (!input_translate_key(s_input, key, &event)) {
+  const enum input_result_t result = input_translate_key(s_input, key, &event);
+  if (result == INPUT_RESULT_NONE) {
     LOG_DBG("unhandled key: %u", key);
+    return;
+  }
+  if (result == INPUT_RESULT_CONSUMED) {
     return;
   }
 
@@ -1026,7 +1048,7 @@ static void keyboard_handle_key(void* data,
     key_repeat_start(s_key_repeat, key);
   }
 
-  bar_key(bar, &event);
+  dispatch_key_event(bar, &event);
 }
 
 static void handle_key_repeat(void) {
@@ -1045,13 +1067,13 @@ static void handle_key_repeat(void) {
 
   // Translate the key again, so that the current modifiers and layout are respected.
   key_event_t event;
-  if (!input_translate_key(s_input, key, &event) || event.key == KEY_CODE_ENTER ||
-      event.key == KEY_CODE_ESCAPE) {
+  const enum input_result_t result = input_translate_key(s_input, key, &event);
+  if (result != INPUT_RESULT_EVENT || event.key == KEY_CODE_ENTER || event.key == KEY_CODE_ESCAPE) {
     key_repeat_stop(s_key_repeat);
     return;
   }
 
-  bar_key(bar, &event);
+  dispatch_key_event(bar, &event);
 }
 
 static void keyboard_handle_modifiers(void* data,
@@ -1249,6 +1271,9 @@ static void reconfigure_output(output_t* output) {
 }
 
 static void reconfigure_all_outputs(void) {
+  // Reconfiguring closes any open launcher, so discard any pending compose sequence.
+  input_reset_compose(s_input);
+
   tll_foreach(s_outputs, it) {
     reconfigure_output(&it->item);
   }
@@ -1270,6 +1295,7 @@ static void handle_focus_launch(void) {
   }
 
   bar_open_menu(output->bar, widget, output->wl_output, output->render_width);
+  input_reset_compose(s_input);
 }
 
 int main(int argc, char* const* argv) {

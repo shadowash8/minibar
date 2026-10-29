@@ -38,6 +38,13 @@ enum key_t {
   KEY_CODE_END,
 };
 
+/// @brief The result of translating a keyboard key.
+enum input_result_t {
+  INPUT_RESULT_NONE = 0,  ///< The key was not handled.
+  INPUT_RESULT_EVENT,     ///< A key event was produced.
+  INPUT_RESULT_CONSUMED,  ///< The key was consumed by a compose sequence.
+};
+
 /// @brief A translated keyboard event.
 typedef struct {
   enum key_t key;  ///< The special key, or KEY_CODE_NONE.
@@ -80,11 +87,18 @@ void input_handle_modifiers(input_t* self,
                             uint32_t group);
 
 /// @brief Translate a Wayland keyboard key code into a key event.
+///
+/// Dead keys and compose sequences are handled here. A key that is part of an incomplete compose
+/// sequence is consumed and must not be dispatched.
 /// @param self The input object.
 /// @param keycode The Wayland evdev key code.
 /// @param[out] out The translated event. Initialized even when translation fails.
-/// @returns true if the key is a recognized special key or produces text.
-bool input_translate_key(input_t* self, uint32_t keycode, key_event_t* out);
+/// @returns The translation result.
+enum input_result_t input_translate_key(input_t* self, uint32_t keycode, key_event_t* out);
+
+/// @brief Cancel any pending compose sequence.
+/// @param self The input object.
+void input_reset_compose(input_t* self);
 
 /// @brief Check whether a key should auto-repeat when held, according to the keymap.
 ///

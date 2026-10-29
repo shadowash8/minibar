@@ -19,12 +19,14 @@
 
 #include "input.h"
 
+#include <locale.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 #include <linux/input.h>
 #include <sys/mman.h>
+#include <xkbcommon/xkbcommon-compose.h>
 #include <xkbcommon/xkbcommon.h>
 
 #define LOG_MODULE "input"
@@ -35,6 +37,8 @@ struct input_s {
   struct xkb_context* context;
   struct xkb_keymap* keymap;
   struct xkb_state* state;
+  struct xkb_compose_table* compose_table;
+  struct xkb_compose_state* compose_state;
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -107,6 +111,34 @@ static bool text_has_control_character(const char* text) {
   return false;
 }
 
+static void copy_composed_text(input_t* self, key_event_t* out) {
+  // Use a buffer that is large enough for realistic compose results. The event text is smaller, so
+  // truncate at a UTF-8 codepoint boundary if necessary.
+  char text[64];
+  const int required = xkb_compose_state_get_utf8(self->compose_state, text, sizeof(text));
+  if (required <= 0) {
+    return;
+  }
+
+  size_t len = (size_t)required;
+  if (len >= sizeof(text)) {
+    len = sizeof(text) - 1;
+  }
+  text[len] = 0;
+
+  if (len >= sizeof(out->text)) {
+    len = sizeof(out->text) - 1;
+    while (len > 0 && ((unsigned char)text[len] & 0xc0U) == 0x80U) {
+      --len;
+    }
+    text[len] = 0;
+  }
+
+  if (!text_has_control_character(text)) {
+    memcpy(out->text, text, len + 1);
+  }
+}
+
 static void fill_modifiers(input_t* self, key_event_t* out) {
   if (self->state == NULL) {
     return;
@@ -137,6 +169,25 @@ input_t* input_create(void) {
     return NULL;
   }
 
+  const char* locale = setlocale(LC_CTYPE, NULL);
+  if (locale == NULL || locale[0] == 0) {
+    locale = "C";
+  }
+
+  self->compose_table = xkb_compose_table_new_from_locale(
+      self->context, locale, XKB_COMPOSE_COMPILE_NO_FLAGS);
+  if (self->compose_table == NULL) {
+    LOG_DBG("no compose table available for locale %s", locale);
+    return self;
+  }
+
+  self->compose_state = xkb_compose_state_new(self->compose_table, XKB_COMPOSE_STATE_NO_FLAGS);
+  if (self->compose_state == NULL) {
+    LOG_WARN("failed to create compose state");
+    xkb_compose_table_unref(self->compose_table);
+    self->compose_table = NULL;
+  }
+
   return self;
 }
 
@@ -145,6 +196,8 @@ void input_destroy(input_t* self) {
     return;
   }
 
+  xkb_compose_state_unref(self->compose_state);
+  xkb_compose_table_unref(self->compose_table);
   xkb_state_unref(self->state);
   xkb_keymap_unref(self->keymap);
   xkb_context_unref(self->context);
@@ -191,6 +244,9 @@ void input_handle_keymap(input_t* self, int fd, uint32_t size) {
   xkb_keymap_unref(self->keymap);
   self->keymap = keymap;
   self->state = state;
+
+  // A pending compose sequence is no longer meaningful with the new keymap.
+  input_reset_compose(self);
 }
 
 void input_handle_modifiers(input_t* self,
@@ -205,9 +261,9 @@ void input_handle_modifiers(input_t* self,
   xkb_state_update_mask(self->state, depressed, latched, locked, 0, 0, group);
 }
 
-bool input_translate_key(input_t* self, uint32_t keycode, key_event_t* out) {
+enum input_result_t input_translate_key(input_t* self, uint32_t keycode, key_event_t* out) {
   if (out == NULL) {
-    return false;
+    return INPUT_RESULT_NONE;
   }
 
   *out = (key_event_t){
@@ -216,16 +272,47 @@ bool input_translate_key(input_t* self, uint32_t keycode, key_event_t* out) {
   };
 
   if (self == NULL) {
-    return false;
+    return INPUT_RESULT_NONE;
   }
 
   if (self->state == NULL) {
     out->key = key_from_evdev(keycode);
-    return out->key != KEY_CODE_NONE;
+    return out->key != KEY_CODE_NONE ? INPUT_RESULT_EVENT : INPUT_RESULT_NONE;
   }
 
   const xkb_keycode_t xkb_keycode = (xkb_keycode_t)(keycode + 8U);
-  out->key = key_from_keysym(xkb_state_key_get_one_sym(self->state, xkb_keycode));
+  const xkb_keysym_t sym = xkb_state_key_get_one_sym(self->state, xkb_keycode);
+  out->key = key_from_keysym(sym);
+  fill_modifiers(self, out);
+
+  // Special keys cancel a pending compose sequence and are then handled normally. This keeps
+  // navigation, editing and Escape behavior unchanged while composing.
+  if (out->key != KEY_CODE_NONE) {
+    input_reset_compose(self);
+    return INPUT_RESULT_EVENT;
+  }
+
+  // Do not let shortcuts participate in compose sequences.
+  if (out->ctrl || out->alt || out->super) {
+    input_reset_compose(self);
+  } else if (self->compose_state != NULL && sym != XKB_KEY_NoSymbol) {
+    const enum xkb_compose_feed_result feed = xkb_compose_state_feed(self->compose_state, sym);
+    if (feed == XKB_COMPOSE_FEED_ACCEPTED) {
+      switch (xkb_compose_state_get_status(self->compose_state)) {
+        case XKB_COMPOSE_COMPOSING:
+          return INPUT_RESULT_CONSUMED;
+        case XKB_COMPOSE_COMPOSED:
+          copy_composed_text(self, out);
+          return out->text[0] != 0 ? INPUT_RESULT_EVENT : INPUT_RESULT_CONSUMED;
+        case XKB_COMPOSE_CANCELLED:
+          // Discard the sequence and the keysym that cancelled it (libX11 behavior).
+          return INPUT_RESULT_CONSUMED;
+        case XKB_COMPOSE_NOTHING:
+        default:
+          break;
+      }
+    }
+  }
 
   char text[sizeof(out->text)];
   const int text_len = xkb_state_key_get_utf8(self->state, xkb_keycode, text, sizeof(text));
@@ -234,9 +321,13 @@ bool input_translate_key(input_t* self, uint32_t keycode, key_event_t* out) {
     memcpy(out->text, text, sizeof(out->text));
   }
 
-  fill_modifiers(self, out);
+  return out->key != KEY_CODE_NONE || out->text[0] != 0 ? INPUT_RESULT_EVENT : INPUT_RESULT_NONE;
+}
 
-  return out->key != KEY_CODE_NONE || out->text[0] != 0;
+void input_reset_compose(input_t* self) {
+  if (self != NULL && self->compose_state != NULL) {
+    xkb_compose_state_reset(self->compose_state);
+  }
 }
 
 bool input_key_repeats(input_t* self, uint32_t keycode) {
