@@ -178,6 +178,7 @@ executable(
     'src/gfx/text_shaper.c', 'src/gfx/text_shaper.h', 'src/gfx/text_shaper_luts.h',
     'src/hash_map.h',
     'src/i18n.h',
+    'src/icon_cache.c', 'src/icon_cache.h',
     'src/icon_theme.c', 'src/icon_theme.h',
     'src/ini.c', 'src/ini.h',
     'src/input.c', 'src/input.h',
@@ -329,3 +330,16 @@ test_icon_theme = executable(
   dependencies: [minitest])
 test('test icon theme', test_icon_theme)
 
+test_icon_cache = executable(
+  'test_icon_cache',
+  ['test/test_icon_cache.c',
+   'src/icon_cache.c',
+   'src/icon_theme.c',
+   'src/gfx/image_loader.c',
+   'src/gfx/image.c',
+   'src/ini.c',
+   'src/string_utils.c',
+   'src/log.c'],
+  link_with: stb_image_lib,
+  dependencies: [minitest, math])
+test('test icon cache', test_icon_cache, env: test_env)

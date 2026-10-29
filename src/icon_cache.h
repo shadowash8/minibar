@@ -1,0 +1,51 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+// BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#ifndef MINIBAR_ICON_CACHE_H_
+#define MINIBAR_ICON_CACHE_H_
+
+#include "gfx/image.h"
+
+/// @brief Opaque type for a bounded, launcher-owned application icon cache.
+typedef struct icon_cache_s icon_cache_t;
+
+/// @brief Create an icon cache.
+///
+/// Icons are decoded lazily and scaled to @p pixel_size. Missing icons are cached as misses, and
+/// entries are evicted with a least-recently-used policy.
+///
+/// @param pixel_size The icon size in pixels.
+/// @returns A new icon cache, or NULL on failure.
+icon_cache_t* icon_cache_create(int pixel_size);
+
+/// @brief Destroy an icon cache and every image it owns.
+/// @param self The icon cache (may be NULL).
+void icon_cache_destroy(icon_cache_t* self);
+
+/// @brief Look up an application icon.
+///
+/// The icon is loaded on first use. If @p icon is NULL, empty, or cannot be loaded, a generic
+/// `application-x-executable` icon is returned when available.
+///
+/// @param self The icon cache.
+/// @param icon The desktop entry's Icon value (may be NULL).
+/// @returns A borrowed image owned by the cache, or NULL if no icon is available.
+const image_t* icon_cache_get(icon_cache_t* self, const char* icon);
+
+#endif  // MINIBAR_ICON_CACHE_H_
