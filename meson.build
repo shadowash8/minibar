@@ -172,6 +172,7 @@ executable(
     'src/gfx/icon.c', 'src/gfx/icon.h',
     'src/gfx/icon_makers.c', 'src/gfx/icon_makers.h',
     'src/gfx/image.c', 'src/gfx/image.h',
+    'src/gfx/image_loader.c', 'src/gfx/image_loader.h',
     'src/gfx/text_bidi.c', 'src/gfx/text_bidi.h',
     'src/gfx/text_renderer.c', 'src/gfx/text_renderer.h',
     'src/gfx/text_shaper.c', 'src/gfx/text_shaper.h', 'src/gfx/text_shaper_luts.h',
@@ -294,3 +295,16 @@ test_key_repeat = executable(
    'src/log.c'],
   dependencies: [minitest])
 test('test key repeat', test_key_repeat)
+test_data_dir = join_paths(meson.current_source_dir(), 'test', 'data')
+test_env = ['TEST_DATA_DIR=' + test_data_dir]
+
+test_image_loader = executable(
+  'test_image_loader',
+  ['test/test_image_loader.c',
+   'src/gfx/image_loader.c',
+   'src/gfx/image.c',
+   'src/log.c'],
+  link_with: stb_image_lib,
+  dependencies: [minitest, math])
+test('test image loader', test_image_loader, env: test_env)
+
