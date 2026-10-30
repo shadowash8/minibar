@@ -118,6 +118,10 @@ foreach prot : [
     command: [wscanner_prog, 'private-code', '@INPUT@', '@OUTPUT@'])
 endforeach
 
+#------------------------------------------------------------------------------
+# Generate the version.h file.
+#------------------------------------------------------------------------------
+
 env = find_program('env', native: true)
 generate_version_sh = files('generate-version.sh')
 version = custom_target(
@@ -125,6 +129,10 @@ version = custom_target(
   build_always_stale: true,
   output: 'version.h',
   command: [env, 'LC_ALL=C', generate_version_sh, meson.project_version(), '@CURRENT_SOURCE_DIR@', '@OUTPUT@'])
+
+version_dep = declare_dependency(
+  sources: version,
+)
 
 #------------------------------------------------------------------------------
 # Extra warnings for src/ only (not test targets).

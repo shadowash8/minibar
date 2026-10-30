@@ -41,13 +41,12 @@ minibar_sources = files(
   'widgets/widget.h',
 )
 
-minibar_deps = common_deps + [stb_image_dep, wl_proto_dep, minibar_base_dep, minibar_system_dep]
+minibar_deps = common_deps + [stb_image_dep, wl_proto_dep, version_dep, minibar_base_dep, minibar_system_dep]
 
 minibar_lib = static_library(
   'minibar',
   minibar_sources,
   wl_proto_headers,
-  version,
   include_directories: src_inc,
   dependencies: minibar_deps,
   c_args: extra_warnings,
@@ -63,7 +62,6 @@ executable(
   'minibar',
   'main.c',
   wl_proto_headers,
-  version,
   include_directories: src_inc,
   dependencies: minibar_dep,
   c_args: extra_warnings,
