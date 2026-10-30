@@ -22,7 +22,7 @@
 
 #include <stdbool.h>
 
-#include "config.h"
+#include "config/config.h"
 #include "gfx/image.h"
 #include "input.h"
 #include "widgets/widget.h"

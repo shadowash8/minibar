@@ -24,7 +24,7 @@
 #include <stdint.h>
 #include <wayland-client.h>
 
-#include "config.h"
+#include "config/config.h"
 #include "dialog_factory.h"
 #include "gfx/text_renderer.h"
 

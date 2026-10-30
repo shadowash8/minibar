@@ -24,7 +24,7 @@
 #include <wayland-client.h>
 
 #include "bar.h"
-#include "config.h"
+#include "config/config.h"
 #include "desktop_database.h"
 #include "gfx/text_renderer.h"
 

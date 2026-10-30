@@ -42,7 +42,7 @@
 #include "bar.h"
 #include "base/i18n.h"
 #include "base/time_utils.h"
-#include "config.h"
+#include "config/config.h"
 #include "gfx/text_renderer.h"
 #include "input.h"
 #include "key_repeat.h"

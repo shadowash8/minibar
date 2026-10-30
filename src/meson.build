@@ -4,6 +4,7 @@
 
 subdir('base')
 subdir('system')
+subdir('config')
 
 #------------------------------------------------------------------------------
 # Shared source files. This is a temporary aggregate library; it is split into
@@ -12,7 +13,6 @@ subdir('system')
 
 minibar_sources = files(
   'bar.c', 'bar.h',
-  'config.c', 'config.h',
   'desktop_database.c', 'desktop_database.h',
   'desktop_entry.c', 'desktop_entry.h',
   'dialog.c', 'dialog.h',
@@ -41,7 +41,13 @@ minibar_sources = files(
   'widgets/widget.h',
 )
 
-minibar_deps = common_deps + [stb_image_dep, wl_proto_dep, version_dep, minibar_base_dep, minibar_system_dep]
+minibar_deps = common_deps + [
+    stb_image_dep,
+    wl_proto_dep,
+    version_dep,
+    minibar_base_dep,
+    minibar_system_dep,
+    minibar_config_dep]
 
 minibar_lib = static_library(
   'minibar',

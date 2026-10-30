@@ -26,7 +26,6 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "../config.h"
 #include "../desktop_database.h"
 #include "../desktop_entry.h"
 #include "../gfx/gfx.h"
@@ -34,6 +33,7 @@
 #include "../menu_items.h"
 #include "base/i18n.h"
 #include "base/time_utils.h"
+#include "config/config.h"
 #include "system/sys_utils.h"
 
 #define LOG_MODULE "launch_widget"

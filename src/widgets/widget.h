@@ -22,12 +22,12 @@
 
 #include <stdbool.h>
 
-#include "../config.h"
 #include "../dialog_factory.h"
 #include "../gfx/image.h"
 #include "../gfx/text_renderer.h"
 #include "../launcher_factory.h"
 #include "../menu_items.h"
+#include "config/config.h"
 
 enum widget_cluster_t {
   WIDGET_CLUSTER_CENTER = 0,
