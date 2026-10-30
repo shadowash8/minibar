@@ -29,9 +29,9 @@
 #include "desktop/desktop_entry.h"
 #include "gfx/gfx.h"
 #include "icons/icon_cache.h"
-#include "shm.h"
 #include "system/sys_utils.h"
 #include "text_edit.h"
+#include "wayland/shm.h"
 
 #define LOG_MODULE "launcher"
 #define LOG_ENABLE_DBG 0

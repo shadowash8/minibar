@@ -46,10 +46,10 @@
 #include "input/events.h"
 #include "input/key_repeat.h"
 #include "input/keyboard.h"
-#include "shm.h"
 #include "system/ipc.h"
 #include "text/text_renderer.h"
 #include "version.h"
+#include "wayland/shm.h"
 
 #define LOG_MODULE "minibar"
 #define LOG_ENABLE_DBG 0

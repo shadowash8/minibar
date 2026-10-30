@@ -29,7 +29,7 @@
 
 #include "base/i18n.h"
 #include "gfx/gfx.h"
-#include "shm.h"
+#include "wayland/shm.h"
 
 #define LOG_MODULE "dialog"
 #define LOG_ENABLE_DBG 0
