@@ -25,7 +25,7 @@
 #include "config/config.h"
 #include "gfx/image.h"
 #include "input/events.h"
-#include "widgets/widget.h"
+#include "ui/widget.h"
 
 struct desktop_database_s;
 struct wl_compositor;

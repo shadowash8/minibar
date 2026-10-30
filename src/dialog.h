@@ -25,8 +25,8 @@
 #include <wayland-client.h>
 
 #include "config/config.h"
-#include "dialog_factory.h"
 #include "text/text_renderer.h"
+#include "ui/dialog_factory.h"
 
 struct zwlr_layer_shell_v1;
 

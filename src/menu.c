@@ -28,8 +28,8 @@
 
 #include "base/time_utils.h"
 #include "gfx/gfx.h"
-#include "menu_items.h"
 #include "text/text_bidi.h"
+#include "ui/menu_items.h"
 #include "wayland/shm.h"
 
 #define LOG_MODULE "menu"

@@ -30,7 +30,7 @@
 #include "gfx/gfx.h"
 #include "icons/icon_cache.h"
 #include "system/sys_utils.h"
-#include "text_edit.h"
+#include "ui/text_edit.h"
 #include "wayland/shm.h"
 
 #define LOG_MODULE "launcher"

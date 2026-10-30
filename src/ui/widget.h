@@ -22,12 +22,12 @@
 
 #include <stdbool.h>
 
-#include "../dialog_factory.h"
-#include "../launcher_factory.h"
-#include "../menu_items.h"
 #include "config/config.h"
 #include "gfx/image.h"
 #include "text/text_renderer.h"
+#include "ui/dialog_factory.h"
+#include "ui/launcher_factory.h"
+#include "ui/menu_items.h"
 
 enum widget_cluster_t {
   WIDGET_CLUSTER_CENTER = 0,
@@ -97,8 +97,6 @@ struct widget_s {
 /// @param self Widget instance.
 /// @param img The image being drawn into.
 /// @returns The y baseline position for text_draw_string().
-static inline int widget_text_base_y_pos(widget_t* self, image_t* img) {
-  return (img->height * 4 + text_renderer_font_size(self->txt) * 3) / 8;
-}
+int widget_text_base_y_pos(widget_t* self, image_t* img);
 
 #endif  // MINIBAR_WIDGETS_WIDGET_H_

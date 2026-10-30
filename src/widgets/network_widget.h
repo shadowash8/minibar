@@ -20,7 +20,7 @@
 #ifndef MINIBAR_WIDGETS_NETWORK_WIDGET_H_
 #define MINIBAR_WIDGETS_NETWORK_WIDGET_H_
 
-#include "widget.h"
+#include "ui/widget.h"
 
 /// @brief Create a network status widget.
 /// @param cfg Application configuration.

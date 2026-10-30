@@ -20,7 +20,7 @@
 #ifndef MINIBAR_WIDGETS_POWER_WIDGET_H_
 #define MINIBAR_WIDGETS_POWER_WIDGET_H_
 
-#include "widget.h"
+#include "ui/widget.h"
 
 /// @brief Create a power status widget.
 /// @param cfg Application configuration.
