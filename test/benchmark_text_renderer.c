@@ -22,7 +22,7 @@
 #include <stddef.h>
 
 #include <minitest.h>
-#include "src/gfx/image.h"
+#include "gfx/image.h"
 
 BENCH_MAIN("text renderer") {
   BENCH_CASE("Draw string") {

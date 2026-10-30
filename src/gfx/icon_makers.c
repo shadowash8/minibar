@@ -21,7 +21,7 @@
 
 #include <math.h>
 #include <stddef.h>
-#include "src/gfx/icon.h"
+#include "icon.h"
 
 //-------------------------------------------------------------------------------------------------
 // Helpers for signed distance field (SDF) evaluation.

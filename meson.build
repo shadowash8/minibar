@@ -127,22 +127,6 @@ version = custom_target(
   command: [env, 'LC_ALL=C', generate_version_sh, meson.project_version(), '@CURRENT_SOURCE_DIR@', '@OUTPUT@'])
 
 #------------------------------------------------------------------------------
-# Third party libraries.
-#------------------------------------------------------------------------------
-
-tllist = declare_dependency(
-  sources: ['third_party/tllist/tllist.h'],
-  include_directories: 'third_party/tllist',
-)
-
-stb_image_lib = static_library(
-  'stb_image',
-  'third_party/stb/stb_image_impl.c',
-  'third_party/stb/stb_image.h',
-  c_args: ['-w']
-)
-
-#------------------------------------------------------------------------------
 # Extra warnings for src/ only (not test targets).
 #------------------------------------------------------------------------------
 
@@ -172,189 +156,35 @@ if cc.get_id() == 'gcc'
 endif
 
 #------------------------------------------------------------------------------
-# The main program.
+# Generated Wayland protocol code.
 #------------------------------------------------------------------------------
 
-executable(
-    'minibar',
-    'src/main.c',
-    'src/bar.c', 'src/bar.h',
-    'src/config.c', 'src/config.h',
-    'src/desktop_database.c', 'src/desktop_database.h',
-    'src/desktop_entry.c', 'src/desktop_entry.h',
-    'src/dialog.c', 'src/dialog.h',
-    'src/gfx/gfx.c', 'src/gfx/gfx.h',
-    'src/gfx/icon.c', 'src/gfx/icon.h',
-    'src/gfx/icon_makers.c', 'src/gfx/icon_makers.h',
-    'src/gfx/image.c', 'src/gfx/image.h',
-    'src/gfx/image_loader.c', 'src/gfx/image_loader.h',
-    'src/gfx/text_bidi.c', 'src/gfx/text_bidi.h',
-    'src/gfx/text_renderer.c', 'src/gfx/text_renderer.h',
-    'src/gfx/text_shaper.c', 'src/gfx/text_shaper.h', 'src/gfx/text_shaper_luts.h',
-    'src/hash_map.h',
-    'src/i18n.h',
-    'src/icon_cache.c', 'src/icon_cache.h',
-    'src/icon_theme.c', 'src/icon_theme.h',
-    'src/ini.c', 'src/ini.h',
-    'src/input.c', 'src/input.h',
-    'src/ipc.c', 'src/ipc.h',
-    'src/key_repeat.c', 'src/key_repeat.h',
-    'src/launcher.c', 'src/launcher.h', 'src/launcher_factory.h',
-    'src/log.c', 'src/log.h',
-    'src/menu.c', 'src/menu.h',
-    'src/menu_items.c', 'src/menu_items.h',
-    'src/shm.c', 'src/shm.h',
-    'src/string_utils.c', 'src/string_utils.h',
-    'src/sys_utils.c', 'src/sys_utils.h',
-    'src/text_edit.c', 'src/text_edit.h',
-    'src/time_utils.h',
-    'src/widgets/battery_widget.c', 'src/widgets/battery_widget.h',
-    'src/widgets/clock_widget.c', 'src/widgets/clock_widget.h',
-    'src/widgets/launch_widget.c', 'src/widgets/launch_widget.h',
-    'src/widgets/network_widget.c', 'src/widgets/network_widget.h',
-    'src/widgets/power_widget.c', 'src/widgets/power_widget.h',
-    'src/widgets/widget.h',
-    wl_proto_src + wl_proto_headers, version,
-    link_with: stb_image_lib,
-    dependencies: [freetype, wayland_client, wayland_cursor, xkbcommon, tllist, math, dbus, intl],
-    c_args: extra_warnings,
-    install: true)
+wl_proto_lib = static_library('wayland_protocols', wl_proto_src)
+wl_proto_dep = declare_dependency(link_with: wl_proto_lib)
 
 #------------------------------------------------------------------------------
-# Translations.
+# Subdirectories.
 #------------------------------------------------------------------------------
 
+subdir('third_party')
+
+#------------------------------------------------------------------------------
+# Common dependencies and include paths.
+#------------------------------------------------------------------------------
+
+common_deps = [
+  freetype,
+  wayland_client,
+  wayland_cursor,
+  xkbcommon,
+  tllist,
+  math,
+  dbus,
+  intl,
+]
+
+src_inc = include_directories('src')
+
+subdir('src')
 subdir('po')
-
-#------------------------------------------------------------------------------
-# Unit tests.
-#------------------------------------------------------------------------------
-
-minitest = declare_dependency(
-  sources: [
-      'third_party/minitest/minitest.c',
-      'third_party/minitest/minitest.h',
-  ],
-  include_directories: 'third_party/minitest',
-)
-
-benchmark_text_renderer = executable(
-  'benchmark_text_renderer',
-  ['test/benchmark_text_renderer.c',
-   'src/gfx/text_bidi.c',
-   'src/gfx/text_renderer.c',
-   'src/gfx/text_shaper.c',
-   'src/gfx/text_shaper_luts.h',
-   'src/gfx/gfx.c',
-   'src/gfx/image.c',
-   'src/log.c',
-   'src/string_utils.c'],
-  dependencies: [minitest, freetype])
-test('benchmark text renderer', benchmark_text_renderer)
-
-test_text_renderer = executable(
-  'test_text_renderer',
-  ['test/test_text_renderer.c',
-   'src/gfx/text_bidi.c',
-   'src/gfx/text_renderer.c',
-   'src/gfx/text_shaper.c',
-   'src/gfx/text_shaper_luts.h',
-   'src/gfx/gfx.c',
-   'src/gfx/image.c',
-   'src/log.c',
-   'src/string_utils.c'],
-  dependencies: [minitest, freetype])
-test('test text renderer', test_text_renderer)
-
-test_text_bidi = executable(
-  'test_text_bidi',
-  ['test/test_text_bidi.c',
-   'src/gfx/text_bidi.c',
-   'src/string_utils.c'],
-  dependencies: [minitest])
-test('test text bidi', test_text_bidi)
-
-test_text_shaper = executable(
-  'test_text_shaper',
-  ['test/test_text_shaper.c',
-   'src/gfx/text_shaper.c',
-   'src/gfx/text_shaper_luts.h'],
-  dependencies: [minitest])
-test('test text shaper', test_text_shaper)
-
-test_text_edit = executable(
-  'test_text_edit',
-  ['test/test_text_edit.c',
-   'src/text_edit.c',
-   'src/string_utils.c'],
-  dependencies: [minitest])
-test('test text edit', test_text_edit)
-
-test_string_utils = executable(
-  'test_string_utils',
-  ['test/test_string_utils.c',
-   'src/string_utils.c'],
-  dependencies: [minitest])
-test('test string utils', test_string_utils)
-
-test_ini = executable(
-  'test_ini',
-  ['test/test_ini.c',
-   'src/ini.c',
-   'src/log.c'],
-  dependencies: [minitest])
-test('test ini', test_ini)
-
-test_key_repeat = executable(
-  'test_key_repeat',
-  ['test/test_key_repeat.c',
-   'src/key_repeat.c',
-   'src/log.c'],
-  dependencies: [minitest])
-test('test key repeat', test_key_repeat)
-
-test_gfx = executable(
-  'test_gfx',
-  ['test/test_gfx.c',
-   'src/gfx/gfx.c',
-   'src/gfx/image.c',
-   'src/log.c'],
-  dependencies: [minitest])
-test('test gfx', test_gfx)
-
-test_data_dir = join_paths(meson.current_source_dir(), 'test', 'data')
-test_env = ['TEST_DATA_DIR=' + test_data_dir]
-
-test_image_loader = executable(
-  'test_image_loader',
-  ['test/test_image_loader.c',
-   'src/gfx/image_loader.c',
-   'src/gfx/image.c',
-   'src/log.c'],
-  link_with: stb_image_lib,
-  dependencies: [minitest, math])
-test('test image loader', test_image_loader, env: test_env)
-
-test_icon_theme = executable(
-  'test_icon_theme',
-  ['test/test_icon_theme.c',
-   'src/icon_theme.c',
-   'src/ini.c',
-   'src/string_utils.c',
-   'src/log.c'],
-  dependencies: [minitest])
-test('test icon theme', test_icon_theme)
-
-test_icon_cache = executable(
-  'test_icon_cache',
-  ['test/test_icon_cache.c',
-   'src/icon_cache.c',
-   'src/icon_theme.c',
-   'src/gfx/image_loader.c',
-   'src/gfx/image.c',
-   'src/ini.c',
-   'src/string_utils.c',
-   'src/log.c'],
-  link_with: stb_image_lib,
-  dependencies: [minitest, math])
-test('test icon cache', test_icon_cache, env: test_env)
+subdir('test')
