@@ -20,7 +20,7 @@
 // Note: these tests require at least one of the fallback fonts to be installed on the system (e.g.
 // "Noto Sans" or "DejaVu Sans"). They will fail if no font can be found.
 
-#include "../src/gfx/text_renderer.h"
+#include "gfx/text_renderer.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -28,7 +28,7 @@
 
 #include <minitest.h>
 
-#include "../src/gfx/image.h"
+#include "gfx/image.h"
 
 //-------------------------------------------------------------------------------------------------
 // Pixel analysis helpers.

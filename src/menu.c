@@ -31,11 +31,11 @@
 #include "gfx/text_renderer.h"
 #include "menu_items.h"
 #include "shm.h"
-#include "time_utils.h"
+#include "base/time_utils.h"
 
 #define LOG_MODULE "menu"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 // How often (ms) to re-query the widget for menu items while the menu is open.
 #define MENU_REFRESH_INTERVAL_MS 2000

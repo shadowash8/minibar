@@ -27,7 +27,7 @@
 
 #define LOG_MODULE "key_repeat"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 // Defaults used until the compositor advertises its settings.
 #define DEFAULT_REPEAT_RATE 25

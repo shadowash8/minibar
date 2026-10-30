@@ -27,7 +27,7 @@
 
 #include "desktop_entry.h"
 #include "gfx/gfx.h"
-#include "i18n.h"
+#include "base/i18n.h"
 #include "icon_cache.h"
 #include "shm.h"
 #include "sys_utils.h"
@@ -35,7 +35,7 @@
 
 #define LOG_MODULE "launcher"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 #define LAUNCHER_VISIBLE_ROWS 8
 #define LAUNCHER_MAX_RESULTS (LAUNCHER_VISIBLE_ROWS * 2)

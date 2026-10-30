@@ -31,7 +31,7 @@
 
 #define LOG_MODULE "input"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 struct input_s {
   struct xkb_context* context;

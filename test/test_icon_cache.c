@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "../src/icon_cache.h"
+#include "icon_cache.h"
 
 #include <dirent.h>
 #include <errno.h>

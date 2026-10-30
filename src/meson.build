@@ -1,4 +1,10 @@
 #------------------------------------------------------------------------------
+# Module libraries.
+#------------------------------------------------------------------------------
+
+subdir('base')
+
+#------------------------------------------------------------------------------
 # Shared source files. This is a temporary aggregate library; it is split into
 # per-module static libraries in later stages of the cleanup.
 #------------------------------------------------------------------------------
@@ -17,23 +23,17 @@ minibar_sources = files(
   'gfx/text_bidi.c', 'gfx/text_bidi.h',
   'gfx/text_renderer.c', 'gfx/text_renderer.h',
   'gfx/text_shaper.c', 'gfx/text_shaper.h', 'gfx/text_shaper_luts.h',
-  'hash_map.h',
-  'i18n.h',
   'icon_cache.c', 'icon_cache.h',
   'icon_theme.c', 'icon_theme.h',
-  'ini.c', 'ini.h',
   'input.c', 'input.h',
   'ipc.c', 'ipc.h',
   'key_repeat.c', 'key_repeat.h',
   'launcher.c', 'launcher.h', 'launcher_factory.h',
-  'log.c', 'log.h',
   'menu.c', 'menu.h',
   'menu_items.c', 'menu_items.h',
   'shm.c', 'shm.h',
-  'string_utils.c', 'string_utils.h',
   'sys_utils.c', 'sys_utils.h',
   'text_edit.c', 'text_edit.h',
-  'time_utils.h',
   'widgets/battery_widget.c', 'widgets/battery_widget.h',
   'widgets/clock_widget.c', 'widgets/clock_widget.h',
   'widgets/launch_widget.c', 'widgets/launch_widget.h',
@@ -48,14 +48,14 @@ minibar_lib = static_library(
   wl_proto_headers,
   version,
   include_directories: src_inc,
-  dependencies: common_deps + [stb_image_dep, wl_proto_dep],
+  dependencies: common_deps + [stb_image_dep, wl_proto_dep, minibar_base_dep],
   c_args: extra_warnings,
 )
 
 minibar_dep = declare_dependency(
   link_with: minibar_lib,
   include_directories: src_inc,
-  dependencies: common_deps + [stb_image_dep, wl_proto_dep],
+  dependencies: common_deps + [stb_image_dep, wl_proto_dep, minibar_base_dep],
 )
 
 executable(

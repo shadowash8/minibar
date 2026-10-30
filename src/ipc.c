@@ -31,7 +31,7 @@
 
 #define LOG_MODULE "ipc"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 // Maximum length of the session socket path (sockaddr_un::sun_path is typically 108 bytes).
 #define SOCK_PATH_MAX 108

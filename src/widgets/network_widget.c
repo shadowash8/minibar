@@ -73,15 +73,15 @@
 #include "../gfx/gfx.h"
 #include "../gfx/icon.h"
 #include "../gfx/icon_makers.h"
-#include "../i18n.h"
+#include "base/i18n.h"
 #include "../menu_items.h"
 #include "../sys_utils.h"
-#include "../time_utils.h"
+#include "base/time_utils.h"
 #include "version.h"
 
 #define LOG_MODULE "network_widget"
 #define LOG_ENABLE_DBG 0
-#include "../log.h"
+#include "base/log.h"
 
 #define MAX_SSID_STR_LEN 33          // Including zero termination.
 #define MAX_WIFI_NETWORKS 10         // Max number of WiFi networks shown in the menu.

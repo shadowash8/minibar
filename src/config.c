@@ -19,7 +19,7 @@
 
 #include "config.h"
 
-#include "ini.h"
+#include "base/ini.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -34,7 +34,7 @@
 
 #define LOG_MODULE "config"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 static const char* DEFAULT_THEME_FONT = "Noto Sans";
 static const int DEFAULT_THEME_HEIGHT = 32;

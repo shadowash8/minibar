@@ -31,11 +31,11 @@
 
 #include "../gfx/gfx.h"
 #include "../gfx/icon_makers.h"
-#include "../i18n.h"
+#include "base/i18n.h"
 
 #define LOG_MODULE "power_widget"
 #define LOG_ENABLE_DBG 0
-#include "../log.h"
+#include "base/log.h"
 
 typedef struct {
   widget_t base;

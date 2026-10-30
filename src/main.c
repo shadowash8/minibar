@@ -42,17 +42,17 @@
 #include "bar.h"
 #include "config.h"
 #include "gfx/text_renderer.h"
-#include "i18n.h"
+#include "base/i18n.h"
 #include "input.h"
 #include "ipc.h"
 #include "key_repeat.h"
 #include "shm.h"
-#include "time_utils.h"
+#include "base/time_utils.h"
 #include "version.h"
 
 #define LOG_MODULE "minibar"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 // Configuration.
 #define MIN_RENDER_INTERVAL_MS 200  // Time in ms between render attempts.

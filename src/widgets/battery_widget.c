@@ -29,11 +29,11 @@
 #endif  // __linux__
 
 #include "../gfx/gfx.h"
-#include "../time_utils.h"
+#include "base/time_utils.h"
 
 #define LOG_MODULE "battery_widget"
 #define LOG_ENABLE_DBG 0
-#include "../log.h"
+#include "base/log.h"
 
 #ifdef __linux__
 #define POWER_SUPPLY_DIR "/sys/class/power_supply"

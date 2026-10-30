@@ -25,7 +25,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include "ini.h"
+#include "base/ini.h"
 
 #define APPLICATION_TYPE "Application"
 

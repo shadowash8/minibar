@@ -32,7 +32,7 @@
 
 #define LOG_MODULE "image_loader"
 #define LOG_ENABLE_DBG 0
-#include "../log.h"
+#include "base/log.h"
 
 // Do not decode arbitrarily large files. Desktop icons are small; anything above these limits is
 // either malformed or not a desktop icon.

@@ -34,7 +34,7 @@
 #include "gfx/image.h"
 
 #define LOG_MODULE "shm"
-#include "log.h"
+#include "base/log.h"
 
 #if !defined(MAP_UNINITIALIZED)
 #define MAP_UNINITIALIZED 0

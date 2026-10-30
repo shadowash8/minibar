@@ -23,7 +23,7 @@
 
 #define LOG_MODULE "image"
 #define LOG_ENABLE_DBG 0
-#include "../log.h"
+#include "base/log.h"
 
 #define RGBA_BYTES_PER_PIXEL 4
 

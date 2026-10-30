@@ -29,12 +29,12 @@
 
 #include "gfx/gfx.h"
 #include "gfx/text_renderer.h"
-#include "i18n.h"
+#include "base/i18n.h"
 #include "shm.h"
 
 #define LOG_MODULE "dialog"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 struct dialog_s {
   struct wl_compositor* compositor;

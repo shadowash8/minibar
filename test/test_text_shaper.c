@@ -1,4 +1,4 @@
-#include "../src/gfx/text_shaper.h"
+#include "gfx/text_shaper.h"
 
 #include <stdbool.h>
 #include <stdint.h>

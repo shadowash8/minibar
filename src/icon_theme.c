@@ -27,12 +27,12 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-#include "ini.h"
-#include "string_utils.h"
+#include "base/ini.h"
+#include "base/string_utils.h"
 
 #define LOG_MODULE "icon_theme"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 #define NO_SIZE_PENALTY 100000
 

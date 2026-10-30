@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "../src/gfx/text_bidi.h"
+#include "gfx/text_bidi.h"
 
 #include <minitest.h>
 

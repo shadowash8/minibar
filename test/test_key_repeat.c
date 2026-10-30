@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "../src/key_repeat.h"
+#include "key_repeat.h"
 
 #include <poll.h>
 #include <stdbool.h>

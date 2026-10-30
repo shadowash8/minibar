@@ -26,8 +26,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "hash_map.h"
-#include "string_utils.h"
+#include "base/hash_map.h"
+#include "base/string_utils.h"
 #include "sys_utils.h"
 
 #define DESKTOP_SUFFIX ".desktop"

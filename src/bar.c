@@ -33,7 +33,7 @@
 #include "gfx/text_renderer.h"
 #include "launcher.h"
 #include "menu.h"
-#include "string_utils.h"
+#include "base/string_utils.h"
 
 #include "widgets/battery_widget.h"
 #include "widgets/clock_widget.h"
@@ -43,7 +43,7 @@
 
 #define LOG_MODULE "bar"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 #define NUM_WIDGETS 5
 

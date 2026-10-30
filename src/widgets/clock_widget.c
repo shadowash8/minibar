@@ -29,7 +29,7 @@
 
 #define LOG_MODULE "clock_widget"
 #define LOG_ENABLE_DBG 0
-#include "../log.h"
+#include "base/log.h"
 
 #define MAX_DATE_STR_LEN 128
 

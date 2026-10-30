@@ -28,7 +28,7 @@
 
 #define LOG_MODULE "sys_utils"
 #define LOG_ENABLE_DBG 0
-#include "log.h"
+#include "base/log.h"
 
 #define MAX_SYS_ARGS 8
 

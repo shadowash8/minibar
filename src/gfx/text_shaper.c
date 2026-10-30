@@ -28,7 +28,7 @@
 
 #define LOG_MODULE "image"
 #define LOG_ENABLE_DBG 0
-#include "../log.h"
+#include "base/log.h"
 
 #define ZWJ 0x200Du
 #define ZWNJ 0x200Cu

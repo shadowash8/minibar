@@ -22,7 +22,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "string_utils.h"
+#include "base/string_utils.h"
 
 //-------------------------------------------------------------------------------------------------
 // Private.

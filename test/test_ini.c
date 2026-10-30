@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "../src/ini.h"
+#include "base/ini.h"
 
 #include <stdio.h>
 #include <stdlib.h>
