@@ -26,14 +26,14 @@
 
 #include <wayland-client.h>
 
+#include "base/string_utils.h"
 #include "dialog.h"
 #include "gfx/gfx.h"
 #include "gfx/icon.h"
 #include "gfx/icon_makers.h"
-#include "gfx/text_renderer.h"
 #include "launcher.h"
 #include "menu.h"
-#include "base/string_utils.h"
+#include "text/text_renderer.h"
 
 #include "widgets/battery_widget.h"
 #include "widgets/clock_widget.h"

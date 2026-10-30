@@ -22,7 +22,7 @@
 
 #include <stddef.h>
 
-#include "image.h"
+#include "gfx/image.h"
 
 /// @brief Load a PNG file and scale it to fit a target box.
 ///

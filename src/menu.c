@@ -26,12 +26,11 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include "base/time_utils.h"
 #include "gfx/gfx.h"
-#include "gfx/text_bidi.h"
-#include "gfx/text_renderer.h"
 #include "menu_items.h"
 #include "shm.h"
-#include "base/time_utils.h"
+#include "text/text_bidi.h"
 
 #define LOG_MODULE "menu"
 #define LOG_ENABLE_DBG 0

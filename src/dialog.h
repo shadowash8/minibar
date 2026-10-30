@@ -26,7 +26,7 @@
 
 #include "config/config.h"
 #include "dialog_factory.h"
-#include "gfx/text_renderer.h"
+#include "text/text_renderer.h"
 
 struct zwlr_layer_shell_v1;
 

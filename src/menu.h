@@ -27,7 +27,7 @@
 #include "bar.h"
 #include "config/config.h"
 #include "gfx/icon.h"
-#include "gfx/text_renderer.h"
+#include "text/text_renderer.h"
 #include "widgets/widget.h"
 
 struct zwlr_layer_shell_v1;

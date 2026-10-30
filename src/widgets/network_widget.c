@@ -70,12 +70,12 @@
 #define NM_802_11_AP_FLAGS_PRIVACY 0x1
 #endif  // HAS_DBUS
 
-#include "../gfx/gfx.h"
-#include "../gfx/icon.h"
-#include "../gfx/icon_makers.h"
 #include "../menu_items.h"
 #include "base/i18n.h"
 #include "base/time_utils.h"
+#include "gfx/gfx.h"
+#include "gfx/icon.h"
+#include "gfx/icon_makers.h"
 #include "system/sys_utils.h"
 #include "version.h"
 

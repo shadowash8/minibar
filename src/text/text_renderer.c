@@ -35,10 +35,10 @@
 #include <emmintrin.h>
 #endif
 
-#include "gfx.h"
-#include "icon.h"
-#include "text_bidi.h"
-#include "text_shaper.h"
+#include "gfx/gfx.h"
+#include "gfx/icon.h"
+#include "text/text_bidi.h"
+#include "text/text_shaper.h"
 #include "base/string_utils.h"
 
 #define LOG_MODULE "text"

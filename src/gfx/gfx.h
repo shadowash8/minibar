@@ -22,8 +22,8 @@
 
 #include <stdint.h>
 
-#include "icon.h"
-#include "image.h"
+#include "gfx/icon.h"
+#include "gfx/image.h"
 
 /// @brief Calculate the mean of two colors.
 /// @param color1 The first color.

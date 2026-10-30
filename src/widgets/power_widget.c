@@ -29,9 +29,9 @@
 #include <dbus/dbus.h>
 #endif
 
-#include "../gfx/gfx.h"
-#include "../gfx/icon_makers.h"
 #include "base/i18n.h"
+#include "gfx/gfx.h"
+#include "gfx/icon_makers.h"
 
 #define LOG_MODULE "power_widget"
 #define LOG_ENABLE_DBG 0

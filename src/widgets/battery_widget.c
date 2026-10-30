@@ -28,8 +28,8 @@
 #include <string.h>
 #endif  // __linux__
 
-#include "../gfx/gfx.h"
 #include "base/time_utils.h"
+#include "gfx/gfx.h"
 
 #define LOG_MODULE "battery_widget"
 #define LOG_ENABLE_DBG 0

@@ -22,7 +22,7 @@
 
 #include <stdint.h>
 
-#include "image.h"
+#include "gfx/image.h"
 
 typedef struct text_renderer_s text_renderer_t;
 
