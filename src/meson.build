@@ -9,6 +9,7 @@ subdir('desktop')
 subdir('gfx')
 subdir('text')
 subdir('icons')
+subdir('input')
 
 #------------------------------------------------------------------------------
 # Shared source files. This is a temporary aggregate library; it is split into
@@ -18,8 +19,6 @@ subdir('icons')
 minibar_sources = files(
   'bar.c', 'bar.h',
   'dialog.c', 'dialog.h',
-  'input.c', 'input.h',
-  'key_repeat.c', 'key_repeat.h',
   'launcher.c', 'launcher.h', 'launcher_factory.h',
   'menu.c', 'menu.h',
   'menu_items.c', 'menu_items.h',
@@ -43,7 +42,8 @@ minibar_deps = common_deps + [
     minibar_desktop_dep,
     minibar_gfx_dep,
     minibar_text_dep,
-    minibar_icons_dep]
+    minibar_icons_dep,
+    minibar_input_dep]
 
 minibar_lib = static_library(
   'minibar',

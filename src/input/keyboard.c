@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "input.h"
+#include "keyboard.h"
 
 #include <locale.h>
 #include <stdlib.h>
@@ -29,11 +29,11 @@
 #include <xkbcommon/xkbcommon-compose.h>
 #include <xkbcommon/xkbcommon.h>
 
-#define LOG_MODULE "input"
+#define LOG_MODULE "keyboard"
 #define LOG_ENABLE_DBG 0
 #include "base/log.h"
 
-struct input_s {
+struct keyboard_s {
   struct xkb_context* context;
   struct xkb_keymap* keymap;
   struct xkb_state* state;
@@ -111,7 +111,7 @@ static bool text_has_control_character(const char* text) {
   return false;
 }
 
-static void copy_composed_text(input_t* self, key_event_t* out) {
+static void copy_composed_text(keyboard_t* self, key_event_t* out) {
   // Use a buffer that is large enough for realistic compose results. The event text is smaller, so
   // truncate at a UTF-8 codepoint boundary if necessary.
   char text[64];
@@ -139,7 +139,7 @@ static void copy_composed_text(input_t* self, key_event_t* out) {
   }
 }
 
-static void fill_modifiers(input_t* self, key_event_t* out) {
+static void fill_modifiers(keyboard_t* self, key_event_t* out) {
   if (self->state == NULL) {
     return;
   }
@@ -157,8 +157,8 @@ static void fill_modifiers(input_t* self, key_event_t* out) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-input_t* input_create(void) {
-  input_t* self = (input_t*)calloc(1, sizeof(*self));
+keyboard_t* keyboard_create(void) {
+  keyboard_t* self = (keyboard_t*)calloc(1, sizeof(*self));
   if (self == NULL) {
     return NULL;
   }
@@ -174,8 +174,8 @@ input_t* input_create(void) {
     locale = "C";
   }
 
-  self->compose_table = xkb_compose_table_new_from_locale(
-      self->context, locale, XKB_COMPOSE_COMPILE_NO_FLAGS);
+  self->compose_table =
+      xkb_compose_table_new_from_locale(self->context, locale, XKB_COMPOSE_COMPILE_NO_FLAGS);
   if (self->compose_table == NULL) {
     LOG_DBG("no compose table available for locale %s", locale);
     return self;
@@ -191,7 +191,7 @@ input_t* input_create(void) {
   return self;
 }
 
-void input_destroy(input_t* self) {
+void keyboard_destroy(keyboard_t* self) {
   if (self == NULL) {
     return;
   }
@@ -204,7 +204,7 @@ void input_destroy(input_t* self) {
   free(self);
 }
 
-void input_handle_keymap(input_t* self, int fd, uint32_t size) {
+void keyboard_install_keymap(keyboard_t* self, int fd, uint32_t size) {
   if (self == NULL || fd < 0) {
     if (fd >= 0) {
       close(fd);
@@ -246,14 +246,14 @@ void input_handle_keymap(input_t* self, int fd, uint32_t size) {
   self->state = state;
 
   // A pending compose sequence is no longer meaningful with the new keymap.
-  input_reset_compose(self);
+  keyboard_reset_compose(self);
 }
 
-void input_handle_modifiers(input_t* self,
-                            uint32_t depressed,
-                            uint32_t latched,
-                            uint32_t locked,
-                            uint32_t group) {
+void keyboard_update_modifiers(keyboard_t* self,
+                               uint32_t depressed,
+                               uint32_t latched,
+                               uint32_t locked,
+                               uint32_t group) {
   if (self == NULL || self->state == NULL) {
     return;
   }
@@ -261,9 +261,9 @@ void input_handle_modifiers(input_t* self,
   xkb_state_update_mask(self->state, depressed, latched, locked, 0, 0, group);
 }
 
-enum input_result_t input_translate_key(input_t* self, uint32_t keycode, key_event_t* out) {
+enum key_result_t keyboard_translate_key(keyboard_t* self, uint32_t keycode, key_event_t* out) {
   if (out == NULL) {
-    return INPUT_RESULT_NONE;
+    return KEY_RESULT_NONE;
   }
 
   *out = (key_event_t){
@@ -272,12 +272,12 @@ enum input_result_t input_translate_key(input_t* self, uint32_t keycode, key_eve
   };
 
   if (self == NULL) {
-    return INPUT_RESULT_NONE;
+    return KEY_RESULT_NONE;
   }
 
   if (self->state == NULL) {
     out->key = key_from_evdev(keycode);
-    return out->key != KEY_CODE_NONE ? INPUT_RESULT_EVENT : INPUT_RESULT_NONE;
+    return out->key != KEY_CODE_NONE ? KEY_RESULT_EVENT : KEY_RESULT_NONE;
   }
 
   const xkb_keycode_t xkb_keycode = (xkb_keycode_t)(keycode + 8U);
@@ -288,25 +288,25 @@ enum input_result_t input_translate_key(input_t* self, uint32_t keycode, key_eve
   // Special keys cancel a pending compose sequence and are then handled normally. This keeps
   // navigation, editing and Escape behavior unchanged while composing.
   if (out->key != KEY_CODE_NONE) {
-    input_reset_compose(self);
-    return INPUT_RESULT_EVENT;
+    keyboard_reset_compose(self);
+    return KEY_RESULT_EVENT;
   }
 
   // Do not let shortcuts participate in compose sequences.
   if (out->ctrl || out->alt || out->super) {
-    input_reset_compose(self);
+    keyboard_reset_compose(self);
   } else if (self->compose_state != NULL && sym != XKB_KEY_NoSymbol) {
     const enum xkb_compose_feed_result feed = xkb_compose_state_feed(self->compose_state, sym);
     if (feed == XKB_COMPOSE_FEED_ACCEPTED) {
       switch (xkb_compose_state_get_status(self->compose_state)) {
         case XKB_COMPOSE_COMPOSING:
-          return INPUT_RESULT_CONSUMED;
+          return KEY_RESULT_CONSUMED;
         case XKB_COMPOSE_COMPOSED:
           copy_composed_text(self, out);
-          return out->text[0] != 0 ? INPUT_RESULT_EVENT : INPUT_RESULT_CONSUMED;
+          return out->text[0] != 0 ? KEY_RESULT_EVENT : KEY_RESULT_CONSUMED;
         case XKB_COMPOSE_CANCELLED:
           // Discard the sequence and the keysym that cancelled it (libX11 behavior).
-          return INPUT_RESULT_CONSUMED;
+          return KEY_RESULT_CONSUMED;
         case XKB_COMPOSE_NOTHING:
         default:
           break;
@@ -321,16 +321,16 @@ enum input_result_t input_translate_key(input_t* self, uint32_t keycode, key_eve
     memcpy(out->text, text, sizeof(out->text));
   }
 
-  return out->key != KEY_CODE_NONE || out->text[0] != 0 ? INPUT_RESULT_EVENT : INPUT_RESULT_NONE;
+  return out->key != KEY_CODE_NONE || out->text[0] != 0 ? KEY_RESULT_EVENT : KEY_RESULT_NONE;
 }
 
-void input_reset_compose(input_t* self) {
+void keyboard_reset_compose(keyboard_t* self) {
   if (self != NULL && self->compose_state != NULL) {
     xkb_compose_state_reset(self->compose_state);
   }
 }
 
-bool input_key_repeats(input_t* self, uint32_t keycode) {
+bool keyboard_key_repeats(keyboard_t* self, uint32_t keycode) {
   if (self == NULL || self->keymap == NULL) {
     return true;
   }

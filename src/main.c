@@ -43,8 +43,9 @@
 #include "base/i18n.h"
 #include "base/time_utils.h"
 #include "config/config.h"
-#include "input.h"
-#include "key_repeat.h"
+#include "input/events.h"
+#include "input/key_repeat.h"
+#include "input/keyboard.h"
 #include "shm.h"
 #include "system/ipc.h"
 #include "text/text_renderer.h"
@@ -68,7 +69,7 @@ static struct zwlr_output_manager_v1* s_output_manager;
 static struct wl_seat* s_seat;
 static struct wl_pointer* s_pointer;
 static struct wl_keyboard* s_keyboard;
-static input_t* s_input;
+static keyboard_t* s_input;
 static key_repeat_t* s_key_repeat;
 static struct wl_cursor_theme* s_cursor_theme;
 static struct wl_cursor* s_default_cursor;
@@ -852,7 +853,7 @@ static void pointer_handle_button(void* data,
   }
 
   if (had_launcher && !bar_has_launcher(bar)) {
-    input_reset_compose(s_input);
+    keyboard_reset_compose(s_input);
   }
 }
 
@@ -952,7 +953,7 @@ static void keyboard_handle_keymap(void* data,
   }
 
   key_repeat_stop(s_key_repeat);
-  input_handle_keymap(s_input, fd, size);
+  keyboard_install_keymap(s_input, fd, size);
 }
 
 static void keyboard_handle_enter(void* data,
@@ -966,7 +967,7 @@ static void keyboard_handle_enter(void* data,
   (void)keys;
 
   key_repeat_stop(s_key_repeat);
-  input_reset_compose(s_input);
+  keyboard_reset_compose(s_input);
   s_keyboard_surface = surface;
   LOG_DBG("keyboard enter");
 }
@@ -980,7 +981,7 @@ static void keyboard_handle_leave(void* data,
   (void)serial;
 
   key_repeat_stop(s_key_repeat);
-  input_reset_compose(s_input);
+  keyboard_reset_compose(s_input);
 
   // Only clear if the surface losing focus is still the focused one. When a dialog opens, the
   // focus may already have moved on (leave for the closed menu can arrive after the dialog's
@@ -998,7 +999,7 @@ static void dispatch_key_event(bar_t* bar, const key_event_t* event) {
   const bool had_launcher = bar_has_launcher(bar);
   bar_key(bar, event);
   if (had_launcher && !bar_has_launcher(bar)) {
-    input_reset_compose(s_input);
+    keyboard_reset_compose(s_input);
   }
 }
 
@@ -1020,18 +1021,18 @@ static void keyboard_handle_key(void* data,
 
   // A new repeatable key press replaces any currently repeating key. Non-repeating keys (e.g.
   // modifiers) leave the current repeat running.
-  const bool repeats = input_key_repeats(s_input, key);
+  const bool repeats = keyboard_key_repeats(s_input, key);
   if (repeats) {
     key_repeat_stop(s_key_repeat);
   }
 
   key_event_t event;
-  const enum input_result_t result = input_translate_key(s_input, key, &event);
-  if (result == INPUT_RESULT_NONE) {
+  const enum key_result_t result = keyboard_translate_key(s_input, key, &event);
+  if (result == KEY_RESULT_NONE) {
     LOG_DBG("unhandled key: %u", key);
     return;
   }
-  if (result == INPUT_RESULT_CONSUMED) {
+  if (result == KEY_RESULT_CONSUMED) {
     return;
   }
 
@@ -1067,8 +1068,8 @@ static void handle_key_repeat(void) {
 
   // Translate the key again, so that the current modifiers and layout are respected.
   key_event_t event;
-  const enum input_result_t result = input_translate_key(s_input, key, &event);
-  if (result != INPUT_RESULT_EVENT || event.key == KEY_CODE_ENTER || event.key == KEY_CODE_ESCAPE) {
+  const enum key_result_t result = keyboard_translate_key(s_input, key, &event);
+  if (result != KEY_RESULT_EVENT || event.key == KEY_CODE_ENTER || event.key == KEY_CODE_ESCAPE) {
     key_repeat_stop(s_key_repeat);
     return;
   }
@@ -1087,7 +1088,7 @@ static void keyboard_handle_modifiers(void* data,
   (void)keyboard;
   (void)serial;
 
-  input_handle_modifiers(s_input, mods_depressed, mods_latched, mods_locked, group);
+  keyboard_update_modifiers(s_input, mods_depressed, mods_latched, mods_locked, group);
 }
 
 static void keyboard_handle_repeat_info(void* data,
@@ -1272,7 +1273,7 @@ static void reconfigure_output(output_t* output) {
 
 static void reconfigure_all_outputs(void) {
   // Reconfiguring closes any open launcher, so discard any pending compose sequence.
-  input_reset_compose(s_input);
+  keyboard_reset_compose(s_input);
 
   tll_foreach(s_outputs, it) {
     reconfigure_output(&it->item);
@@ -1295,7 +1296,7 @@ static void handle_focus_launch(void) {
   }
 
   bar_open_menu(output->bar, widget, output->wl_output, output->render_width);
-  input_reset_compose(s_input);
+  keyboard_reset_compose(s_input);
 }
 
 int main(int argc, char* const* argv) {
@@ -1377,7 +1378,7 @@ int main(int argc, char* const* argv) {
     goto out;
   }
 
-  s_input = input_create();
+  s_input = keyboard_create();
   if (s_input == NULL) {
     LOG_ERR("failed to create the input translator");
     goto out;
@@ -1544,7 +1545,7 @@ out:
   }
   key_repeat_destroy(s_key_repeat);
   s_key_repeat = NULL;
-  input_destroy(s_input);
+  keyboard_destroy(s_input);
   s_input = NULL;
   if (s_seat != NULL) {
     wl_seat_destroy(s_seat);

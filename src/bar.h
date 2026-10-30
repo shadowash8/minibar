@@ -24,7 +24,7 @@
 
 #include "config/config.h"
 #include "gfx/image.h"
-#include "input.h"
+#include "input/events.h"
 #include "widgets/widget.h"
 
 struct desktop_database_s;
@@ -36,13 +36,6 @@ struct zwlr_layer_shell_v1;
 
 struct menu_s;
 typedef struct menu_s menu_t;
-
-enum mouse_button_t {
-  MOUSE_BTN_LEFT = 0,
-  MOUSE_BTN_RIGHT = 1,
-  MOUSE_BTN_MIDDLE = 2,
-  MOUSE_BTN_OTHER = 3,
-};
 
 struct bar_s;
 typedef struct bar_s bar_t;
