@@ -26,7 +26,7 @@
 #include <wlr-layer-shell-unstable-v1.h>
 
 #include "base/i18n.h"
-#include "desktop_entry.h"
+#include "desktop/desktop_entry.h"
 #include "gfx/gfx.h"
 #include "icon_cache.h"
 #include "shm.h"

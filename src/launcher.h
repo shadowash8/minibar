@@ -25,7 +25,7 @@
 
 #include "bar.h"
 #include "config/config.h"
-#include "desktop_database.h"
+#include "desktop/desktop_database.h"
 #include "gfx/text_renderer.h"
 
 struct zwlr_layer_shell_v1;

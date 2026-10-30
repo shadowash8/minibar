@@ -26,14 +26,14 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "../desktop_database.h"
-#include "../desktop_entry.h"
 #include "../gfx/gfx.h"
 #include "../gfx/icon_makers.h"
 #include "../menu_items.h"
 #include "base/i18n.h"
 #include "base/time_utils.h"
 #include "config/config.h"
+#include "desktop/desktop_database.h"
+#include "desktop/desktop_entry.h"
 #include "system/sys_utils.h"
 
 #define LOG_MODULE "launch_widget"
