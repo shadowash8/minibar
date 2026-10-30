@@ -3,6 +3,7 @@
 #------------------------------------------------------------------------------
 
 subdir('base')
+subdir('system')
 
 #------------------------------------------------------------------------------
 # Shared source files. This is a temporary aggregate library; it is split into
@@ -26,13 +27,11 @@ minibar_sources = files(
   'icon_cache.c', 'icon_cache.h',
   'icon_theme.c', 'icon_theme.h',
   'input.c', 'input.h',
-  'ipc.c', 'ipc.h',
   'key_repeat.c', 'key_repeat.h',
   'launcher.c', 'launcher.h', 'launcher_factory.h',
   'menu.c', 'menu.h',
   'menu_items.c', 'menu_items.h',
   'shm.c', 'shm.h',
-  'sys_utils.c', 'sys_utils.h',
   'text_edit.c', 'text_edit.h',
   'widgets/battery_widget.c', 'widgets/battery_widget.h',
   'widgets/clock_widget.c', 'widgets/clock_widget.h',
@@ -42,20 +41,22 @@ minibar_sources = files(
   'widgets/widget.h',
 )
 
+minibar_deps = common_deps + [stb_image_dep, wl_proto_dep, minibar_base_dep, minibar_system_dep]
+
 minibar_lib = static_library(
   'minibar',
   minibar_sources,
   wl_proto_headers,
   version,
   include_directories: src_inc,
-  dependencies: common_deps + [stb_image_dep, wl_proto_dep, minibar_base_dep],
+  dependencies: minibar_deps,
   c_args: extra_warnings,
 )
 
 minibar_dep = declare_dependency(
   link_with: minibar_lib,
   include_directories: src_inc,
-  dependencies: common_deps + [stb_image_dep, wl_proto_dep, minibar_base_dep],
+  dependencies: minibar_deps,
 )
 
 executable(

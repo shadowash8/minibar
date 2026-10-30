@@ -40,14 +40,14 @@
 #include <wlr-output-management-unstable-v1.h>
 
 #include "bar.h"
+#include "base/i18n.h"
+#include "base/time_utils.h"
 #include "config.h"
 #include "gfx/text_renderer.h"
-#include "base/i18n.h"
 #include "input.h"
-#include "ipc.h"
 #include "key_repeat.h"
 #include "shm.h"
-#include "base/time_utils.h"
+#include "system/ipc.h"
 #include "version.h"
 
 #define LOG_MODULE "minibar"

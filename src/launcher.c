@@ -25,12 +25,12 @@
 
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include "base/i18n.h"
 #include "desktop_entry.h"
 #include "gfx/gfx.h"
-#include "base/i18n.h"
 #include "icon_cache.h"
 #include "shm.h"
-#include "sys_utils.h"
+#include "system/sys_utils.h"
 #include "text_edit.h"
 
 #define LOG_MODULE "launcher"

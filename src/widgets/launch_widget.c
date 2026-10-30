@@ -31,10 +31,10 @@
 #include "../desktop_entry.h"
 #include "../gfx/gfx.h"
 #include "../gfx/icon_makers.h"
-#include "base/i18n.h"
 #include "../menu_items.h"
-#include "../sys_utils.h"
+#include "base/i18n.h"
 #include "base/time_utils.h"
+#include "system/sys_utils.h"
 
 #define LOG_MODULE "launch_widget"
 #define LOG_ENABLE_DBG 0

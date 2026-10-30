@@ -73,10 +73,10 @@
 #include "../gfx/gfx.h"
 #include "../gfx/icon.h"
 #include "../gfx/icon_makers.h"
-#include "base/i18n.h"
 #include "../menu_items.h"
-#include "../sys_utils.h"
+#include "base/i18n.h"
 #include "base/time_utils.h"
+#include "system/sys_utils.h"
 #include "version.h"
 
 #define LOG_MODULE "network_widget"

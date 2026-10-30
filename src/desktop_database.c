@@ -28,7 +28,7 @@
 
 #include "base/hash_map.h"
 #include "base/string_utils.h"
-#include "sys_utils.h"
+#include "system/sys_utils.h"
 
 #define DESKTOP_SUFFIX ".desktop"
 // Directory traversal is capped so that a pathological (or, on filesystems without d_type, a
