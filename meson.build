@@ -13,6 +13,21 @@ is_debug_build = get_option('buildtype').startswith('debug')
 cc = meson.get_compiler('c')
 
 #------------------------------------------------------------------------------
+# Enable linker garbage collection (reduce binary size).
+#------------------------------------------------------------------------------
+
+if cc.has_multi_arguments(
+    '-ffunction-sections',
+    '-fdata-sections',
+    '-Wl,--gc-sections')
+  add_project_arguments(
+    '-ffunction-sections',
+    '-fdata-sections',
+    language : 'c')
+  add_project_link_arguments('-Wl,--gc-sections', language : 'c')
+endif
+
+#------------------------------------------------------------------------------
 # i18n / gettext.
 #------------------------------------------------------------------------------
 
