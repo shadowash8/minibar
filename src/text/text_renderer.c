@@ -36,7 +36,7 @@
 #endif
 
 #include "gfx/gfx.h"
-#include "gfx/icon.h"
+#include "gfx/mask.h"
 #include "text/text_bidi.h"
 #include "text/text_shaper.h"
 #include "base/string_utils.h"
@@ -525,12 +525,12 @@ void text_renderer_draw_string(text_renderer_t* self,
   for (size_t i = 0; i < n; i++) {
     glyph_cache_entry_t* e = glyph_cache_get(self, cp_buf[i]);
     if (e != NULL) {
-      icon_t icon;
-      icon_wrap_memory(&icon, e->pixels, e->width, e->height);
+      mask_t mask;
+      mask_wrap_memory(&mask, e->pixels, e->width, e->height);
 
       const int glyph_x = pen_x + e->bitmap_left;
       const int glyph_y = y - e->bitmap_top;
-      gfx_draw_icon(img, glyph_x, glyph_y, &icon, color);
+      gfx_draw_mask(img, glyph_x, glyph_y, &mask, color);
 
       pen_x += e->advance;
     }

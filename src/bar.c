@@ -29,8 +29,8 @@
 #include "base/string_utils.h"
 #include "dialog.h"
 #include "gfx/gfx.h"
-#include "gfx/icon.h"
 #include "gfx/icon_makers.h"
+#include "gfx/mask.h"
 #include "launcher.h"
 #include "menu.h"
 #include "text/text_renderer.h"
@@ -55,9 +55,9 @@ struct bar_s {
   text_renderer_t* menu_txt;       // FreeType text renderer for menus.
   char* font_name;                 // Name of the font used by the text renderers.
   struct wl_output* output;        // The output the bar is shown on.
-  icon_t* focus_left_icon;
-  icon_t* focus_right_icon;
-  icon_t* menu_symbol_icons[MIS_COUNT];  // Indexed by menu_item_symbol_t (MIS_NONE unused).
+  mask_t* focus_left_mask;
+  mask_t* focus_right_mask;
+  mask_t* menu_symbol_masks[MIS_COUNT];  // Indexed by menu_item_symbol_t (MIS_NONE unused).
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
   struct wl_shm* shm;
@@ -177,11 +177,11 @@ static bool is_whitespace_only(const char* text) {
   return true;
 }
 
-// (Re)create the menu item symbol icons from the current menu font size.
-static void bar_refresh_menu_symbol_icons(bar_t* self) {
+// (Re)create the menu item symbol masks from the current menu font size.
+static void bar_refresh_menu_symbol_masks(bar_t* self) {
   for (int i = 0; i < MIS_COUNT; ++i) {
-    icon_destroy(self->menu_symbol_icons[i]);
-    self->menu_symbol_icons[i] = NULL;
+    mask_destroy(self->menu_symbol_masks[i]);
+    self->menu_symbol_masks[i] = NULL;
   }
 
   const int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
@@ -191,10 +191,10 @@ static void bar_refresh_menu_symbol_icons(bar_t* self) {
 
   const int h = menu_font_size;
   const int w = (menu_font_size * MENU_SYMBOL_ASPECT_PERC + 50) / 100;
-  self->menu_symbol_icons[MIS_ON] = make_onoff_icon(w, h, true);
-  self->menu_symbol_icons[MIS_OFF] = make_onoff_icon(w, h, false);
-  self->menu_symbol_icons[MIS_CHECK] = make_check_icon(h, h);
-  self->menu_symbol_icons[MIS_SEARCH] = make_search_icon(h, h);
+  self->menu_symbol_masks[MIS_ON] = make_onoff_icon(w, h, true);
+  self->menu_symbol_masks[MIS_OFF] = make_onoff_icon(w, h, false);
+  self->menu_symbol_masks[MIS_CHECK] = make_check_icon(h, h);
+  self->menu_symbol_masks[MIS_SEARCH] = make_search_icon(h, h);
 }
 
 // Recreate the text renderers and the widgets from the current configuration. Assumes
@@ -269,7 +269,7 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   widget_idx++;
 
   // Refresh the menu symbols (their size depends on the menu font size).
-  bar_refresh_menu_symbol_icons(self);
+  bar_refresh_menu_symbol_masks(self);
 }
 
 void bar_refresh_font(bar_t* self) {
@@ -292,16 +292,16 @@ void bar_refresh_font(bar_t* self) {
   }
 }
 
-// (Re)create the rounded focus indicator icons from the current bar height.
-static void bar_refresh_focus_icons(bar_t* self) {
-  icon_destroy(self->focus_left_icon);
-  icon_destroy(self->focus_right_icon);
+// (Re)create the rounded focus indicator masks from the current bar height.
+static void bar_refresh_focus_masks(bar_t* self) {
+  mask_destroy(self->focus_left_mask);
+  mask_destroy(self->focus_right_mask);
 
   int h = (self->unscaled_height * FOCUS_HEIGHT_PERC + 50) / 100;
   int w = (h + 1) >> 1;
   float r = (float)w;
-  self->focus_left_icon = make_disc_icon(w, h, w, h / 2, r);
-  self->focus_right_icon = make_disc_icon(w, h, -1, h / 2, r);
+  self->focus_left_mask = make_disc_icon(w, h, w, h / 2, r);
+  self->focus_right_mask = make_disc_icon(w, h, -1, h / 2, r);
 }
 
 bool bar_reconfigure(bar_t* self) {
@@ -314,11 +314,11 @@ bool bar_reconfigure(bar_t* self) {
   bar_close_dialog(self);
   bar_close_launcher(self);
 
-  // A changed bar height affects the focus indicator icons.
+  // A changed bar height affects the focus indicator masks.
   const bool height_changed = (self->unscaled_height != self->cfg->theme_height);
   if (height_changed) {
     self->unscaled_height = self->cfg->theme_height;
-    bar_refresh_focus_icons(self);
+    bar_refresh_focus_masks(self);
   }
 
   // A changed font requires new text renderers, which in turn requires recreating the widgets (they
@@ -375,8 +375,8 @@ bar_t* bar_create(const config_t* cfg,
       .force_redraw = false,
   };
 
-  // Create the widget focus icons (rounded edges).
-  bar_refresh_focus_icons(self);
+  // Create the widget focus masks (rounded edges).
+  bar_refresh_focus_masks(self);
 
   return self;
 
@@ -404,10 +404,10 @@ void bar_destroy(bar_t* self) {
 
   text_renderer_destroy(self->txt);
   text_renderer_destroy(self->menu_txt);
-  icon_destroy(self->focus_left_icon);
-  icon_destroy(self->focus_right_icon);
+  mask_destroy(self->focus_left_mask);
+  mask_destroy(self->focus_right_mask);
   for (int i = 0; i < MIS_COUNT; ++i) {
-    icon_destroy(self->menu_symbol_icons[i]);
+    mask_destroy(self->menu_symbol_masks[i]);
   }
   free(self->font_name);
   free(self);
@@ -515,14 +515,14 @@ void bar_draw(bar_t* self, image_t* img) {
         int focus_y0 = (self->height - focus_height + 1) / 2;
 
         // Left rounded edge.
-        gfx_draw_icon(
-            img, widget->x1 - self->focus_left_icon->width, focus_y0, self->focus_left_icon, color);
+        gfx_draw_mask(
+            img, widget->x1 - self->focus_left_mask->width, focus_y0, self->focus_left_mask, color);
 
         // Middle filled rect.
         gfx_fill_rect(img, widget->x1, focus_y0, widget->x2 - widget->x1, focus_height, color);
 
         // Right rounded edge.
-        gfx_draw_icon(img, widget->x2, focus_y0, self->focus_right_icon, color);
+        gfx_draw_mask(img, widget->x2, focus_y0, self->focus_right_mask, color);
       }
     }
   }
@@ -591,7 +591,7 @@ void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int 
                            output_width,
                            self->menu_txt,
                            self->cfg,
-                           (const icon_t* const*)self->menu_symbol_icons);
+                           (const mask_t* const*)self->menu_symbol_masks);
 }
 
 void bar_close_menu(bar_t* self) {

@@ -17,32 +17,32 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "icon.h"
+#include "gfx/mask.h"
 
 #include <stdlib.h>
 
-icon_t* icon_create(int width, int height) {
+mask_t* mask_create(int width, int height) {
   if (width < 1 || height < 1) {
     return NULL;
   }
 
   // We allocate both the struct and the pixels in one contigous chunk.
-  size_t total_bytes = sizeof(icon_t) + ((size_t)width) * ((size_t)height);
-  icon_t* self = (icon_t*)malloc(total_bytes);
+  size_t total_bytes = sizeof(mask_t) + ((size_t)width) * ((size_t)height);
+  mask_t* self = (mask_t*)malloc(total_bytes);
   if (self == NULL) {
     return NULL;
   }
 
-  *self = (icon_t){
+  *self = (mask_t){
       .width = width,
       .height = height,
-      .pixels = ((uint8_t*)self) + sizeof(icon_t),
+      .pixels = ((uint8_t*)self) + sizeof(mask_t),
   };
 
   return self;
 }
 
-void icon_destroy(icon_t* self) {
+void mask_destroy(mask_t* self) {
   // This frees both the struct and the pixel buffer.
   free(self);
 }

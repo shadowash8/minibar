@@ -73,8 +73,8 @@
 #include "base/i18n.h"
 #include "base/time_utils.h"
 #include "gfx/gfx.h"
-#include "gfx/icon.h"
 #include "gfx/icon_makers.h"
+#include "gfx/mask.h"
 #include "system/sys_utils.h"
 #include "ui/menu_items.h"
 #include "version.h"
@@ -105,15 +105,15 @@ typedef struct {
   char ap_path[256];    // Object path of the access point to activate.
 } wifi_network_t;
 
-// Icons that we generate and use.
-#define ICON_NETWORK_NONE 0
-#define ICON_NETWORK_DISCONNECTED 1
-#define ICON_NETWORK_CONNECTED 2
-#define ICON_WIFI_STRENGTH_0 3
-#define ICON_WIFI_STRENGTH_1 4
-#define ICON_WIFI_STRENGTH_2 5
-#define ICON_WIFI_STRENGTH_3 6
-#define NUM_ICONS 7
+// Masks that we generate and use.
+#define MASK_NETWORK_NONE 0
+#define MASK_NETWORK_DISCONNECTED 1
+#define MASK_NETWORK_CONNECTED 2
+#define MASK_WIFI_STRENGTH_0 3
+#define MASK_WIFI_STRENGTH_1 4
+#define MASK_WIFI_STRENGTH_2 5
+#define MASK_WIFI_STRENGTH_3 6
+#define NUM_MASKS 7
 
 typedef struct {
   int strength;
@@ -158,7 +158,7 @@ typedef struct {
   char lan_dev_path[256];   // Object path of the wired (Ethernet) device.
   char lan_conn_path[256];  // Last active connection path on the wired device.
 
-  icon_t* icons[NUM_ICONS];
+  mask_t* masks[NUM_MASKS];
 
   char* click_tool;
   menu_items_t* menu_items;
@@ -171,8 +171,8 @@ typedef struct {
 #define NO_THROTTLE_CALL_COUNT 50        // Number of initial calls when no throttling happens.
 #define POLL_INTERVAL_MS 2000            // Poll interval (ms).
 #define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
-#define ICON_HEIGHT_PERC 56              // Height of icons (% of bar height).
-#define ICON_SPACING_PERC 10             // Spacing between icon and text (% of the image height).
+#define MASK_HEIGHT_PERC 56              // Height of masks (% of bar height).
+#define MASK_SPACING_PERC 10             // Spacing between mask and text (% of the image height).
 
 //-------------------------------------------------------------------------------------------------
 // Click tool helpers.
@@ -1748,41 +1748,41 @@ static void network_widget_action_connect_network(widget_t* base, void* user_dat
 // Graphics rendering logic.
 //-------------------------------------------------------------------------------------------------
 
-static void network_widget_refresh_icons(network_widget_t* self, int img_height) {
+static void network_widget_refresh_masks(network_widget_t* self, int img_height) {
   if (self == NULL) {
     return;
   }
 
-  // Icon height, in pixels.
-  int icon_height = (img_height * ICON_HEIGHT_PERC + 50) / 100;
+  // Mask height, in pixels.
+  int mask_height = (img_height * MASK_HEIGHT_PERC + 50) / 100;
 
-  // Re-generate icons if necessary.
-  for (int n = 0; n < NUM_ICONS; ++n) {
-    if (self->icons[n] != NULL && self->icons[n]->height != icon_height) {
-      icon_destroy(self->icons[n]);
+  // Re-generate masks if necessary.
+  for (int n = 0; n < NUM_MASKS; ++n) {
+    if (self->masks[n] != NULL && self->masks[n]->height != mask_height) {
+      mask_destroy(self->masks[n]);
     }
   }
-  if (self->icons[ICON_NETWORK_NONE] == NULL) {
-    self->icons[ICON_NETWORK_NONE] = make_network_icon(icon_height, icon_height, false, false);
+  if (self->masks[MASK_NETWORK_NONE] == NULL) {
+    self->masks[MASK_NETWORK_NONE] = make_network_icon(mask_height, mask_height, false, false);
   }
-  if (self->icons[ICON_NETWORK_DISCONNECTED] == NULL) {
-    self->icons[ICON_NETWORK_DISCONNECTED] =
-        make_network_icon(icon_height, icon_height, true, false);
+  if (self->masks[MASK_NETWORK_DISCONNECTED] == NULL) {
+    self->masks[MASK_NETWORK_DISCONNECTED] =
+        make_network_icon(mask_height, mask_height, true, false);
   }
-  if (self->icons[ICON_NETWORK_CONNECTED] == NULL) {
-    self->icons[ICON_NETWORK_CONNECTED] = make_network_icon(icon_height, icon_height, true, true);
+  if (self->masks[MASK_NETWORK_CONNECTED] == NULL) {
+    self->masks[MASK_NETWORK_CONNECTED] = make_network_icon(mask_height, mask_height, true, true);
   }
-  if (self->icons[ICON_WIFI_STRENGTH_0] == NULL) {
-    self->icons[ICON_WIFI_STRENGTH_0] = make_wifi_icon(icon_height, icon_height, 0);
+  if (self->masks[MASK_WIFI_STRENGTH_0] == NULL) {
+    self->masks[MASK_WIFI_STRENGTH_0] = make_wifi_icon(mask_height, mask_height, 0);
   }
-  if (self->icons[ICON_WIFI_STRENGTH_1] == NULL) {
-    self->icons[ICON_WIFI_STRENGTH_1] = make_wifi_icon(icon_height, icon_height, 1);
+  if (self->masks[MASK_WIFI_STRENGTH_1] == NULL) {
+    self->masks[MASK_WIFI_STRENGTH_1] = make_wifi_icon(mask_height, mask_height, 1);
   }
-  if (self->icons[ICON_WIFI_STRENGTH_2] == NULL) {
-    self->icons[ICON_WIFI_STRENGTH_2] = make_wifi_icon(icon_height, icon_height, 2);
+  if (self->masks[MASK_WIFI_STRENGTH_2] == NULL) {
+    self->masks[MASK_WIFI_STRENGTH_2] = make_wifi_icon(mask_height, mask_height, 2);
   }
-  if (self->icons[ICON_WIFI_STRENGTH_3] == NULL) {
-    self->icons[ICON_WIFI_STRENGTH_3] = make_wifi_icon(icon_height, icon_height, 3);
+  if (self->masks[MASK_WIFI_STRENGTH_3] == NULL) {
+    self->masks[MASK_WIFI_STRENGTH_3] = make_wifi_icon(mask_height, mask_height, 3);
   }
 }
 
@@ -1813,9 +1813,9 @@ static void network_widget_destroy(widget_t* base) {
   }
 #endif
 
-  // Free icons.
-  for (int n = 0; n < NUM_ICONS; ++n) {
-    icon_destroy(self->icons[n]);
+  // Free masks.
+  for (int n = 0; n < NUM_MASKS; ++n) {
+    mask_destroy(self->masks[n]);
   }
 
   free(self->click_tool);
@@ -1882,8 +1882,8 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
     return false;
   }
 
-  // Re-generate icons if necessary (typically done on first call).
-  network_widget_refresh_icons(self, img->height);
+  // Re-generate masks if necessary (typically done on first call).
+  network_widget_refresh_masks(self, img->height);
 
   // Pick a text color based on connectivity status.
   uint32_t color = self->base.cfg->theme_color_fg;
@@ -1904,16 +1904,16 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
 
   char net_str[128];
   net_str[0] = 0;
-  icon_t* icon = NULL;
+  mask_t* mask = NULL;
   if (self->status.lan_conn) {
-    // Pick network icon based on the network status.
-    // TODO(m): We may need some more icons.
+    // Pick network mask based on the network status.
+    // TODO(m): We may need some more masks.
     if (self->status.internet_status == INET_STAT_FULL ||
         self->status.internet_status == INET_STAT_LIMITED ||
         self->status.internet_status == INET_STAT_PORTAL) {
-      icon = self->icons[ICON_NETWORK_CONNECTED];
+      mask = self->masks[MASK_NETWORK_CONNECTED];
     } else {
-      icon = self->icons[ICON_NETWORK_DISCONNECTED];
+      mask = self->masks[MASK_NETWORK_DISCONNECTED];
     }
   } else if (self->status.wifi_conn) {
     // Show the SSID name.
@@ -1921,19 +1921,19 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
       snprintf(net_str, sizeof(net_str), "%s", self->status.ssid);
     }
 
-    // Pick the WiFi icon based on the signal strength.
+    // Pick the WiFi mask based on the signal strength.
     if (self->status.strength <= 20) {
-      icon = self->icons[ICON_WIFI_STRENGTH_0];
+      mask = self->masks[MASK_WIFI_STRENGTH_0];
     } else if (self->status.strength <= 50) {
-      icon = self->icons[ICON_WIFI_STRENGTH_1];
+      mask = self->masks[MASK_WIFI_STRENGTH_1];
     } else if (self->status.strength <= 70) {
-      icon = self->icons[ICON_WIFI_STRENGTH_2];
+      mask = self->masks[MASK_WIFI_STRENGTH_2];
     } else {
-      icon = self->icons[ICON_WIFI_STRENGTH_3];
+      mask = self->masks[MASK_WIFI_STRENGTH_3];
     }
   } else {
     // Neither LAN nor WiFi connection, so no network.
-    icon = self->icons[ICON_NETWORK_NONE];
+    mask = self->masks[MASK_NETWORK_NONE];
   }
 
   // Update the visual rightmost position of the widget.
@@ -1946,14 +1946,14 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
     text_renderer_draw_string(
         self->base.txt, img, net_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, &left, NULL);
 
-    x_pos = left - (ICON_SPACING_PERC * img->height + 50) / 100;
+    x_pos = left - (MASK_SPACING_PERC * img->height + 50) / 100;
   }
 
-  // Draw the icon to the left of the text.
-  if (icon != NULL) {
-    x_pos -= icon->width;
-    int y_pos = (img->height - icon->height) / 2;
-    gfx_draw_icon(img, x_pos, y_pos, icon, color);
+  // Draw the maks to the left of the text.
+  if (mask != NULL) {
+    x_pos -= mask->width;
+    int y_pos = (img->height - mask->height) / 2;
+    gfx_draw_mask(img, x_pos, y_pos, mask, color);
   }
 
   // Update the visual leftmost position of the widget.

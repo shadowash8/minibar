@@ -39,7 +39,7 @@
 
 typedef struct {
   widget_t base;
-  icon_t* icon;
+  mask_t* mask;
   menu_items_t* menu_items;
 #ifdef HAS_DBUS
   DBusConnection* conn;
@@ -50,7 +50,7 @@ typedef struct {
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define ICON_HEIGHT_PERC 56  // Height of icons (% of bar height).
+#define MASK_HEIGHT_PERC 56  // Height of masks (% of bar height).
 
 //-------------------------------------------------------------------------------------------------
 // Menu actions.
@@ -379,20 +379,20 @@ static void power_widget_action_logout(widget_t* base, void* user_data) {
 // Graphics rendering logic.
 //-------------------------------------------------------------------------------------------------
 
-static void power_widget_refresh_icons(power_widget_t* self, int img_height) {
+static void power_widget_refresh_masks(power_widget_t* self, int img_height) {
   if (self == NULL) {
     return;
   }
 
-  // Icon height, in pixels.
-  int icon_height = (img_height * ICON_HEIGHT_PERC + 50) / 100;
+  // Mask height, in pixels.
+  int mask_height = (img_height * MASK_HEIGHT_PERC + 50) / 100;
 
-  // Re-generate icons if necessary.
-  if (self->icon != NULL && self->icon->height != icon_height) {
-    icon_destroy(self->icon);
+  // Re-generate masks if necessary.
+  if (self->mask != NULL && self->mask->height != mask_height) {
+    mask_destroy(self->mask);
   }
-  if (self->icon == NULL) {
-    self->icon = make_power_icon(icon_height, icon_height);
+  if (self->mask == NULL) {
+    self->mask = make_power_icon(mask_height, mask_height);
   }
 }
 
@@ -406,7 +406,7 @@ static void power_widget_destroy(widget_t* base) {
     return;
   }
 
-  icon_destroy(self->icon);
+  mask_destroy(self->mask);
   menu_items_destroy(self->menu_items);
 
 #ifdef HAS_DBUS
@@ -437,17 +437,17 @@ static bool power_widget_draw(widget_t* base, image_t* img, int x_pos) {
     return false;
   }
 
-  // Re-generate icons if necessary (typically done on first call).
-  power_widget_refresh_icons(self, img->height);
+  // Re-generate masks if necessary (typically done on first call).
+  power_widget_refresh_masks(self, img->height);
 
   // Update the visual rightmost position of the widget.
   self->base.x2 = x_pos;
 
-  // Draw the icon.
-  if (self->icon != NULL) {
-    x_pos -= self->icon->width;
-    int y_pos = (img->height - self->icon->height) / 2;
-    gfx_draw_icon(img, x_pos, y_pos, self->icon, self->base.cfg->theme_color_fg);
+  // Draw the mask.
+  if (self->mask != NULL) {
+    x_pos -= self->mask->width;
+    int y_pos = (img->height - self->mask->height) / 2;
+    gfx_draw_mask(img, x_pos, y_pos, self->mask, self->base.cfg->theme_color_fg);
   }
 
   // Update the visual leftmost position of the widget.

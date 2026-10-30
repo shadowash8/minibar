@@ -140,9 +140,9 @@ static float sdf_arc_inv90(int x, int y, int cx, int cy, float arc_r) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-icon_t* make_network_icon(int width, int height, bool present, bool connected) {
+mask_t* make_network_icon(int width, int height, bool present, bool connected) {
   // Create the icon object.
-  icon_t* icon = icon_create(width, height);
+  mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
     return NULL;
   }
@@ -211,9 +211,9 @@ icon_t* make_network_icon(int width, int height, bool present, bool connected) {
   return icon;
 }
 
-icon_t* make_wifi_icon(int width, int height, int num_bars) {
+mask_t* make_wifi_icon(int width, int height, int num_bars) {
   // Create the icon object.
-  icon_t* icon = icon_create(width, height);
+  mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
     return NULL;
   }
@@ -268,9 +268,9 @@ icon_t* make_wifi_icon(int width, int height, int num_bars) {
   return icon;
 }
 
-icon_t* make_power_icon(int width, int height) {
+mask_t* make_power_icon(int width, int height) {
   // Create the icon object.
-  icon_t* icon = icon_create(width, height);
+  mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
     return NULL;
   }
@@ -306,9 +306,9 @@ icon_t* make_power_icon(int width, int height) {
   return icon;
 }
 
-icon_t* make_disc_icon(int width, int height, int cx, int cy, float r) {
+mask_t* make_disc_icon(int width, int height, int cx, int cy, float r) {
   // Create the icon object.
-  icon_t* icon = icon_create(width, height);
+  mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
     return NULL;
   }
@@ -332,9 +332,9 @@ icon_t* make_disc_icon(int width, int height, int cx, int cy, float r) {
   return icon;
 }
 
-icon_t* make_m_icon(int width, int height) {
+mask_t* make_m_icon(int width, int height) {
   // Create the icon object.
-  icon_t* icon = icon_create(width, height);
+  mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
     return NULL;
   }
@@ -389,9 +389,9 @@ icon_t* make_m_icon(int width, int height) {
   return icon;
 }
 
-icon_t* make_onoff_icon(int width, int height, bool on) {
+mask_t* make_onoff_icon(int width, int height, bool on) {
   // Create the icon object.
-  icon_t* icon = icon_create(width, height);
+  mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
     return NULL;
   }
@@ -431,9 +431,9 @@ icon_t* make_onoff_icon(int width, int height, bool on) {
   return icon;
 }
 
-icon_t* make_check_icon(int width, int height) {
+mask_t* make_check_icon(int width, int height) {
   // Create the icon object.
-  icon_t* icon = icon_create(width, height);
+  mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
     return NULL;
   }
@@ -469,9 +469,9 @@ icon_t* make_check_icon(int width, int height) {
   return icon;
 }
 
-icon_t* make_search_icon(int width, int height) {
+mask_t* make_search_icon(int width, int height) {
   // Create the icon object.
-  icon_t* icon = icon_create(width, height);
+  mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
     return NULL;
   }

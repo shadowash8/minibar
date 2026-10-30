@@ -17,46 +17,46 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#ifndef MINIBAR_GFX_ICON_H_
-#define MINIBAR_GFX_ICON_H_
+#ifndef MINIBAR_GFX_MASK_H_
+#define MINIBAR_GFX_MASK_H_
 
 #include <stdint.h>
 
-/// @brief An 8-bit gray scale image with packed rows (no padding).
+/// @brief An 8-bit gray scale mask with packed rows (no padding).
 typedef struct {
-  int width;        ///< Icon width.
-  int height;       ///< Icon height.
+  int width;        ///< Mask width.
+  int height;       ///< Mask height.
   uint8_t* pixels;  ///< Pointer to pixel data (gray8 format).
-} icon_t;
+} mask_t;
 
-/// @brief Crate an icon object.
-/// @param width Width of the icon (pixels).
-/// @param height Height of the icon (pixels).
-/// @returns an icon (or NULL on failure).
-icon_t* icon_create(int width, int height);
+/// @brief Crate an mask object.
+/// @param width Width of the mask (pixels).
+/// @param height Height of the mask (pixels).
+/// @returns an mask (or NULL on failure).
+mask_t* mask_create(int width, int height);
 
-/// @brief Destroy an icon object.
-/// @param self The icon object.
-void icon_destroy(icon_t* self);
+/// @brief Destroy an mask object.
+/// @param self The mask object.
+void mask_destroy(mask_t* self);
 
-/// @brief Initialize an icon object with caller owned memory.
+/// @brief Initialize an mask object with caller owned memory.
 ///
-/// Initialize an existing (but uninitialized) icon object. Both the icon object memory and the
-/// pixel memory is owned by the caller. Do NOT call `icon_destroy()` for icons initialized with
+/// Initialize an existing (but uninitialized) mask object. Both the mask object memory and the
+/// pixel memory is owned by the caller. Do NOT call `mask_destroy()` for masks initialized with
 /// this function.
 ///
 /// The pixel memory must be at least `width * height` bytes, and follow the same alignment rules as
-/// the `icon_create()` function (i.e. rows must be packed, without any padding).
+/// the `mask_create()` function (i.e. rows must be packed, without any padding).
 ///
-/// @param self The icon object to initialize.
+/// @param self The mask object to initialize.
 /// @param pixels Pointer to pixel data (gray8 format).
-/// @param width Width of the icon (pixels).
-/// @param height Height of the icon (pixels).
-/// @returns an icon (or NULL on failure).
-static inline void icon_wrap_memory(icon_t* self, uint8_t* pixels, int width, int height) {
+/// @param width Width of the mask (pixels).
+/// @param height Height of the mask (pixels).
+/// @returns an mask (or NULL on failure).
+static inline void mask_wrap_memory(mask_t* self, uint8_t* pixels, int width, int height) {
   self->width = width;
   self->height = height;
   self->pixels = pixels;
 }
 
-#endif  // MINIBAR_GFX_ICON_H_
+#endif  // MINIBAR_GFX_MASK_H_

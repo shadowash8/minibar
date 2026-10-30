@@ -50,7 +50,7 @@ typedef struct {
 
 typedef struct {
   widget_t base;
-  icon_t* icon;
+  mask_t* mask;
   menu_items_t* menu_items;
   desktop_database_t* db;
   uint64_t last_db_refresh_time;
@@ -62,7 +62,7 @@ typedef struct {
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define ICON_HEIGHT_PERC 56           // Height of icons (% of bar height).
+#define MASK_HEIGHT_PERC 56           // Height of masks (% of bar height).
 #define DB_REFRESH_INTERVAL_MS 10000  // Minimum time between desktop DB refreshes (ms).
 
 //-------------------------------------------------------------------------------------------------
@@ -191,20 +191,20 @@ static void launch_widget_action_launch(widget_t* base, void* user_data) {
 // Graphics rendering logic.
 //-------------------------------------------------------------------------------------------------
 
-static void launch_widget_refresh_icons(launch_widget_t* self, int img_height) {
+static void launch_widget_refresh_masks(launch_widget_t* self, int img_height) {
   if (self == NULL) {
     return;
   }
 
-  // Icon height, in pixels.
-  int icon_height = (img_height * ICON_HEIGHT_PERC + 50) / 100;
+  // Mask height, in pixels.
+  int mask_height = (img_height * MASK_HEIGHT_PERC + 50) / 100;
 
-  // Re-generate icons if necessary.
-  if (self->icon != NULL && self->icon->height != icon_height) {
-    icon_destroy(self->icon);
+  // Re-generate masks if necessary.
+  if (self->mask != NULL && self->mask->height != mask_height) {
+    mask_destroy(self->mask);
   }
-  if (self->icon == NULL) {
-    self->icon = make_m_icon(icon_height, icon_height);
+  if (self->mask == NULL) {
+    self->mask = make_m_icon(mask_height, mask_height);
   }
 }
 
@@ -218,7 +218,7 @@ static void launch_widget_destroy(widget_t* base) {
     return;
   }
 
-  icon_destroy(self->icon);
+  mask_destroy(self->mask);
   menu_items_destroy(self->menu_items);
   launch_widget_clear_apps(self);
   if (self->db != NULL) {
@@ -245,14 +245,14 @@ static bool launch_widget_draw(widget_t* base, image_t* img, int x_pos) {
     return false;
   }
 
-  launch_widget_refresh_icons(self, img->height);
+  launch_widget_refresh_masks(self, img->height);
 
   self->base.x1 = x_pos;
 
-  if (self->icon != NULL) {
-    int y_pos = (img->height - self->icon->height) / 2;
-    gfx_draw_icon(img, x_pos, y_pos, self->icon, self->base.cfg->theme_color_fg);
-    x_pos += self->icon->width;
+  if (self->mask != NULL) {
+    int y_pos = (img->height - self->mask->height) / 2;
+    gfx_draw_mask(img, x_pos, y_pos, self->mask, self->base.cfg->theme_color_fg);
+    x_pos += self->mask->width;
   }
 
   self->base.x2 = x_pos;
@@ -493,7 +493,7 @@ widget_t* launch_widget_create(const config_t* cfg,
               .txt = txt,
               .cluster = cluster,
           },
-      .icon = NULL,
+      .mask = NULL,
       .menu_items = NULL,
       .db = desktop_database_create(),
       .app_count = 0,

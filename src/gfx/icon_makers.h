@@ -22,7 +22,7 @@
 
 #include <stdbool.h>
 
-#include "gfx/icon.h"
+#include "gfx/mask.h"
 
 /// @brief Make a network icon.
 /// @param width Width of the icon (pixels).
@@ -30,20 +30,20 @@
 /// @param present True if the icon should show that a network device is present.
 /// @param connected True if the icon should show that the network is connected.
 /// @returns an icon (or NULL on failure).
-icon_t* make_network_icon(int width, int height, bool present, bool connected);
+mask_t* make_network_icon(int width, int height, bool present, bool connected);
 
 /// @brief Make a Wifi icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
 /// @param num_bars Number of bars (0-3).
 /// @returns an icon (or NULL on failure).
-icon_t* make_wifi_icon(int width, int height, int num_bars);
+mask_t* make_wifi_icon(int width, int height, int num_bars);
 
 /// @brief Make a power icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
 /// @returns an icon (or NULL on failure).
-icon_t* make_power_icon(int width, int height);
+mask_t* make_power_icon(int width, int height);
 
 /// @brief Make a disc icon.
 /// @param width Width of the icon (pixels).
@@ -52,31 +52,31 @@ icon_t* make_power_icon(int width, int height);
 /// @param cy Center y (pixels).
 /// @param r Radius (pixels).
 /// @returns an icon (or NULL on failure).
-icon_t* make_disc_icon(int width, int height, int cx, int cy, float r);
+mask_t* make_disc_icon(int width, int height, int cx, int cy, float r);
 
 /// @brief Make an "m" icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
 /// @returns an icon (or NULL on failure).
-icon_t* make_m_icon(int width, int height);
+mask_t* make_m_icon(int width, int height);
 
 /// @brief Make an on/off toggle icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
 /// @param on Set this to true if the toggle should be active.
 /// @returns an icon (or NULL on failure).
-icon_t* make_onoff_icon(int width, int height, bool on);
+mask_t* make_onoff_icon(int width, int height, bool on);
 
 /// @brief Make a check mark icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
 /// @returns an icon (or NULL on failure).
-icon_t* make_check_icon(int width, int height);
+mask_t* make_check_icon(int width, int height);
 
 /// @brief Make a search (looking glass) icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
 /// @returns an icon (or NULL on failure).
-icon_t* make_search_icon(int width, int height);
+mask_t* make_search_icon(int width, int height);
 
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_
