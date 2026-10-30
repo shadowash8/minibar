@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "icon_theme.h"
+#include "icons/icon_theme.h"
 
 #include <dirent.h>
 #include <errno.h>

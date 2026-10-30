@@ -28,7 +28,7 @@
 #include "base/i18n.h"
 #include "desktop/desktop_entry.h"
 #include "gfx/gfx.h"
-#include "icon_cache.h"
+#include "icons/icon_cache.h"
 #include "shm.h"
 #include "system/sys_utils.h"
 #include "text_edit.h"
