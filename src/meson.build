@@ -17,6 +17,7 @@ subdir('menu')
 subdir('dialog')
 subdir('launcher')
 subdir('bar')
+subdir('app')
 
 #------------------------------------------------------------------------------
 # Shared source files. This is a temporary aggregate library; it is split into
@@ -54,14 +55,4 @@ minibar_dep = declare_dependency(
   link_with: minibar_lib,
   include_directories: src_inc,
   dependencies: minibar_deps,
-)
-
-executable(
-  'minibar',
-  'main.c',
-  wl_proto_headers,
-  include_directories: src_inc,
-  dependencies: minibar_dep,
-  c_args: extra_warnings,
-  install: true,
 )

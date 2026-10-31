@@ -1,0 +1,747 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2020-2025 Daniel Eklöf
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#include "app/output.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <tllist.h>
+#include <wayland-client.h>
+#include <wlr-layer-shell-unstable-v1.h>
+#include <wlr-output-management-unstable-v1.h>
+
+#include "bar/bar.h"
+#include "base/time_utils.h"
+#include "config/config.h"
+#include "ui/widget.h"
+#include "wayland/shm.h"
+
+#define LOG_MODULE "output"
+#define LOG_ENABLE_DBG 0
+#include "base/log.h"
+
+// Configuration.
+#define MIN_RENDER_INTERVAL_MS 200  // Time in ms between render attempts.
+
+struct output_s {
+  output_manager_t* manager;
+
+  struct wl_output* wl_output;
+  uint32_t wl_name;
+
+  char* make;
+  char* model;
+
+  int scale;
+  int width;
+  int height;
+
+  int render_width;
+  int render_height;
+
+  struct wl_surface* surf;
+  struct zwlr_layer_surface_v1* layer;
+  bool configured;
+
+  struct wl_callback* frame_callback;
+
+  char* wlr_name;                    // from wl_output.name (v4)
+  struct zwlr_output_head_v1* head;  // linked zwlr_output_head_v1
+  bool is_primary;                   // primary display flag
+
+  uint64_t last_render_ms;
+
+  bar_t* bar;
+  shm_pool_t* shm_pool;
+  int pool_width;
+  int pool_height;
+};
+
+struct output_manager_s {
+  const config_t* cfg;
+
+  struct wl_compositor* compositor;
+  struct zwlr_layer_shell_v1* layer_shell;
+  struct wl_shm* shm;
+  struct zwlr_output_manager_v1* manager;
+
+  tll(output_t) outputs;
+  output_t* focused_output;
+};
+
+static output_t* get_primary_output(output_manager_t* self) {
+  tll_foreach(self->outputs, it) {
+    if (it->item.is_primary) {
+      return &it->item;
+    }
+  }
+  return (tll_length(self->outputs) > 0) ? &tll_front(self->outputs) : NULL;
+}
+
+static bool is_primary_output(output_manager_t* self, const output_t* output) {
+  return (output != NULL) && (output == get_primary_output(self));
+}
+
+static void render(output_t* output);
+
+static void frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
+  (void)time;
+
+  output_t* output = (output_t*)data;
+
+  wl_callback_destroy(cb);
+  output->frame_callback = NULL;
+
+  render(output);
+}
+
+static const struct wl_callback_listener frame_listener = {
+    .done = &frame_callback,
+};
+
+static void render(output_t* output) {
+  if (output->frame_callback != NULL) {
+    // There's already another pending frame callback scheduled, so don't do anything (don't start
+    // another chain of callbacks). This can happen since layer_surface_configure() is triggered
+    // multiple times during startup.
+    return;
+  }
+
+  // Request another frame callback.
+  output->frame_callback = wl_surface_frame(output->surf);
+  wl_callback_add_listener(output->frame_callback, &frame_listener, output);
+
+  // Throttle calls to bar_check_dirty() using clock_gettime(CLOCK_MONOTONIC) and a threshold of how
+  // long we should at least wait before calling it.
+  // Special case: We don't throttle the refresh rate if we have mouse focus.
+  // TODO(m): We should skip throttling as long as focus/animations are ongoing.
+  const uint64_t now = time_now_ms();
+  const bool do_redraw = ((now - output->last_render_ms) >= MIN_RENDER_INTERVAL_MS) ||
+                         (output == output->manager->focused_output) ||
+                         bar_is_animating(output->bar);
+  if (do_redraw) {
+    output->last_render_ms = now;
+  }
+
+  // Check whether any widget state has changed (or dimensions differ) before acquiring a buffer.
+  // Skip the entire render if nothing needs updating.
+  const int scale = output->scale;
+  const int buf_width = output->render_width * scale;
+  const int buf_height = output->render_height * scale;
+  if (do_redraw && output->bar != NULL &&
+      bar_check_dirty(output->bar, buf_width, buf_height, scale)) {
+    if (output->shm_pool == NULL || output->pool_width != buf_width ||
+        output->pool_height != buf_height) {
+      shm_pool_destroy(output->shm_pool);
+      output->shm_pool = shm_pool_create(output->manager->shm, buf_width, buf_height);
+      output->pool_width = buf_width;
+      output->pool_height = buf_height;
+    }
+
+    shm_buffer_t* buf = shm_pool_acquire(output->shm_pool, (uintptr_t)output);
+    if (buf != NULL) {
+      wl_surface_set_buffer_scale(output->surf, scale);
+      wl_surface_attach(output->surf, buf->wl_buf, 0, 0);
+
+      if (output->bar != NULL) {
+        bar_draw(output->bar, buf->img);
+      }
+
+      wl_surface_damage_buffer(output->surf, 0, 0, buf_width, buf_height);
+    }
+  }
+
+  // We need to commit the surface in order to get new frame callbacks.
+  wl_surface_commit(output->surf);
+}
+
+static void layer_surface_configure(void* data,
+                                    struct zwlr_layer_surface_v1* surface,
+                                    uint32_t serial,
+                                    uint32_t w,
+                                    uint32_t h) {
+  output_t* output = data;
+  zwlr_layer_surface_v1_ack_configure(surface, serial);
+
+  output->render_width = (int)w;
+  output->render_height = (int)h;
+  output->configured = true;
+
+  if (output->bar != NULL) {
+    int logical_output_height = (output->height + output->scale / 2) / output->scale;
+    bar_set_output(output->bar, output->wl_output, (int)w, logical_output_height);
+  }
+
+  render(output);
+}
+
+static void output_layer_destroy(output_t* output) {
+  if (output->frame_callback != NULL) {
+    wl_callback_destroy(output->frame_callback);
+    output->frame_callback = NULL;
+  }
+
+  if (output->shm_pool != NULL) {
+    shm_pool_destroy(output->shm_pool);
+    output->shm_pool = NULL;
+  }
+
+  if (output->layer != NULL) {
+    zwlr_layer_surface_v1_destroy(output->layer);
+    output->layer = NULL;
+  }
+  if (output->surf != NULL) {
+    wl_surface_destroy(output->surf);
+    output->surf = NULL;
+  }
+  if (output->bar != NULL) {
+    bar_destroy(output->bar);
+    output->bar = NULL;
+  }
+
+  output->configured = false;
+}
+
+static void layer_surface_closed(void* data, struct zwlr_layer_surface_v1* surface) {
+  (void)surface;
+  output_t* output = data;
+
+  // Don’t trust ‘output’ to be valid, in case compositor destroyed
+  // if before calling closed()
+  tll_foreach(output->manager->outputs, it) {
+    if (&it->item == output) {
+      output_layer_destroy(output);
+      break;
+    }
+  }
+}
+
+static const struct zwlr_layer_surface_v1_listener layer_surface_listener = {
+    .configure = &layer_surface_configure,
+    .closed = &layer_surface_closed,
+};
+
+static void output_destroy(output_manager_t* self, output_t* output) {
+  if (self->focused_output == output) {
+    self->focused_output = NULL;
+  }
+
+  output_layer_destroy(output);
+
+  if (output->wl_output != NULL) {
+    wl_output_release(output->wl_output);
+  }
+  output->wl_output = NULL;
+
+  free(output->make);
+  free(output->model);
+  free(output->wlr_name);
+}
+
+static void output_geometry(void* data,
+                            struct wl_output* wl_output,
+                            int32_t x,
+                            int32_t y,
+                            int32_t physical_width,
+                            int32_t physical_height,
+                            int32_t subpixel,
+                            const char* make,
+                            const char* model,
+                            int32_t transform) {
+  (void)wl_output;
+  (void)x;
+  (void)y;
+  (void)physical_width;
+  (void)physical_height;
+  (void)subpixel;
+  (void)transform;
+
+  output_t* output = data;
+
+  free(output->make);
+  free(output->model);
+
+  output->make = make != NULL ? strdup(make) : NULL;
+  output->model = model != NULL ? strdup(model) : NULL;
+}
+
+static void output_mode(void* data,
+                        struct wl_output* wl_output,
+                        uint32_t flags,
+                        int32_t width,
+                        int32_t height,
+                        int32_t refresh) {
+  (void)wl_output;
+  (void)refresh;
+
+  if ((flags & WL_OUTPUT_MODE_CURRENT) == 0) {
+    return;
+  }
+
+  output_t* output = data;
+  output->width = width;
+  output->height = height;
+}
+
+static void output_done(void* data, struct wl_output* wl_output) {
+  (void)wl_output;
+  output_t* output = data;
+  const int width = output->width;
+  const int height = output->height;
+  const int scale = output->scale;
+
+  LOG_INFO("output: %s %s (%dx%d, scale=%d)", output->make, output->model, width, height, scale);
+}
+
+static void output_scale(void* data, struct wl_output* wl_output, int32_t factor) {
+  (void)wl_output;
+  output_t* output = data;
+  output->scale = factor;
+}
+
+static void output_name(void* data, struct wl_output* wl_output, const char* name) {
+  (void)wl_output;
+  output_t* output = data;
+  free(output->wlr_name);
+  output->wlr_name = name != NULL ? strdup(name) : NULL;
+}
+
+static void output_description(void* data, struct wl_output* wl_output, const char* description) {
+  (void)data;
+  (void)wl_output;
+  (void)description;
+}
+
+static const struct wl_output_listener output_listener = {
+    .geometry = &output_geometry,
+    .mode = &output_mode,
+    .done = &output_done,
+    .scale = &output_scale,
+    .name = &output_name,
+    .description = &output_description,
+};
+
+static void add_surface_to_output(output_manager_t* self, output_t* output) {
+  if (self->compositor == NULL || self->layer_shell == NULL || self->shm == NULL) {
+    return;
+  }
+
+  if (output->surf != NULL) {
+    return;
+  }
+
+  if (!is_primary_output(self, output)) {
+    return;
+  }
+
+  if (output->bar == NULL) {
+    output->bar = bar_create(self->cfg, self->compositor, self->layer_shell, self->shm);
+    if (output->bar == NULL) {
+      LOG_WARN("failed to create the bar");
+      return;
+    }
+  }
+
+  struct wl_surface* surf = wl_compositor_create_surface(self->compositor);
+
+  // Surface is fully opaque (i.e. non-transparent)
+  struct wl_region* opaque_region = wl_compositor_create_region(self->compositor);
+  wl_surface_set_opaque_region(surf, opaque_region);
+  wl_region_destroy(opaque_region);
+
+  struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
+      self->layer_shell, surf, output->wl_output, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "minibar");
+
+  const int bar_height = bar_unscaled_height(output->bar);
+  zwlr_layer_surface_v1_set_anchor(layer,
+                                   ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+                                       ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT |
+                                       ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
+  zwlr_layer_surface_v1_set_size(layer, 0, (uint32_t)bar_height);
+  zwlr_layer_surface_v1_set_exclusive_zone(layer, bar_height);
+
+  output->surf = surf;
+  output->layer = layer;
+
+  zwlr_layer_surface_v1_add_listener(layer, &layer_surface_listener, output);
+  wl_surface_commit(surf);
+}
+
+static void head_handle_name(void* data, struct zwlr_output_head_v1* head, const char* name) {
+  output_manager_t* self = data;
+  tll_foreach(self->outputs, it) {
+    if (it->item.wlr_name != NULL && strcmp(it->item.wlr_name, name) == 0) {
+      it->item.head = head;
+      return;
+    }
+  }
+}
+
+static void head_handle_finished(void* data, struct zwlr_output_head_v1* head) {
+  output_manager_t* self = data;
+  tll_foreach(self->outputs, it) {
+    if (it->item.head == head) {
+      it->item.head = NULL;
+      return;
+    }
+  }
+}
+
+static void head_handle_description(void* data,
+                                    struct zwlr_output_head_v1* head,
+                                    const char* description) {
+  (void)data;
+  (void)head;
+  (void)description;
+}
+
+static void head_handle_physical_size(void* data,
+                                      struct zwlr_output_head_v1* head,
+                                      int32_t width,
+                                      int32_t height) {
+  (void)data;
+  (void)head;
+  (void)width;
+  (void)height;
+}
+
+static void head_handle_mode(void* data,
+                             struct zwlr_output_head_v1* head,
+                             struct zwlr_output_mode_v1* mode) {
+  (void)data;
+  (void)head;
+  (void)mode;
+}
+
+static void head_handle_enabled(void* data, struct zwlr_output_head_v1* head, int32_t enabled) {
+  (void)data;
+  (void)head;
+  (void)enabled;
+}
+
+static void head_handle_current_mode(void* data,
+                                     struct zwlr_output_head_v1* head,
+                                     struct zwlr_output_mode_v1* mode) {
+  (void)data;
+  (void)head;
+  (void)mode;
+}
+
+static void head_handle_position(void* data,
+                                 struct zwlr_output_head_v1* head,
+                                 int32_t x,
+                                 int32_t y) {
+  (void)data;
+  (void)head;
+  (void)x;
+  (void)y;
+}
+
+static void head_handle_transform(void* data, struct zwlr_output_head_v1* head, int32_t transform) {
+  (void)data;
+  (void)head;
+  (void)transform;
+}
+
+static void head_handle_scale(void* data, struct zwlr_output_head_v1* head, wl_fixed_t scale) {
+  (void)data;
+  (void)head;
+  (void)scale;
+}
+
+static void head_handle_make(void* data, struct zwlr_output_head_v1* head, const char* make) {
+  (void)data;
+  (void)head;
+  (void)make;
+}
+
+static void head_handle_model(void* data, struct zwlr_output_head_v1* head, const char* model) {
+  (void)data;
+  (void)head;
+  (void)model;
+}
+
+static void head_handle_serial_number(void* data,
+                                      struct zwlr_output_head_v1* head,
+                                      const char* serial_number) {
+  (void)data;
+  (void)head;
+  (void)serial_number;
+}
+
+static const struct zwlr_output_head_v1_listener head_listener = {
+    .name = &head_handle_name,
+    .description = &head_handle_description,
+    .physical_size = &head_handle_physical_size,
+    .mode = &head_handle_mode,
+    .enabled = &head_handle_enabled,
+    .current_mode = &head_handle_current_mode,
+    .position = &head_handle_position,
+    .transform = &head_handle_transform,
+    .scale = &head_handle_scale,
+    .finished = &head_handle_finished,
+    .make = &head_handle_make,
+    .model = &head_handle_model,
+    .serial_number = &head_handle_serial_number,
+};
+
+static void manager_handle_head(void* data,
+                                struct zwlr_output_manager_v1* manager,
+                                struct zwlr_output_head_v1* head) {
+  (void)manager;
+  output_manager_t* self = data;
+  zwlr_output_head_v1_add_listener(head, &head_listener, self);
+}
+
+static void manager_handle_done(void* data,
+                                struct zwlr_output_manager_v1* manager,
+                                uint32_t serial) {
+  (void)data;
+  (void)manager;
+  (void)serial;
+}
+
+static void manager_handle_finished(void* data, struct zwlr_output_manager_v1* manager) {
+  (void)manager;
+  output_manager_t* self = data;
+  self->manager = NULL;
+}
+
+static const struct zwlr_output_manager_v1_listener output_manager_listener = {
+    .head = &manager_handle_head,
+    .done = &manager_handle_done,
+    .finished = &manager_handle_finished,
+};
+
+static output_t* output_for_surface(output_manager_t* self, struct wl_surface* surface) {
+  tll_foreach(self->outputs, it) {
+    if (it->item.surf == surface) {
+      return &it->item;
+    }
+  }
+  return NULL;
+}
+
+// Map a Wayland surface (bar, menu, dialog or launcher) back to the bar that owns it.
+static bar_t* bar_for_surface(output_manager_t* self, struct wl_surface* surface) {
+  output_t* output = output_for_surface(self, surface);
+  if (output != NULL) {
+    return output->bar;
+  }
+
+  tll_foreach(self->outputs, it) {
+    bar_t* bar = it->item.bar;
+    if (bar == NULL) {
+      continue;
+    }
+    if ((bar_has_menu(bar) && surface == bar_menu_surface(bar)) ||
+        (bar_has_dialog(bar) && surface == bar_dialog_surface(bar)) ||
+        (bar_has_launcher(bar) && surface == bar_launcher_surface(bar))) {
+      return bar;
+    }
+  }
+  return NULL;
+}
+
+static void reconfigure_output(output_t* output) {
+  if (output == NULL || output->bar == NULL) {
+    return;
+  }
+
+  const bool height_changed = bar_reconfigure(output->bar);
+
+  if (height_changed && output->layer != NULL) {
+    const int bar_height = bar_unscaled_height(output->bar);
+    zwlr_layer_surface_v1_set_size(output->layer, 0, (uint32_t)bar_height);
+    zwlr_layer_surface_v1_set_exclusive_zone(output->layer, bar_height);
+    if (output->surf != NULL) {
+      wl_surface_commit(output->surf);
+    }
+  }
+}
+
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
+output_manager_t* output_manager_create(const config_t* cfg) {
+  output_manager_t* self = calloc(1, sizeof(*self));
+  if (self == NULL) {
+    return NULL;
+  }
+
+  self->cfg = cfg;
+  return self;
+}
+
+void output_manager_destroy(output_manager_t* self) {
+  if (self == NULL) {
+    return;
+  }
+
+  tll_foreach(self->outputs, it) {
+    output_destroy(self, &it->item);
+  }
+  tll_free(self->outputs);
+
+  if (self->manager != NULL) {
+    zwlr_output_manager_v1_destroy(self->manager);
+  }
+
+  free(self);
+}
+
+void output_manager_set_globals(output_manager_t* self,
+                                struct wl_compositor* compositor,
+                                struct zwlr_layer_shell_v1* layer_shell,
+                                struct wl_shm* shm) {
+  if (compositor != NULL) {
+    self->compositor = compositor;
+  }
+  if (layer_shell != NULL) {
+    self->layer_shell = layer_shell;
+  }
+  if (shm != NULL) {
+    self->shm = shm;
+  }
+
+  output_t* primary = get_primary_output(self);
+  if (primary != NULL) {
+    add_surface_to_output(self, primary);
+  }
+}
+
+void output_manager_handle_output(output_manager_t* self,
+                                  struct wl_output* wl_output,
+                                  uint32_t name) {
+  tll_push_back(self->outputs,
+                ((output_t){
+                    .manager = self,
+                    .wl_output = wl_output,
+                    .wl_name = name,
+                }));
+
+  output_t* output = &tll_back(self->outputs);
+  wl_output_add_listener(wl_output, &output_listener, output);
+  add_surface_to_output(self, output);
+}
+
+void output_manager_handle_output_remove(output_manager_t* self, uint32_t name) {
+  bool removed = false;
+  tll_foreach(self->outputs, it) {
+    if (it->item.wl_name == name) {
+      LOG_DBG("destroyed: %s %s", it->item.make, it->item.model);
+      output_destroy(self, &it->item);
+      tll_remove(self->outputs, it);
+      removed = true;
+      break;
+    }
+  }
+  if (removed && tll_length(self->outputs) > 0) {
+    add_surface_to_output(self, get_primary_output(self));
+  }
+}
+
+void output_manager_handle_output_manager(output_manager_t* self,
+                                          struct zwlr_output_manager_v1* manager) {
+  self->manager = manager;
+  zwlr_output_manager_v1_add_listener(manager, &output_manager_listener, self);
+}
+
+output_t* output_manager_primary(output_manager_t* self) {
+  return get_primary_output(self);
+}
+
+output_t* output_manager_focused(output_manager_t* self) {
+  return self->focused_output;
+}
+
+void output_manager_set_focused(output_manager_t* self, output_t* output) {
+  self->focused_output = output;
+}
+
+output_t* output_manager_output_for_surface(output_manager_t* self, struct wl_surface* surface) {
+  return output_for_surface(self, surface);
+}
+
+bar_t* output_manager_bar_for_surface(output_manager_t* self, struct wl_surface* surface) {
+  return bar_for_surface(self, surface);
+}
+
+bar_t* output_manager_active_bar(output_manager_t* self) {
+  // Get the bar that is currently focused or has a focused menu/dialog/launcher.
+  bar_t* bar = self->focused_output != NULL ? self->focused_output->bar : NULL;
+  if (bar == NULL) {
+    tll_foreach(self->outputs, it) {
+      if (it->item.bar != NULL &&
+          (bar_menu_is_focused(it->item.bar) || bar_dialog_is_focused(it->item.bar) ||
+           bar_launcher_is_focused(it->item.bar))) {
+        bar = it->item.bar;
+        break;
+      }
+    }
+  }
+  return bar;
+}
+
+void output_manager_reconfigure_all(output_manager_t* self) {
+  tll_foreach(self->outputs, it) {
+    reconfigure_output(&it->item);
+  }
+}
+
+void output_manager_focus_launch(output_manager_t* self) {
+  output_t* output = get_primary_output(self);
+  if (output == NULL || output->bar == NULL) {
+    LOG_WARN("focus-launch: no bar available");
+    return;
+  }
+
+  widget_t* widget = bar_launch_widget(output->bar);
+  if (widget == NULL) {
+    LOG_WARN("focus-launch: launch widget not available");
+    return;
+  }
+
+  bar_open_menu(output->bar, widget, output->wl_output, output->render_width);
+}
+
+bar_t* output_get_bar(output_t* self) {
+  return self != NULL ? self->bar : NULL;
+}
+
+struct wl_output* output_get_wl_output(output_t* self) {
+  return self != NULL ? self->wl_output : NULL;
+}
+
+int output_get_width(output_t* self) {
+  return self != NULL ? self->width : 0;
+}
+
+int output_get_render_width(output_t* self) {
+  return self != NULL ? self->render_width : 0;
+}
+
+int output_get_scale(output_t* self) {
+  return self != NULL ? self->scale : 1;
+}

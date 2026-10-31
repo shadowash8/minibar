@@ -35,13 +35,12 @@
 #include <wayland-client.h>
 #include <wayland-cursor.h>
 
-#include <tllist.h>
 #include <wlr-layer-shell-unstable-v1.h>
 #include <wlr-output-management-unstable-v1.h>
 
+#include "app/output.h"
 #include "bar/bar.h"
 #include "base/i18n.h"
-#include "base/time_utils.h"
 #include "config/config.h"
 #include "input/events.h"
 #include "input/key_repeat.h"
@@ -49,14 +48,10 @@
 #include "system/ipc.h"
 #include "text/text_renderer.h"
 #include "version.h"
-#include "wayland/shm.h"
 
 #define LOG_MODULE "minibar"
 #define LOG_ENABLE_DBG 0
 #include "base/log.h"
-
-// Configuration.
-#define MIN_RENDER_INTERVAL_MS 200  // Time in ms between render attempts.
 
 // Top-level globals.
 static config_t* s_cfg;
@@ -65,7 +60,7 @@ static struct wl_registry* s_registry;
 static struct wl_compositor* s_compositor;
 static struct wl_shm* s_shm;
 static struct zwlr_layer_shell_v1* s_layer_shell;
-static struct zwlr_output_manager_v1* s_output_manager;
+static output_manager_t* s_output_mgr;
 static struct wl_seat* s_seat;
 static struct wl_pointer* s_pointer;
 static struct wl_keyboard* s_keyboard;
@@ -80,299 +75,12 @@ static bool s_have_argb8888 = false;
 static int s_last_mouse_x = 0;
 static int s_last_mouse_y = 0;
 
-typedef struct {
-  struct wl_output* wl_output;
-  uint32_t wl_name;
-
-  char* make;
-  char* model;
-
-  int scale;
-  int width;
-  int height;
-
-  int render_width;
-  int render_height;
-
-  struct wl_surface* surf;
-  struct zwlr_layer_surface_v1* layer;
-  bool configured;
-
-  struct wl_callback* frame_callback;
-
-  char* wlr_name;                    // from wl_output.name (v4)
-  struct zwlr_output_head_v1* head;  // linked zwlr_output_head_v1
-  bool is_primary;                   // primary display flag
-
-  uint64_t last_render_ms;
-
-  bar_t* bar;
-  shm_pool_t* shm_pool;
-  int pool_width;
-  int pool_height;
-} output_t;
-
-static tll(output_t) s_outputs;
-
-output_t* s_focused_output;
-
 // Surface currently holding keyboard focus (i.e. a menu/dialog/launcher surface with keyboard
 // grab). Only compared, never dereferenced: it may be stale if the surface was destroyed.
 static struct wl_surface* s_keyboard_surface;
 
 // Surface that had keyboard focus when the currently repeating key was pressed.
 static struct wl_surface* s_repeat_surface;
-
-static output_t* get_primary_output(void) {
-  tll_foreach(s_outputs, it) {
-    if (it->item.is_primary) {
-      return &it->item;
-    }
-  }
-  return (tll_length(s_outputs) > 0) ? &tll_front(s_outputs) : NULL;
-}
-
-static bool is_primary_output(const output_t* output) {
-  return (output != NULL) && (output == get_primary_output());
-}
-
-static void render(output_t* output);
-
-static void frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
-  (void)time;
-
-  output_t* output = (output_t*)data;
-
-  wl_callback_destroy(cb);
-  output->frame_callback = NULL;
-
-  render(output);
-}
-
-static const struct wl_callback_listener frame_listener = {
-    .done = &frame_callback,
-};
-
-static void render(output_t* output) {
-  if (output->frame_callback != NULL) {
-    // There's already another pending frame callback scheduled, so don't do anything (don't start
-    // another chain of callbacks). This can happen since layer_surface_configure() is triggered
-    // multiple times during startup.
-    return;
-  }
-
-  // Request another frame callback.
-  output->frame_callback = wl_surface_frame(output->surf);
-  wl_callback_add_listener(output->frame_callback, &frame_listener, output);
-
-  // Throttle calls to bar_check_dirty() using clock_gettime(CLOCK_MONOTONIC) and a threshold of how
-  // long we should at least wait before calling it.
-  // Special case: We don't throttle the refresh rate if we have mouse focus.
-  // TODO(m): We should skip throttling as long as focus/animations are ongoing.
-  const uint64_t now = time_now_ms();
-  const bool do_redraw = ((now - output->last_render_ms) >= MIN_RENDER_INTERVAL_MS) ||
-                         (output == s_focused_output) || bar_is_animating(output->bar);
-  if (do_redraw) {
-    output->last_render_ms = now;
-  }
-
-  // Check whether any widget state has changed (or dimensions differ) before acquiring a buffer.
-  // Skip the entire render if nothing needs updating.
-  const int scale = output->scale;
-  const int buf_width = output->render_width * scale;
-  const int buf_height = output->render_height * scale;
-  if (do_redraw && output->bar != NULL &&
-      bar_check_dirty(output->bar, buf_width, buf_height, scale)) {
-    if (output->shm_pool == NULL || output->pool_width != buf_width ||
-        output->pool_height != buf_height) {
-      shm_pool_destroy(output->shm_pool);
-      output->shm_pool = shm_pool_create(s_shm, buf_width, buf_height);
-      output->pool_width = buf_width;
-      output->pool_height = buf_height;
-    }
-
-    shm_buffer_t* buf = shm_pool_acquire(output->shm_pool, (uintptr_t)output);
-    if (buf != NULL) {
-      wl_surface_set_buffer_scale(output->surf, scale);
-      wl_surface_attach(output->surf, buf->wl_buf, 0, 0);
-
-      if (output->bar != NULL) {
-        bar_draw(output->bar, buf->img);
-      }
-
-      wl_surface_damage_buffer(output->surf, 0, 0, buf_width, buf_height);
-    }
-  }
-
-  // We need to commit the surface in order to get new frame callbacks.
-  wl_surface_commit(output->surf);
-}
-
-static void layer_surface_configure(void* data,
-                                    struct zwlr_layer_surface_v1* surface,
-                                    uint32_t serial,
-                                    uint32_t w,
-                                    uint32_t h) {
-  output_t* output = data;
-  zwlr_layer_surface_v1_ack_configure(surface, serial);
-
-  output->render_width = (int)w;
-  output->render_height = (int)h;
-  output->configured = true;
-
-  if (output->bar != NULL) {
-    int logical_output_height = (output->height + output->scale / 2) / output->scale;
-    bar_set_output(output->bar, output->wl_output, (int)w, logical_output_height);
-  }
-
-  render(output);
-}
-
-static void output_layer_destroy(output_t* output) {
-  if (output->frame_callback != NULL) {
-    wl_callback_destroy(output->frame_callback);
-    output->frame_callback = NULL;
-  }
-
-  if (output->shm_pool != NULL) {
-    shm_pool_destroy(output->shm_pool);
-    output->shm_pool = NULL;
-  }
-
-  if (output->layer != NULL) {
-    zwlr_layer_surface_v1_destroy(output->layer);
-    output->layer = NULL;
-  }
-  if (output->surf != NULL) {
-    wl_surface_destroy(output->surf);
-    output->surf = NULL;
-  }
-  if (output->bar != NULL) {
-    bar_destroy(output->bar);
-    output->bar = NULL;
-  }
-
-  output->configured = false;
-}
-
-static void layer_surface_closed(void* data, struct zwlr_layer_surface_v1* surface) {
-  (void)surface;
-  output_t* output = data;
-
-  // Don’t trust ‘output’ to be valid, in case compositor destroyed
-  // if before calling closed()
-  tll_foreach(s_outputs, it) {
-    if (&it->item == output) {
-      output_layer_destroy(output);
-      break;
-    }
-  }
-}
-
-static const struct zwlr_layer_surface_v1_listener layer_surface_listener = {
-    .configure = &layer_surface_configure,
-    .closed = &layer_surface_closed,
-};
-
-static void output_destroy(output_t* output) {
-  if (s_focused_output == output) {
-    s_focused_output = NULL;
-  }
-
-  output_layer_destroy(output);
-
-  if (output->wl_output != NULL) {
-    wl_output_release(output->wl_output);
-  }
-  output->wl_output = NULL;
-
-  free(output->make);
-  free(output->model);
-  free(output->wlr_name);
-}
-
-static void output_geometry(void* data,
-                            struct wl_output* wl_output,
-                            int32_t x,
-                            int32_t y,
-                            int32_t physical_width,
-                            int32_t physical_height,
-                            int32_t subpixel,
-                            const char* make,
-                            const char* model,
-                            int32_t transform) {
-  (void)wl_output;
-  (void)x;
-  (void)y;
-  (void)physical_width;
-  (void)physical_height;
-  (void)subpixel;
-  (void)transform;
-
-  output_t* output = data;
-
-  free(output->make);
-  free(output->model);
-
-  output->make = make != NULL ? strdup(make) : NULL;
-  output->model = model != NULL ? strdup(model) : NULL;
-}
-
-static void output_mode(void* data,
-                        struct wl_output* wl_output,
-                        uint32_t flags,
-                        int32_t width,
-                        int32_t height,
-                        int32_t refresh) {
-  (void)wl_output;
-  (void)refresh;
-
-  if ((flags & WL_OUTPUT_MODE_CURRENT) == 0) {
-    return;
-  }
-
-  output_t* output = data;
-  output->width = width;
-  output->height = height;
-}
-
-static void output_done(void* data, struct wl_output* wl_output) {
-  (void)wl_output;
-  output_t* output = data;
-  const int width = output->width;
-  const int height = output->height;
-  const int scale = output->scale;
-
-  LOG_INFO("output: %s %s (%dx%d, scale=%d)", output->make, output->model, width, height, scale);
-}
-
-static void output_scale(void* data, struct wl_output* wl_output, int32_t factor) {
-  (void)wl_output;
-  output_t* output = data;
-  output->scale = factor;
-}
-
-static void output_name(void* data, struct wl_output* wl_output, const char* name) {
-  (void)wl_output;
-  output_t* output = data;
-  free(output->wlr_name);
-  output->wlr_name = name != NULL ? strdup(name) : NULL;
-}
-
-static void output_description(void* data, struct wl_output* wl_output, const char* description) {
-  (void)data;
-  (void)wl_output;
-  (void)description;
-}
-
-static const struct wl_output_listener output_listener = {
-    .geometry = &output_geometry,
-    .mode = &output_mode,
-    .done = &output_done,
-    .scale = &output_scale,
-    .name = &output_name,
-    .description = &output_description,
-};
 
 static void shm_format(void* data, struct wl_shm* wl_shm, uint32_t format) {
   (void)data;
@@ -386,247 +94,15 @@ static const struct wl_shm_listener shm_listener = {
     .format = &shm_format,
 };
 
-static void add_surface_to_output(output_t* output) {
-  if (s_compositor == NULL || s_layer_shell == NULL) {
-    return;
-  }
-
-  if (output->surf != NULL) {
-    return;
-  }
-
-  if (!is_primary_output(output)) {
-    return;
-  }
-
-  if (output->bar == NULL) {
-    output->bar = bar_create(s_cfg, s_compositor, s_layer_shell, s_shm);
-    if (output->bar == NULL) {
-      LOG_WARN("failed to create the bar");
-      return;
-    }
-  }
-
-  struct wl_surface* surf = wl_compositor_create_surface(s_compositor);
-
-  // Surface is fully opaque (i.e. non-transparent)
-  struct wl_region* opaque_region = wl_compositor_create_region(s_compositor);
-  wl_surface_set_opaque_region(surf, opaque_region);
-  wl_region_destroy(opaque_region);
-
-  struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
-      s_layer_shell, surf, output->wl_output, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "minibar");
-
-  const int bar_height = bar_unscaled_height(output->bar);
-  zwlr_layer_surface_v1_set_anchor(layer,
-                                   ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
-                                       ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT |
-                                       ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
-  zwlr_layer_surface_v1_set_size(layer, 0, (uint32_t)bar_height);
-  zwlr_layer_surface_v1_set_exclusive_zone(layer, bar_height);
-
-  output->surf = surf;
-  output->layer = layer;
-
-  zwlr_layer_surface_v1_add_listener(layer, &layer_surface_listener, output);
-  wl_surface_commit(surf);
-}
-
-static void head_handle_name(void* data, struct zwlr_output_head_v1* head, const char* name) {
-  (void)data;
-  tll_foreach(s_outputs, it) {
-    if (it->item.wlr_name != NULL && strcmp(it->item.wlr_name, name) == 0) {
-      it->item.head = head;
-      return;
-    }
-  }
-}
-
-static void head_handle_finished(void* data, struct zwlr_output_head_v1* head) {
-  (void)data;
-  tll_foreach(s_outputs, it) {
-    if (it->item.head == head) {
-      it->item.head = NULL;
-      return;
-    }
-  }
-}
-
-static void head_handle_description(void* data,
-                                    struct zwlr_output_head_v1* head,
-                                    const char* description) {
-  (void)data;
-  (void)head;
-  (void)description;
-}
-
-static void head_handle_physical_size(void* data,
-                                      struct zwlr_output_head_v1* head,
-                                      int32_t width,
-                                      int32_t height) {
-  (void)data;
-  (void)head;
-  (void)width;
-  (void)height;
-}
-
-static void head_handle_mode(void* data,
-                             struct zwlr_output_head_v1* head,
-                             struct zwlr_output_mode_v1* mode) {
-  (void)data;
-  (void)head;
-  (void)mode;
-}
-
-static void head_handle_enabled(void* data, struct zwlr_output_head_v1* head, int32_t enabled) {
-  (void)data;
-  (void)head;
-  (void)enabled;
-}
-
-static void head_handle_current_mode(void* data,
-                                     struct zwlr_output_head_v1* head,
-                                     struct zwlr_output_mode_v1* mode) {
-  (void)data;
-  (void)head;
-  (void)mode;
-}
-
-static void head_handle_position(void* data,
-                                 struct zwlr_output_head_v1* head,
-                                 int32_t x,
-                                 int32_t y) {
-  (void)data;
-  (void)head;
-  (void)x;
-  (void)y;
-}
-
-static void head_handle_transform(void* data, struct zwlr_output_head_v1* head, int32_t transform) {
-  (void)data;
-  (void)head;
-  (void)transform;
-}
-
-static void head_handle_scale(void* data, struct zwlr_output_head_v1* head, wl_fixed_t scale) {
-  (void)data;
-  (void)head;
-  (void)scale;
-}
-
-static void head_handle_make(void* data, struct zwlr_output_head_v1* head, const char* make) {
-  (void)data;
-  (void)head;
-  (void)make;
-}
-
-static void head_handle_model(void* data, struct zwlr_output_head_v1* head, const char* model) {
-  (void)data;
-  (void)head;
-  (void)model;
-}
-
-static void head_handle_serial_number(void* data,
-                                      struct zwlr_output_head_v1* head,
-                                      const char* serial_number) {
-  (void)data;
-  (void)head;
-  (void)serial_number;
-}
-
-static const struct zwlr_output_head_v1_listener head_listener = {
-    .name = &head_handle_name,
-    .description = &head_handle_description,
-    .physical_size = &head_handle_physical_size,
-    .mode = &head_handle_mode,
-    .enabled = &head_handle_enabled,
-    .current_mode = &head_handle_current_mode,
-    .position = &head_handle_position,
-    .transform = &head_handle_transform,
-    .scale = &head_handle_scale,
-    .finished = &head_handle_finished,
-    .make = &head_handle_make,
-    .model = &head_handle_model,
-    .serial_number = &head_handle_serial_number,
-};
-
-static void manager_handle_head(void* data,
-                                struct zwlr_output_manager_v1* manager,
-                                struct zwlr_output_head_v1* head) {
-  (void)data;
-  (void)manager;
-  zwlr_output_head_v1_add_listener(head, &head_listener, NULL);
-}
-
-static void manager_handle_done(void* data,
-                                struct zwlr_output_manager_v1* manager,
-                                uint32_t serial) {
-  (void)data;
-  (void)manager;
-  (void)serial;
-}
-
-static void manager_handle_finished(void* data, struct zwlr_output_manager_v1* manager) {
-  (void)data;
-  (void)manager;
-  s_output_manager = NULL;
-}
-
-static const struct zwlr_output_manager_v1_listener output_manager_listener = {
-    .head = &manager_handle_head,
-    .done = &manager_handle_done,
-    .finished = &manager_handle_finished,
-};
-
-static output_t* output_for_surface(struct wl_surface* surface) {
-  tll_foreach(s_outputs, it) {
-    if (it->item.surf == surface) {
-      return &it->item;
-    }
-  }
-  return NULL;
-}
-
-// Map a Wayland surface (bar, menu, dialog or launcher) back to the bar that owns it.
-static bar_t* bar_for_surface(struct wl_surface* surface) {
-  output_t* output = output_for_surface(surface);
-  if (output != NULL) {
-    return output->bar;
-  }
-
-  tll_foreach(s_outputs, it) {
-    bar_t* bar = it->item.bar;
-    if (bar == NULL) {
-      continue;
-    }
-    if ((bar_has_menu(bar) && surface == bar_menu_surface(bar)) ||
-        (bar_has_dialog(bar) && surface == bar_dialog_surface(bar)) ||
-        (bar_has_launcher(bar) && surface == bar_launcher_surface(bar))) {
-      return bar;
-    }
-  }
-  return NULL;
-}
-
 // Get the bar owning the keyboard-focused surface, or NULL if that surface is gone.
 static bar_t* keyboard_bar(void) {
-  return s_keyboard_surface != NULL ? bar_for_surface(s_keyboard_surface) : NULL;
+  return s_keyboard_surface != NULL
+             ? output_manager_bar_for_surface(s_output_mgr, s_keyboard_surface)
+             : NULL;
 }
 
 static bar_t* get_active_bar(void) {
-  // Get the bar that is currently focused or has a focused menu/dialog/launcher.
-  bar_t* bar = s_focused_output != NULL ? s_focused_output->bar : NULL;
-  if (bar == NULL) {
-    tll_foreach(s_outputs, it) {
-      if (it->item.bar != NULL &&
-          (bar_menu_is_focused(it->item.bar) || bar_dialog_is_focused(it->item.bar) ||
-           bar_launcher_is_focused(it->item.bar))) {
-        bar = it->item.bar;
-        break;
-      }
-    }
-  }
-  return bar;
+  return output_manager_active_bar(s_output_mgr);
 }
 
 static void pointer_handle_enter(void* data,
@@ -651,47 +127,37 @@ static void pointer_handle_enter(void* data,
   }
 
   // Entered a bar surface.
-  output_t* output = output_for_surface(surface);
+  output_t* output = output_manager_output_for_surface(s_output_mgr, surface);
   if (output != NULL) {
-    s_focused_output = output;
+    output_manager_set_focused(s_output_mgr, output);
     s_last_mouse_x = (int)(wl_fixed_to_double(sx) + 0.5);
     s_last_mouse_y = (int)(wl_fixed_to_double(sy) + 0.5);
-    bar_pointer_enter(s_focused_output->bar);
-    bar_pointer_move(s_focused_output->bar, s_last_mouse_x, s_last_mouse_y);
+    bar_t* bar = output_get_bar(output);
+    if (bar != NULL) {
+      bar_pointer_enter(bar);
+      bar_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
+    }
     return;
   }
 
-  // Entered the menu surface.
-  tll_foreach(s_outputs, it) {
-    if (it->item.bar != NULL && bar_has_menu(it->item.bar) &&
-        surface == bar_menu_surface(it->item.bar)) {
-      bar_menu_set_focused(it->item.bar, true);
-      bar_menu_pointer_enter(
-          it->item.bar, (int)(wl_fixed_to_double(sx) + 0.5), (int)(wl_fixed_to_double(sy) + 0.5));
-      return;
-    }
+  // Entered an overlay surface (menu, dialog or launcher).
+  bar_t* bar = output_manager_bar_for_surface(s_output_mgr, surface);
+  if (bar == NULL) {
+    return;
   }
 
-  // Entered the dialog surface.
-  tll_foreach(s_outputs, it) {
-    if (it->item.bar != NULL && bar_has_dialog(it->item.bar) &&
-        surface == bar_dialog_surface(it->item.bar)) {
-      bar_dialog_set_focused(it->item.bar, true);
-      bar_dialog_pointer_enter(
-          it->item.bar, (int)(wl_fixed_to_double(sx) + 0.5), (int)(wl_fixed_to_double(sy) + 0.5));
-      return;
-    }
-  }
+  const int x = (int)(wl_fixed_to_double(sx) + 0.5);
+  const int y = (int)(wl_fixed_to_double(sy) + 0.5);
 
-  // Entered the launcher surface.
-  tll_foreach(s_outputs, it) {
-    if (it->item.bar != NULL && bar_has_launcher(it->item.bar) &&
-        surface == bar_launcher_surface(it->item.bar)) {
-      bar_launcher_set_focused(it->item.bar, true);
-      bar_launcher_pointer_enter(
-          it->item.bar, (int)(wl_fixed_to_double(sx) + 0.5), (int)(wl_fixed_to_double(sy) + 0.5));
-      return;
-    }
+  if (bar_has_menu(bar) && surface == bar_menu_surface(bar)) {
+    bar_menu_set_focused(bar, true);
+    bar_menu_pointer_enter(bar, x, y);
+  } else if (bar_has_dialog(bar) && surface == bar_dialog_surface(bar)) {
+    bar_dialog_set_focused(bar, true);
+    bar_dialog_pointer_enter(bar, x, y);
+  } else if (bar_has_launcher(bar) && surface == bar_launcher_surface(bar)) {
+    bar_launcher_set_focused(bar, true);
+    bar_launcher_pointer_enter(bar, x, y);
   }
 }
 
@@ -702,40 +168,35 @@ static void pointer_handle_leave(void* data,
   (void)data;
   (void)pointer;
   (void)serial;
-  (void)surface;
 
   LOG_DBG("pointer leave");
 
   // Check if leaving a bar surface.
-  if (s_focused_output != NULL) {
-    bar_pointer_leave(s_focused_output->bar);
-    s_focused_output = NULL;
+  output_t* focused = output_manager_focused(s_output_mgr);
+  if (focused != NULL) {
+    bar_t* bar = output_get_bar(focused);
+    if (bar != NULL) {
+      bar_pointer_leave(bar);
+    }
+    output_manager_set_focused(s_output_mgr, NULL);
+  }
+
+  bar_t* bar = output_manager_bar_for_surface(s_output_mgr, surface);
+  if (bar == NULL) {
+    return;
   }
 
   // Leaving the menu surface closes the menu.
-  tll_foreach(s_outputs, it) {
-    if (it->item.bar != NULL && bar_has_menu(it->item.bar) && bar_menu_is_focused(it->item.bar)) {
-      bar_close_menu(it->item.bar);
-      break;
-    }
+  if (bar_has_menu(bar) && bar_menu_is_focused(bar)) {
+    bar_close_menu(bar);
   }
-
   // Leaving the dialog surface — tell the dialog that it lost focus.
-  tll_foreach(s_outputs, it) {
-    if (it->item.bar != NULL && bar_has_dialog(it->item.bar) &&
-        bar_dialog_is_focused(it->item.bar)) {
-      bar_dialog_pointer_leave(it->item.bar);
-      break;
-    }
+  else if (bar_has_dialog(bar) && bar_dialog_is_focused(bar)) {
+    bar_dialog_pointer_leave(bar);
   }
-
   // Leaving the launcher surface only clears focus; it does not close the launcher.
-  tll_foreach(s_outputs, it) {
-    if (it->item.bar != NULL && bar_has_launcher(it->item.bar) &&
-        bar_launcher_is_focused(it->item.bar)) {
-      bar_launcher_pointer_leave(it->item.bar);
-      break;
-    }
+  else if (bar_has_launcher(bar) && bar_launcher_is_focused(bar)) {
+    bar_launcher_pointer_leave(bar);
   }
 }
 
@@ -846,7 +307,11 @@ static void pointer_handle_button(void* data,
         if (clicked->on_click != NULL) {
           clicked->on_click(clicked);
         } else if (clicked->get_menu_items != NULL) {
-          bar_open_menu(bar, clicked, s_focused_output->wl_output, s_focused_output->render_width);
+          output_t* output = output_manager_focused(s_output_mgr);
+          if (output != NULL) {
+            bar_open_menu(
+                bar, clicked, output_get_wl_output(output), output_get_render_width(output));
+          }
         }
       }
     }
@@ -1167,6 +632,7 @@ static void handle_global(void* data,
     }
 
     s_compositor = wl_registry_bind(registry, name, &wl_compositor_interface, required);
+    output_manager_set_globals(s_output_mgr, s_compositor, NULL, NULL);
   }
 
   else if (strcmp(interface, wl_shm_interface.name) == 0) {
@@ -1177,6 +643,7 @@ static void handle_global(void* data,
 
     s_shm = wl_registry_bind(registry, name, &wl_shm_interface, required);
     wl_shm_add_listener(s_shm, &shm_listener, NULL);
+    output_manager_set_globals(s_output_mgr, NULL, NULL, s_shm);
   }
 
   else if (strcmp(interface, wl_output_interface.name) == 0) {
@@ -1187,15 +654,7 @@ static void handle_global(void* data,
     }
 
     struct wl_output* wl_output = wl_registry_bind(registry, name, &wl_output_interface, required);
-    tll_push_back(s_outputs,
-                  ((output_t){
-                      .wl_output = wl_output,
-                      .wl_name = name,
-                  }));
-
-    output_t* output = &tll_back(s_outputs);
-    wl_output_add_listener(wl_output, &output_listener, output);
-    add_surface_to_output(output);
+    output_manager_handle_output(s_output_mgr, wl_output, name);
   }
 
   else if (strcmp(interface, zwlr_layer_shell_v1_interface.name) == 0) {
@@ -1205,6 +664,7 @@ static void handle_global(void* data,
     }
 
     s_layer_shell = wl_registry_bind(registry, name, &zwlr_layer_shell_v1_interface, required);
+    output_manager_set_globals(s_output_mgr, NULL, s_layer_shell, NULL);
   }
 
   else if (strcmp(interface, zwlr_output_manager_v1_interface.name) == 0) {
@@ -1213,9 +673,9 @@ static void handle_global(void* data,
       return;
     }
 
-    s_output_manager =
+    struct zwlr_output_manager_v1* manager =
         wl_registry_bind(registry, name, &zwlr_output_manager_v1_interface, required);
-    zwlr_output_manager_v1_add_listener(s_output_manager, &output_manager_listener, NULL);
+    output_manager_handle_output_manager(s_output_mgr, manager);
   }
 
   else if (strcmp(interface, wl_seat_interface.name) == 0) {
@@ -1232,19 +692,7 @@ static void handle_global(void* data,
 static void handle_global_remove(void* data, struct wl_registry* registry, uint32_t name) {
   (void)data;
   (void)registry;
-  bool removed = false;
-  tll_foreach(s_outputs, it) {
-    if (it->item.wl_name == name) {
-      LOG_DBG("destroyed: %s %s", it->item.make, it->item.model);
-      output_destroy(&it->item);
-      tll_remove(s_outputs, it);
-      removed = true;
-      break;
-    }
-  }
-  if (removed && tll_length(s_outputs) > 0) {
-    add_surface_to_output(get_primary_output());
-  }
+  output_manager_handle_output_remove(s_output_mgr, name);
 }
 
 static const struct wl_registry_listener registry_listener = {
@@ -1252,50 +700,16 @@ static const struct wl_registry_listener registry_listener = {
     .global_remove = &handle_global_remove,
 };
 
-// Reconfigure a single output's bar after a configuration change, resizing the layer surface if the
-// bar height changed.
-static void reconfigure_output(output_t* output) {
-  if (output == NULL || output->bar == NULL) {
-    return;
-  }
-
-  const bool height_changed = bar_reconfigure(output->bar);
-
-  if (height_changed && output->layer != NULL) {
-    const int bar_height = bar_unscaled_height(output->bar);
-    zwlr_layer_surface_v1_set_size(output->layer, 0, (uint32_t)bar_height);
-    zwlr_layer_surface_v1_set_exclusive_zone(output->layer, bar_height);
-    if (output->surf != NULL) {
-      wl_surface_commit(output->surf);
-    }
-  }
-}
-
 static void reconfigure_all_outputs(void) {
   // Reconfiguring closes any open launcher, so discard any pending compose sequence.
   keyboard_reset_compose(s_input);
-
-  tll_foreach(s_outputs, it) {
-    reconfigure_output(&it->item);
-  }
+  output_manager_reconfigure_all(s_output_mgr);
 }
 
 // Open and focus the launch widget's menu on the primary output. Used to service the
 // "focus-launch" IPC command, e.g. from a compositor key binding.
 static void handle_focus_launch(void) {
-  output_t* output = get_primary_output();
-  if (output == NULL || output->bar == NULL) {
-    LOG_WARN("focus-launch: no bar available");
-    return;
-  }
-
-  widget_t* widget = bar_launch_widget(output->bar);
-  if (widget == NULL) {
-    LOG_WARN("focus-launch: launch widget not available");
-    return;
-  }
-
-  bar_open_menu(output->bar, widget, output->wl_output, output->render_width);
+  output_manager_focus_launch(s_output_mgr);
   keyboard_reset_compose(s_input);
 }
 
@@ -1378,6 +792,12 @@ int main(int argc, char* const* argv) {
     goto out;
   }
 
+  s_output_mgr = output_manager_create(s_cfg);
+  if (s_output_mgr == NULL) {
+    LOG_ERR("failed to create the output manager");
+    goto out;
+  }
+
   s_input = keyboard_create();
   if (s_input == NULL) {
     LOG_ERR("failed to create the input translator");
@@ -1424,10 +844,6 @@ int main(int argc, char* const* argv) {
     if (s_default_cursor != NULL) {
       s_cursor_surface = wl_compositor_create_surface(s_compositor);
     }
-  }
-
-  if (tll_length(s_outputs) > 0) {
-    add_surface_to_output(get_primary_output());
   }
 
   wl_display_roundtrip(s_display);
@@ -1528,8 +944,8 @@ out:
     close(sig_fd);
   }
 
-  tll_foreach(s_outputs, it) output_destroy(&it->item);
-  tll_free(s_outputs);
+  output_manager_destroy(s_output_mgr);
+  s_output_mgr = NULL;
 
   if (s_cursor_surface != NULL) {
     wl_surface_destroy(s_cursor_surface);
@@ -1552,9 +968,6 @@ out:
   }
   if (s_layer_shell != NULL) {
     zwlr_layer_shell_v1_destroy(s_layer_shell);
-  }
-  if (s_output_manager != NULL) {
-    zwlr_output_manager_v1_destroy(s_output_manager);
   }
   if (s_shm != NULL) {
     wl_shm_destroy(s_shm);

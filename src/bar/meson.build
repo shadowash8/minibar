@@ -19,6 +19,11 @@ minibar_bar_lib = static_library(
     minibar_text_dep,
     minibar_icons_dep,
     minibar_input_dep,
+    minibar_widgets_dep,
+    minibar_menu_dep,
+    minibar_dialog_dep,
+    minibar_launcher_dep,
+    minibar_wayland_dep,
     wl_proto_dep],
   c_args: extra_warnings,
 )
@@ -35,5 +40,10 @@ minibar_bar_dep = declare_dependency(
     minibar_gfx_dep,
     minibar_text_dep,
     minibar_icons_dep,
-    minibar_input_dep],
+    minibar_input_dep,
+    minibar_widgets_dep,
+    minibar_menu_dep,
+    minibar_dialog_dep,
+    minibar_launcher_dep,
+    minibar_wayland_dep],
 )

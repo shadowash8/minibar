@@ -25,7 +25,7 @@
 
 /// @brief Application configuration.
 /// @note Colors are in RGBA8888 format.
-typedef struct {
+typedef struct config_s {
   const char* theme_font;              ///< Font name or path ("theme.font").
   int theme_height;                    ///< Bar height in pixels ("theme.height").
   uint32_t theme_color_bg1;            ///< Background gradient top color ("theme.color_bg1").
