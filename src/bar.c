@@ -27,7 +27,7 @@
 #include <wayland-client.h>
 
 #include "base/string_utils.h"
-#include "dialog.h"
+#include "dialog/dialog.h"
 #include "gfx/gfx.h"
 #include "gfx/icon_makers.h"
 #include "gfx/mask.h"

@@ -14,6 +14,7 @@ subdir('wayland')
 subdir('ui')
 subdir('widgets')
 subdir('menu')
+subdir('dialog')
 
 #------------------------------------------------------------------------------
 # Shared source files. This is a temporary aggregate library; it is split into
@@ -22,7 +23,6 @@ subdir('menu')
 
 minibar_sources = files(
   'bar.c', 'bar.h',
-  'dialog.c', 'dialog.h',
   'launcher.c', 'launcher.h',
 )
 
@@ -41,7 +41,8 @@ minibar_deps = common_deps + [
     minibar_wayland_dep,
     minibar_ui_dep,
     minibar_widgets_dep,
-    minibar_menu_dep]
+    minibar_menu_dep,
+    minibar_dialog_dep]
 
 minibar_lib = static_library(
   'minibar',
