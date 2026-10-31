@@ -16,15 +16,12 @@ subdir('widgets')
 subdir('menu')
 subdir('dialog')
 subdir('launcher')
+subdir('bar')
 
 #------------------------------------------------------------------------------
 # Shared source files. This is a temporary aggregate library; it is split into
 # per-module static libraries in later stages of the cleanup.
 #------------------------------------------------------------------------------
-
-minibar_sources = files(
-  'bar.c', 'bar.h',
-)
 
 minibar_deps = common_deps + [
     stb_image_dep,
@@ -43,12 +40,11 @@ minibar_deps = common_deps + [
     minibar_widgets_dep,
     minibar_menu_dep,
     minibar_dialog_dep,
-    minibar_launcher_dep]
+    minibar_launcher_dep,
+    minibar_bar_dep]
 
 minibar_lib = static_library(
   'minibar',
-  minibar_sources,
-  wl_proto_headers,
   include_directories: src_inc,
   dependencies: minibar_deps,
   c_args: extra_warnings,

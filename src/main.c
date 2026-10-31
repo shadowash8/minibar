@@ -39,7 +39,7 @@
 #include <wlr-layer-shell-unstable-v1.h>
 #include <wlr-output-management-unstable-v1.h>
 
-#include "bar.h"
+#include "bar/bar.h"
 #include "base/i18n.h"
 #include "base/time_utils.h"
 #include "config/config.h"

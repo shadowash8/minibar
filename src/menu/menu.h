@@ -24,9 +24,9 @@
 #include <stdint.h>
 #include <wayland-client.h>
 
-#include "bar.h"
 #include "config/config.h"
 #include "gfx/mask.h"
+#include "input/events.h"
 #include "text/text_renderer.h"
 #include "ui/widget.h"
 
