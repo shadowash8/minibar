@@ -12,6 +12,7 @@ subdir('icons')
 subdir('input')
 subdir('wayland')
 subdir('ui')
+subdir('widgets')
 
 #------------------------------------------------------------------------------
 # Shared source files. This is a temporary aggregate library; it is split into
@@ -23,11 +24,6 @@ minibar_sources = files(
   'dialog.c', 'dialog.h',
   'launcher.c', 'launcher.h',
   'menu.c', 'menu.h',
-  'widgets/battery_widget.c', 'widgets/battery_widget.h',
-  'widgets/clock_widget.c', 'widgets/clock_widget.h',
-  'widgets/launch_widget.c', 'widgets/launch_widget.h',
-  'widgets/network_widget.c', 'widgets/network_widget.h',
-  'widgets/power_widget.c', 'widgets/power_widget.h',
 )
 
 minibar_deps = common_deps + [
@@ -43,7 +39,8 @@ minibar_deps = common_deps + [
     minibar_icons_dep,
     minibar_input_dep,
     minibar_wayland_dep,
-    minibar_ui_dep]
+    minibar_ui_dep,
+    minibar_widgets_dep]
 
 minibar_lib = static_library(
   'minibar',
