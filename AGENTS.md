@@ -32,16 +32,31 @@ The project uses clang-tidy via `.clang-tidy` config with `WarningsAsErrors: '*'
 
 ## Architecture
 
-- **Entrypoint**: `src/main.c` — single-executable Wayland client using `wlr-layer-shell-unstable-v1`.
-- **Core modules** (`src/`): infrastructure used throughout the codebase — e.g. `config` (INI-based configuration), `text_renderer` (FreeType text rendering), `image` (pixel buffer), `shm` (memfd-backed SHM buffers), `log` (stderr + syslog), `bar` (bar lifecycle and render loop).
-- **Widgets** (`src/widgets/`): self-contained UI components rendered by `bar.c`. `bar.c` holds a `widget_t*` for each active widget and calls these through the vtable without knowing the concrete type. To add a new widget, implement the three callbacks, embed `widget_t` as the first struct member, and register an instance in `bar.c`. Each widget is a heap-allocated struct whose first member is `widget_t` (defined in `src/widgets/widget.h`), giving C-style polymorphism via function pointers:
+- **Entrypoint**: `src/app/main.c` — single-executable Wayland client using `wlr-layer-shell-unstable-v1`. It owns application lifecycle, IPC, input/seat handling and the poll loop.
+- **Application module** (`src/app/`): `output.c` owns `output_t`, the output manager, layer surfaces, the render loop, output hotplug/scale handling and per-output bars. `app/` is application-specific and is not a reusable library.
+- **Modules** (`src/`, one `meson.build` per module): `base` (log, strings, hashing, INI, time, i18n), `system` (syscalls, IPC), `config`, `desktop` (desktop entries/database), `gfx` (image, mask, drawing, icon makers, image loading), `text` (bidirectional text, shaping, FreeType rendering), `icons` (theme lookup and cache), `input` (key events, keyboard translation, key repeat), `wayland` (SHM buffers), `ui` (widget base, menu items, text edit, factory headers), `widgets` (battery, clock, launch, network, power), `menu`, `dialog`, `launcher`, `bar` and `app`.
+- **Dependency direction**: `base` is the lowest layer. `system`, `config`, `desktop`, `gfx`, `input` and `wayland` build on it; `text` and `icons` build on `gfx`; `ui` builds on `gfx` and `text`; `widgets`, `menu`, `dialog` and `launcher` build on `ui`; `bar` combines the UI modules; `app` builds on `bar`. Modules must not depend on `app` or on UI layers above them.
+- **Widgets** (`src/widgets/`): self-contained UI components rendered by `bar.c`. `bar.c` holds a `widget_t*` for each active widget and calls these through the vtable without knowing the concrete type. To add a new widget, implement the callbacks, embed `widget_t` as the first struct member, and register an instance in `bar.c`. Each widget is a heap-allocated struct whose first member is `widget_t` (defined in `src/ui/widget.h`), giving C-style polymorphism via function pointers:
   - `destroy()` — free resources.
   - `update()` — poll state; returns `true` if a redraw is needed.
   - `draw()` — paint the widget right-to-left into an image.
+  - `get_menu_items()`, `reconfigure()`, `on_click()` and `on_text()` are optional callbacks.
+- **Headers**: include from the `src/` root (e.g. `#include "gfx/image.h"`). Prefer forward declarations in headers when a type is only used through a pointer; keep implementation-only dependencies in `.c` files.
 - **Vendored libraries**: `tllist` (typed linked list, `third_party/tllist/`), `minitest` (unit test framework, `third_party/minitest/`), `stb_image` (PNG-only image decoder, `third_party/stb/`).
-- **Tests**: run with `meson test` or `ninja -C build test`.
+- **Tests**: run with `meson test` or `ninja -C build test`. Tests link the module dependencies they need, not an aggregate library.
 - **Dependencies**: should be kept to a minimum.
-- **Philospohy**: Resource efficient (minimal CPU and memory overhead) and self contained.
+- **Philosophy**: resource efficient (minimal CPU and memory overhead) and self contained.
+
+### Glossary
+
+| Term | Meaning |
+|---|---|
+| image | Full-color BGRA raster (`image_t`, `gfx/image.h`). |
+| mask | 8-bit grayscale coverage mask, tinted at draw time (`mask_t`, `gfx/mask.h`). |
+| icon | User-facing pictogram; themed `image_t` or procedural `mask_t` (`icon_theme`, `icon_cache`, `icon_makers`). |
+| symbol | Menu decoration selected by `menu_symbol_t` (`ui/menu_items.h`). |
+| key event | Translated keyboard event (`key_event_t`, `input/events.h`). |
+| mouse button | Pointer button id (`enum mouse_button_t`, `input/events.h`). |
 
 ## i18n - translations
 
