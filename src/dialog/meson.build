@@ -15,6 +15,7 @@ minibar_dialog_lib = static_library(
     minibar_config_dep,
     minibar_gfx_dep,
     minibar_text_dep,
+    minibar_wayland_dep,
     wl_proto_dep],
   c_args: extra_warnings,
 )
@@ -27,5 +28,7 @@ minibar_dialog_dep = declare_dependency(
     minibar_base_dep,
     minibar_config_dep,
     minibar_gfx_dep,
-    minibar_text_dep],
+    minibar_text_dep,
+    minibar_wayland_dep,
+    wl_proto_dep],
 )

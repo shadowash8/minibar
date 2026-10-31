@@ -45,5 +45,6 @@ minibar_bar_dep = declare_dependency(
     minibar_menu_dep,
     minibar_dialog_dep,
     minibar_launcher_dep,
-    minibar_wayland_dep],
+    minibar_wayland_dep,
+    wl_proto_dep],
 )
