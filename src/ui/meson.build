@@ -2,6 +2,8 @@
 # UI logic.
 #------------------------------------------------------------------------------
 
+minibar_ui_deps = [minibar_base_dep, minibar_gfx_dep, minibar_text_dep]
+
 minibar_ui_lib = static_library(
   'minibar_ui',
   files(
@@ -12,12 +14,12 @@ minibar_ui_lib = static_library(
     'widget.c', 'widget.h',
   ),
   include_directories: src_inc,
-  dependencies: [minibar_base_dep, minibar_gfx_dep, minibar_text_dep],
+  dependencies: minibar_ui_deps,
   c_args: extra_warnings,
 )
 
 minibar_ui_dep = declare_dependency(
   link_with: minibar_ui_lib,
   include_directories: src_inc,
-  dependencies: [minibar_base_dep, minibar_gfx_dep, minibar_text_dep],
+  dependencies: minibar_ui_deps,
 )

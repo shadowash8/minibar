@@ -2,6 +2,8 @@
 # Base utilities.
 #------------------------------------------------------------------------------
 
+minibar_base_deps = [intl_dep]
+
 minibar_base_lib = static_library(
   'minibar_base',
   files(
@@ -14,12 +16,12 @@ minibar_base_lib = static_library(
     'time_utils.h',
   ),
   include_directories: src_inc,
-  dependencies: [intl],
+  dependencies: minibar_base_deps,
   c_args: extra_warnings,
 )
 
 minibar_base_dep = declare_dependency(
   link_with: minibar_base_lib,
   include_directories: src_inc,
-  dependencies: [intl],
+  dependencies: minibar_base_deps,
 )

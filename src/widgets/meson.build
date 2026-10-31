@@ -2,6 +2,18 @@
 # Widgets library.
 #------------------------------------------------------------------------------
 
+minibar_widgets_deps = [
+  minibar_base_dep,
+  minibar_config_dep,
+  minibar_desktop_dep,
+  minibar_gfx_dep,
+  minibar_input_dep,
+  minibar_system_dep,
+  minibar_text_dep,
+  minibar_ui_dep,
+  dbus_dep,
+  version_dep]
+
 minibar_widgets_lib = static_library(
   'minibar_widgets',
   files(
@@ -12,26 +24,12 @@ minibar_widgets_lib = static_library(
     'power_widget.c', 'power_widget.h',
   ),
   include_directories: src_inc,
-  dependencies: [
-    minibar_ui_dep,
-    minibar_base_dep,
-    minibar_system_dep,
-    minibar_config_dep,
-    minibar_desktop_dep,
-    minibar_input_dep,
-    version_dep,
-    dbus],
+  dependencies: minibar_widgets_deps,
   c_args: extra_warnings,
 )
 
 minibar_widgets_dep = declare_dependency(
   link_with: minibar_widgets_lib,
   include_directories: src_inc,
-  dependencies: [
-    minibar_ui_dep,
-    minibar_base_dep,
-    minibar_system_dep,
-    minibar_config_dep,
-    minibar_desktop_dep,
-    minibar_input_dep],
+  dependencies: minibar_widgets_deps,
 )

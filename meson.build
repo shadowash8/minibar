@@ -8,34 +8,17 @@ project('minibar', 'c',
             'werror=true',
             'b_ndebug=if-release'])
 
-is_debug_build = get_option('buildtype').startswith('debug')
+#------------------------------------------------------------------------------
+# Compiler and build configuration.
+#------------------------------------------------------------------------------
 
 cc = meson.get_compiler('c')
+is_debug_build = get_option('buildtype').startswith('debug')
+src_inc = include_directories('src')
 
 #------------------------------------------------------------------------------
-# Enable linker garbage collection (reduce binary size).
+# Project-wide compiler arguments.
 #------------------------------------------------------------------------------
-
-if cc.has_multi_arguments(
-    '-ffunction-sections',
-    '-fdata-sections',
-    '-Wl,--gc-sections')
-  add_project_arguments(
-    '-ffunction-sections',
-    '-fdata-sections',
-    language : 'c')
-  add_project_link_arguments('-Wl,--gc-sections', language : 'c')
-endif
-
-#------------------------------------------------------------------------------
-# i18n / gettext.
-#------------------------------------------------------------------------------
-
-if cc.has_function('gettext')
-  intl = dependency('', required: false)
-else
-  intl = cc.find_library('intl', required: true)
-endif
 
 localedir = join_paths(get_option('prefix'), get_option('localedir'))
 
@@ -47,7 +30,21 @@ add_project_arguments(
 )
 
 #------------------------------------------------------------------------------
+# Reduce binary size with function/data sections and garbage collection.
+#------------------------------------------------------------------------------
+
+section_args = ['-ffunction-sections', '-fdata-sections']
+gc_sections_arg = '-Wl,--gc-sections'
+
+if cc.has_multi_arguments(section_args) and cc.has_link_argument(gc_sections_arg)
+  add_project_arguments(section_args, language: 'c')
+  add_project_link_arguments(gc_sections_arg, language: 'c')
+endif
+
+#------------------------------------------------------------------------------
 # Compute the relative path used by compiler invocations.
+#------------------------------------------------------------------------------
+
 source_root = meson.current_source_dir().split('/')
 build_root = meson.global_build_root().split('/')
 relative_dir_parts = []
@@ -76,70 +73,97 @@ if cc.has_argument('-fmacro-prefix-map=/foo=')
 endif
 
 #------------------------------------------------------------------------------
-# Dependencies.
+# External dependencies.
 #------------------------------------------------------------------------------
 
-math = cc.find_library('m')
+dbus_dep = dependency('dbus-1', required: false)
+freetype_dep = dependency('freetype2')
+math_dep = cc.find_library('m')
+wayland_client_dep = dependency('wayland-client')
+wayland_cursor_dep = dependency('wayland-cursor')
+wayland_protocols_dep = dependency('wayland-protocols')
+xkbcommon_dep = dependency('xkbcommon')
 
-freetype = dependency('freetype2')
-wayland_protocols = dependency('wayland-protocols')
-wayland_client = dependency('wayland-client')
-wayland_cursor = dependency('wayland-cursor')
-xkbcommon = dependency('xkbcommon')
-
-dbus = dependency('dbus-1', required: false)
-if dbus.found()
+if dbus_dep.found()
   add_project_arguments('-DHAS_DBUS', language: 'c')
 endif
 
-wayland_protocols_datadir = wayland_protocols.get_variable('pkgdatadir')
+#------------------------------------------------------------------------------
+# i18n / gettext.
+#------------------------------------------------------------------------------
 
-wscanner = dependency('wayland-scanner', native: true)
-wscanner_prog = find_program(
-  wscanner.get_variable('wayland_scanner'), native: true)
+if cc.has_function('gettext')
+  intl_dep = dependency('', required: false)
+else
+  intl_dep = cc.find_library('intl', required: true)
+endif
 
-wl_proto_headers = []
-wl_proto_src = []
-foreach prot : [
+#------------------------------------------------------------------------------
+# Generate Wayland protocol code.
+#------------------------------------------------------------------------------
+
+wayland_scanner_dep = dependency('wayland-scanner', native: true)
+wayland_scanner_prog = find_program(
+  wayland_scanner_dep.get_variable('wayland_scanner'), native: true)
+
+wayland_protocols_pkgdatadir = wayland_protocols_dep.get_variable('pkgdatadir')
+
+wayland_proto_headers = []
+wayland_proto_src = []
+foreach protocol : [
     'external/wlr-layer-shell-unstable-v1.xml',
     'external/wlr-output-management-unstable-v1.xml',
-    wayland_protocols_datadir + '/stable/xdg-shell/xdg-shell.xml']
+    wayland_protocols_pkgdatadir + '/stable/xdg-shell/xdg-shell.xml']
 
-  wl_proto_headers += custom_target(
-    prot.underscorify() + '-client-header',
+  protocol_name = protocol.underscorify()
+
+  wayland_proto_headers += custom_target(
+    protocol_name + '-client-header',
     output: '@BASENAME@.h',
-    input: prot,
-    command: [wscanner_prog, 'client-header', '@INPUT@', '@OUTPUT@'])
+    input: protocol,
+    command: [wayland_scanner_prog, 'client-header', '@INPUT@', '@OUTPUT@'])
 
-  wl_proto_src += custom_target(
-    prot.underscorify() + '-private-code',
+  wayland_proto_src += custom_target(
+    protocol_name + '-private-code',
     output: '@BASENAME@.c',
-    input: prot,
-    command: [wscanner_prog, 'private-code', '@INPUT@', '@OUTPUT@'])
+    input: protocol,
+    command: [wayland_scanner_prog, 'private-code', '@INPUT@', '@OUTPUT@'])
 endforeach
 
+wayland_proto_lib = static_library(
+  'wayland_protocols',
+  wayland_proto_src,
+  dependencies: wayland_client_dep,
+)
+
+wayland_proto_dep = declare_dependency(
+  link_with: wayland_proto_lib,
+  sources: wayland_proto_headers,
+  dependencies: wayland_client_dep,
+)
+
 #------------------------------------------------------------------------------
-# Generate the version.h file.
+# Generate version.h.
 #------------------------------------------------------------------------------
 
-env = find_program('env', native: true)
-generate_version_sh = files('generate-version.sh')
-version = custom_target(
+env_prog = find_program('env', native: true)
+generate_version_script = files('generate-version.sh')
+
+version_h = custom_target(
   'generate_version',
   build_always_stale: true,
   output: 'version.h',
-  command: [env, 'LC_ALL=C', generate_version_sh, meson.project_version(), '@CURRENT_SOURCE_DIR@', '@OUTPUT@'])
+  command: [env_prog, 'LC_ALL=C', generate_version_script,
+            meson.project_version(), '@CURRENT_SOURCE_DIR@', '@OUTPUT@'])
 
-version_dep = declare_dependency(
-  sources: version,
-)
+version_dep = declare_dependency(sources: version_h)
 
 #------------------------------------------------------------------------------
 # Extra warnings for src/ only (not test targets).
 #------------------------------------------------------------------------------
 
 extra_warnings = []
-foreach flag : [
+foreach warning : [
     '-Wextra',
     '-Wpedantic',
     '-Wshadow',
@@ -155,8 +179,8 @@ foreach flag : [
     '-Wredundant-decls',
     '-Wnested-externs',
   ]
-  if cc.has_argument(flag)
-    extra_warnings += flag
+  if cc.has_argument(warning)
+    extra_warnings += warning
   endif
 endforeach
 if cc.get_id() == 'gcc'
@@ -164,35 +188,10 @@ if cc.get_id() == 'gcc'
 endif
 
 #------------------------------------------------------------------------------
-# Generated Wayland protocol code.
-#------------------------------------------------------------------------------
-
-wl_proto_lib = static_library('wayland_protocols', wl_proto_src)
-wl_proto_dep = declare_dependency(link_with: wl_proto_lib)
-
-#------------------------------------------------------------------------------
 # Subdirectories.
 #------------------------------------------------------------------------------
 
 subdir('third_party')
-
-#------------------------------------------------------------------------------
-# Common dependencies and include paths.
-#------------------------------------------------------------------------------
-
-common_deps = [
-  freetype,
-  wayland_client,
-  wayland_cursor,
-  xkbcommon,
-  tllist,
-  math,
-  dbus,
-  intl,
-]
-
-src_inc = include_directories('src')
-
 subdir('src')
 subdir('po')
 subdir('test')

@@ -2,6 +2,8 @@
 # Desktop entry logic (system installed applications discovery).
 #------------------------------------------------------------------------------
 
+minibar_desktop_deps = [minibar_base_dep, minibar_system_dep]
+
 minibar_desktop_lib = static_library(
   'minibar_desktop',
   files(
@@ -9,12 +11,12 @@ minibar_desktop_lib = static_library(
     'desktop_entry.c', 'desktop_entry.h',
   ),
   include_directories: src_inc,
-  dependencies: [minibar_base_dep, minibar_system_dep],
+  dependencies: minibar_desktop_deps,
   c_args: extra_warnings,
 )
 
 minibar_desktop_dep = declare_dependency(
   link_with: minibar_desktop_lib,
   include_directories: src_inc,
-  dependencies: [minibar_base_dep, minibar_system_dep],
+  dependencies: minibar_desktop_deps,
 )
