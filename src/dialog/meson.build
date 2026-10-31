@@ -12,18 +12,20 @@ minibar_dialog_deps = [
   wayland_client_dep,
   wayland_proto_dep]
 
+minibar_dialog_inc = include_directories('include')
+
 minibar_dialog_lib = static_library(
   'minibar_dialog',
   files(
-    'dialog.c', 'dialog.h',
+    'dialog.c',
   ),
-  include_directories: src_inc,
+  include_directories: minibar_dialog_inc,
   dependencies: minibar_dialog_deps,
   c_args: extra_warnings,
 )
 
 minibar_dialog_dep = declare_dependency(
   link_with: minibar_dialog_lib,
-  include_directories: src_inc,
+  include_directories: minibar_dialog_inc,
   dependencies: minibar_dialog_deps,
 )

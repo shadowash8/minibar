@@ -15,18 +15,20 @@ minibar_launcher_deps = [
   minibar_wayland_dep,
   wayland_proto_dep]
 
+minibar_launcher_inc = include_directories('include')
+
 minibar_launcher_lib = static_library(
   'minibar_launcher',
   files(
-    'launcher.c', 'launcher.h',
+    'launcher.c',
   ),
-  include_directories: src_inc,
+  include_directories: minibar_launcher_inc,
   dependencies: minibar_launcher_deps,
   c_args: extra_warnings,
 )
 
 minibar_launcher_dep = declare_dependency(
   link_with: minibar_launcher_lib,
-  include_directories: src_inc,
+  include_directories: minibar_launcher_inc,
   dependencies: minibar_launcher_deps,
 )

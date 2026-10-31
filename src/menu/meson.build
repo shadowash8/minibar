@@ -13,18 +13,20 @@ minibar_menu_deps = [
   wayland_client_dep,
   wayland_proto_dep]
 
+minibar_menu_inc = include_directories('include')
+
 minibar_menu_lib = static_library(
   'minibar_menu',
   files(
-    'menu.c', 'menu.h',
+    'menu.c',
   ),
-  include_directories: src_inc,
+  include_directories: minibar_menu_inc,
   dependencies: minibar_menu_deps,
   c_args: extra_warnings,
 )
 
 minibar_menu_dep = declare_dependency(
   link_with: minibar_menu_lib,
-  include_directories: src_inc,
+  include_directories: minibar_menu_inc,
   dependencies: minibar_menu_deps,
 )

@@ -17,10 +17,15 @@ minibar_app_deps = [
   wayland_cursor_dep,
   wayland_proto_dep]
 
+minibar_app_inc = include_directories('include')
+
 executable(
   'minibar',
-  files('main.c', 'output.c', 'output.h'),
-  include_directories: src_inc,
+  files(
+    'main.c',
+    'output.c',
+  ),
+  include_directories: minibar_app_inc,
   dependencies: minibar_app_deps,
   c_args: extra_warnings,
   install: true,

@@ -14,22 +14,24 @@ minibar_widgets_deps = [
   dbus_dep,
   version_dep]
 
+minibar_widgets_inc = include_directories('include')
+
 minibar_widgets_lib = static_library(
   'minibar_widgets',
   files(
-    'battery_widget.c', 'battery_widget.h',
-    'clock_widget.c', 'clock_widget.h',
-    'launch_widget.c', 'launch_widget.h',
-    'network_widget.c', 'network_widget.h',
-    'power_widget.c', 'power_widget.h',
+    'battery_widget.c',
+    'clock_widget.c',
+    'launch_widget.c',
+    'network_widget.c',
+    'power_widget.c',
   ),
-  include_directories: src_inc,
+  include_directories: minibar_widgets_inc,
   dependencies: minibar_widgets_deps,
   c_args: extra_warnings,
 )
 
 minibar_widgets_dep = declare_dependency(
   link_with: minibar_widgets_lib,
-  include_directories: src_inc,
+  include_directories: minibar_widgets_inc,
   dependencies: minibar_widgets_deps,
 )
