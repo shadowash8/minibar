@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "key_repeat.h"
+#include <input/key_repeat.h>
 
 #include <errno.h>
 #include <stdlib.h>
@@ -27,7 +27,7 @@
 
 #define LOG_MODULE "key_repeat"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 // Defaults used until the compositor advertises its settings.
 #define DEFAULT_REPEAT_RATE 25

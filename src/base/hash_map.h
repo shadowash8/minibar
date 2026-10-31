@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "hash_utils.h"
+#include <base/hash_utils.h>
 
 /// @brief The result of inserting a key-value pair into a @ref hash_map_t.
 typedef enum hash_map_insert_result_e {

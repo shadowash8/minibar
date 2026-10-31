@@ -17,9 +17,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "config.h"
+#include <config/config.h>
 
-#include "base/ini.h"
+#include <base/ini.h>
 
 #include <errno.h>
 #include <limits.h>
@@ -34,7 +34,7 @@
 
 #define LOG_MODULE "config"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 static const char* DEFAULT_THEME_FONT = "Noto Sans";
 static const int DEFAULT_THEME_HEIGHT = 32;

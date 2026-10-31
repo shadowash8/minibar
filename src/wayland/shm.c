@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "shm.h"
+#include <wayland/shm.h>
 
 #include <assert.h>
 #include <errno.h>
@@ -33,10 +33,10 @@
 #include <tllist.h>
 #include <wayland-client.h>
 
-#include "gfx/image.h"
+#include <gfx/image.h>
 
 #define LOG_MODULE "shm"
-#include "base/log.h"
+#include <base/log.h>
 
 #if !defined(MAP_UNINITIALIZED)
 #define MAP_UNINITIALIZED 0

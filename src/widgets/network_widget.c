@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "network_widget.h"
+#include <widgets/network_widget.h>
 
 #ifdef __linux__
 #define HAS_RTNETLINK
@@ -70,20 +70,20 @@
 #define NM_802_11_AP_FLAGS_PRIVACY 0x1
 #endif  // HAS_DBUS
 
-#include "base/i18n.h"
-#include "base/time_utils.h"
-#include "config/config.h"
-#include "gfx/gfx.h"
-#include "gfx/icon_makers.h"
-#include "gfx/mask.h"
-#include "system/sys_utils.h"
-#include "text/text_renderer.h"
-#include "ui/menu_items.h"
-#include "version.h"
+#include <base/i18n.h>
+#include <base/time_utils.h>
+#include <config/config.h>
+#include <gfx/gfx.h>
+#include <gfx/icon_makers.h>
+#include <gfx/mask.h>
+#include <system/sys_utils.h>
+#include <text/text_renderer.h>
+#include <ui/menu_items.h>
+#include <version.h>
 
 #define LOG_MODULE "network_widget"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 #define MAX_SSID_STR_LEN 33          // Including zero termination.
 #define MAX_WIFI_NETWORKS 10         // Max number of WiFi networks shown in the menu.

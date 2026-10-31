@@ -20,7 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "menu_items.h"
+#include <ui/menu_items.h>
 
 menu_items_t* menu_items_create(int capacity) {
   menu_items_t* self = (menu_items_t*)malloc(sizeof(menu_items_t));

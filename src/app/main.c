@@ -38,21 +38,21 @@
 #include <wlr-layer-shell-unstable-v1.h>
 #include <wlr-output-management-unstable-v1.h>
 
-#include "app/output.h"
-#include "bar/bar.h"
-#include "base/i18n.h"
-#include "config/config.h"
-#include "input/events.h"
-#include "input/key_repeat.h"
-#include "input/keyboard.h"
-#include "system/ipc.h"
-#include "text/text_renderer.h"
-#include "ui/widget.h"
-#include "version.h"
+#include <app/output.h>
+#include <bar/bar.h>
+#include <base/i18n.h>
+#include <config/config.h>
+#include <input/events.h>
+#include <input/key_repeat.h>
+#include <input/keyboard.h>
+#include <system/ipc.h>
+#include <text/text_renderer.h>
+#include <ui/widget.h>
+#include <version.h>
 
 #define LOG_MODULE "minibar"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 // Top-level globals.
 static config_t* s_cfg;

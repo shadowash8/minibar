@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "dialog.h"
+#include <dialog/dialog.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -27,15 +27,15 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
-#include "base/i18n.h"
-#include "config/config.h"
-#include "gfx/gfx.h"
-#include "text/text_renderer.h"
-#include "wayland/shm.h"
+#include <base/i18n.h>
+#include <config/config.h>
+#include <gfx/gfx.h>
+#include <text/text_renderer.h>
+#include <wayland/shm.h>
 
 #define LOG_MODULE "dialog"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 struct dialog_s {
   struct wl_compositor* compositor;

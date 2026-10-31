@@ -22,7 +22,7 @@
 
 #include <stdbool.h>
 
-#include "input/events.h"
+#include <input/events.h>
 
 struct config_s;
 typedef struct config_s config_t;

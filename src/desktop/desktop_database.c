@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "desktop_database.h"
+#include <desktop/desktop_database.h>
 
 #include <dirent.h>
 #include <stdbool.h>
@@ -26,9 +26,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "base/hash_map.h"
-#include "base/string_utils.h"
-#include "system/sys_utils.h"
+#include <base/hash_map.h>
+#include <base/string_utils.h>
+#include <system/sys_utils.h>
 
 #define DESKTOP_SUFFIX ".desktop"
 // Directory traversal is capped so that a pathological (or, on filesystems without d_type, a

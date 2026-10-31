@@ -17,13 +17,13 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "image.h"
+#include <gfx/image.h>
 
 #include <stdlib.h>
 
 #define LOG_MODULE "image"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 #define RGBA_BYTES_PER_PIXEL 4
 

@@ -17,10 +17,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "ui/widget.h"
+#include <ui/widget.h>
 
-#include "gfx/image.h"
-#include "text/text_renderer.h"
+#include <gfx/image.h>
+#include <text/text_renderer.h>
 
 //-------------------------------------------------------------------------------------------------
 // Public API.

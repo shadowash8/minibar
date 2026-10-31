@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "battery_widget.h"
+#include <widgets/battery_widget.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -28,14 +28,14 @@
 #include <string.h>
 #endif  // __linux__
 
-#include "base/time_utils.h"
-#include "config/config.h"
-#include "gfx/gfx.h"
-#include "text/text_renderer.h"
+#include <base/time_utils.h>
+#include <config/config.h>
+#include <gfx/gfx.h>
+#include <text/text_renderer.h>
 
 #define LOG_MODULE "battery_widget"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 #ifdef __linux__
 #define POWER_SUPPLY_DIR "/sys/class/power_supply"

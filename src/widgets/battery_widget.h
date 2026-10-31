@@ -20,7 +20,7 @@
 #ifndef MINIBAR_WIDGETS_BATTERY_WIDGET_H_
 #define MINIBAR_WIDGETS_BATTERY_WIDGET_H_
 
-#include "ui/widget.h"
+#include <ui/widget.h>
 
 /// @brief Create a battery status widget.
 /// @param cfg Application configuration.

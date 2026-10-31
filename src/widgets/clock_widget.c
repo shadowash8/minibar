@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "clock_widget.h"
+#include <widgets/clock_widget.h>
 
 #include <stddef.h>
 #include <stdio.h>
@@ -25,14 +25,14 @@
 #include <string.h>
 #include <time.h>
 
-#include "config/config.h"
+#include <config/config.h>
 
-#include "gfx/image.h"
-#include "text/text_renderer.h"
+#include <gfx/image.h>
+#include <text/text_renderer.h>
 
 #define LOG_MODULE "clock_widget"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 #define MAX_DATE_STR_LEN 128
 

@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "app/output.h"
+#include <app/output.h>
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -30,15 +30,15 @@
 #include <wlr-layer-shell-unstable-v1.h>
 #include <wlr-output-management-unstable-v1.h>
 
-#include "bar/bar.h"
-#include "base/time_utils.h"
-#include "config/config.h"
-#include "ui/widget.h"
-#include "wayland/shm.h"
+#include <bar/bar.h>
+#include <base/time_utils.h>
+#include <config/config.h>
+#include <ui/widget.h>
+#include <wayland/shm.h>
 
 #define LOG_MODULE "output"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 // Configuration.
 #define MIN_RENDER_INTERVAL_MS 200  // Time in ms between render attempts.

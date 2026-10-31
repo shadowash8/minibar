@@ -17,15 +17,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "icon_cache.h"
+#include <icons/icon_cache.h>
 
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "gfx/image_loader.h"
-#include "icon_theme.h"
+#include <gfx/image_loader.h>
+#include <icons/icon_theme.h>
 
 #define ICON_CACHE_CAPACITY 32
 #define GENERIC_ICON_NAME "application-x-executable"

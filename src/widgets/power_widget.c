@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "power_widget.h"
+#include <widgets/power_widget.h>
 
 #include <signal.h>
 #include <stdbool.h>
@@ -29,16 +29,16 @@
 #include <dbus/dbus.h>
 #endif
 
-#include "base/i18n.h"
-#include "config/config.h"
-#include "gfx/gfx.h"
-#include "gfx/icon_makers.h"
-#include "text/text_renderer.h"
-#include "ui/menu_items.h"
+#include <base/i18n.h>
+#include <config/config.h>
+#include <gfx/gfx.h>
+#include <gfx/icon_makers.h>
+#include <text/text_renderer.h>
+#include <ui/menu_items.h>
 
 #define LOG_MODULE "power_widget"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 typedef struct {
   widget_t base;

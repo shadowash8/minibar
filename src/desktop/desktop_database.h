@@ -20,7 +20,7 @@
 #ifndef MINIBAR_DESKTOP_DATABASE_H_
 #define MINIBAR_DESKTOP_DATABASE_H_
 
-#include "desktop_entry.h"
+#include <desktop/desktop_entry.h>
 
 struct desktop_database_s;
 typedef struct desktop_database_s desktop_database_t;

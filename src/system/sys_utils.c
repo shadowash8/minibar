@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "sys_utils.h"
+#include <system/sys_utils.h>
 
 #include <fcntl.h>
 #include <stddef.h>
@@ -28,7 +28,7 @@
 
 #define LOG_MODULE "sys_utils"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 #define MAX_SYS_ARGS 8
 

@@ -17,11 +17,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "text_bidi.h"
+#include <text/text_bidi.h>
 
 #include <string.h>
 
-#include "base/string_utils.h"
+#include <base/string_utils.h>
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.

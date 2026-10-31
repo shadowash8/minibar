@@ -22,8 +22,8 @@
 
 #include <stdbool.h>
 
-#include "ui/dialog_factory.h"
-#include "ui/launcher_factory.h"
+#include <ui/dialog_factory.h>
+#include <ui/launcher_factory.h>
 
 struct config_s;
 typedef struct config_s config_t;

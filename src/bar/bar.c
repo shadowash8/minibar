@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "bar.h"
+#include <bar/bar.h>
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -26,27 +26,27 @@
 
 #include <wayland-client.h>
 
-#include "base/string_utils.h"
-#include "config/config.h"
-#include "dialog/dialog.h"
-#include "gfx/gfx.h"
-#include "gfx/icon_makers.h"
-#include "gfx/mask.h"
-#include "launcher/launcher.h"
-#include "menu/menu.h"
-#include "text/text_renderer.h"
-#include "ui/menu_items.h"
-#include "ui/widget.h"
+#include <base/string_utils.h>
+#include <config/config.h>
+#include <dialog/dialog.h>
+#include <gfx/gfx.h>
+#include <gfx/icon_makers.h>
+#include <gfx/mask.h>
+#include <launcher/launcher.h>
+#include <menu/menu.h>
+#include <text/text_renderer.h>
+#include <ui/menu_items.h>
+#include <ui/widget.h>
 
-#include "widgets/battery_widget.h"
-#include "widgets/clock_widget.h"
-#include "widgets/launch_widget.h"
-#include "widgets/network_widget.h"
-#include "widgets/power_widget.h"
+#include <widgets/battery_widget.h>
+#include <widgets/clock_widget.h>
+#include <widgets/launch_widget.h>
+#include <widgets/network_widget.h>
+#include <widgets/power_widget.h>
 
 #define LOG_MODULE "bar"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 #define NUM_WIDGETS 5
 

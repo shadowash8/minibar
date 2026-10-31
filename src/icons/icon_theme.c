@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "icon_theme.h"
+#include <icons/icon_theme.h>
 
 #include <dirent.h>
 #include <stdbool.h>
@@ -27,12 +27,12 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-#include "base/ini.h"
-#include "base/string_utils.h"
+#include <base/ini.h>
+#include <base/string_utils.h>
 
 #define LOG_MODULE "icon_theme"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 #define NO_SIZE_PENALTY 100000
 

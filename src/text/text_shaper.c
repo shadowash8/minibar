@@ -17,18 +17,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "text_shaper.h"
+#include <text/text_shaper.h>
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-#include "text_shaper_luts.h"
+#include <text/text_shaper_luts.h>
 
 #define LOG_MODULE "image"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 #define ZWJ 0x200Du
 #define ZWNJ 0x200Cu

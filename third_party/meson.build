@@ -13,7 +13,10 @@ stb_image_lib = static_library(
   c_args: ['-w'],
 )
 
-stb_image_dep = declare_dependency(link_with: stb_image_lib)
+stb_image_dep = declare_dependency(
+  link_with: stb_image_lib,
+  include_directories: include_directories('stb'),
+)
 
 tllist_dep = declare_dependency(
   sources: files('tllist/tllist.h'),

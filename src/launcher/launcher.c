@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "launcher.h"
+#include <launcher/launcher.h>
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -25,20 +25,20 @@
 
 #include <wlr-layer-shell-unstable-v1.h>
 
-#include "base/i18n.h"
-#include "config/config.h"
-#include "desktop/desktop_database.h"
-#include "desktop/desktop_entry.h"
-#include "gfx/gfx.h"
-#include "icons/icon_cache.h"
-#include "system/sys_utils.h"
-#include "text/text_renderer.h"
-#include "ui/text_edit.h"
-#include "wayland/shm.h"
+#include <base/i18n.h>
+#include <config/config.h>
+#include <desktop/desktop_database.h>
+#include <desktop/desktop_entry.h>
+#include <gfx/gfx.h>
+#include <icons/icon_cache.h>
+#include <system/sys_utils.h>
+#include <text/text_renderer.h>
+#include <ui/text_edit.h>
+#include <wayland/shm.h>
 
 #define LOG_MODULE "launcher"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 #define LAUNCHER_VISIBLE_ROWS 8
 #define LAUNCHER_MAX_RESULTS (LAUNCHER_VISIBLE_ROWS * 2)

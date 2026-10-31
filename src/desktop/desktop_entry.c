@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "desktop_entry.h"
+#include <desktop/desktop_entry.h>
 
 #include <locale.h>
 #include <stdio.h>
@@ -25,7 +25,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include "base/ini.h"
+#include <base/ini.h>
 
 #define APPLICATION_TYPE "Application"
 

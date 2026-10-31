@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "menu.h"
+#include <menu/menu.h>
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -26,18 +26,18 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
-#include "base/time_utils.h"
-#include "config/config.h"
-#include "gfx/gfx.h"
-#include "text/text_bidi.h"
-#include "text/text_renderer.h"
-#include "ui/menu_items.h"
-#include "ui/widget.h"
-#include "wayland/shm.h"
+#include <base/time_utils.h>
+#include <config/config.h>
+#include <gfx/gfx.h>
+#include <text/text_bidi.h>
+#include <text/text_renderer.h>
+#include <ui/menu_items.h>
+#include <ui/widget.h>
+#include <wayland/shm.h>
 
 #define LOG_MODULE "menu"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 // How often (ms) to re-query the widget for menu items while the menu is open.
 #define MENU_REFRESH_INTERVAL_MS 2000

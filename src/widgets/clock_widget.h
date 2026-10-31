@@ -20,7 +20,7 @@
 #ifndef MINIBAR_WIDGETS_CLOCK_WIDGET_H_
 #define MINIBAR_WIDGETS_CLOCK_WIDGET_H_
 
-#include "ui/widget.h"
+#include <ui/widget.h>
 
 /// @brief Create a clock widget.
 /// @param cfg Application configuration.

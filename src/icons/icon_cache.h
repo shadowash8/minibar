@@ -20,7 +20,7 @@
 #ifndef MINIBAR_ICON_CACHE_H_
 #define MINIBAR_ICON_CACHE_H_
 
-#include "gfx/image.h"
+#include <gfx/image.h>
 
 /// @brief Opaque type for a bounded, launcher-owned application icon cache.
 typedef struct icon_cache_s icon_cache_t;

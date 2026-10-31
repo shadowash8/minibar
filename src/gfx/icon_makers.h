@@ -22,7 +22,7 @@
 
 #include <stdbool.h>
 
-#include "gfx/mask.h"
+#include <gfx/mask.h>
 
 /// @brief Make a network icon.
 /// @param width Width of the icon (pixels).

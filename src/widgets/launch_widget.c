@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "launch_widget.h"
+#include <widgets/launch_widget.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -26,20 +26,20 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "base/i18n.h"
-#include "base/time_utils.h"
-#include "config/config.h"
-#include "desktop/desktop_database.h"
-#include "desktop/desktop_entry.h"
-#include "gfx/gfx.h"
-#include "gfx/icon_makers.h"
-#include "system/sys_utils.h"
-#include "text/text_renderer.h"
-#include "ui/menu_items.h"
+#include <base/i18n.h>
+#include <base/time_utils.h>
+#include <config/config.h>
+#include <desktop/desktop_database.h>
+#include <desktop/desktop_entry.h>
+#include <gfx/gfx.h>
+#include <gfx/icon_makers.h>
+#include <system/sys_utils.h>
+#include <text/text_renderer.h>
+#include <ui/menu_items.h>
 
 #define LOG_MODULE "launch_widget"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 // Maximum number of apps to show in the launch menu.
 #define MAX_APPS 32

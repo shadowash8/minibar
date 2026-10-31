@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "image_loader.h"
+#include <gfx/image_loader.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -28,11 +28,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "../../third_party/stb/stb_image.h"
+#include <stb_image.h>
 
 #define LOG_MODULE "image_loader"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 // Do not decode arbitrarily large files. Desktop icons are small; anything above these limits is
 // either malformed or not a desktop icon.

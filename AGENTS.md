@@ -41,7 +41,7 @@ The project uses clang-tidy via `.clang-tidy` config with `WarningsAsErrors: '*'
   - `update()` — poll state; returns `true` if a redraw is needed.
   - `draw()` — paint the widget right-to-left into an image.
   - `get_menu_items()`, `reconfigure()`, `on_click()` and `on_text()` are optional callbacks.
-- **Headers**: include from the `src/` root (e.g. `#include "gfx/image.h"`). Prefer forward declarations in headers when a type is only used through a pointer; keep implementation-only dependencies in `.c` files.
+- **Headers**: include from the `src/` root using angle brackets and the full path from `src/` (e.g. `#include <gfx/image.h>`). Do not use paths relative to the current file. Prefer forward declarations in headers when a type is only used through a pointer; keep implementation-only dependencies in `.c` files.
 - **Vendored libraries**: `tllist` (typed linked list, `third_party/tllist/`), `minitest` (unit test framework, `third_party/minitest/`), `stb_image` (PNG-only image decoder, `third_party/stb/`).
 - **Tests**: run with `meson test` or `ninja -C build test`. Tests link the module dependencies they need, not an aggregate library.
 - **Dependencies**: should be kept to a minimum.

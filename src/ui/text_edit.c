@@ -17,12 +17,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "text_edit.h"
+#include <ui/text_edit.h>
 
 #include <stdint.h>
 #include <string.h>
 
-#include "base/string_utils.h"
+#include <base/string_utils.h>
 
 //-------------------------------------------------------------------------------------------------
 // Private.

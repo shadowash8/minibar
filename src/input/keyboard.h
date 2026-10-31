@@ -23,7 +23,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "input/events.h"
+#include <input/events.h>
 
 /// @brief The result of translating a keyboard key.
 enum key_result_t {

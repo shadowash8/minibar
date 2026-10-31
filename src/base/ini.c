@@ -17,18 +17,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "ini.h"
+#include <base/ini.h>
 
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "string_utils.h"
+#include <base/string_utils.h>
 
 #define LOG_MODULE "ini"
 #define LOG_ENABLE_DBG 1
-#include "log.h"
+#include <base/log.h>
 
 #define MAX_KEY_SIZE 255  //  Excluding zero termination.
 

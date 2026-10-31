@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "ipc.h"
+#include <system/ipc.h>
 
 #include <errno.h>
 #include <poll.h>
@@ -31,7 +31,7 @@
 
 #define LOG_MODULE "ipc"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 // Maximum length of the session socket path (sockaddr_un::sun_path is typically 108 bytes).
 #define SOCK_PATH_MAX 108

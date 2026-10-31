@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "text_renderer.h"
+#include <text/text_renderer.h>
 
 #include <dirent.h>
 #include <limits.h>
@@ -35,15 +35,15 @@
 #include <emmintrin.h>
 #endif
 
-#include "gfx/gfx.h"
-#include "gfx/mask.h"
-#include "text/text_bidi.h"
-#include "text/text_shaper.h"
-#include "base/string_utils.h"
+#include <base/string_utils.h>
+#include <gfx/gfx.h>
+#include <gfx/mask.h>
+#include <text/text_bidi.h>
+#include <text/text_shaper.h>
 
 #define LOG_MODULE "text"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 #define GLYPH_CACHE_SIZE 64
 

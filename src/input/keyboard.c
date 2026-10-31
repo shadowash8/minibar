@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include "keyboard.h"
+#include <input/keyboard.h>
 
 #include <locale.h>
 #include <stdlib.h>
@@ -31,7 +31,7 @@
 
 #define LOG_MODULE "keyboard"
 #define LOG_ENABLE_DBG 0
-#include "base/log.h"
+#include <base/log.h>
 
 struct keyboard_s {
   struct xkb_context* context;
