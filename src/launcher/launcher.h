@@ -23,7 +23,6 @@
 #include <stdbool.h>
 #include <wayland-client.h>
 
-#include "bar.h"
 #include "config/config.h"
 #include "desktop/desktop_database.h"
 #include "input/events.h"

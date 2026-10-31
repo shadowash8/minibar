@@ -31,7 +31,7 @@
 #include "gfx/gfx.h"
 #include "gfx/icon_makers.h"
 #include "gfx/mask.h"
-#include "launcher.h"
+#include "launcher/launcher.h"
 #include "menu/menu.h"
 #include "text/text_renderer.h"
 
