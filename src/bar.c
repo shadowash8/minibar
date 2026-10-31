@@ -32,7 +32,7 @@
 #include "gfx/icon_makers.h"
 #include "gfx/mask.h"
 #include "launcher.h"
-#include "menu.h"
+#include "menu/menu.h"
 #include "text/text_renderer.h"
 
 #include "widgets/battery_widget.h"
