@@ -38,7 +38,7 @@ enum key_t {
 };
 
 /// @brief A translated keyboard event.
-typedef struct {
+typedef struct key_event_s {
   enum key_t key;  ///< The special key, or KEY_CODE_NONE.
   char text[32];   ///< UTF-8 text produced by the key, or an empty string.
   bool ctrl;       ///< Ctrl is active.

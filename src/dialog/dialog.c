@@ -28,7 +28,9 @@
 #include <wlr-layer-shell-unstable-v1.h>
 
 #include "base/i18n.h"
+#include "config/config.h"
 #include "gfx/gfx.h"
+#include "text/text_renderer.h"
 #include "wayland/shm.h"
 
 #define LOG_MODULE "dialog"

@@ -22,14 +22,22 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-#include <wayland-client.h>
 
-#include "config/config.h"
-#include "gfx/mask.h"
 #include "input/events.h"
-#include "text/text_renderer.h"
-#include "ui/widget.h"
 
+struct config_s;
+typedef struct config_s config_t;
+struct mask_s;
+typedef struct mask_s mask_t;
+struct text_renderer_s;
+typedef struct text_renderer_s text_renderer_t;
+struct widget_s;
+typedef struct widget_s widget_t;
+
+struct wl_compositor;
+struct wl_output;
+struct wl_shm;
+struct wl_surface;
 struct zwlr_layer_shell_v1;
 
 typedef struct menu_s menu_t;
@@ -46,7 +54,7 @@ typedef struct menu_s menu_t;
 /// @param output_width Output width in logical pixels (used for clamping).
 /// @param txt Shared text renderer for menu text (larger font).
 /// @param cfg Application configuration (for menu colors).
-/// @param symbol_masks Array of mask indexed by menu_item_symbol_t, used to render item symbols
+/// @param symbol_masks Array of mask indexed by menu_symbol_t, used to render item symbols
 /// (owned by the caller, must remain valid for the lifetime of the menu). May be NULL.
 /// @returns A pointer to the new menu, or NULL on failure.
 menu_t* menu_create(struct wl_compositor* compositor,

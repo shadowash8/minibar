@@ -47,6 +47,7 @@
 #include "input/keyboard.h"
 #include "system/ipc.h"
 #include "text/text_renderer.h"
+#include "ui/widget.h"
 #include "version.h"
 
 #define LOG_MODULE "minibar"

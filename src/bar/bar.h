@@ -22,10 +22,14 @@
 
 #include <stdbool.h>
 
-#include "config/config.h"
-#include "gfx/image.h"
 #include "input/events.h"
-#include "ui/widget.h"
+
+struct config_s;
+typedef struct config_s config_t;
+struct image_s;
+typedef struct image_s image_t;
+struct widget_s;
+typedef struct widget_s widget_t;
 
 struct desktop_database_s;
 struct wl_compositor;

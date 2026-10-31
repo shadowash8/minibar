@@ -29,7 +29,9 @@
 #endif  // __linux__
 
 #include "base/time_utils.h"
+#include "config/config.h"
 #include "gfx/gfx.h"
+#include "text/text_renderer.h"
 
 #define LOG_MODULE "battery_widget"
 #define LOG_ENABLE_DBG 0

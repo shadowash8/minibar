@@ -27,9 +27,12 @@
 #include <wlr-layer-shell-unstable-v1.h>
 
 #include "base/time_utils.h"
+#include "config/config.h"
 #include "gfx/gfx.h"
 #include "text/text_bidi.h"
+#include "text/text_renderer.h"
 #include "ui/menu_items.h"
+#include "ui/widget.h"
 #include "wayland/shm.h"
 
 #define LOG_MODULE "menu"
@@ -103,9 +106,8 @@ static bool menu_item_is_selectable(const menu_item_t* item) {
 }
 
 // Return the symbol mask to render for a menu item, or NULL if it has no (usable) symbol.
-static const mask_t* menu_item_symbol_mask(const menu_item_t* item,
-                                           const mask_t* const* symbol_masks) {
-  if (item->symbol == MIS_NONE || symbol_masks == NULL) {
+static const mask_t* menu_symbol_mask(const menu_item_t* item, const mask_t* const* symbol_masks) {
+  if (item->symbol == MENU_SYMBOL_NONE || symbol_masks == NULL) {
     return NULL;
   }
   return symbol_masks[item->symbol];
@@ -136,7 +138,7 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
   // Determine the width of the (right-aligned) symbol column.
   int symbol_w = 0;
   for (int i = 0; i < items->size; i++) {
-    const mask_t* mask = menu_item_symbol_mask(&items->items[i], symbol_masks);
+    const mask_t* mask = menu_symbol_mask(&items->items[i], symbol_masks);
     if (mask != NULL && mask->width > symbol_w) {
       symbol_w = mask->width;
     }
@@ -146,7 +148,7 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
   int max_item_w = 0;
   for (int i = 0; i < items->size; i++) {
     int w = text_renderer_measure_string(txt, items->items[i].caption);
-    if (menu_item_symbol_mask(&items->items[i], symbol_masks) != NULL) {
+    if (menu_symbol_mask(&items->items[i], symbol_masks) != NULL) {
       w += symbol_gap + symbol_w;
     }
     if (w > max_item_w) {
@@ -295,7 +297,7 @@ static void menu_render(menu_t* self) {
 
           // Draw the symbol (right-aligned), if any.
           int content_right = self->width - layout.pad_x;
-          const mask_t* symbol = menu_item_symbol_mask(item, self->symbol_masks);
+          const mask_t* symbol = menu_symbol_mask(item, self->symbol_masks);
           if (symbol != NULL) {
             int symbol_x = content_right - symbol->width;
             int symbol_y = y + (layout.item_height - symbol->height) / 2;

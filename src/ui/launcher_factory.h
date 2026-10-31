@@ -33,7 +33,7 @@ typedef struct launcher_factory_s {
                const char* initial_query);
 
   /// @brief Opaque pointer to the owning bar.
-  void* bar_ptr;
+  void* context;
 } launcher_factory_t;
 
 #endif  // MINIBAR_LAUNCHER_FACTORY_H_

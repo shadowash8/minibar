@@ -22,12 +22,18 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-#include <wayland-client.h>
 
-#include "config/config.h"
-#include "text/text_renderer.h"
 #include "ui/dialog_factory.h"
 
+struct config_s;
+typedef struct config_s config_t;
+struct text_renderer_s;
+typedef struct text_renderer_s text_renderer_t;
+
+struct wl_compositor;
+struct wl_output;
+struct wl_shm;
+struct wl_surface;
 struct zwlr_layer_shell_v1;
 
 /// @brief Opaque type for a dialog.

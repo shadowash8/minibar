@@ -25,6 +25,11 @@
 #include <string.h>
 #include <time.h>
 
+#include "config/config.h"
+
+#include "gfx/image.h"
+#include "text/text_renderer.h"
+
 #define LOG_MODULE "clock_widget"
 #define LOG_ENABLE_DBG 0
 #include "base/log.h"

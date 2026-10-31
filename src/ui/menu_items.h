@@ -29,23 +29,23 @@ typedef struct widget_s widget_t;
 typedef void (*menu_action_t)(widget_t* self, void* user_data);
 
 typedef enum {
-  MIS_NONE = 0,
-  MIS_ON = 1,
-  MIS_OFF = 2,
-  MIS_CHECK = 3,
-  MIS_SEARCH = 4,
-  MIS_COUNT,  ///< Number of symbols (including MIS_NONE).
-} menu_item_symbol_t;
+  MENU_SYMBOL_NONE = 0,
+  MENU_SYMBOL_ON = 1,
+  MENU_SYMBOL_OFF = 2,
+  MENU_SYMBOL_CHECK = 3,
+  MENU_SYMBOL_SEARCH = 4,
+  MENU_SYMBOL_COUNT,  ///< Number of symbols (including MENU_SYMBOL_NONE).
+} menu_symbol_t;
 
 typedef struct {
-  const char* caption;        ///< Translatable item caption. NULL on the sentinel (last) item.
-  menu_action_t action;       ///< Callback invoked when the item is clicked.
-  void* user_data;            ///< Opaque user data passed to action callback.
-  menu_item_symbol_t symbol;  ///< Optional graphical symbol (to the right of the caption).
-  bool enabled;               ///< Whether the item is selectable (and drawn non-dimmed).
+  const char* caption;   ///< Translatable item caption. NULL on the sentinel (last) item.
+  menu_action_t action;  ///< Callback invoked when the item is clicked.
+  void* user_data;       ///< Opaque user data passed to action callback.
+  menu_symbol_t symbol;  ///< Optional graphical symbol (to the right of the caption).
+  bool enabled;          ///< Whether the item is selectable (and drawn non-dimmed).
 } menu_item_t;
 
-typedef struct {
+typedef struct menu_items_s {
   menu_item_t* items;  ///< An array of menu items.
   int capacity;        ///< Max number of menu items.
   int size;            ///< Actual number of menu items.
@@ -75,13 +75,13 @@ void menu_items_set_enabled(menu_items_t* self, int index, bool enabled);
 /// @param self The menu items instance.
 /// @param caption The menu item caption.
 /// @param action The menu item action.
-/// @param symbol The graphical symbol for the menu item (MIS_NONE for no symbol).
+/// @param symbol The graphical symbol for the menu item (MENU_SYMBOL_NONE for no symbol).
 /// @param user_data Opaque user data passed to the action callback.
 static inline void menu_items_append(menu_items_t* self,
                                      const char* caption,
                                      menu_action_t action,
                                      void* user_data,
-                                     menu_item_symbol_t symbol) {
+                                     menu_symbol_t symbol) {
   if (self == NULL || self->size >= self->capacity) {
     return;
   }

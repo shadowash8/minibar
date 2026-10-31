@@ -22,12 +22,17 @@
 
 #include <stdbool.h>
 
-#include "config/config.h"
-#include "gfx/image.h"
-#include "text/text_renderer.h"
 #include "ui/dialog_factory.h"
 #include "ui/launcher_factory.h"
-#include "ui/menu_items.h"
+
+struct config_s;
+typedef struct config_s config_t;
+struct image_s;
+typedef struct image_s image_t;
+struct menu_items_s;
+typedef struct menu_items_s menu_items_t;
+struct text_renderer_s;
+typedef struct text_renderer_s text_renderer_t;
 
 enum widget_cluster_t {
   WIDGET_CLUSTER_CENTER = 0,

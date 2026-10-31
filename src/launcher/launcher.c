@@ -26,10 +26,13 @@
 #include <wlr-layer-shell-unstable-v1.h>
 
 #include "base/i18n.h"
+#include "config/config.h"
+#include "desktop/desktop_database.h"
 #include "desktop/desktop_entry.h"
 #include "gfx/gfx.h"
 #include "icons/icon_cache.h"
 #include "system/sys_utils.h"
+#include "text/text_renderer.h"
 #include "ui/text_edit.h"
 #include "wayland/shm.h"
 

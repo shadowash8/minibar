@@ -30,8 +30,11 @@
 #endif
 
 #include "base/i18n.h"
+#include "config/config.h"
 #include "gfx/gfx.h"
 #include "gfx/icon_makers.h"
+#include "text/text_renderer.h"
+#include "ui/menu_items.h"
 
 #define LOG_MODULE "power_widget"
 #define LOG_ENABLE_DBG 0
@@ -471,12 +474,15 @@ static const menu_items_t* power_widget_get_menu_items(widget_t* base) {
 
   // Create the menu items on first call (cached for subsequent calls).
   self->menu_items = menu_items_create(5);
-  menu_items_append(self->menu_items, _("Suspend"), power_widget_action_suspend, NULL, MIS_NONE);
-  menu_items_append(self->menu_items, _("Restart..."), power_widget_action_restart, NULL, MIS_NONE);
   menu_items_append(
-      self->menu_items, _("Power Off..."), power_widget_action_poweroff, NULL, MIS_NONE);
-  menu_items_append(self->menu_items, "-", NULL, NULL, MIS_NONE);
-  menu_items_append(self->menu_items, _("Log Out..."), power_widget_action_logout, NULL, MIS_NONE);
+      self->menu_items, _("Suspend"), power_widget_action_suspend, NULL, MENU_SYMBOL_NONE);
+  menu_items_append(
+      self->menu_items, _("Restart..."), power_widget_action_restart, NULL, MENU_SYMBOL_NONE);
+  menu_items_append(
+      self->menu_items, _("Power Off..."), power_widget_action_poweroff, NULL, MENU_SYMBOL_NONE);
+  menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
+  menu_items_append(
+      self->menu_items, _("Log Out..."), power_widget_action_logout, NULL, MENU_SYMBOL_NONE);
 
   return self->menu_items;
 }

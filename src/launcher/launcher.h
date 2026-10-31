@@ -21,13 +21,20 @@
 #define MINIBAR_LAUNCHER_H_
 
 #include <stdbool.h>
-#include <wayland-client.h>
 
-#include "config/config.h"
-#include "desktop/desktop_database.h"
 #include "input/events.h"
-#include "text/text_renderer.h"
 
+struct config_s;
+typedef struct config_s config_t;
+struct desktop_database_s;
+typedef struct desktop_database_s desktop_database_t;
+struct text_renderer_s;
+typedef struct text_renderer_s text_renderer_t;
+
+struct wl_compositor;
+struct wl_output;
+struct wl_shm;
+struct wl_surface;
 struct zwlr_layer_shell_v1;
 
 /// @brief Opaque type for the application launcher overlay.

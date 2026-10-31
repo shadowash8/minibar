@@ -34,6 +34,7 @@
 #include "gfx/gfx.h"
 #include "gfx/icon_makers.h"
 #include "system/sys_utils.h"
+#include "text/text_renderer.h"
 #include "ui/menu_items.h"
 
 #define LOG_MODULE "launch_widget"
@@ -455,14 +456,14 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   if (self->menu_items != NULL) {
     // Add the quick-search menu item at the top.
     menu_items_append(
-        self->menu_items, _("Launch..."), launch_widget_action_search, NULL, MIS_SEARCH);
-    menu_items_append(self->menu_items, "-", NULL, NULL, MIS_NONE);
+        self->menu_items, _("Launch..."), launch_widget_action_search, NULL, MENU_SYMBOL_SEARCH);
+    menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
 
     // Add all the found applications to the menu.
     for (int k = 0; k < self->app_count; ++k) {
       application_t* app = &self->apps[k];
       menu_action_t action = (app->exec != NULL) ? launch_widget_action_launch : NULL;
-      menu_items_append(self->menu_items, app->caption, action, app, MIS_NONE);
+      menu_items_append(self->menu_items, app->caption, action, app, MENU_SYMBOL_NONE);
     }
   }
 

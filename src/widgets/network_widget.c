@@ -72,10 +72,12 @@
 
 #include "base/i18n.h"
 #include "base/time_utils.h"
+#include "config/config.h"
 #include "gfx/gfx.h"
 #include "gfx/icon_makers.h"
 #include "gfx/mask.h"
 #include "system/sys_utils.h"
+#include "text/text_renderer.h"
 #include "ui/menu_items.h"
 #include "version.h"
 
@@ -2013,7 +2015,7 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                       _("Wired"),
                       network_widget_action_toggle_lan,
                       NULL,
-                      self->status.lan_enabled ? MIS_ON : MIS_OFF);
+                      self->status.lan_enabled ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
     any = true;
   }
 
@@ -2022,13 +2024,13 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                       _("WiFi"),
                       network_widget_action_toggle_wifi,
                       NULL,
-                      self->status.wifi_enabled ? MIS_ON : MIS_OFF);
+                      self->status.wifi_enabled ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
     any = true;
   }
 
   if (self->num_wifi_networks > 0) {
     if (any) {
-      menu_items_append(self->menu_items, "-", NULL, NULL, MIS_NONE);
+      menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
     }
     for (int i = 0; i < self->num_wifi_networks; ++i) {
       // Mirror the network into a stable slot: the caption and the activation data must always
@@ -2039,7 +2041,7 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                         self->menu_entries[i].ssid,
                         enabled ? network_widget_action_connect_network : NULL,
                         &self->menu_entries[i],
-                        self->menu_entries[i].connected ? MIS_CHECK : MIS_NONE);
+                        self->menu_entries[i].connected ? MENU_SYMBOL_CHECK : MENU_SYMBOL_NONE);
       menu_items_set_enabled(self->menu_items, self->menu_items->size - 1, enabled);
     }
     any = true;
@@ -2047,13 +2049,13 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
 
   if (have_settings) {
     if (any) {
-      menu_items_append(self->menu_items, "-", NULL, NULL, MIS_NONE);
+      menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
     }
     menu_items_append(self->menu_items,
                       _("Network Settings..."),
                       network_widget_action_open_settings,
                       NULL,
-                      MIS_NONE);
+                      MENU_SYMBOL_NONE);
   }
 
   return self->menu_items;

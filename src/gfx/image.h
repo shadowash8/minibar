@@ -24,7 +24,7 @@
 #include <stdint.h>
 
 /// @brief A 2D pixel buffer.
-typedef struct {
+typedef struct image_s {
   int width;              ///< Width in pixels.
   int height;             ///< Height in pixels.
   int byte_stride;        ///< Number of bytes per row.

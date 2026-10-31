@@ -24,9 +24,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include <wayland-client.h>
+struct image_s;
+typedef struct image_s image_t;
 
-#include "gfx/image.h"
+struct wl_buffer;
+struct wl_shm;
 
 /// @brief A pool of shared memory buffers for Wayland rendering.
 typedef struct shm_pool_s shm_pool_t;

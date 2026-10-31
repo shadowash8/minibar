@@ -37,7 +37,7 @@ typedef struct dialog_factory_s {
                const char* question,
                dialog_callback_t callback,
                void* user_data);
-  void* bar_ptr;
+  void* context;
 } dialog_factory_t;
 
 #endif  // MINIBAR_DIALOG_FACTORY_H_

@@ -27,6 +27,7 @@
 #include <wayland-client.h>
 
 #include "base/string_utils.h"
+#include "config/config.h"
 #include "dialog/dialog.h"
 #include "gfx/gfx.h"
 #include "gfx/icon_makers.h"
@@ -34,6 +35,8 @@
 #include "launcher/launcher.h"
 #include "menu/menu.h"
 #include "text/text_renderer.h"
+#include "ui/menu_items.h"
+#include "ui/widget.h"
 
 #include "widgets/battery_widget.h"
 #include "widgets/clock_widget.h"
@@ -57,7 +60,8 @@ struct bar_s {
   struct wl_output* output;        // The output the bar is shown on.
   mask_t* focus_left_mask;
   mask_t* focus_right_mask;
-  mask_t* menu_symbol_masks[MIS_COUNT];  // Indexed by menu_item_symbol_t (MIS_NONE unused).
+  mask_t*
+      menu_symbol_masks[MENU_SYMBOL_COUNT];  // Indexed by menu_symbol_t (MENU_SYMBOL_NONE unused).
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
   struct wl_shm* shm;
@@ -114,7 +118,7 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
   if (factory == NULL) {
     return;
   }
-  bar_t* self = (bar_t*)factory->bar_ptr;
+  bar_t* self = (bar_t*)factory->context;
 
   if (self == NULL || question == NULL) {
     return;
@@ -157,7 +161,7 @@ static void bar_open_launcher_via_factory(launcher_factory_t* factory,
   if (factory == NULL) {
     return;
   }
-  bar_t* self = (bar_t*)factory->bar_ptr;
+  bar_t* self = (bar_t*)factory->context;
   if (self == NULL) {
     return;
   }
@@ -179,7 +183,7 @@ static bool is_whitespace_only(const char* text) {
 
 // (Re)create the menu item symbol masks from the current menu font size.
 static void bar_refresh_menu_symbol_masks(bar_t* self) {
-  for (int i = 0; i < MIS_COUNT; ++i) {
+  for (int i = 0; i < MENU_SYMBOL_COUNT; ++i) {
     mask_destroy(self->menu_symbol_masks[i]);
     self->menu_symbol_masks[i] = NULL;
   }
@@ -191,10 +195,10 @@ static void bar_refresh_menu_symbol_masks(bar_t* self) {
 
   const int h = menu_font_size;
   const int w = (menu_font_size * MENU_SYMBOL_ASPECT_PERC + 50) / 100;
-  self->menu_symbol_masks[MIS_ON] = make_onoff_icon(w, h, true);
-  self->menu_symbol_masks[MIS_OFF] = make_onoff_icon(w, h, false);
-  self->menu_symbol_masks[MIS_CHECK] = make_check_icon(h, h);
-  self->menu_symbol_masks[MIS_SEARCH] = make_search_icon(h, h);
+  self->menu_symbol_masks[MENU_SYMBOL_ON] = make_onoff_icon(w, h, true);
+  self->menu_symbol_masks[MENU_SYMBOL_OFF] = make_onoff_icon(w, h, false);
+  self->menu_symbol_masks[MENU_SYMBOL_CHECK] = make_check_icon(h, h);
+  self->menu_symbol_masks[MENU_SYMBOL_SEARCH] = make_search_icon(h, h);
 }
 
 // Recreate the text renderers and the widgets from the current configuration. Assumes
@@ -232,39 +236,39 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   self->launch_widget = self->widgets[widget_idx];
   self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
       .open = &bar_open_dialog_via_factory,
-      .bar_ptr = self,
+      .context = self,
   };
   self->widgets[widget_idx]->launcher_factory = (launcher_factory_t){
       .open = &bar_open_launcher_via_factory,
-      .bar_ptr = self,
+      .context = self,
   };
   widget_idx++;
 
   self->widgets[widget_idx] = clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
   self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
       .open = &bar_open_dialog_via_factory,
-      .bar_ptr = self,
+      .context = self,
   };
   widget_idx++;
 
   self->widgets[widget_idx] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
       .open = &bar_open_dialog_via_factory,
-      .bar_ptr = self,
+      .context = self,
   };
   widget_idx++;
 
   self->widgets[widget_idx] = battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
       .open = &bar_open_dialog_via_factory,
-      .bar_ptr = self,
+      .context = self,
   };
   widget_idx++;
 
   self->widgets[widget_idx] = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
       .open = &bar_open_dialog_via_factory,
-      .bar_ptr = self,
+      .context = self,
   };
   widget_idx++;
 
@@ -406,7 +410,7 @@ void bar_destroy(bar_t* self) {
   text_renderer_destroy(self->menu_txt);
   mask_destroy(self->focus_left_mask);
   mask_destroy(self->focus_right_mask);
-  for (int i = 0; i < MIS_COUNT; ++i) {
+  for (int i = 0; i < MENU_SYMBOL_COUNT; ++i) {
     mask_destroy(self->menu_symbol_masks[i]);
   }
   free(self->font_name);

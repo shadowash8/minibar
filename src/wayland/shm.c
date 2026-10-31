@@ -23,6 +23,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdint.h>
 #include <unistd.h>
 
 #include <linux/memfd.h>
@@ -30,6 +31,9 @@
 #include <sys/types.h>
 
 #include <tllist.h>
+#include <wayland-client.h>
+
+#include "gfx/image.h"
 
 #define LOG_MODULE "shm"
 #include "base/log.h"

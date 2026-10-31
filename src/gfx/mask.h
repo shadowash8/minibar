@@ -23,7 +23,7 @@
 #include <stdint.h>
 
 /// @brief An 8-bit gray scale mask with packed rows (no padding).
-typedef struct {
+typedef struct mask_s {
   int width;        ///< Mask width.
   int height;       ///< Mask height.
   uint8_t* pixels;  ///< Pointer to pixel data (gray8 format).
