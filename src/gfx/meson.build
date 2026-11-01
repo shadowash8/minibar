@@ -13,6 +13,7 @@ minibar_gfx_lib = static_library(
     'icon_makers.c',
     'image.c',
     'image_loader.c',
+    'image_resample.c',
     'mask.c',
   ),
   include_directories: minibar_gfx_inc,

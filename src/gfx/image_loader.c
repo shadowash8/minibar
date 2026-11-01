@@ -30,6 +30,8 @@
 
 #include <stb_image.h>
 
+#include <gfx/image_resample.h>
+
 #define LOG_MODULE "image_loader"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
@@ -105,230 +107,6 @@ static unsigned char* read_file(const char* path, size_t* out_size) {
   return data;
 }
 
-static void store_bgra(image_t* img,
-                       int x,
-                       int y,
-                       unsigned int r,
-                       unsigned int g,
-                       unsigned int b,
-                       unsigned int a) {
-  unsigned char* pixel =
-      img->pixels + ((ptrdiff_t)y * img->byte_stride) + ((ptrdiff_t)x * 4);
-  pixel[0] = (unsigned char)b;
-  pixel[1] = (unsigned char)g;
-  pixel[2] = (unsigned char)r;
-  pixel[3] = (unsigned char)a;
-}
-
-// Resample an RGBA source image into a destination rectangle using area averaging. This is used
-// when the source is downscaled in at least one dimension.
-static void resample_box(const unsigned char* src,
-                         int src_w,
-                         int src_h,
-                         image_t* dst,
-                         int dst_x,
-                         int dst_y,
-                         int dst_w,
-                         int dst_h) {
-  for (int y = 0; y < dst_h; ++y) {
-    const int sy0 = y * src_h / dst_h;
-    int sy1 = (y + 1) * src_h / dst_h;
-    if (sy1 <= sy0) {
-      sy1 = sy0 + 1;
-    }
-
-    for (int x = 0; x < dst_w; ++x) {
-      const int sx0 = x * src_w / dst_w;
-      int sx1 = (x + 1) * src_w / dst_w;
-      if (sx1 <= sx0) {
-        sx1 = sx0 + 1;
-      }
-
-      uint64_t sum_r = 0;
-      uint64_t sum_g = 0;
-      uint64_t sum_b = 0;
-      uint64_t sum_a = 0;
-      uint64_t count = 0;
-
-      for (int sy = sy0; sy < sy1; ++sy) {
-        const unsigned char* row = src + ((ptrdiff_t)sy * src_w * 4);
-        for (int sx = sx0; sx < sx1; ++sx) {
-          const unsigned char* pixel = row + ((ptrdiff_t)sx * 4);
-          const uint64_t a = pixel[3];
-          sum_r += (uint64_t)pixel[0] * a;
-          sum_g += (uint64_t)pixel[1] * a;
-          sum_b += (uint64_t)pixel[2] * a;
-          sum_a += a;
-          ++count;
-        }
-      }
-
-      unsigned int r = 0;
-      unsigned int g = 0;
-      unsigned int b = 0;
-      unsigned int a = 0;
-      if (count > 0) {
-        a = (unsigned int)((sum_a + (count / 2)) / count);
-      }
-      if (sum_a > 0) {
-        r = (unsigned int)((sum_r + (sum_a / 2)) / sum_a);
-        g = (unsigned int)((sum_g + (sum_a / 2)) / sum_a);
-        b = (unsigned int)((sum_b + (sum_a / 2)) / sum_a);
-      }
-      store_bgra(dst, dst_x + x, dst_y + y, r, g, b, a);
-    }
-  }
-}
-
-static unsigned int lerp_channel(unsigned int c00,
-                                 unsigned int c10,
-                                 unsigned int c01,
-                                 unsigned int c11,
-                                 float tx,
-                                 float ty) {
-  const float top = (float)c00 + (((float)c10 - (float)c00) * tx);
-  const float bottom = (float)c01 + (((float)c11 - (float)c01) * tx);
-  return (unsigned int)(top + ((bottom - top) * ty) + 0.5f);
-}
-
-// Resample an RGBA source image into a destination rectangle using bilinear interpolation. This is
-// used when the source is upscaled in both dimensions. Sources are interpolated in premultiplied
-// form to avoid dark fringes around transparent pixels.
-static void resample_bilinear(const unsigned char* src,
-                              int src_w,
-                              int src_h,
-                              image_t* dst,
-                              int dst_x,
-                              int dst_y,
-                              int dst_w,
-                              int dst_h) {
-  for (int y = 0; y < dst_h; ++y) {
-    float fy = ((((float)y + 0.5f) * (float)src_h) / (float)dst_h) - 0.5f;
-    if (fy < 0.0f) {
-      fy = 0.0f;
-    }
-    if (fy > (float)(src_h - 1)) {
-      fy = (float)(src_h - 1);
-    }
-    const int y0 = (int)fy;
-    const int y1 = (y0 + 1 < src_h) ? y0 + 1 : y0;
-    const float ty = fy - (float)y0;
-
-    for (int x = 0; x < dst_w; ++x) {
-      float fx = ((((float)x + 0.5f) * (float)src_w) / (float)dst_w) - 0.5f;
-      if (fx < 0.0f) {
-        fx = 0.0f;
-      }
-      if (fx > (float)(src_w - 1)) {
-        fx = (float)(src_w - 1);
-      }
-      const int x0 = (int)fx;
-      const int x1 = (x0 + 1 < src_w) ? x0 + 1 : x0;
-      const float tx = fx - (float)x0;
-
-      const unsigned char* p00 = src + ((((ptrdiff_t)y0 * src_w) + x0) * 4);
-      const unsigned char* p10 = src + ((((ptrdiff_t)y0 * src_w) + x1) * 4);
-      const unsigned char* p01 = src + ((((ptrdiff_t)y1 * src_w) + x0) * 4);
-      const unsigned char* p11 = src + ((((ptrdiff_t)y1 * src_w) + x1) * 4);
-
-      const unsigned int a00 = p00[3];
-      const unsigned int a10 = p10[3];
-      const unsigned int a01 = p01[3];
-      const unsigned int a11 = p11[3];
-
-      const unsigned int r = lerp_channel((unsigned int)p00[0] * a00,
-                                          (unsigned int)p10[0] * a10,
-                                          (unsigned int)p01[0] * a01,
-                                          (unsigned int)p11[0] * a11,
-                                          tx,
-                                          ty);
-      const unsigned int g = lerp_channel((unsigned int)p00[1] * a00,
-                                          (unsigned int)p10[1] * a10,
-                                          (unsigned int)p01[1] * a01,
-                                          (unsigned int)p11[1] * a11,
-                                          tx,
-                                          ty);
-      const unsigned int b = lerp_channel((unsigned int)p00[2] * a00,
-                                          (unsigned int)p10[2] * a10,
-                                          (unsigned int)p01[2] * a01,
-                                          (unsigned int)p11[2] * a11,
-                                          tx,
-                                          ty);
-      const unsigned int a = lerp_channel(a00, a10, a01, a11, tx, ty);
-
-      unsigned int out_r = 0;
-      unsigned int out_g = 0;
-      unsigned int out_b = 0;
-      if (a > 0) {
-        out_r = (r + (a / 2)) / a;
-        out_g = (g + (a / 2)) / a;
-        out_b = (b + (a / 2)) / a;
-      }
-      store_bgra(dst, dst_x + x, dst_y + y, out_r, out_g, out_b, a);
-    }
-  }
-}
-
-static void copy_rgba_to_bgra(const unsigned char* src,
-                              int src_w,
-                              int src_h,
-                              image_t* dst,
-                              int dst_x,
-                              int dst_y) {
-  for (int y = 0; y < src_h; ++y) {
-    const unsigned char* src_pixel = src + ((ptrdiff_t)y * src_w * 4);
-    for (int x = 0; x < src_w; ++x) {
-      store_bgra(dst, dst_x + x, dst_y + y, src_pixel[0], src_pixel[1], src_pixel[2], src_pixel[3]);
-      src_pixel += 4;
-    }
-  }
-}
-
-static image_t* resample_to_image(const unsigned char* src,
-                                  int src_w,
-                                  int src_h,
-                                  int target_w,
-                                  int target_h) {
-  image_t* dst = image_create(target_w, target_h, NULL, 0);
-  if (dst == NULL) {
-    return NULL;
-  }
-
-  memset(dst->pixels, 0, (size_t)dst->byte_stride * (size_t)dst->height);
-
-  float scale_x = (float)target_w / (float)src_w;
-  float scale_y = (float)target_h / (float)src_h;
-  const float scale = scale_x < scale_y ? scale_x : scale_y;
-
-  int dst_w = (int)(((float)src_w * scale) + 0.5f);
-  int dst_h = (int)(((float)src_h * scale) + 0.5f);
-  if (dst_w < 1) {
-    dst_w = 1;
-  }
-  if (dst_h < 1) {
-    dst_h = 1;
-  }
-  if (dst_w > target_w) {
-    dst_w = target_w;
-  }
-  if (dst_h > target_h) {
-    dst_h = target_h;
-  }
-
-  const int dst_x = (target_w - dst_w) / 2;
-  const int dst_y = (target_h - dst_h) / 2;
-
-  if (dst_w == src_w && dst_h == src_h) {
-    copy_rgba_to_bgra(src, src_w, src_h, dst, dst_x, dst_y);
-  } else if (dst_w < src_w || dst_h < src_h) {
-    resample_box(src, src_w, src_h, dst, dst_x, dst_y, dst_w, dst_h);
-  } else {
-    resample_bilinear(src, src_w, src_h, dst, dst_x, dst_y, dst_w, dst_h);
-  }
-
-  return dst;
-}
-
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -364,8 +142,20 @@ image_t* image_load_memory(const unsigned char* data,
     return NULL;
   }
 
-  image_t* img = resample_to_image(pixels, width, height, target_width, target_height);
+  // Wrap the loaded pixels in an image_t object.
+  image_t* original_img = image_create(width, height, pixels, width * 4);
+  if (original_img == NULL) {
+    stbi_image_free(pixels);
+    return NULL;
+  }
+
+  // Resample the image.
+  image_t* img = image_resample(original_img, target_width, target_height);
+
+  // Free resources.
+  image_destroy(original_img);
   stbi_image_free(pixels);
+
   return img;
 }
 
