@@ -62,6 +62,29 @@ static void check_pixel_near(const image_t* img,
 }
 
 //-------------------------------------------------------------------------------------------------
+// Test data.
+//-------------------------------------------------------------------------------------------------
+
+static const uint8_t SRC_RGBA_6X2[2][6][4] = {
+    {{255, 0, 0, 255},
+     {0, 255, 0, 128},
+     {0, 0, 255, 128},
+     {10, 20, 30, 1},
+     {255, 255, 255, 0},
+     {128, 64, 32, 200}},
+    {{1, 2, 3, 254},
+     {200, 100, 50, 64},
+     {17, 34, 51, 17},
+     {250, 128, 64, 192},
+     {64, 128, 192, 255},
+     {64, 128, 192, 0}},
+};
+
+static uint8_t premul_channel(uint8_t channel, uint8_t alpha) {
+  return (uint8_t)(((uint32_t)channel * alpha + 127U) / 255U);
+}
+
+//-------------------------------------------------------------------------------------------------
 // Unit tests.
 //-------------------------------------------------------------------------------------------------
 
@@ -82,6 +105,36 @@ TEST_MAIN("image loader") {
     check_pixel(img, 1, 0, 0, 255, 0, 255);
     check_pixel(img, 0, 1, 255, 0, 0, 255);
     check_pixel_near(img, 1, 1, 128, 128, 128, 128, 1);
+
+    image_destroy(img);
+  }
+
+  TEST_CASE("SIMD swizzle and premultiply match scalar reference") {
+    char path[512];
+    data_path(path, sizeof(path), "rgba_6x2.png");
+
+    image_t* img = image_load_file(path, 6, 2);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    CHECK_EQ_INT(img->width, 6);
+    CHECK_EQ_INT(img->height, 2);
+
+    for (int y = 0; y < 2; ++y) {
+      for (int x = 0; x < 6; ++x) {
+        const uint8_t* src = &SRC_RGBA_6X2[y][x][0];
+        const uint8_t alpha = src[3];
+        check_pixel(img,
+                    x,
+                    y,
+                    premul_channel(src[2], alpha),
+                    premul_channel(src[1], alpha),
+                    premul_channel(src[0], alpha),
+                    alpha);
+      }
+    }
 
     image_destroy(img);
   }

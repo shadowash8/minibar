@@ -31,6 +31,12 @@
 
 #include <stb_image.h>
 
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#elif defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
+
 #include <gfx/image_resample.h>
 
 #define LOG_MODULE "image_loader"
@@ -64,22 +70,125 @@ static inline uint8_t mul255_round(uint32_t x, uint32_t a) {
   return (uint8_t)((x * a + 127U) / 255U);
 }
 
-// Convert tightly packed RGBA pixels to premultiplied BGRA in place.
-static void convert_rgba_to_premul_bgra(uint8_t* pixels, int width, int height, int byte_stride) {
+static inline void convert_pixel_rgba_to_premul_bgra(uint8_t* pixel) {
+  const uint8_t r = pixel[0];
+  const uint8_t g = pixel[1];
+  const uint8_t b = pixel[2];
+  const uint8_t a = pixel[3];
+  pixel[0] = mul255_round(b, a);
+  pixel[1] = mul255_round(g, a);
+  pixel[2] = mul255_round(r, a);
+  pixel[3] = a;
+}
+
+#if defined(__SSE2__)
+// Premultiply two BGRA pixels packed as 16-bit lanes. The alpha lane uses 255 as the multiplier so
+// that the original alpha value is preserved.
+static inline __m128i premul_rgba16_sse2(__m128i rgba) {
+  __m128i alpha = _mm_shufflelo_epi16(rgba, _MM_SHUFFLE(3, 3, 3, 3));
+  alpha = _mm_shufflehi_epi16(alpha, _MM_SHUFFLE(3, 3, 3, 3));
+  alpha = _mm_insert_epi16(alpha, 255, 3);
+  alpha = _mm_insert_epi16(alpha, 255, 7);
+
+  const __m128i product = _mm_add_epi16(_mm_mullo_epi16(rgba, alpha), _mm_set1_epi16(127));
+  return _mm_srli_epi16(_mm_mulhi_epu16(product, _mm_set1_epi16((short)0x8081)), 7);
+}
+
+static void convert_rgba_to_premul_bgra_sse2(uint8_t* pixels,
+                                             int width,
+                                             int height,
+                                             int byte_stride) {
+  const __m128i ga_mask = _mm_set1_epi32((int)0xFF00FF00U);
+  const __m128i rb_mask = _mm_set1_epi32(0x00FF00FF);
+  const __m128i zero = _mm_setzero_si128();
+
   for (int y = 0; y < height; ++y) {
-    uint8_t* row = pixels + (ptrdiff_t)y * byte_stride;
-    for (int x = 0; x < width; ++x) {
-      uint8_t* pixel = row + (ptrdiff_t)x * 4;
-      const uint8_t r = pixel[0];
-      const uint8_t g = pixel[1];
-      const uint8_t b = pixel[2];
-      const uint8_t a = pixel[3];
-      pixel[0] = mul255_round(b, a);
-      pixel[1] = mul255_round(g, a);
-      pixel[2] = mul255_round(r, a);
-      pixel[3] = a;
+    uint8_t* pixel = pixels + (ptrdiff_t)y * byte_stride;
+    int x = 0;
+
+    for (; x <= width - 4; x += 4) {
+      const __m128i src = _mm_loadu_si128((const __m128i*)pixel);
+      const __m128i rb = _mm_and_si128(src, rb_mask);
+      const __m128i swapped_rb = _mm_or_si128(_mm_slli_epi32(rb, 16), _mm_srli_epi32(rb, 16));
+      const __m128i bgra = _mm_or_si128(_mm_and_si128(src, ga_mask), swapped_rb);
+
+      const __m128i lo = premul_rgba16_sse2(_mm_unpacklo_epi8(bgra, zero));
+      const __m128i hi = premul_rgba16_sse2(_mm_unpackhi_epi8(bgra, zero));
+
+      _mm_storeu_si128((__m128i*)pixel, _mm_packus_epi16(lo, hi));
+      pixel += 16;
+    }
+
+    for (; x < width; ++x) {
+      convert_pixel_rgba_to_premul_bgra(pixel);
+      pixel += 4;
     }
   }
+}
+#elif defined(__ARM_NEON)
+// Premultiply two BGRA pixels packed as 16-bit lanes. The alpha lane uses 255 as the multiplier so
+// that the original alpha value is preserved.
+static inline uint16x8_t premul_rgba16_neon(uint16x8_t rgba) {
+  uint16x4_t alpha_lo = vdup_lane_u16(vget_low_u16(rgba), 3);
+  uint16x4_t alpha_hi = vdup_lane_u16(vget_high_u16(rgba), 3);
+  alpha_lo = vset_lane_u16(255, alpha_lo, 3);
+  alpha_hi = vset_lane_u16(255, alpha_hi, 3);
+
+  const uint16x8_t alpha = vcombine_u16(alpha_lo, alpha_hi);
+  const uint16x8_t product = vaddq_u16(vmulq_u16(rgba, alpha), vdupq_n_u16(127));
+
+  const uint32x4_t lo = vmulq_n_u32(vmovl_u16(vget_low_u16(product)), 0x8081U);
+  const uint32x4_t hi = vmulq_n_u32(vmovl_u16(vget_high_u16(product)), 0x8081U);
+  return vcombine_u16(vmovn_u32(vshrq_n_u32(lo, 23)), vmovn_u32(vshrq_n_u32(hi, 23)));
+}
+
+static void convert_rgba_to_premul_bgra_neon(uint8_t* pixels,
+                                             int width,
+                                             int height,
+                                             int byte_stride) {
+  const uint32x4_t ga_mask = vdupq_n_u32(0xFF00FF00U);
+  const uint32x4_t rb_mask = vdupq_n_u32(0x00FF00FFU);
+
+  for (int y = 0; y < height; ++y) {
+    uint8_t* pixel = pixels + (ptrdiff_t)y * byte_stride;
+    int x = 0;
+
+    for (; x <= width - 4; x += 4) {
+      const uint32x4_t src = vreinterpretq_u32_u8(vld1q_u8(pixel));
+      const uint32x4_t rb = vandq_u32(src, rb_mask);
+      const uint32x4_t swapped_rb = vorrq_u32(vshlq_n_u32(rb, 16), vshrq_n_u32(rb, 16));
+      const uint8x16_t bgra = vreinterpretq_u8_u32(vorrq_u32(vandq_u32(src, ga_mask), swapped_rb));
+
+      const uint16x8_t lo = premul_rgba16_neon(vmovl_u8(vget_low_u8(bgra)));
+      const uint16x8_t hi = premul_rgba16_neon(vmovl_u8(vget_high_u8(bgra)));
+
+      vst1q_u8(pixel, vcombine_u8(vmovn_u16(lo), vmovn_u16(hi)));
+      pixel += 16;
+    }
+
+    for (; x < width; ++x) {
+      convert_pixel_rgba_to_premul_bgra(pixel);
+      pixel += 4;
+    }
+  }
+}
+#endif
+
+// Convert tightly packed RGBA pixels to premultiplied BGRA in place.
+static void convert_rgba_to_premul_bgra(uint8_t* pixels, int width, int height, int byte_stride) {
+#if defined(__SSE2__)
+  convert_rgba_to_premul_bgra_sse2(pixels, width, height, byte_stride);
+#elif defined(__ARM_NEON)
+  convert_rgba_to_premul_bgra_neon(pixels, width, height, byte_stride);
+#else
+  for (int y = 0; y < height; ++y) {
+    uint8_t* pixel = pixels + (ptrdiff_t)y * byte_stride;
+    for (int x = 0; x < width; ++x) {
+      convert_pixel_rgba_to_premul_bgra(pixel);
+      pixel += 4;
+    }
+  }
+#endif
 }
 
 // Read a regular file into memory. The caller owns the returned buffer.
