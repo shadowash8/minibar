@@ -82,6 +82,13 @@ test_image_loader = executable(
 )
 test('test image loader', test_image_loader, env: test_env)
 
+test_image_resample = executable(
+  'test_image_resample',
+  'test_image_resample.c',
+  dependencies: [minitest_dep, minibar_gfx_dep],
+)
+test('test image resample', test_image_resample)
+
 test_icon_theme = executable(
   'test_icon_theme',
   'test_icon_theme.c',

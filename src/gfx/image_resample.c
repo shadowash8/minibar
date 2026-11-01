@@ -21,182 +21,188 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+
+typedef struct level_s {
+  const uint8_t* pixels;
+  int width;
+  int height;
+  int byte_stride;
+} level_t;
+
+typedef struct axis_s {
+  int pos;
+  int step;
+  int max;
+} axis_t;
 
 //-------------------------------------------------------------------------------------------------
 // Private.
 //-------------------------------------------------------------------------------------------------
 
-static void store_bgra(image_t* img, int x, int y, uint32_t r, uint32_t g, uint32_t b, uint32_t a) {
-  uint8_t* pixel = img->pixels + ((ptrdiff_t)y * img->byte_stride) + ((ptrdiff_t)x * 4);
-  pixel[0] = (uint8_t)b;
-  pixel[1] = (uint8_t)g;
-  pixel[2] = (uint8_t)r;
-  pixel[3] = (uint8_t)a;
+static inline int half_ceil(int value) {
+  return value / 2 + (value & 1);
 }
 
-// Resample an RGBA source image into a destination rectangle using area averaging. This is used
-// when the source is downscaled in at least one dimension.
-static void resample_box(const uint8_t* src,
+static inline void axis_init(axis_t* axis, int src_size, int dst_size) {
+  axis->step = (int)(((int64_t)src_size << 8) / dst_size);
+  axis->pos = (axis->step - 256) >> 1;
+  axis->max = (src_size - 1) << 8;
+}
+
+static inline void axis_sample(axis_t* axis, int src_size, int* idx0, int* idx1, uint32_t* frac) {
+  int pos = axis->pos;
+  if (pos < 0) {
+    pos = 0;
+  } else if (pos > axis->max) {
+    pos = axis->max;
+  }
+
+  const int i0 = pos >> 8;
+  *idx0 = i0;
+  *idx1 = (i0 + 1 < src_size) ? i0 + 1 : i0;
+  *frac = (uint32_t)(pos & 255);
+  axis->pos += axis->step;
+}
+
+static inline void bilerp_premul(const level_t* src,
+                                 int x0,
+                                 int x1,
+                                 int y0,
+                                 int y1,
+                                 uint32_t fx,
+                                 uint32_t fy,
+                                 uint32_t out[4]) {
+  const uint8_t* p00 = src->pixels + (ptrdiff_t)y0 * src->byte_stride + (ptrdiff_t)x0 * 4;
+  const uint8_t* p10 = src->pixels + (ptrdiff_t)y0 * src->byte_stride + (ptrdiff_t)x1 * 4;
+  const uint8_t* p01 = src->pixels + (ptrdiff_t)y1 * src->byte_stride + (ptrdiff_t)x0 * 4;
+  const uint8_t* p11 = src->pixels + (ptrdiff_t)y1 * src->byte_stride + (ptrdiff_t)x1 * 4;
+
+  const uint32_t wx0 = 256U - fx;
+  const uint32_t wx1 = fx;
+  const uint32_t wy0 = 256U - fy;
+  const uint32_t wy1 = fy;
+
+  for (int c = 0; c < 4; ++c) {
+    const uint32_t top = ((uint32_t)p00[c] * wx0 + (uint32_t)p10[c] * wx1 + 128U) >> 8;
+    const uint32_t bottom = ((uint32_t)p01[c] * wx0 + (uint32_t)p11[c] * wx1 + 128U) >> 8;
+    out[c] = (top * wy0 + bottom * wy1 + 128U) >> 8;
+  }
+}
+
+static void halve_pixels(const uint8_t* src_pixels,
                          int src_w,
                          int src_h,
-                         image_t* dst,
-                         int dst_x,
-                         int dst_y,
+                         int src_stride,
+                         uint8_t* dst_pixels,
                          int dst_w,
-                         int dst_h) {
+                         int dst_h,
+                         int dst_stride) {
   for (int y = 0; y < dst_h; ++y) {
-    const int sy0 = y * src_h / dst_h;
-    int sy1 = (y + 1) * src_h / dst_h;
-    if (sy1 <= sy0) {
-      sy1 = sy0 + 1;
-    }
+    const int sy0 = y * 2;
+    const int sy1 = (sy0 + 1 < src_h) ? sy0 + 1 : sy0;
+    const uint8_t* row0 = src_pixels + (ptrdiff_t)sy0 * src_stride;
+    const uint8_t* row1 = src_pixels + (ptrdiff_t)sy1 * src_stride;
+    uint8_t* dst_row = dst_pixels + (ptrdiff_t)y * dst_stride;
 
     for (int x = 0; x < dst_w; ++x) {
-      const int sx0 = x * src_w / dst_w;
-      int sx1 = (x + 1) * src_w / dst_w;
-      if (sx1 <= sx0) {
-        sx1 = sx0 + 1;
-      }
+      const int sx0 = x * 2;
+      const int sx1 = (sx0 + 1 < src_w) ? sx0 + 1 : sx0;
+      const uint8_t* p00 = row0 + (ptrdiff_t)sx0 * 4;
+      const uint8_t* p10 = row0 + (ptrdiff_t)sx1 * 4;
+      const uint8_t* p01 = row1 + (ptrdiff_t)sx0 * 4;
+      const uint8_t* p11 = row1 + (ptrdiff_t)sx1 * 4;
 
-      uint64_t sum_r = 0;
-      uint64_t sum_g = 0;
-      uint64_t sum_b = 0;
-      uint64_t sum_a = 0;
-      uint64_t count = 0;
-
-      for (int sy = sy0; sy < sy1; ++sy) {
-        const uint8_t* row = src + ((ptrdiff_t)sy * src_w * 4);
-        for (int sx = sx0; sx < sx1; ++sx) {
-          const uint8_t* pixel = row + ((ptrdiff_t)sx * 4);
-          const uint64_t a = (uint64_t)pixel[3];
-          sum_r += a * (uint64_t)pixel[0];
-          sum_g += a * (uint64_t)pixel[1];
-          sum_b += a * (uint64_t)pixel[2];
-          sum_a += a;
-          ++count;
-        }
+      for (int c = 0; c < 4; ++c) {
+        const uint32_t sum =
+            (uint32_t)p00[c] + (uint32_t)p10[c] + (uint32_t)p01[c] + (uint32_t)p11[c];
+        dst_row[c] = (uint8_t)((sum + 2U) >> 2);
       }
-
-      uint32_t r = 0;
-      uint32_t g = 0;
-      uint32_t b = 0;
-      uint32_t a = 0;
-      if (count > 0) {
-        a = (uint32_t)((sum_a + (count / 2)) / count);
-      }
-      if (sum_a > 0) {
-        r = (uint32_t)((sum_r + (sum_a / 2)) / sum_a);
-        g = (uint32_t)((sum_g + (sum_a / 2)) / sum_a);
-        b = (uint32_t)((sum_b + (sum_a / 2)) / sum_a);
-      }
-      store_bgra(dst, dst_x + x, dst_y + y, r, g, b, a);
+      dst_row += 4;
     }
   }
 }
 
-static uint32_t lerp_channel(uint32_t c00,
-                             uint32_t c10,
-                             uint32_t c01,
-                             uint32_t c11,
-                             float tx,
-                             float ty) {
-  const float top = (float)c00 + (((float)c10 - (float)c00) * tx);
-  const float bottom = (float)c01 + (((float)c11 - (float)c01) * tx);
-  return (uint32_t)(top + ((bottom - top) * ty) + 0.5f);
-}
-
-// Resample an RGBA source image into a destination rectangle using bilinear interpolation. This is
-// used when the source is upscaled in both dimensions. Sources are interpolated in premultiplied
-// form to avoid dark fringes around transparent pixels.
-static void resample_bilinear(const uint8_t* src,
-                              int src_w,
-                              int src_h,
-                              image_t* dst,
+static void resample_bilinear(const level_t* src,
+                              image_t* target,
                               int dst_x,
                               int dst_y,
                               int dst_w,
                               int dst_h) {
-  for (int y = 0; y < dst_h; ++y) {
-    float fy = ((((float)y + 0.5f) * (float)src_h) / (float)dst_h) - 0.5f;
-    if (fy < 0.0f) {
-      fy = 0.0f;
-    }
-    if (fy > (float)(src_h - 1)) {
-      fy = (float)(src_h - 1);
-    }
-    const int y0 = (int)fy;
-    const int y1 = (y0 + 1 < src_h) ? y0 + 1 : y0;
-    const float ty = fy - (float)y0;
+  axis_t x_axis;
+  axis_t y_axis;
+  axis_init(&x_axis, src->width, dst_w);
+  axis_init(&y_axis, src->height, dst_h);
 
-    for (int x = 0; x < dst_w; ++x) {
-      float fx = ((((float)x + 0.5f) * (float)src_w) / (float)dst_w) - 0.5f;
-      if (fx < 0.0f) {
-        fx = 0.0f;
+  for (int oy = 0; oy < dst_h; ++oy) {
+    int y0;
+    int y1;
+    uint32_t fy;
+    axis_sample(&y_axis, src->height, &y0, &y1, &fy);
+
+    axis_t row_x_axis = x_axis;
+    uint8_t* dst_row =
+        target->pixels + (ptrdiff_t)(dst_y + oy) * target->byte_stride + (ptrdiff_t)dst_x * 4;
+
+    for (int ox = 0; ox < dst_w; ++ox) {
+      int x0;
+      int x1;
+      uint32_t fx;
+      axis_sample(&row_x_axis, src->width, &x0, &x1, &fx);
+
+      uint32_t out[4];
+      bilerp_premul(src, x0, x1, y0, y1, fx, fy, out);
+
+      for (int c = 0; c < 4; ++c) {
+        dst_row[c] = (uint8_t)out[c];
       }
-      if (fx > (float)(src_w - 1)) {
-        fx = (float)(src_w - 1);
-      }
-      const int x0 = (int)fx;
-      const int x1 = (x0 + 1 < src_w) ? x0 + 1 : x0;
-      const float tx = fx - (float)x0;
-
-      const uint8_t* p00 = src + ((((ptrdiff_t)y0 * src_w) + x0) * 4);
-      const uint8_t* p10 = src + ((((ptrdiff_t)y0 * src_w) + x1) * 4);
-      const uint8_t* p01 = src + ((((ptrdiff_t)y1 * src_w) + x0) * 4);
-      const uint8_t* p11 = src + ((((ptrdiff_t)y1 * src_w) + x1) * 4);
-
-      const uint32_t a00 = p00[3];
-      const uint32_t a10 = p10[3];
-      const uint32_t a01 = p01[3];
-      const uint32_t a11 = p11[3];
-
-      const uint32_t r = lerp_channel((uint32_t)p00[0] * a00,
-                                      (uint32_t)p10[0] * a10,
-                                      (uint32_t)p01[0] * a01,
-                                      (uint32_t)p11[0] * a11,
-                                      tx,
-                                      ty);
-      const uint32_t g = lerp_channel((uint32_t)p00[1] * a00,
-                                      (uint32_t)p10[1] * a10,
-                                      (uint32_t)p01[1] * a01,
-                                      (uint32_t)p11[1] * a11,
-                                      tx,
-                                      ty);
-      const uint32_t b = lerp_channel((uint32_t)p00[2] * a00,
-                                      (uint32_t)p10[2] * a10,
-                                      (uint32_t)p01[2] * a01,
-                                      (uint32_t)p11[2] * a11,
-                                      tx,
-                                      ty);
-      const uint32_t a = lerp_channel(a00, a10, a01, a11, tx, ty);
-
-      uint32_t out_r = 0;
-      uint32_t out_g = 0;
-      uint32_t out_b = 0;
-      if (a > 0) {
-        out_r = (r + (a / 2)) / a;
-        out_g = (g + (a / 2)) / a;
-        out_b = (b + (a / 2)) / a;
-      }
-      store_bgra(dst, dst_x + x, dst_y + y, out_r, out_g, out_b, a);
+      dst_row += 4;
     }
   }
 }
 
-static void copy_rgba_to_bgra(const uint8_t* src,
-                              int src_w,
-                              int src_h,
-                              image_t* dst,
-                              int dst_x,
-                              int dst_y) {
-  for (int y = 0; y < src_h; ++y) {
-    const uint8_t* src_pixel = src + ((ptrdiff_t)y * src_w * 4);
-    for (int x = 0; x < src_w; ++x) {
-      store_bgra(dst, dst_x + x, dst_y + y, src_pixel[0], src_pixel[1], src_pixel[2], src_pixel[3]);
-      src_pixel += 4;
-    }
+static void blit_level(const level_t* src, image_t* target, int dst_x, int dst_y) {
+  for (int y = 0; y < src->height; ++y) {
+    const uint8_t* src_row = src->pixels + (ptrdiff_t)y * src->byte_stride;
+    uint8_t* dst_row =
+        target->pixels + (ptrdiff_t)(dst_y + y) * target->byte_stride + (ptrdiff_t)dst_x * 4;
+    memcpy(dst_row, src_row, (size_t)src->width * 4);
   }
+}
+
+static void compute_dest_rect(int src_w,
+                              int src_h,
+                              int target_w,
+                              int target_h,
+                              int* dst_w,
+                              int* dst_h,
+                              int* dst_x,
+                              int* dst_y) {
+  const int64_t lhs = (int64_t)target_w * src_h;
+  const int64_t rhs = (int64_t)target_h * src_w;
+
+  if (lhs <= rhs) {
+    *dst_w = target_w;
+    *dst_h = (int)(((int64_t)src_h * target_w + src_w / 2) / src_w);
+  } else {
+    *dst_h = target_h;
+    *dst_w = (int)(((int64_t)src_w * target_h + src_h / 2) / src_h);
+  }
+
+  if (*dst_w < 1) {
+    *dst_w = 1;
+  } else if (*dst_w > target_w) {
+    *dst_w = target_w;
+  }
+  if (*dst_h < 1) {
+    *dst_h = 1;
+  } else if (*dst_h > target_h) {
+    *dst_h = target_h;
+  }
+
+  *dst_x = (target_w - *dst_w) / 2;
+  *dst_y = (target_h - *dst_h) / 2;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -204,7 +210,8 @@ static void copy_rgba_to_bgra(const uint8_t* src,
 //-------------------------------------------------------------------------------------------------
 
 image_t* image_resample(const image_t* self, int target_width, int target_height) {
-  if (self == NULL || target_width <= 0 || target_height <= 0) {
+  if (self == NULL || self->pixels == NULL || self->width <= 0 || self->height <= 0 ||
+      target_width <= 0 || target_height <= 0) {
     return NULL;
   }
 
@@ -213,37 +220,87 @@ image_t* image_resample(const image_t* self, int target_width, int target_height
     return NULL;
   }
 
-  memset(target->pixels, 0, (size_t)target->byte_stride * (size_t)target->height);
+  int dst_w;
+  int dst_h;
+  int dst_x;
+  int dst_y;
+  compute_dest_rect(
+      self->width, self->height, target->width, target->height, &dst_w, &dst_h, &dst_x, &dst_y);
 
-  float scale_x = (float)target->height / (float)self->width;
-  float scale_y = (float)target->height / (float)self->height;
-  const float scale = scale_x < scale_y ? scale_x : scale_y;
-
-  int dst_w = (int)(((float)self->width * scale) + 0.5f);
-  int dst_h = (int)(((float)self->height * scale) + 0.5f);
-  if (dst_w < 1) {
-    dst_w = 1;
-  }
-  if (dst_h < 1) {
-    dst_h = 1;
-  }
-  if (dst_w > target->width) {
-    dst_w = target->width;
-  }
-  if (dst_h > target->height) {
-    dst_h = target->height;
+  if (dst_w != target->width || dst_h != target->height) {
+    // If the target needs zero-padding, fill the entire image with zeros.
+    // TODO(m): This could be optimized to only zero out the rows/columns that need to be zero.
+    memset(target->pixels, 0, (size_t)target->byte_stride * (size_t)target->height);
   }
 
-  const int dst_x = (target->width - dst_w) / 2;
-  const int dst_y = (target->height - dst_h) / 2;
+  int mip_w = self->width;
+  int mip_h = self->height;
+  int num_halvings = 0;
+  while (mip_w > dst_w || mip_h > dst_h) {
+    const int next_w = half_ceil(mip_w);
+    const int next_h = half_ceil(mip_h);
+    if (next_w < dst_w || next_h < dst_h) {
+      break;
+    }
+    mip_w = next_w;
+    mip_h = next_h;
+    ++num_halvings;
+  }
 
-  if (dst_w == self->width && dst_h == self->height) {
-    copy_rgba_to_bgra(self->pixels, self->width, self->height, target, dst_x, dst_y);
-  } else if (dst_w < self->width || dst_h < self->height) {
-    resample_box(self->pixels, self->width, self->height, target, dst_x, dst_y, dst_w, dst_h);
+  const uint8_t* mip_pixels = self->pixels;
+  int mip_stride = self->byte_stride;
+  uint8_t* scratch = NULL;
+
+  if (num_halvings > 0) {
+    const int first_w = half_ceil(self->width);
+    const int first_h = half_ceil(self->height);
+    const int first_stride = first_w * 4;
+    const size_t scratch_size = (size_t)first_h * (size_t)first_stride;
+
+    scratch = malloc(scratch_size);
+    if (scratch != NULL) {
+      halve_pixels(self->pixels,
+                   self->width,
+                   self->height,
+                   self->byte_stride,
+                   scratch,
+                   first_w,
+                   first_h,
+                   first_stride);
+
+      int cur_w = first_w;
+      int cur_h = first_h;
+      for (int i = 1; i < num_halvings; ++i) {
+        const int next_w = half_ceil(cur_w);
+        const int next_h = half_ceil(cur_h);
+        halve_pixels(scratch, cur_w, cur_h, cur_w * 4, scratch, next_w, next_h, next_w * 4);
+        cur_w = next_w;
+        cur_h = next_h;
+      }
+
+      mip_pixels = scratch;
+      mip_stride = cur_w * 4;
+      mip_w = cur_w;
+      mip_h = cur_h;
+    } else {
+      mip_w = self->width;
+      mip_h = self->height;
+    }
+  }
+
+  const level_t mip = {
+      .pixels = mip_pixels,
+      .width = mip_w,
+      .height = mip_h,
+      .byte_stride = mip_stride,
+  };
+
+  if (mip_w == dst_w && mip_h == dst_h) {
+    blit_level(&mip, target, dst_x, dst_y);
   } else {
-    resample_bilinear(self->pixels, self->width, self->height, target, dst_x, dst_y, dst_w, dst_h);
+    resample_bilinear(&mip, target, dst_x, dst_y, dst_w, dst_h);
   }
 
+  free(scratch);
   return target;
 }

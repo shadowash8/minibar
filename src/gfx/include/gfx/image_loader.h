@@ -26,9 +26,9 @@
 
 /// @brief Load a PNG file and scale it to fit a target box.
 ///
-/// The file is decoded with stb_image (PNG only), converted to B8G8R8A8, and scaled once to fit
-/// inside @p target_width by @p target_height while preserving the aspect ratio. The result is
-/// centered in the target box and padded with transparent pixels.
+/// The file is decoded with stb_image (PNG only), converted to premultiplied B8G8R8A8, and scaled
+/// once to fit inside @p target_width by @p target_height while preserving the aspect ratio. The
+/// result is centered in the target box and padded with transparent pixels.
 ///
 /// Images larger than the loader's safety limits are rejected before decoding.
 ///

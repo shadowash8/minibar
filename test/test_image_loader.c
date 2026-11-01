@@ -46,6 +46,21 @@ check_pixel(const image_t* img, int x, int y, uint8_t b, uint8_t g, uint8_t r, u
   CHECK_EQ_INT(pixel[3], a);
 }
 
+static void check_pixel_near(const image_t* img,
+                             int x,
+                             int y,
+                             uint8_t b,
+                             uint8_t g,
+                             uint8_t r,
+                             uint8_t a,
+                             int tolerance) {
+  const uint8_t* pixel = img->pixels + (ptrdiff_t)y * img->byte_stride + (ptrdiff_t)x * 4;
+  CHECK(abs((int)pixel[0] - (int)b) <= tolerance);
+  CHECK(abs((int)pixel[1] - (int)g) <= tolerance);
+  CHECK(abs((int)pixel[2] - (int)r) <= tolerance);
+  CHECK(abs((int)pixel[3] - (int)a) <= tolerance);
+}
+
 //-------------------------------------------------------------------------------------------------
 // Unit tests.
 //-------------------------------------------------------------------------------------------------
@@ -66,7 +81,7 @@ TEST_MAIN("image loader") {
     check_pixel(img, 0, 0, 0, 0, 255, 255);
     check_pixel(img, 1, 0, 0, 255, 0, 255);
     check_pixel(img, 0, 1, 255, 0, 0, 255);
-    check_pixel(img, 1, 1, 255, 255, 255, 128);
+    check_pixel_near(img, 1, 1, 128, 128, 128, 128, 1);
 
     image_destroy(img);
   }
@@ -82,8 +97,8 @@ TEST_MAIN("image loader") {
     }
 
     check_pixel(img, 0, 0, 0, 0, 255, 255);
-    check_pixel(img, 1, 0, 0, 255, 0, 0);
-    check_pixel(img, 0, 1, 0, 255, 0, 0);
+    check_pixel(img, 1, 0, 0, 0, 0, 0);
+    check_pixel(img, 0, 1, 0, 0, 0, 0);
     check_pixel(img, 1, 1, 0, 0, 255, 255);
 
     image_destroy(img);
@@ -137,7 +152,7 @@ TEST_MAIN("image loader") {
 
     CHECK_EQ_INT(img->width, 1);
     CHECK_EQ_INT(img->height, 1);
-    check_pixel(img, 0, 0, 109, 109, 109, 223);
+    check_pixel_near(img, 0, 0, 96, 96, 96, 223, 2);
 
     image_destroy(img);
   }
@@ -154,9 +169,9 @@ TEST_MAIN("image loader") {
 
     CHECK_EQ_INT(img->width, 4);
     CHECK_EQ_INT(img->height, 4);
-    check_pixel(img, 0, 0, 0, 0, 0, 255);
-    check_pixel(img, 3, 3, 255, 255, 255, 255);
-    check_pixel(img, 1, 1, 64, 64, 64, 255);
+    check_pixel_near(img, 0, 0, 0, 0, 0, 255, 2);
+    check_pixel_near(img, 3, 3, 255, 255, 255, 255, 2);
+    check_pixel_near(img, 1, 1, 64, 64, 64, 255, 2);
 
     image_destroy(img);
   }

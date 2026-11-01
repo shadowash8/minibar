@@ -97,11 +97,11 @@ TEST_MAIN("gfx image drawing") {
     }
 
     set_pixel(dst, 0, 0, 10, 20, 30, 255);
-    set_pixel(src, 0, 0, 200, 100, 50, 128);
+    set_pixel(src, 0, 0, 100, 50, 25, 128);
 
     gfx_draw_image(dst, 0, 0, src);
 
-    // (src * 128 + dst * 127) / 255, rounded.
+    // Premultiplied source over an opaque destination.
     check_pixel(dst, 0, 0, 105, 60, 40, 255);
 
     image_destroy(dst);

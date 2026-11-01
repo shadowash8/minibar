@@ -22,6 +22,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,6 +57,29 @@ static bool is_png(const unsigned char* data, size_t size) {
     return false;
   }
   return true;
+}
+
+// Rounded multiplication followed by division by 255.
+static inline uint8_t mul255_round(uint32_t x, uint32_t a) {
+  return (uint8_t)((x * a + 127U) / 255U);
+}
+
+// Convert tightly packed RGBA pixels to premultiplied BGRA in place.
+static void convert_rgba_to_premul_bgra(uint8_t* pixels, int width, int height, int byte_stride) {
+  for (int y = 0; y < height; ++y) {
+    uint8_t* row = pixels + (ptrdiff_t)y * byte_stride;
+    for (int x = 0; x < width; ++x) {
+      uint8_t* pixel = row + (ptrdiff_t)x * 4;
+      const uint8_t r = pixel[0];
+      const uint8_t g = pixel[1];
+      const uint8_t b = pixel[2];
+      const uint8_t a = pixel[3];
+      pixel[0] = mul255_round(b, a);
+      pixel[1] = mul255_round(g, a);
+      pixel[2] = mul255_round(r, a);
+      pixel[3] = a;
+    }
+  }
 }
 
 // Read a regular file into memory. The caller owns the returned buffer.
@@ -115,9 +139,8 @@ image_t* image_load_memory(const unsigned char* data,
                            size_t size,
                            int target_width,
                            int target_height) {
-  if (data == NULL || size == 0 || size > MAX_FILE_BYTES || target_width < 1 ||
-      target_height < 1 || target_width > MAX_TARGET_DIMENSION ||
-      target_height > MAX_TARGET_DIMENSION) {
+  if (data == NULL || size == 0 || size > MAX_FILE_BYTES || target_width < 1 || target_height < 1 ||
+      target_width > MAX_TARGET_DIMENSION || target_height > MAX_TARGET_DIMENSION) {
     return NULL;
   }
 
@@ -141,6 +164,9 @@ image_t* image_load_memory(const unsigned char* data,
   if (pixels == NULL) {
     return NULL;
   }
+
+  // Convert from stb_image's RGBA to premultiplied BGRA.
+  convert_rgba_to_premul_bgra(pixels, width, height, width * 4);
 
   // Wrap the loaded pixels in an image_t object.
   image_t* original_img = image_create(width, height, pixels, width * 4);

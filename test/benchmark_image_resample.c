@@ -59,6 +59,34 @@ BENCH_MAIN("image resample") {
     image_destroy(src_img);
   }
 
+  BENCH_CASE("Downscale 2x") {
+    image_t* src_img = create_test_image(64, 64);
+    const int dst_w = 32;
+    const int dst_h = 32;
+
+    BENCH_LOOP_BEGIN(10000);
+    image_t* dst_img = image_resample(src_img, dst_w, dst_h);
+    image_destroy(dst_img);
+    BENCH_LOOP_END();
+
+    // (cleanup)
+    image_destroy(src_img);
+  }
+
+  BENCH_CASE("Downscale 4x") {
+    image_t* src_img = create_test_image(64, 64);
+    const int dst_w = 16;
+    const int dst_h = 16;
+
+    BENCH_LOOP_BEGIN(10000);
+    image_t* dst_img = image_resample(src_img, dst_w, dst_h);
+    image_destroy(dst_img);
+    BENCH_LOOP_END();
+
+    // (cleanup)
+    image_destroy(src_img);
+  }
+
   BENCH_CASE("Upscale") {
     image_t* src_img = create_test_image(24, 24);
     const int dst_w = 41;

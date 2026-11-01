@@ -190,10 +190,8 @@ void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t c
   }
 }
 
-// Blend one channel: (src * alpha + dst * (255 - alpha)) / 255, rounded.
-static inline uint8_t blend_channel(uint8_t src, uint8_t dst, uint32_t alpha) {
-  const uint32_t t = (uint32_t)src * alpha + (uint32_t)dst * (255U - alpha);
-  return (uint8_t)((t + 1U + (t >> 8)) >> 8);
+static inline uint8_t mul255_round(uint32_t x, uint32_t a) {
+  return (uint8_t)((x * a + 127U) / 255U);
 }
 
 void gfx_draw_image(image_t* img, int x, int y, const image_t* src) {
@@ -229,12 +227,15 @@ void gfx_draw_image(image_t* img, int x, int y, const image_t* src) {
         dst_pixel[2] = src_pixel[2];
         dst_pixel[3] = 255U;
       } else if (alpha != 0U) {
-        dst_pixel[0] = blend_channel(src_pixel[0], dst_pixel[0], alpha);
-        dst_pixel[1] = blend_channel(src_pixel[1], dst_pixel[1], alpha);
-        dst_pixel[2] = blend_channel(src_pixel[2], dst_pixel[2], alpha);
-        const uint32_t dst_alpha = dst_pixel[3];
-        const uint32_t out_alpha = alpha + (dst_alpha * (255U - alpha) + 127U) / 255U;
-        dst_pixel[3] = (uint8_t)(out_alpha > 255U ? 255U : out_alpha);
+        const uint32_t inv_alpha = 255U - alpha;
+        const uint32_t b = (uint32_t)src_pixel[0] + mul255_round(dst_pixel[0], inv_alpha);
+        const uint32_t g = (uint32_t)src_pixel[1] + mul255_round(dst_pixel[1], inv_alpha);
+        const uint32_t r = (uint32_t)src_pixel[2] + mul255_round(dst_pixel[2], inv_alpha);
+        const uint32_t a = alpha + mul255_round(dst_pixel[3], inv_alpha);
+        dst_pixel[0] = (uint8_t)(b > 255U ? 255U : b);
+        dst_pixel[1] = (uint8_t)(g > 255U ? 255U : g);
+        dst_pixel[2] = (uint8_t)(r > 255U ? 255U : r);
+        dst_pixel[3] = (uint8_t)(a > 255U ? 255U : a);
       }
       src_pixel += 4;
       dst_pixel += 4;
