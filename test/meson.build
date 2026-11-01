@@ -5,6 +5,13 @@
 test_env = environment()
 test_env.set('TEST_DATA_DIR', join_paths(meson.current_source_dir(), 'data'))
 
+benchmark_image_resample = executable(
+  'benchmark_image_resample',
+  'benchmark_image_resample.c',
+  dependencies: [minitest_dep, minibar_gfx_dep],
+)
+test('benchmark image resample', benchmark_image_resample)
+
 benchmark_text_renderer = executable(
   'benchmark_text_renderer',
   'benchmark_text_renderer.c',
