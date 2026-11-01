@@ -297,12 +297,84 @@ static void halve_pixels(const uint8_t* src_pixels,
 #endif
 }
 
-static void resample_bilinear(const level_t* src,
-                              image_t* target,
-                              int dst_x,
-                              int dst_y,
-                              int dst_w,
-                              int dst_h) {
+static void resample_row_horizontal(const level_t* src,
+                                    int y,
+                                    const axis_t* x_axis,
+                                    int dst_w,
+                                    uint8_t* dst_row) {
+  const uint8_t* src_row = src->pixels + (ptrdiff_t)y * src->byte_stride;
+  axis_t row_axis = *x_axis;
+
+  for (int ox = 0; ox < dst_w; ++ox) {
+    int x0;
+    int x1;
+    uint32_t fx;
+    axis_sample(&row_axis, src->width, &x0, &x1, &fx);
+
+    const uint8_t* p0 = src_row + (ptrdiff_t)x0 * 4;
+    const uint8_t* p1 = src_row + (ptrdiff_t)x1 * 4;
+    const uint32_t wx0 = 256U - fx;
+    const uint32_t wx1 = fx;
+
+    for (int c = 0; c < 4; ++c) {
+      dst_row[c] = (uint8_t)(((uint32_t)p0[c] * wx0 + (uint32_t)p1[c] * wx1 + 128U) >> 8);
+    }
+    dst_row += 4;
+  }
+}
+
+static void blend_rows(const uint8_t* row0,
+                       const uint8_t* row1,
+                       uint32_t fy,
+                       int dst_w,
+                       uint8_t* dst_row) {
+  const uint32_t wy0 = 256U - fy;
+  const uint32_t wy1 = fy;
+
+  for (int x = 0; x < dst_w; ++x) {
+    for (int c = 0; c < 4; ++c) {
+      dst_row[c] = (uint8_t)(((uint32_t)row0[c] * wy0 + (uint32_t)row1[c] * wy1 + 128U) >> 8);
+    }
+    row0 += 4;
+    row1 += 4;
+    dst_row += 4;
+  }
+}
+
+typedef struct hrow_cache_s {
+  int y[2];
+  uint8_t* rows[2];
+  int next;
+} hrow_cache_t;
+
+static int hrow_cache_find(const hrow_cache_t* cache, int y) {
+  if (cache->y[0] == y) {
+    return 0;
+  }
+  if (cache->y[1] == y) {
+    return 1;
+  }
+  return -1;
+}
+
+static int hrow_cache_store(hrow_cache_t* cache, int y, int protected_slot) {
+  int slot = cache->next;
+  if (slot == protected_slot) {
+    slot ^= 1;
+  }
+  cache->y[slot] = y;
+  cache->next = slot ^ 1;
+  return slot;
+}
+
+// This fallback routine should never be used (only for OOM situations). Consider removing it or
+// replacing it with a much cruder and simpler nearest neighbor sampler.
+static void resample_bilinear_fallback(const level_t* src,
+                                       image_t* target,
+                                       int dst_x,
+                                       int dst_y,
+                                       int dst_w,
+                                       int dst_h) {
   axis_t x_axis;
   axis_t y_axis;
   axis_init(&x_axis, src->width, dst_w);
@@ -333,6 +405,60 @@ static void resample_bilinear(const level_t* src,
       dst_row += 4;
     }
   }
+}
+
+static void resample_bilinear(const level_t* src,
+                              image_t* target,
+                              int dst_x,
+                              int dst_y,
+                              int dst_w,
+                              int dst_h) {
+  const size_t row_bytes = (size_t)dst_w * 4;
+  uint8_t* cache_mem = malloc(row_bytes * 2);
+  if (cache_mem == NULL) {
+    resample_bilinear_fallback(src, target, dst_x, dst_y, dst_w, dst_h);
+    return;
+  }
+
+  axis_t x_axis;
+  axis_t y_axis;
+  axis_init(&x_axis, src->width, dst_w);
+  axis_init(&y_axis, src->height, dst_h);
+
+  hrow_cache_t cache = {
+      .y = {-1, -1},
+      .rows = {cache_mem, cache_mem + row_bytes},
+      .next = 0,
+  };
+
+  for (int oy = 0; oy < dst_h; ++oy) {
+    int y0;
+    int y1;
+    uint32_t fy;
+    axis_sample(&y_axis, src->height, &y0, &y1, &fy);
+
+    int slot0 = hrow_cache_find(&cache, y0);
+    if (slot0 < 0) {
+      const int y1_slot = (y1 != y0) ? hrow_cache_find(&cache, y1) : -1;
+      slot0 = hrow_cache_store(&cache, y0, y1_slot);
+      resample_row_horizontal(src, y0, &x_axis, dst_w, cache.rows[slot0]);
+    }
+
+    int slot1 = slot0;
+    if (y1 != y0) {
+      slot1 = hrow_cache_find(&cache, y1);
+      if (slot1 < 0) {
+        slot1 = hrow_cache_store(&cache, y1, slot0);
+        resample_row_horizontal(src, y1, &x_axis, dst_w, cache.rows[slot1]);
+      }
+    }
+
+    uint8_t* dst_row =
+        target->pixels + (ptrdiff_t)(dst_y + oy) * target->byte_stride + (ptrdiff_t)dst_x * 4;
+    blend_rows(cache.rows[slot0], cache.rows[slot1], fy, dst_w, dst_row);
+  }
+
+  free(cache_mem);
 }
 
 static void blit_level(const level_t* src, image_t* target, int dst_x, int dst_y) {
