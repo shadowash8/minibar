@@ -44,6 +44,25 @@ static image_t* create_image(const uint8_t* pixels, int width, int height) {
   return img;
 }
 
+static image_t* create_gradient_image(int width, int height) {
+  image_t* img = image_create(width, height, NULL, 0);
+  if (img == NULL) {
+    return NULL;
+  }
+
+  for (int y = 0; y < height; ++y) {
+    uint8_t* pixel = img->pixels + (ptrdiff_t)y * img->byte_stride;
+    for (int x = 0; x < width; ++x) {
+      pixel[0] = (uint8_t)(x * 2);
+      pixel[1] = (uint8_t)(y * 2);
+      pixel[2] = (uint8_t)((x + y) * 2);
+      pixel[3] = 255U;
+      pixel += 4;
+    }
+  }
+  return img;
+}
+
 static void check_image_near(const image_t* img,
                              const uint8_t* expected,
                              int width,
@@ -89,6 +108,11 @@ static const uint8_t EXPECTED_2X2[2][2][4] = {
 
 static const uint8_t EXPECTED_1X1[1][1][4] = {
     {{24, 24, 48, 255}},
+};
+
+static const uint8_t EXPECTED_16X16_2X2[2][2][4] = {
+    {{7, 7, 14, 255}, {23, 7, 30, 255}},
+    {{7, 23, 30, 255}, {23, 23, 46, 255}},
 };
 
 static const uint8_t EXPECTED_5X5[5][5][4] = {
@@ -149,6 +173,23 @@ TEST_MAIN("image resample") {
     CHECK(dst != NULL);
     if (dst != NULL) {
       check_image_near(dst, &EXPECTED_1X1[0][0][0], 1, 1, 2);
+    }
+
+    image_destroy(dst);
+    image_destroy(src);
+  }
+
+  TEST_CASE("16x16 to 2x2 downscale") {
+    image_t* src = create_gradient_image(16, 16);
+    CHECK(src != NULL);
+    if (src == NULL) {
+      return;
+    }
+
+    image_t* dst = image_resample(src, 2, 2);
+    CHECK(dst != NULL);
+    if (dst != NULL) {
+      check_image_near(dst, &EXPECTED_16X16_2X2[0][0][0], 2, 2, 0);
     }
 
     image_destroy(dst);

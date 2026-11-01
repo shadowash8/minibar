@@ -24,6 +24,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#elif defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
+
 typedef struct level_s {
   const uint8_t* pixels;
   int width;
@@ -91,14 +97,31 @@ static inline void bilerp_premul(const level_t* src,
   }
 }
 
-static void halve_pixels(const uint8_t* src_pixels,
-                         int src_w,
-                         int src_h,
-                         int src_stride,
-                         uint8_t* dst_pixels,
-                         int dst_w,
-                         int dst_h,
-                         int dst_stride) {
+static inline void halve_pixel_scalar(const uint8_t* row0,
+                                      const uint8_t* row1,
+                                      int sx0,
+                                      int sx1,
+                                      uint8_t* dst) {
+  const uint8_t* p00 = row0 + (ptrdiff_t)sx0 * 4;
+  const uint8_t* p10 = row0 + (ptrdiff_t)sx1 * 4;
+  const uint8_t* p01 = row1 + (ptrdiff_t)sx0 * 4;
+  const uint8_t* p11 = row1 + (ptrdiff_t)sx1 * 4;
+
+  for (int c = 0; c < 4; ++c) {
+    const uint32_t sum = (uint32_t)p00[c] + (uint32_t)p10[c] + (uint32_t)p01[c] + (uint32_t)p11[c];
+    dst[c] = (uint8_t)((sum + 2U) >> 2);
+  }
+}
+
+#if !defined(__SSE2__) && !defined(__ARM_NEON)
+static void halve_pixels_scalar(const uint8_t* src_pixels,
+                                int src_w,
+                                int src_h,
+                                int src_stride,
+                                uint8_t* dst_pixels,
+                                int dst_w,
+                                int dst_h,
+                                int dst_stride) {
   for (int y = 0; y < dst_h; ++y) {
     const int sy0 = y * 2;
     const int sy1 = (sy0 + 1 < src_h) ? sy0 + 1 : sy0;
@@ -109,19 +132,169 @@ static void halve_pixels(const uint8_t* src_pixels,
     for (int x = 0; x < dst_w; ++x) {
       const int sx0 = x * 2;
       const int sx1 = (sx0 + 1 < src_w) ? sx0 + 1 : sx0;
-      const uint8_t* p00 = row0 + (ptrdiff_t)sx0 * 4;
-      const uint8_t* p10 = row0 + (ptrdiff_t)sx1 * 4;
-      const uint8_t* p01 = row1 + (ptrdiff_t)sx0 * 4;
-      const uint8_t* p11 = row1 + (ptrdiff_t)sx1 * 4;
-
-      for (int c = 0; c < 4; ++c) {
-        const uint32_t sum =
-            (uint32_t)p00[c] + (uint32_t)p10[c] + (uint32_t)p01[c] + (uint32_t)p11[c];
-        dst_row[c] = (uint8_t)((sum + 2U) >> 2);
-      }
+      halve_pixel_scalar(row0, row1, sx0, sx1, dst_row);
       dst_row += 4;
     }
   }
+}
+#endif
+
+#if defined(__SSE2__)
+// Sum adjacent pixels in a 16-byte chunk. The result for each pixel pair is in the low four 16-bit
+// lanes of p01 (pixels 0+1) and p23 (pixels 2+3).
+static inline void hpair_sse2(__m128i bytes, __m128i zero, __m128i* p01, __m128i* p23) {
+  const __m128i lo = _mm_unpacklo_epi8(bytes, zero);
+  const __m128i hi = _mm_unpackhi_epi8(bytes, zero);
+  *p01 = _mm_add_epi16(lo, _mm_shuffle_epi32(lo, _MM_SHUFFLE(1, 0, 3, 2)));
+  *p23 = _mm_add_epi16(hi, _mm_shuffle_epi32(hi, _MM_SHUFFLE(1, 0, 3, 2)));
+}
+
+static void halve_pixels_sse2(const uint8_t* src_pixels,
+                              int src_w,
+                              int src_h,
+                              int src_stride,
+                              uint8_t* dst_pixels,
+                              int dst_w,
+                              int dst_h,
+                              int dst_stride) {
+  const __m128i zero = _mm_setzero_si128();
+  const __m128i two = _mm_set1_epi16(2);
+
+  for (int y = 0; y < dst_h; ++y) {
+    const int sy0 = y * 2;
+    const int sy1 = (sy0 + 1 < src_h) ? sy0 + 1 : sy0;
+    const uint8_t* row0 = src_pixels + (ptrdiff_t)sy0 * src_stride;
+    const uint8_t* row1 = src_pixels + (ptrdiff_t)sy1 * src_stride;
+    const uint8_t* s0 = row0;
+    const uint8_t* s1 = row1;
+    uint8_t* dst_row = dst_pixels + (ptrdiff_t)y * dst_stride;
+    uint8_t* d = dst_row;
+    int x = 0;
+
+    for (; x <= dst_w - 4 && (int64_t)x * 2 + 8 <= src_w; x += 4) {
+      const __m128i r0a = _mm_loadu_si128((const __m128i*)s0);
+      const __m128i r0b = _mm_loadu_si128((const __m128i*)(s0 + 16));
+      const __m128i r1a = _mm_loadu_si128((const __m128i*)s1);
+      const __m128i r1b = _mm_loadu_si128((const __m128i*)(s1 + 16));
+
+      __m128i h00;
+      __m128i h01;
+      __m128i h02;
+      __m128i h03;
+      hpair_sse2(r0a, zero, &h00, &h01);
+      hpair_sse2(r0b, zero, &h02, &h03);
+
+      __m128i h10;
+      __m128i h11;
+      __m128i h12;
+      __m128i h13;
+      hpair_sse2(r1a, zero, &h10, &h11);
+      hpair_sse2(r1b, zero, &h12, &h13);
+
+      const __m128i o0 = _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(h00, h10), two), 2);
+      const __m128i o1 = _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(h01, h11), two), 2);
+      const __m128i o2 = _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(h02, h12), two), 2);
+      const __m128i o3 = _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(h03, h13), two), 2);
+
+      const __m128i out01 = _mm_unpacklo_epi64(o0, o1);
+      const __m128i out23 = _mm_unpacklo_epi64(o2, o3);
+      _mm_storeu_si128((__m128i*)d, _mm_packus_epi16(out01, out23));
+
+      s0 += 32;
+      s1 += 32;
+      d += 16;
+    }
+
+    for (; x < dst_w; ++x) {
+      const int sx0 = x * 2;
+      const int sx1 = (sx0 + 1 < src_w) ? sx0 + 1 : sx0;
+      halve_pixel_scalar(row0, row1, sx0, sx1, d);
+      d += 4;
+    }
+  }
+}
+#elif defined(__ARM_NEON)
+// Sum adjacent pixels in a 16-bit vector. The result for pixels 0+1 is in the low four lanes.
+static inline uint16x4_t hpair_neon(uint16x8_t px) {
+  return vget_low_u16(vaddq_u16(px, vextq_u16(px, px, 4)));
+}
+
+static void halve_pixels_neon(const uint8_t* src_pixels,
+                              int src_w,
+                              int src_h,
+                              int src_stride,
+                              uint8_t* dst_pixels,
+                              int dst_w,
+                              int dst_h,
+                              int dst_stride) {
+  const uint16x4_t two = vdup_n_u16(2);
+
+  for (int y = 0; y < dst_h; ++y) {
+    const int sy0 = y * 2;
+    const int sy1 = (sy0 + 1 < src_h) ? sy0 + 1 : sy0;
+    const uint8_t* row0 = src_pixels + (ptrdiff_t)sy0 * src_stride;
+    const uint8_t* row1 = src_pixels + (ptrdiff_t)sy1 * src_stride;
+    const uint8_t* s0 = row0;
+    const uint8_t* s1 = row1;
+    uint8_t* dst_row = dst_pixels + (ptrdiff_t)y * dst_stride;
+    uint8_t* d = dst_row;
+    int x = 0;
+
+    for (; x <= dst_w - 4 && (int64_t)x * 2 + 8 <= src_w; x += 4) {
+      const uint8x16_t r0a = vld1q_u8(s0);
+      const uint8x16_t r0b = vld1q_u8(s0 + 16);
+      const uint8x16_t r1a = vld1q_u8(s1);
+      const uint8x16_t r1b = vld1q_u8(s1 + 16);
+
+      const uint16x4_t h00 = hpair_neon(vmovl_u8(vget_low_u8(r0a)));
+      const uint16x4_t h01 = hpair_neon(vmovl_u8(vget_high_u8(r0a)));
+      const uint16x4_t h02 = hpair_neon(vmovl_u8(vget_low_u8(r0b)));
+      const uint16x4_t h03 = hpair_neon(vmovl_u8(vget_high_u8(r0b)));
+
+      const uint16x4_t h10 = hpair_neon(vmovl_u8(vget_low_u8(r1a)));
+      const uint16x4_t h11 = hpair_neon(vmovl_u8(vget_high_u8(r1a)));
+      const uint16x4_t h12 = hpair_neon(vmovl_u8(vget_low_u8(r1b)));
+      const uint16x4_t h13 = hpair_neon(vmovl_u8(vget_high_u8(r1b)));
+
+      const uint16x4_t o0 = vshr_n_u16(vadd_u16(vadd_u16(h00, h10), two), 2);
+      const uint16x4_t o1 = vshr_n_u16(vadd_u16(vadd_u16(h01, h11), two), 2);
+      const uint16x4_t o2 = vshr_n_u16(vadd_u16(vadd_u16(h02, h12), two), 2);
+      const uint16x4_t o3 = vshr_n_u16(vadd_u16(vadd_u16(h03, h13), two), 2);
+
+      const uint8x8_t out01 = vmovn_u16(vcombine_u16(o0, o1));
+      const uint8x8_t out23 = vmovn_u16(vcombine_u16(o2, o3));
+      vst1q_u8(d, vcombine_u8(out01, out23));
+
+      s0 += 32;
+      s1 += 32;
+      d += 16;
+    }
+
+    for (; x < dst_w; ++x) {
+      const int sx0 = x * 2;
+      const int sx1 = (sx0 + 1 < src_w) ? sx0 + 1 : sx0;
+      halve_pixel_scalar(row0, row1, sx0, sx1, d);
+      d += 4;
+    }
+  }
+}
+#endif
+
+static void halve_pixels(const uint8_t* src_pixels,
+                         int src_w,
+                         int src_h,
+                         int src_stride,
+                         uint8_t* dst_pixels,
+                         int dst_w,
+                         int dst_h,
+                         int dst_stride) {
+#if defined(__SSE2__)
+  halve_pixels_sse2(src_pixels, src_w, src_h, src_stride, dst_pixels, dst_w, dst_h, dst_stride);
+#elif defined(__ARM_NEON)
+  halve_pixels_neon(src_pixels, src_w, src_h, src_stride, dst_pixels, dst_w, dst_h, dst_stride);
+#else
+  halve_pixels_scalar(src_pixels, src_w, src_h, src_stride, dst_pixels, dst_w, dst_h, dst_stride);
+#endif
 }
 
 static void resample_bilinear(const level_t* src,
