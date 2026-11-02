@@ -164,8 +164,8 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
       .pad_y = pad_y,
       .symbol_w = symbol_w,
       .symbol_gap = symbol_gap,
-      .menu_width = max_item_w + 2 * pad_x,
-      .menu_height = items->size * item_height + 2 * pad_y,
+      .menu_width = max_item_w + (2 * pad_x),
+      .menu_height = (items->size * item_height) + (2 * pad_y),
   };
 }
 
@@ -279,7 +279,7 @@ static void menu_render(menu_t* self) {
 
       // Draw menu items.
       for (int i = 0; i < self->items->size; i++) {
-        int y = layout.pad_y + i * layout.item_height;
+        int y = layout.pad_y + (i * layout.item_height);
         menu_item_t* item = &self->items->items[i];
 
         // Highlight the selected item. The selection follows the pointer, and can also be moved
@@ -301,7 +301,7 @@ static void menu_render(menu_t* self) {
           const mask_t* symbol = menu_symbol_mask(item, self->symbol_masks);
           if (symbol != NULL) {
             int symbol_x = content_right - symbol->width;
-            int symbol_y = y + (layout.item_height - symbol->height) / 2;
+            int symbol_y = y + ((layout.item_height - symbol->height) / 2);
             gfx_draw_mask(buf->img, symbol_x, symbol_y, symbol, item_color);
             content_right = symbol_x - layout.symbol_gap;
           }
@@ -322,8 +322,8 @@ static void menu_render(menu_t* self) {
         } else {
           // Draw a separator line.
           int sep_x = layout.pad_x;
-          int sep_y = y + (layout.item_height + 1) / 2;
-          int sep_w = self->width - sep_x * 2;
+          int sep_y = y + ((layout.item_height + 1) / 2);
+          int sep_w = self->width - (sep_x * 2);
           uint32_t sep_color = gfx_mean_color(self->cfg->menu_color_fg, self->cfg->menu_color_bg2);
           gfx_fill_rect(buf->img, sep_x, sep_y, sep_w, 1, sep_color);
         }

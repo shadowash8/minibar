@@ -503,7 +503,7 @@ void text_renderer_draw_string(text_renderer_t* self,
   int adjusted_x;
   switch (anchor) {
     case TEXT_ANCHOR_CENTER:
-      adjusted_x = x - total_width / 2;
+      adjusted_x = x - (total_width / 2);
       break;
     case TEXT_ANCHOR_RIGHT:
       adjusted_x = x - total_width;

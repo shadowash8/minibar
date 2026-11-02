@@ -50,7 +50,7 @@ typedef struct axis_s {
 //-------------------------------------------------------------------------------------------------
 
 static inline int half_ceil(int value) {
-  return value / 2 + (value & 1);
+  return (value / 2) + (value & 1);
 }
 
 static inline void axis_init(axis_t* axis, int src_size, int dst_size) {
@@ -82,10 +82,10 @@ static inline void bilerp_premul(const level_t* src,
                                  uint32_t fx,
                                  uint32_t fy,
                                  uint32_t out[4]) {
-  const uint8_t* p00 = src->pixels + (ptrdiff_t)y0 * src->byte_stride + (ptrdiff_t)x0 * 4;
-  const uint8_t* p10 = src->pixels + (ptrdiff_t)y0 * src->byte_stride + (ptrdiff_t)x1 * 4;
-  const uint8_t* p01 = src->pixels + (ptrdiff_t)y1 * src->byte_stride + (ptrdiff_t)x0 * 4;
-  const uint8_t* p11 = src->pixels + (ptrdiff_t)y1 * src->byte_stride + (ptrdiff_t)x1 * 4;
+  const uint8_t* p00 = src->pixels + ((ptrdiff_t)y0 * src->byte_stride) + ((ptrdiff_t)x0 * 4);
+  const uint8_t* p10 = src->pixels + ((ptrdiff_t)y0 * src->byte_stride) + ((ptrdiff_t)x1 * 4);
+  const uint8_t* p01 = src->pixels + ((ptrdiff_t)y1 * src->byte_stride) + ((ptrdiff_t)x0 * 4);
+  const uint8_t* p11 = src->pixels + ((ptrdiff_t)y1 * src->byte_stride) + ((ptrdiff_t)x1 * 4);
 
   const uint32_t wx0 = 256U - fx;
   const uint32_t wx1 = fx;
@@ -104,10 +104,10 @@ static inline void halve_pixel_scalar(const uint8_t* row0,
                                       int sx0,
                                       int sx1,
                                       uint8_t* dst) {
-  const uint8_t* p00 = row0 + (ptrdiff_t)sx0 * 4;
-  const uint8_t* p10 = row0 + (ptrdiff_t)sx1 * 4;
-  const uint8_t* p01 = row1 + (ptrdiff_t)sx0 * 4;
-  const uint8_t* p11 = row1 + (ptrdiff_t)sx1 * 4;
+  const uint8_t* p00 = row0 + ((ptrdiff_t)sx0 * 4);
+  const uint8_t* p10 = row0 + ((ptrdiff_t)sx1 * 4);
+  const uint8_t* p01 = row1 + ((ptrdiff_t)sx0 * 4);
+  const uint8_t* p11 = row1 + ((ptrdiff_t)sx1 * 4);
 
   for (int c = 0; c < 4; ++c) {
     const uint32_t sum = (uint32_t)p00[c] + (uint32_t)p10[c] + (uint32_t)p01[c] + (uint32_t)p11[c];
@@ -165,15 +165,15 @@ static void halve_pixels_sse2(const uint8_t* src_pixels,
   for (int y = 0; y < dst_h; ++y) {
     const int sy0 = y * 2;
     const int sy1 = (sy0 + 1 < src_h) ? sy0 + 1 : sy0;
-    const uint8_t* row0 = src_pixels + (ptrdiff_t)sy0 * src_stride;
-    const uint8_t* row1 = src_pixels + (ptrdiff_t)sy1 * src_stride;
+    const uint8_t* row0 = src_pixels + ((ptrdiff_t)sy0 * src_stride);
+    const uint8_t* row1 = src_pixels + ((ptrdiff_t)sy1 * src_stride);
     const uint8_t* s0 = row0;
     const uint8_t* s1 = row1;
-    uint8_t* dst_row = dst_pixels + (ptrdiff_t)y * dst_stride;
+    uint8_t* dst_row = dst_pixels + ((ptrdiff_t)y * dst_stride);
     uint8_t* d = dst_row;
     int x = 0;
 
-    for (; x <= dst_w - 4 && (int64_t)x * 2 + 8 <= src_w; x += 4) {
+    for (; x <= dst_w - 4 && ((int64_t)x * 2) + 8 <= src_w; x += 4) {
       const __m128i r0a = _mm_loadu_si128((const __m128i*)s0);
       const __m128i r0b = _mm_loadu_si128((const __m128i*)(s0 + 16));
       const __m128i r1a = _mm_loadu_si128((const __m128i*)s1);
@@ -304,7 +304,7 @@ static void resample_row_horizontal(const level_t* src,
                                     const axis_t* x_axis,
                                     int dst_w,
                                     uint8_t* dst_row) {
-  const uint8_t* src_row = src->pixels + (ptrdiff_t)y * src->byte_stride;
+  const uint8_t* src_row = src->pixels + ((ptrdiff_t)y * src->byte_stride);
   axis_t row_axis = *x_axis;
 
   for (int ox = 0; ox < dst_w; ++ox) {
@@ -313,8 +313,8 @@ static void resample_row_horizontal(const level_t* src,
     uint32_t fx;
     axis_sample(&row_axis, src->width, &x0, &x1, &fx);
 
-    const uint8_t* p0 = src_row + (ptrdiff_t)x0 * 4;
-    const uint8_t* p1 = src_row + (ptrdiff_t)x1 * 4;
+    const uint8_t* p0 = src_row + ((ptrdiff_t)x0 * 4);
+    const uint8_t* p1 = src_row + ((ptrdiff_t)x1 * 4);
     const uint32_t wx0 = 256U - fx;
     const uint32_t wx1 = fx;
 
@@ -496,7 +496,7 @@ static void resample_bilinear_fallback(const level_t* src,
 
     axis_t row_x_axis = x_axis;
     uint8_t* dst_row =
-        target->pixels + (ptrdiff_t)(dst_y + oy) * target->byte_stride + (ptrdiff_t)dst_x * 4;
+        target->pixels + ((ptrdiff_t)(dst_y + oy) * target->byte_stride) + ((ptrdiff_t)dst_x * 4);
 
     for (int ox = 0; ox < dst_w; ++ox) {
       int x0;
@@ -562,7 +562,7 @@ static void resample_bilinear(const level_t* src,
     }
 
     uint8_t* dst_row =
-        target->pixels + (ptrdiff_t)(dst_y + oy) * target->byte_stride + (ptrdiff_t)dst_x * 4;
+        target->pixels + ((ptrdiff_t)(dst_y + oy) * target->byte_stride) + ((ptrdiff_t)dst_x * 4);
     blend_rows(cache.rows[slot0], cache.rows[slot1], fy, dst_w, dst_row);
   }
 
@@ -571,9 +571,9 @@ static void resample_bilinear(const level_t* src,
 
 static void blit_level(const level_t* src, image_t* target, int dst_x, int dst_y) {
   for (int y = 0; y < src->height; ++y) {
-    const uint8_t* src_row = src->pixels + (ptrdiff_t)y * src->byte_stride;
+    const uint8_t* src_row = src->pixels + ((ptrdiff_t)y * src->byte_stride);
     uint8_t* dst_row =
-        target->pixels + (ptrdiff_t)(dst_y + y) * target->byte_stride + (ptrdiff_t)dst_x * 4;
+        target->pixels + ((ptrdiff_t)(dst_y + y) * target->byte_stride) + ((ptrdiff_t)dst_x * 4);
     memcpy(dst_row, src_row, (size_t)src->width * 4);
   }
 }

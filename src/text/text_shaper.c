@@ -41,7 +41,7 @@ static inline const struct text_shaper_char_info* find_char(uint32_t cp) {
   int lo = 0;
   int hi = (int)TEXT_SHAPER_CHARS_COUNT - 1;
   while (lo <= hi) {
-    int mid = lo + (hi - lo) / 2;
+    int mid = lo + ((hi - lo) / 2);
     uint32_t mc = text_shaper_chars[mid].codepoint;
     if (mc < cp) {
       lo = mid + 1;
@@ -58,7 +58,7 @@ static inline const struct text_shaper_mark* find_mark(uint32_t cp) {
   int lo = 0;
   int hi = (int)TEXT_SHAPER_MARKS_COUNT - 1;
   while (lo <= hi) {
-    int mid = lo + (hi - lo) / 2;
+    int mid = lo + ((hi - lo) / 2);
     uint32_t mc = text_shaper_marks[mid].codepoint;
     if (mc < cp) {
       lo = mid + 1;

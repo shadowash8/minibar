@@ -160,7 +160,7 @@ static dialog_layout_t dialog_compute_layout(text_renderer_t* txt,
   int question_w = text_renderer_measure_string(txt, question);
   int txt1_w = text_renderer_measure_string(txt, btn1_text);
   int txt2_w = text_renderer_measure_string(txt, btn2_text);
-  int buttons_w = txt1_w + txt2_w + 2 * button_pad * 2;
+  int buttons_w = txt1_w + txt2_w + (2 * button_pad * 2);
   int tot_w = question_w;
   if (buttons_w > tot_w) {
     tot_w = buttons_w;
@@ -171,12 +171,12 @@ static dialog_layout_t dialog_compute_layout(text_renderer_t* txt,
   int button_h = line_height;
   int tot_h = pad_y + question_h + pad_y + button_h + pad_y;
 
-  int btn_area_w = tot_w - 2 * pad_x;
+  int btn_area_w = tot_w - (2 * pad_x);
   int btn_spacing = pad_x;
-  int btn1_w = txt1_w + 2 * button_pad;
-  int btn2_w = txt2_w + 2 * button_pad;
+  int btn1_w = txt1_w + (2 * button_pad);
+  int btn2_w = txt2_w + (2 * button_pad);
   int buttons_total_w = btn1_w + btn_spacing + btn2_w;
-  int btn1_x = pad_x + (btn_area_w - buttons_total_w) / 2;
+  int btn1_x = pad_x + ((btn_area_w - buttons_total_w) / 2);
   int btn2_x = btn1_x + btn1_w + btn_spacing;
   int button_y = pad_y + question_h + pad_y;
 
@@ -257,8 +257,8 @@ dialog_t* dialog_create(struct wl_compositor* compositor,
 
   // Calculate the dialog geometry.
   dialog_layout_t layout = dialog_compute_layout(txt, question, btn1_text, btn2_text);
-  int x = center_x - layout.dialog_width / 2;
-  int y = center_y - layout.dialog_height / 2;
+  int x = center_x - (layout.dialog_width / 2);
+  int y = center_y - (layout.dialog_height / 2);
 
   *self = (dialog_t){
       .compositor = compositor,
@@ -406,7 +406,7 @@ static void dialog_render(dialog_t* self) {
       text_renderer_draw_string(self->txt,
                                 buf->img,
                                 self->btn1_text,
-                                layout.btn1_x + layout.btn1_w / 2,
+                                layout.btn1_x + (layout.btn1_w / 2),
                                 layout.button_y + btn1_text_y,
                                 self->cfg->menu_color_fg,
                                 TEXT_ANCHOR_CENTER,
@@ -425,7 +425,7 @@ static void dialog_render(dialog_t* self) {
       text_renderer_draw_string(self->txt,
                                 buf->img,
                                 self->btn2_text,
-                                layout.btn2_x + layout.btn2_w / 2,
+                                layout.btn2_x + (layout.btn2_w / 2),
                                 layout.button_y + btn1_text_y,
                                 self->cfg->menu_color_fg,
                                 TEXT_ANCHOR_CENTER,

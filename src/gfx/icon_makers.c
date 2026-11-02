@@ -45,15 +45,15 @@ static float clamp(float x) {
 static float sdf_point(int x, int y, int px, int py) {
   const int dx = x - px;
   const int dy = y - py;
-  return sqrtf((float)(dx * dx + dy * dy));
+  return sqrtf((float)((dx * dx) + (dy * dy)));
 }
 
 static float sdf_box(int x, int y, float cx, float cy, float w, float h) {
-  const float qx = fabsf((float)x - cx) - w * 0.5F;
-  const float qy = fabsf((float)y - cy) - h * 0.5F;
+  const float qx = fabsf((float)x - cx) - (w * 0.5F);
+  const float qy = fabsf((float)y - cy) - (h * 0.5F);
   const float ox = qx > 0.0F ? qx : 0.0F;
   const float oy = qy > 0.0F ? qy : 0.0F;
-  return sqrtf(ox * ox + oy * oy);
+  return sqrtf((ox * ox) + (oy * oy));
 }
 
 static float sdf_line(int x, int y, float x1, float y1, float x2, float y2) {
@@ -63,15 +63,15 @@ static float sdf_line(int x, int y, float x1, float y1, float x2, float y2) {
   const float dy = y2 - y1;
   const float t = (px * dx + py * dy) / (dx * dx + dy * dy);
   const float tc = fminf(fmaxf(t, 0.0F), 1.0F);
-  const float rx = px - tc * dx;
-  const float ry = py - tc * dy;
-  return sqrtf(rx * rx + ry * ry);
+  const float rx = px - (tc * dx);
+  const float ry = py - (tc * dy);
+  return sqrtf((rx * rx) + (ry * ry));
 }
 
 static float sdf_disc(int x, int y, float cx, float cy, float r) {
   const float dx = (float)x - cx;
   const float dy = (float)y - cy;
-  return sqrtf(dx * dx + dy * dy) - r;
+  return sqrtf((dx * dx) + (dy * dy)) - r;
 }
 
 static float sdf_capsule_h(int x, int y, float x1, float x2, float cy, float r) {
@@ -81,7 +81,7 @@ static float sdf_capsule_h(int x, int y, float x1, float x2, float cy, float r) 
   const float cx = fminf(fmaxf(px, x1), x2);
   const float dx = px - cx;
   const float dy = py - cy;
-  return sqrtf(dx * dx + dy * dy) - r;
+  return sqrtf((dx * dx) + (dy * dy)) - r;
 }
 
 static float sdf_arc90(int x, int y, int cx, int cy, float arc_r) {
@@ -91,7 +91,7 @@ static float sdf_arc90(int x, int y, int cx, int cy, float arc_r) {
 
   if (dx <= dy) {
     // Distance to the circle.
-    const float r = sqrtf((float)(dx * dx + dy * dy));
+    const float r = sqrtf((float)((dx * dx) + (dy * dy)));
     return fabsf(r - arc_r);
   }
 
@@ -100,7 +100,7 @@ static float sdf_arc90(int x, int y, int cx, int cy, float arc_r) {
   const float e = SQRT2_INV * arc_r;
   const float dxf = ((float)dx) - e;
   const float dyf = ((float)dy) - e;
-  return sqrtf(dxf * dxf + dyf * dyf);
+  return sqrtf((dxf * dxf) + (dyf * dyf));
 }
 
 static float sdf_arc180(int x, int y, float cx, float cy, float arc_r) {
@@ -110,13 +110,13 @@ static float sdf_arc180(int x, int y, float cx, float cy, float arc_r) {
 
   if (dy >= 0.0F) {
     // Distance to the circle.
-    const float r = sqrtf(dx * dx + dy * dy);
+    const float r = sqrtf((dx * dx) + (dy * dy));
     return fabsf(r - arc_r);
   }
 
   // Distance to the edge point on the arc.
   const float dxf = dx - arc_r;
-  return sqrtf(dxf * dxf + dy * dy);
+  return sqrtf((dxf * dxf) + (dy * dy));
 }
 
 static float sdf_arc_inv90(int x, int y, int cx, int cy, float arc_r) {
@@ -126,7 +126,7 @@ static float sdf_arc_inv90(int x, int y, int cx, int cy, float arc_r) {
 
   if (dx >= dy || dy > cy) {
     // Distance to the circle.
-    const float r = sqrtf((float)(dx * dx + dy * dy));
+    const float r = sqrtf((float)((dx * dx) + (dy * dy)));
     return fabsf(r - arc_r);
   }
 
@@ -135,7 +135,7 @@ static float sdf_arc_inv90(int x, int y, int cx, int cy, float arc_r) {
   const float e = SQRT2_INV * arc_r;
   const float dxf = ((float)dx) - e;
   const float dyf = ((float)dy) - e;
-  return sqrtf(dxf * dxf + dyf * dyf);
+  return sqrtf((dxf * dxf) + (dyf * dyf));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -204,7 +204,7 @@ mask_t* make_network_icon(int width, int height, bool present, bool connected) {
       // different icon size.
       const float c_bright = clamp((thickness + 0.5F) - d_bright);
       const float c_dim = clamp((thickness + 0.5F) - d_dim);
-      const float c = clamp(c_bright + 0.4F * c_dim);
+      const float c = clamp(c_bright + (0.4F * c_dim));
 
       *dst++ = (uint8_t)(255.0F * c);
     }
@@ -261,7 +261,7 @@ mask_t* make_wifi_icon(int width, int height, int num_bars) {
       // different icon size.
       const float c_bright = clamp((thickness + 0.5F) - d_bright);
       const float c_dim = clamp((thickness + 0.5F) - d_dim);
-      const float c = clamp(c_bright + 0.4F * c_dim);
+      const float c = clamp(c_bright + (0.4F * c_dim));
 
       *dst++ = (uint8_t)(255.0F * c);
     }
@@ -281,8 +281,8 @@ mask_t* make_power_icon(int width, int height) {
   const int cx = width >> 1;
   const int cy = (height * 8) >> 4;
   const float r = 0.4F * (float)height;
-  const float line_y1 = (float)cy - r - 0.05F * (float)height;
-  const float line_y2 = (float)cy - 0.05F * (float)height;
+  const float line_y1 = (float)cy - r - (0.05F * (float)height);
+  const float line_y2 = (float)cy - (0.05F * (float)height);
   const float thickness = 0.05F * (float)height;
 
   // Evaluate the shape for each pixel of the icon.
@@ -424,7 +424,7 @@ mask_t* make_onoff_icon(int width, int height, bool on) {
       // different icon size.
       const float c_bright = clamp(0.5F - d_btn);
       const float c_dim = clamp(0.5F - d_bar);
-      const float c = clamp(c_bright + 0.4F * c_dim);
+      const float c = clamp(c_bright + (0.4F * c_dim));
 
       *dst++ = (uint8_t)(255.0F * c);
     }
@@ -485,11 +485,11 @@ mask_t* make_search_icon(int width, int height) {
   const float r = 0.28F * (float)height;
   const float thickness = 0.07F * (float)height;
   const float SQRT1_2 = 0.707106781186547524400844F;
-  const float handle_x1 = cx + SQRT1_2 * r;
-  const float handle_y1 = cy + SQRT1_2 * r;
+  const float handle_x1 = cx + (SQRT1_2 * r);
+  const float handle_y1 = cy + (SQRT1_2 * r);
   const float handle_len = 0.3F * (float)height;
-  const float handle_x2 = handle_x1 + SQRT1_2 * handle_len;
-  const float handle_y2 = handle_y1 + SQRT1_2 * handle_len;
+  const float handle_x2 = handle_x1 + (SQRT1_2 * handle_len);
+  const float handle_y2 = handle_y1 + (SQRT1_2 * handle_len);
 
   // Evaluate the shape for each pixel of the icon.
   for (int y = 0; y < height; ++y) {

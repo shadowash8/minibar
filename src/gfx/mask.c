@@ -28,7 +28,7 @@ mask_t* mask_create(int width, int height) {
   }
 
   // We allocate both the struct and the pixels in one contigous chunk.
-  size_t total_bytes = sizeof(mask_t) + ((size_t)width) * ((size_t)height);
+  size_t total_bytes = sizeof(mask_t) + (((size_t)width) * ((size_t)height));
   mask_t* self = (mask_t*)malloc(total_bytes);
   if (self == NULL) {
     return NULL;

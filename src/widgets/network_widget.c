@@ -256,7 +256,7 @@ static int parse_http_status_code(const char* buf, const char* end) {
     return 0;
   }
   if (p[0] >= '0' && p[0] <= '9' && p[1] >= '0' && p[1] <= '9' && p[2] >= '0' && p[2] <= '9') {
-    return (p[0] - '0') * 100 + (p[1] - '0') * 10 + (p[2] - '0');
+    return ((p[0] - '0') * 100) + ((p[1] - '0') * 10) + (p[2] - '0');
   }
   return 0;
 }
@@ -1950,7 +1950,7 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
     text_renderer_draw_string(
         self->base.txt, img, net_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, &left, NULL);
 
-    x_pos = left - (MASK_SPACING_PERC * img->height + 50) / 100;
+    x_pos = left - ((MASK_SPACING_PERC * img->height + 50) / 100);
   }
 
   // Draw the maks to the left of the text.

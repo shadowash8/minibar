@@ -76,7 +76,7 @@ void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2) 
     uint32_t g = (g1 * w1 + g2 * w2) >> 8;
     uint32_t b = (b1 * w1 + b2 * w2) >> 8;
     uint32_t a = (a1 * w1 + a2 * w2) >> 8;
-    uint8_t* pixel = img->pixels + (ptrdiff_t)img->byte_stride * y;
+    uint8_t* pixel = img->pixels + ((ptrdiff_t)img->byte_stride * y);
     int x = 0;
 #ifdef __SSE2__
     uint32_t pixel32 = b | (g << 8) | (r << 16) | (a << 24);
@@ -136,8 +136,8 @@ void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t c
   uint32_t a = (color >> 0) & 0xffU;
 
   // Horizontal lines (top, bottom).
-  uint8_t* row1 = &img->pixels[img->byte_stride * y + x * 4];
-  uint8_t* row2 = &img->pixels[img->byte_stride * (y2 - 1) + x * 4];
+  uint8_t* row1 = &img->pixels[(img->byte_stride * y) + (x * 4)];
+  uint8_t* row2 = &img->pixels[(img->byte_stride * (y2 - 1)) + (x * 4)];
   for (int k = x; k < x2; ++k) {
     row1[0] = row2[0] = b;
     row1[1] = row2[1] = g;
@@ -148,8 +148,8 @@ void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t c
   }
 
   // Vertical lines (left, right).
-  uint8_t* col1 = &img->pixels[img->byte_stride * y + x * 4];
-  uint8_t* col2 = &img->pixels[img->byte_stride * y + (x2 - 1) * 4];
+  uint8_t* col1 = &img->pixels[(img->byte_stride * y) + (x * 4)];
+  uint8_t* col2 = &img->pixels[(img->byte_stride * y) + ((x2 - 1) * 4)];
   for (int k = y; k < y2; ++k) {
     col1[0] = col2[0] = b;
     col1[1] = col2[1] = g;
@@ -182,7 +182,7 @@ void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t c
   // Fill.
   // TODO(m): Optimize this.
   for (int j = y; j < y2; ++j) {
-    uint8_t* row = &img->pixels[img->byte_stride * j + x * 4];
+    uint8_t* row = &img->pixels[(img->byte_stride * j) + (x * 4)];
     for (int k = x; k < x2; ++k) {
       row[0] = b;
       row[1] = g;
@@ -218,9 +218,9 @@ void gfx_draw_image(image_t* img, int x, int y, const image_t* src) {
 
   for (int row = 0; row < height; ++row) {
     const uint8_t* src_pixel =
-        src->pixels + (ptrdiff_t)(src_y + row) * src->byte_stride + (ptrdiff_t)src_x * 4;
+        src->pixels + ((ptrdiff_t)(src_y + row) * src->byte_stride) + ((ptrdiff_t)src_x * 4);
     uint8_t* dst_pixel =
-        img->pixels + (ptrdiff_t)(dst_y + row) * img->byte_stride + (ptrdiff_t)dst_x * 4;
+        img->pixels + ((ptrdiff_t)(dst_y + row) * img->byte_stride) + ((ptrdiff_t)dst_x * 4);
 
     for (int col = 0; col < width; ++col) {
       const uint32_t alpha = src_pixel[3];
@@ -280,7 +280,7 @@ void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, uint32_t colo
 
     for (int row = row_start; row < row_end; ++row) {
       const uint8_t* src = &mask->pixels[(ptrdiff_t)row * mask->width];
-      uint8_t* dst = &img->pixels[(y + row) * img->byte_stride + x * 4];
+      uint8_t* dst = &img->pixels[((y + row) * img->byte_stride) + (x * 4)];
 
       // 4-pixel SIMD loop.
       for (int col = 0; col < vec_end; col += 4) {
@@ -301,7 +301,7 @@ void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, uint32_t colo
         __m128i iw_hi = _mm_sub_epi16(c255, w_hi);
 
         // Load 4 destination pixels and expand to uint16.
-        __m128i dst4 = _mm_loadu_si128((const __m128i*)(dst + (ptrdiff_t)col * 4));
+        __m128i dst4 = _mm_loadu_si128((const __m128i*)(dst + ((ptrdiff_t)col * 4)));
         __m128i d_lo = _mm_unpacklo_epi8(dst4, zero);  // pixels 0,1
         __m128i d_hi = _mm_unpackhi_epi8(dst4, zero);  // pixels 2,3
 
@@ -313,7 +313,7 @@ void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, uint32_t colo
         __m128i out_hi = _mm_srli_epi16(
             _mm_add_epi16(_mm_mullo_epi16(d_hi, iw_hi), _mm_mullo_epi16(color_v, w_hi)), 8);
 
-        _mm_storeu_si128((__m128i*)(dst + (ptrdiff_t)col * 4), _mm_packus_epi16(out_lo, out_hi));
+        _mm_storeu_si128((__m128i*)(dst + ((ptrdiff_t)col * 4)), _mm_packus_epi16(out_lo, out_hi));
       }
 
       // Scalar tail for the remaining 0–3 pixels.
@@ -336,7 +336,7 @@ void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, uint32_t colo
   for (int row = row_start; row < row_end; ++row) {
     const uint8_t* src = &mask->pixels[(ptrdiff_t)row * mask->width];
     uint8_t* dst =
-        &img->pixels[(ptrdiff_t)(y + row) * img->byte_stride + (ptrdiff_t)(x + col_start) * 4];
+        &img->pixels[((ptrdiff_t)(y + row) * img->byte_stride) + ((ptrdiff_t)(x + col_start) * 4)];
     for (int col = col_start; col < col_end; ++col) {
       uint32_t w = (uint32_t)src[col];
       uint32_t inv_w = 255U - w;

@@ -104,7 +104,7 @@ static void convert_rgba_to_premul_bgra_sse2(uint8_t* pixels,
   const __m128i zero = _mm_setzero_si128();
 
   for (int y = 0; y < height; ++y) {
-    uint8_t* pixel = pixels + (ptrdiff_t)y * byte_stride;
+    uint8_t* pixel = pixels + ((ptrdiff_t)y * byte_stride);
     int x = 0;
 
     for (; x <= width - 4; x += 4) {

@@ -126,7 +126,7 @@ static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
   }
   const int pad_y = row_height / 3;
   const int field_h = row_height;
-  int field_w = self->width - 2 * pad_x;
+  int field_w = self->width - (2 * pad_x);
   if (field_w < 1) {
     field_w = 1;
   }
@@ -211,7 +211,7 @@ static int launcher_row_at_pos(const launcher_t* self, int x, int y) {
     return -1;
   }
 
-  const int row_bottom = layout.list_y + (row + 1) * layout.row_height;
+  const int row_bottom = layout.list_y + ((row + 1) * layout.row_height);
   if (row_bottom > self->height) {
     return -1;
   }
@@ -367,8 +367,8 @@ static void launcher_draw(launcher_t* self, image_t* img) {
       .width = layout.field_w,
       .height = layout.field_h,
       .byte_stride = img->byte_stride,
-      .pixels = img->pixels + (ptrdiff_t)layout.field_y * img->byte_stride +
-                (ptrdiff_t)layout.field_x * 4,
+      .pixels = img->pixels + ((ptrdiff_t)layout.field_y * img->byte_stride) +
+                ((ptrdiff_t)layout.field_x * 4),
       .pixels_are_owned = false,
   };
 
@@ -392,7 +392,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
     prefix[cursor] = 0;
     const int caret_x = text_renderer_measure_string(self->txt, prefix);
 
-    int available = layout.field_w - 2 * layout.text_pad - 2;
+    int available = layout.field_w - (2 * layout.text_pad) - 2;
     if (available < 1) {
       available = 1;
     }
@@ -433,7 +433,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
   // Results, or the "No matches" message.
   if (query[0] != 0 && self->result_count == 0) {
     const int list_height = layout.visible_rows * layout.row_height;
-    const int baseline = layout.list_y + (list_height * 4 + font_size * 3) / 8;
+    const int baseline = layout.list_y + ((list_height * 4 + font_size * 3) / 8);
     text_renderer_draw_string(self->txt,
                               img,
                               _("No matches"),
@@ -451,7 +451,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
                                : layout.visible_rows;
   for (int row = 0; row < visible_rows; ++row) {
     const int index = self->first_visible + row;
-    const int row_y = layout.list_y + row * layout.row_height;
+    const int row_y = layout.list_y + (row * layout.row_height);
     if (row_y >= self->height) {
       break;
     }
@@ -468,8 +468,8 @@ static void launcher_draw(launcher_t* self, image_t* img) {
     const image_t* icon =
         self->icons != NULL ? icon_cache_get(self->icons, self->results[index]->icon) : NULL;
     if (icon != NULL) {
-      const int icon_y = row_y + (layout.row_height - icon->height) / 2;
-      const int icon_x = layout.icon_x + (layout.icon_size - icon->width) / 2;
+      const int icon_y = row_y + ((layout.row_height - icon->height) / 2);
+      const int icon_x = layout.icon_x + ((layout.icon_size - icon->width) / 2);
       gfx_draw_image(img, icon_x, icon_y, icon);
     }
 
@@ -561,7 +561,7 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
     width = 1;
   }
 
-  int height = pad_y + row_height + pad_y + LAUNCHER_VISIBLE_ROWS * row_height + pad_y;
+  int height = pad_y + row_height + pad_y + (LAUNCHER_VISIBLE_ROWS * row_height) + pad_y;
   if (output_height > bar_height) {
     const int max_height = output_height - bar_height;
     if (height > max_height) {

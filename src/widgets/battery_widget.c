@@ -266,7 +266,7 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
         self->base.txt, img, bat_str, x_pos, y_pos, color, TEXT_ANCHOR_RIGHT, &left, NULL);
 
     // Adjust the new rightmost position.
-    x_pos = left - (img->height * ICON_SPACING_PERC + 50) / 100;
+    x_pos = left - ((img->height * ICON_SPACING_PERC + 50) / 100);
   }
 
   // Draw a battery icon programatically.
