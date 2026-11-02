@@ -60,6 +60,8 @@ static const int DEFAULT_LAUNCHER_VISIBLE_ROWS = 8;
 static const int DEFAULT_LAUNCHER_MAX_RESULTS = 16;
 static const int DEFAULT_LAUNCHER_ICON_SIZE = 300;
 static const bool DEFAULT_POLKIT_AGENT = true;
+static const bool DEFAULT_POLKIT_COVER = true;
+static const uint32_t DEFAULT_POLKIT_COVER_COLOR = 0x00000080;
 
 // Opinionated list of apps, with a preference for lightweight yet feature rich alternatives.
 static const char* DEFAULT_LAUNCH_MENU =
@@ -309,6 +311,10 @@ static bool load_config_file(config_t* self, const char* filename) {
       self->launcher_icon_size = ini_as_int(ini);
     } else if (ini_is_key(ini, "polkit.agent")) {
       self->polkit_agent = ini_as_bool(ini);
+    } else if (ini_is_key(ini, "polkit.cover")) {
+      self->polkit_cover = ini_as_bool(ini);
+    } else if (ini_is_key(ini, "polkit.cover_color")) {
+      self->polkit_cover_color = str_to_color(ini_as_str(ini));
     } else {
       LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
     }
@@ -411,6 +417,8 @@ static void load_config_inplace(config_t* self) {
   self->launcher_max_results = DEFAULT_LAUNCHER_MAX_RESULTS;
   self->launcher_icon_size = DEFAULT_LAUNCHER_ICON_SIZE;
   self->polkit_agent = DEFAULT_POLKIT_AGENT;
+  self->polkit_cover = DEFAULT_POLKIT_COVER;
+  self->polkit_cover_color = DEFAULT_POLKIT_COVER_COLOR;
 
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
   const char* system_config = find_system_config_file();

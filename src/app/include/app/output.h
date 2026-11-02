@@ -33,6 +33,7 @@ struct wl_compositor;
 struct wl_output;
 struct wl_shm;
 struct wl_surface;
+struct wp_viewporter;
 struct zwlr_layer_shell_v1;
 struct zwlr_output_manager_v1;
 
@@ -62,6 +63,27 @@ void output_manager_set_globals(output_manager_t* self,
                                 struct wl_compositor* compositor,
                                 struct zwlr_layer_shell_v1* layer_shell,
                                 struct wl_shm* shm);
+
+/// @brief Set the viewporter global, which is required for covering the outputs.
+/// @param self The output manager.
+/// @param viewporter The viewporter global.
+void output_manager_set_viewporter(output_manager_t* self, struct wp_viewporter* viewporter);
+
+/// @brief Show or hide a full-screen cover on all outputs.
+///
+/// The cover blocks pointer input to other windows, and is placed below surfaces that are created
+/// after it (e.g. a dialog). Outputs that are added while the cover is shown are covered too. The
+/// cover is not shown if it is disabled in the configuration, or if the compositor does not support
+/// the viewporter protocol.
+/// @param self The output manager.
+/// @param show true to show the cover, false to hide it.
+void output_manager_set_cover(output_manager_t* self, bool show);
+
+/// @brief Check if a surface is a cover surface.
+/// @param self The output manager.
+/// @param surface The surface.
+/// @returns true if @p surface belongs to a cover.
+bool output_manager_is_cover_surface(output_manager_t* self, struct wl_surface* surface);
 
 /// @brief Add a Wayland output and start tracking it.
 /// @param self The output manager.

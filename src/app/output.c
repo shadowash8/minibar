@@ -33,6 +33,7 @@
 #include <bar/bar.h>
 #include <base/time_utils.h>
 #include <config/config.h>
+#include <dialog/cover.h>
 #include <ui/widget.h>
 #include <wayland/shm.h>
 
@@ -72,6 +73,7 @@ struct output_s {
   uint64_t last_render_ms;
 
   bar_t* bar;
+  cover_t* cover;
   shm_pool_t* shm_pool;
   int pool_width;
   int pool_height;
@@ -83,10 +85,12 @@ struct output_manager_s {
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
   struct wl_shm* shm;
+  struct wp_viewporter* viewporter;
   struct zwlr_output_manager_v1* manager;
 
   tll(output_t) outputs;
   output_t* focused_output;
+  bool cover_active;
 };
 
 static output_t* get_primary_output(output_manager_t* self) {
@@ -247,6 +251,8 @@ static void output_destroy(output_manager_t* self, output_t* output) {
   }
 
   output_layer_destroy(output);
+  cover_destroy(output->cover);
+  output->cover = NULL;
 
   if (output->wl_output != NULL) {
     wl_output_release(output->wl_output);
@@ -385,6 +391,17 @@ static void add_surface_to_output(output_manager_t* self, output_t* output) {
 
   zwlr_layer_surface_v1_add_listener(layer, &layer_surface_listener, output);
   wl_surface_commit(surf);
+}
+
+static void add_cover_to_output(output_manager_t* self, output_t* output) {
+  if (output->cover == NULL) {
+    output->cover = cover_create(self->compositor,
+                                 self->layer_shell,
+                                 self->viewporter,
+                                 self->shm,
+                                 output->wl_output,
+                                 self->cfg->polkit_cover_color);
+  }
 }
 
 static void head_handle_name(void* data, struct zwlr_output_head_v1* head, const char* name) {
@@ -631,6 +648,35 @@ void output_manager_set_globals(output_manager_t* self,
   }
 }
 
+void output_manager_set_viewporter(output_manager_t* self, struct wp_viewporter* viewporter) {
+  self->viewporter = viewporter;
+}
+
+void output_manager_set_cover(output_manager_t* self, bool show) {
+  show = show && self->cfg->polkit_cover && self->viewporter != NULL;
+  if (show == self->cover_active) {
+    return;
+  }
+  self->cover_active = show;
+  tll_foreach(self->outputs, it) {
+    if (show) {
+      add_cover_to_output(self, &it->item);
+    } else {
+      cover_destroy(it->item.cover);
+      it->item.cover = NULL;
+    }
+  }
+}
+
+bool output_manager_is_cover_surface(output_manager_t* self, struct wl_surface* surface) {
+  tll_foreach(self->outputs, it) {
+    if (it->item.cover != NULL && cover_get_surface(it->item.cover) == surface) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void output_manager_handle_output(output_manager_t* self,
                                   struct wl_output* wl_output,
                                   uint32_t name) {
@@ -644,6 +690,9 @@ void output_manager_handle_output(output_manager_t* self,
   output_t* output = &tll_back(self->outputs);
   wl_output_add_listener(wl_output, &output_listener, output);
   add_surface_to_output(self, output);
+  if (self->cover_active) {
+    add_cover_to_output(self, output);
+  }
 }
 
 void output_manager_handle_output_remove(output_manager_t* self, uint32_t name) {

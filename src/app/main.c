@@ -33,6 +33,7 @@
 #include <string.h>
 #include <sys/signalfd.h>
 #include <unistd.h>
+#include <viewporter.h>
 #include <wayland-client.h>
 #include <wayland-cursor.h>
 #include <wlr-layer-shell-unstable-v1.h>
@@ -64,6 +65,7 @@ static struct wl_display* s_display;
 static struct wl_registry* s_registry;
 static struct wl_compositor* s_compositor;
 static struct wl_shm* s_shm;
+static struct wp_viewporter* s_viewporter;
 static struct zwlr_layer_shell_v1* s_layer_shell;
 static output_manager_t* s_output_mgr;
 static struct wl_seat* s_seat;
@@ -79,6 +81,9 @@ static bool s_have_argb8888 = false;
 
 static int s_last_mouse_x = 0;
 static int s_last_mouse_y = 0;
+
+// True while the pointer is over a cover surface (see output_manager_set_cover()).
+static bool s_pointer_on_cover;
 
 // Surface currently holding keyboard focus (i.e. a menu/dialog/launcher surface with keyboard
 // grab). Only compared, never dereferenced: it may be stale if the surface was destroyed.
@@ -103,6 +108,7 @@ static void polkit_dialog_callback(void* user_data, const char* text) {
     // The dialog was cancelled or destroyed (e.g. by the user, or because the output was
     // removed), so it must not be closed again.
     s_polkit_bar = NULL;
+    output_manager_set_cover(s_output_mgr, false);
     polkit_agent_cancel(s_polkit_agent);
     return;
   }
@@ -116,8 +122,14 @@ static bool polkit_show(void* user_data, const char* message, const char* userna
   if (bar == NULL) {
     bar = output_get_bar(output_manager_primary(s_output_mgr));
   }
-  if (bar == NULL ||
-      !bar_open_password_dialog(bar, message, username, &polkit_dialog_callback, NULL)) {
+  if (bar == NULL) {
+    return false;
+  }
+
+  // Create the cover before the dialog, so that the dialog is stacked above it.
+  output_manager_set_cover(s_output_mgr, true);
+  if (!bar_open_password_dialog(bar, message, username, &polkit_dialog_callback, NULL)) {
+    output_manager_set_cover(s_output_mgr, false);
     return false;
   }
   s_polkit_bar = bar;
@@ -140,6 +152,7 @@ static void polkit_close(void* user_data) {
   bar_t* bar = s_polkit_bar;
   s_polkit_bar = NULL;
   bar_close_dialog(bar);
+  output_manager_set_cover(s_output_mgr, false);
 }
 
 static void polkit_agent_start(void) {
@@ -196,6 +209,8 @@ static void pointer_handle_enter(void* data,
 
   LOG_DBG("pointer enter: %.1f, %.1f", wl_fixed_to_double(sx), wl_fixed_to_double(sy));
 
+  s_pointer_on_cover = output_manager_is_cover_surface(s_output_mgr, surface);
+
   // Set the cursor to the default one (otherwise we inherit whatever cursor was active when the
   // pointer entered our surface).
   if (s_default_cursor != NULL) {
@@ -251,6 +266,8 @@ static void pointer_handle_leave(void* data,
   (void)serial;
 
   LOG_DBG("pointer leave");
+
+  s_pointer_on_cover = false;
 
   // Check if leaving a bar surface.
   output_t* focused = output_manager_focused(s_output_mgr);
@@ -335,6 +352,11 @@ static void pointer_handle_button(void* data,
     button_id = MOUSE_BTN_OTHER;
   }
   const bool press = (state == WL_POINTER_BUTTON_STATE_PRESSED);
+
+  // Clicks on the cover are swallowed (they must not close the dialog that is shown above it).
+  if (s_pointer_on_cover) {
+    return;
+  }
 
   bar_t* bar = get_active_bar();
   if (bar == NULL) {
@@ -727,6 +749,16 @@ static void handle_global(void* data,
     output_manager_set_globals(s_output_mgr, NULL, NULL, s_shm);
   }
 
+  else if (strcmp(interface, wp_viewporter_interface.name) == 0) {
+    const uint32_t required = 1;
+    if (!verify_iface_version(interface, version, required)) {
+      return;
+    }
+
+    s_viewporter = wl_registry_bind(registry, name, &wp_viewporter_interface, required);
+    output_manager_set_viewporter(s_output_mgr, s_viewporter);
+  }
+
   else if (strcmp(interface, wl_output_interface.name) == 0) {
     const uint32_t required = 4;
 
@@ -1077,6 +1109,9 @@ out:
   }
   if (s_layer_shell != NULL) {
     zwlr_layer_shell_v1_destroy(s_layer_shell);
+  }
+  if (s_viewporter != NULL) {
+    wp_viewporter_destroy(s_viewporter);
   }
   if (s_shm != NULL) {
     wl_shm_destroy(s_shm);

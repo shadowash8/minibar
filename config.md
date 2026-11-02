@@ -116,6 +116,8 @@ These colors are used for popup menus and dialogs.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `agent` | boolean | `true` | Act as the [polkit](https://github.com/polkit-org/polkit) authentication agent for the login session, so that e.g. `pkexec` can ask for a password. Ignored (a warning is logged) if another agent is already registered for the session. Requires D-Bus support. Read at startup only. |
+| `cover` | boolean | `true` | Cover all outputs with a semi-transparent layer while the authentication dialog is open, blocking mouse input to other windows. Requires a compositor that supports the `wp_viewporter` protocol. |
+| `cover_color` | color | `00000080` | Color of the cover. |
 
 ### `launch.menu` syntax
 
@@ -169,6 +171,8 @@ show_ssid          = true
 
 [polkit]
 agent              = true
+cover              = true
+cover_color        = 00000060
 
 [launch]
 menu = firefox.desktop | chromium.desktop, \

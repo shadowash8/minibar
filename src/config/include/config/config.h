@@ -47,11 +47,13 @@ typedef struct config_s {
   const char* network_tool;            ///< Network config tool command ("network.tool").
   const char* power_lock_tool;         ///< Screen lock tool command ("power.lock_tool").
   const char* launch_menu;             ///< Launch menu definition ("launch.menu").
-  int launcher_visible_rows;  ///< Launcher number of visible rows ("launcher.visible_rows").
-  int launcher_max_results;   ///< Launcher max number of search results ("launcher.max_results").
-  int launcher_icon_size;     ///< Launcher icon size in percent of the text height
-                              ///< ("launcher.icon_size").
-  bool polkit_agent;          ///< Act as polkit authentication agent ("polkit.agent").
+  int launcher_visible_rows;    ///< Launcher number of visible rows ("launcher.visible_rows").
+  int launcher_max_results;     ///< Launcher max number of search results ("launcher.max_results").
+  int launcher_icon_size;       ///< Launcher icon size in percent of the text height
+                                ///< ("launcher.icon_size").
+  bool polkit_agent;            ///< Act as polkit authentication agent ("polkit.agent").
+  bool polkit_cover;            ///< Cover all outputs while authenticating ("polkit.cover").
+  uint32_t polkit_cover_color;  ///< Color of the authentication cover ("polkit.cover_color").
 
   struct {
     int fd;          ///< inotify event queue file descriptor for the user config dir.

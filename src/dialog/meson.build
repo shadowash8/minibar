@@ -18,6 +18,7 @@ minibar_dialog_inc = include_directories('include')
 minibar_dialog_lib = static_library(
   'minibar_dialog',
   files(
+    'cover.c',
     'dialog.c',
   ),
   include_directories: minibar_dialog_inc,

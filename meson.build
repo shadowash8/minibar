@@ -123,6 +123,7 @@ wayland_proto_src = []
 foreach protocol : [
     'external/wlr-layer-shell-unstable-v1.xml',
     'external/wlr-output-management-unstable-v1.xml',
+    wayland_protocols_pkgdatadir + '/stable/viewporter/viewporter.xml',
     wayland_protocols_pkgdatadir + '/stable/xdg-shell/xdg-shell.xml']
 
   protocol_name = protocol.underscorify()
