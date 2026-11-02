@@ -467,7 +467,7 @@ static const menu_items_t* power_widget_get_menu_items(widget_t* base) {
                       _("Lock Screen"),
                       power_widget_action_lock_screen,
                       NULL,
-                      MENU_SYMBOL_NONE);
+                      MENU_SYMBOL_LOCK);
     menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
   }
   menu_items_append(

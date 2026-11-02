@@ -513,3 +513,50 @@ mask_t* make_search_icon(int width, int height) {
 
   return icon;
 }
+
+mask_t* make_lock_icon(int width, int height) {
+  // Create the icon object.
+  mask_t* icon = mask_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size. The padlock consists of a filled
+  // rectangular body and a shackle (a half circle on top of two vertical legs).
+  const float thickness = 0.05F * (float)height;
+  const float body_x1 = 0.2F * (float)width;
+  const float body_x2 = 0.8F * (float)width;
+  const float body_y1 = 0.46F * (float)height;
+  const float body_y2 = 0.9F * (float)height;
+  const float body_cx = 0.5F * (body_x1 + body_x2);
+  const float body_cy = 0.5F * (body_y1 + body_y2);
+  const float body_w = (body_x2 - body_x1) - (2.0F * thickness);
+  const float body_h = (body_y2 - body_y1) - (2.0F * thickness);
+  const float shackle_cx = 0.5F * (float)width;
+  const float shackle_r = 0.18F * (float)width;
+  const float shackle_cy = (0.11F * (float)height) + thickness + shackle_r;
+  const float leg_x1 = shackle_cx - shackle_r;
+  const float leg_x2 = shackle_cx + shackle_r;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts.
+      const float d_body = sdf_box(x, y, body_cx, body_cy, body_w, body_h);
+      const float d_arc = sdf_arc180(x, y, shackle_cx, shackle_cy, shackle_r);
+      const float d_leg1 = sdf_line(x, y, leg_x1, shackle_cy, leg_x1, body_cy);
+      const float d_leg2 = sdf_line(x, y, leg_x2, shackle_cy, leg_x2, body_cy);
+      const float d = fminf(fminf(d_body, d_arc), fminf(d_leg1, d_leg2));
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      const float c = clamp((thickness + 0.5F) - d);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}

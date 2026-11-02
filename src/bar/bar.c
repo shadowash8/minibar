@@ -201,6 +201,7 @@ static void bar_refresh_menu_symbol_masks(bar_t* self) {
   self->menu_symbol_masks[MENU_SYMBOL_OFF] = make_onoff_icon(w, h, false);
   self->menu_symbol_masks[MENU_SYMBOL_CHECK] = make_check_icon(h, h);
   self->menu_symbol_masks[MENU_SYMBOL_SEARCH] = make_search_icon(h, h);
+  self->menu_symbol_masks[MENU_SYMBOL_LOCK] = make_lock_icon(h, h);
 }
 
 // Recreate the text renderers and the widgets from the current configuration. Assumes

@@ -34,6 +34,7 @@ typedef enum {
   MENU_SYMBOL_OFF = 2,
   MENU_SYMBOL_CHECK = 3,
   MENU_SYMBOL_SEARCH = 4,
+  MENU_SYMBOL_LOCK = 5,
   MENU_SYMBOL_COUNT,  ///< Number of symbols (including MENU_SYMBOL_NONE).
 } menu_symbol_t;
 

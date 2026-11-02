@@ -79,4 +79,10 @@ mask_t* make_check_icon(int width, int height);
 /// @returns an icon (or NULL on failure).
 mask_t* make_search_icon(int width, int height);
 
+/// @brief Make a lock (padlock) icon.
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @returns an icon (or NULL on failure).
+mask_t* make_lock_icon(int width, int height);
+
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_
