@@ -88,8 +88,7 @@ static DBusMessage* call_blocking(DBusConnection* conn, DBusMessage* msg) {
   DBusMessage* reply =
       dbus_connection_send_with_reply_and_block(conn, msg, DBUS_CALL_TIMEOUT, &err);
   if (dbus_error_is_set(&err)) {
-    const char* member = dbus_message_get_member(msg);
-    LOG_WARN("D-Bus call %s failed: %s", member != NULL ? member : "(unknown)", err.message);
+    LOG_WARN("D-Bus call failed: %s", err.message);
     dbus_error_free(&err);
     reply = NULL;
   }
@@ -296,6 +295,10 @@ static void reply_error(DBusConnection* conn,
   send_reply(conn, dbus_message_new_error(msg, name, message));
 }
 
+static void reply_failed(DBusConnection* conn, DBusMessage* msg) {
+  reply_error(conn, msg, ERROR_FAILED, "Authentication failed");
+}
+
 //-------------------------------------------------------------------------------------------------
 // Request handling.
 //-------------------------------------------------------------------------------------------------
@@ -323,7 +326,7 @@ static void request_reply(polkit_agent_t* self, request_t* req, enum request_res
       break;
     case REQUEST_FAILED:
     default:
-      reply_error(self->conn, req->msg, ERROR_FAILED, "Authentication failed");
+      reply_failed(self->conn, req->msg);
       break;
   }
 }
@@ -346,9 +349,7 @@ static void agent_finish_active(polkit_agent_t* self, enum request_result_t resu
   request_free(req);
 
   // Note: The request is no longer active, so a re-entrant polkit_agent_cancel() is a no-op.
-  if (self->cb.close != NULL) {
-    self->cb.close(self->user_data);
-  }
+  self->cb.close(self->user_data);
 }
 
 static bool agent_start_helper(polkit_agent_t* self) {
@@ -364,7 +365,7 @@ static void agent_start_next(polkit_agent_t* self) {
     self->active = true;
     self->attempts = 0;
 
-    if (self->cb.show == NULL || !self->cb.show(self->user_data, req->message, req->username)) {
+    if (!self->cb.show(self->user_data, req->message, req->username)) {
       LOG_WARN("unable to show the authentication dialog");
       agent_finish_active(self, REQUEST_FAILED);
       continue;
@@ -434,7 +435,7 @@ static bool pick_identity(DBusMessageIter* identities, uid_t* uid_out) {
 
 static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) {
   if (!dbus_message_has_signature(msg, "sssa{ss}sa(sa{sv})")) {
-    reply_error(self->conn, msg, ERROR_FAILED, "Invalid arguments");
+    reply_failed(self->conn, msg);
     return;
   }
 
@@ -457,19 +458,19 @@ static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) 
 
   uid_t uid = 0;
   if (!pick_identity(&iter, &uid)) {
-    reply_error(self->conn, msg, ERROR_FAILED, "No supported identity");
+    reply_failed(self->conn, msg);
     return;
   }
 
   const struct passwd* pw = getpwuid(uid);
   if (pw == NULL || pw->pw_name == NULL) {
-    reply_error(self->conn, msg, ERROR_FAILED, "Unknown user");
+    reply_failed(self->conn, msg);
     return;
   }
 
   request_t* req = (request_t*)calloc(1, sizeof(request_t));
   if (req == NULL) {
-    reply_error(self->conn, msg, ERROR_FAILED, "Out of memory");
+    reply_failed(self->conn, msg);
     return;
   }
   req->cookie = strdup(cookie);
@@ -477,7 +478,7 @@ static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) 
   req->username = strdup(pw->pw_name);
   if (req->cookie == NULL || req->message == NULL || req->username == NULL) {
     request_free(req);
-    reply_error(self->conn, msg, ERROR_FAILED, "Out of memory");
+    reply_failed(self->conn, msg);
     return;
   }
   req->msg = dbus_message_ref(msg);
@@ -495,32 +496,28 @@ static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) 
 static void handle_cancel_authentication(polkit_agent_t* self, DBusMessage* msg) {
   const char* cookie = NULL;
   if (!dbus_message_get_args(msg, NULL, DBUS_TYPE_STRING, &cookie, DBUS_TYPE_INVALID)) {
-    reply_error(self->conn, msg, ERROR_FAILED, "Invalid arguments");
+    reply_failed(self->conn, msg);
     return;
   }
   reply_empty(self->conn, msg);
 
   LOG_DBG("authentication cancelled by polkit");
 
-  if (self->active && self->queue != NULL && strcmp(self->queue->cookie, cookie) == 0) {
-    agent_finish_active(self, REQUEST_CANCELLED);
-    agent_start_next(self);
-    return;
-  }
-
-  // Remove a queued (not yet started) request.
-  request_t** it = &self->queue;
-  if (self->active && self->queue != NULL) {
-    it = &self->queue->next;  // Skip the active request.
-  }
-  for (; *it != NULL; it = &(*it)->next) {
-    if (strcmp((*it)->cookie, cookie) == 0) {
-      request_t* req = *it;
+  for (request_t** it = &self->queue; *it != NULL; it = &(*it)->next) {
+    request_t* req = *it;
+    if (strcmp(req->cookie, cookie) != 0) {
+      continue;
+    }
+    if (self->active && req == self->queue) {
+      agent_finish_active(self, REQUEST_CANCELLED);
+      agent_start_next(self);
+    } else {
+      // A queued (not yet started) request.
       *it = req->next;
       request_reply(self, req, REQUEST_CANCELLED);
       request_free(req);
-      return;
     }
+    return;
   }
 }
 
@@ -536,19 +533,14 @@ static DBusHandlerResult agent_handle_message(DBusConnection* conn,
     return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
   }
 
-  // Only accept requests from the polkit authority.
+  // Only accept requests from the polkit authority that the agent is registered with (if the
+  // authority is restarted, the registration is lost anyway).
   const char* sender = dbus_message_get_sender(msg);
   if (sender == NULL || self->authority_owner == NULL ||
       strcmp(sender, self->authority_owner) != 0) {
-    // The authority may have been restarted.
-    free(self->authority_owner);
-    self->authority_owner = get_name_owner(self->conn, POLKIT_BUS_NAME);
-    if (sender == NULL || self->authority_owner == NULL ||
-        strcmp(sender, self->authority_owner) != 0) {
-      LOG_WARN("rejecting polkit agent request from %s", sender != NULL ? sender : "(unknown)");
-      reply_error(self->conn, msg, DBUS_ERROR_ACCESS_DENIED, "Access denied");
-      return DBUS_HANDLER_RESULT_HANDLED;
-    }
+    LOG_WARN("rejecting polkit agent request from %s", sender != NULL ? sender : "(unknown)");
+    reply_error(self->conn, msg, DBUS_ERROR_ACCESS_DENIED, "Access denied");
+    return DBUS_HANDLER_RESULT_HANDLED;
   }
 
   if (is_begin) {
@@ -568,12 +560,28 @@ static void agent_dispatch_pending(polkit_agent_t* self) {
   }
 }
 
+// Drop all requests, optionally replying "cancelled" to polkit.
+static void agent_drop_requests(polkit_agent_t* self, bool reply) {
+  polkit_helper_destroy(self->helper);
+  self->helper = NULL;
+  while (self->queue != NULL) {
+    request_t* req = self->queue;
+    self->queue = req->next;
+    if (reply) {
+      request_reply(self, req, REQUEST_CANCELLED);
+    }
+    request_free(req);
+  }
+  self->active = false;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
 polkit_agent_t* polkit_agent_create(const polkit_agent_callbacks_t* callbacks, void* user_data) {
-  if (callbacks == NULL) {
+  if (callbacks == NULL || callbacks->show == NULL || callbacks->prompt == NULL ||
+      callbacks->status == NULL || callbacks->close == NULL) {
     return NULL;
   }
 
@@ -633,21 +641,10 @@ void polkit_agent_destroy(polkit_agent_t* self) {
     return;
   }
 
-  polkit_helper_destroy(self->helper);
-  self->helper = NULL;
-
-  while (self->queue != NULL) {
-    request_t* req = self->queue;
-    self->queue = req->next;
-    if (self->conn != NULL) {
-      request_reply(self, req, REQUEST_CANCELLED);
-    }
-    request_free(req);
-  }
-  self->active = false;
+  agent_drop_requests(self, self->conn != NULL);
 
   if (self->conn != NULL) {
-    if (self->session_id != NULL && dbus_connection_get_is_connected(self->conn)) {
+    if (self->session_id != NULL) {
       unregister_agent(self->conn, self->session_id);
     }
     dbus_connection_unregister_object_path(self->conn, AGENT_PATH);
@@ -680,19 +677,12 @@ void polkit_agent_dispatch_dbus(polkit_agent_t* self) {
   if (!dbus_connection_read_write(self->conn, 0)) {
     LOG_WARN("disconnected from the system bus; polkit agent disabled");
     // Drop all requests (they can not be replied to anyway).
-    polkit_helper_destroy(self->helper);
-    self->helper = NULL;
     const bool was_active = self->active;
-    while (self->queue != NULL) {
-      request_t* req = self->queue;
-      self->queue = req->next;
-      request_free(req);
-    }
-    self->active = false;
+    agent_drop_requests(self, false);
     dbus_connection_close(self->conn);
     dbus_connection_unref(self->conn);
     self->conn = NULL;
-    if (was_active && self->cb.close != NULL) {
+    if (was_active) {
       self->cb.close(self->user_data);
     }
     return;
@@ -713,21 +703,16 @@ void polkit_agent_dispatch_helper(polkit_agent_t* self) {
     switch (event.kind) {
       case POLKIT_HELPER_EVENT_PROMPT_ECHO_OFF:
       case POLKIT_HELPER_EVENT_PROMPT_ECHO_ON:
-        if (self->cb.prompt != NULL) {
-          self->cb.prompt(
-              self->user_data, event.text, event.kind == POLKIT_HELPER_EVENT_PROMPT_ECHO_ON);
-        }
+        self->cb.prompt(
+            self->user_data, event.text, event.kind == POLKIT_HELPER_EVENT_PROMPT_ECHO_ON);
         break;
 
       case POLKIT_HELPER_EVENT_ERROR_MSG:
       case POLKIT_HELPER_EVENT_TEXT_INFO:
-        if (self->cb.status != NULL) {
-          self->cb.status(self->user_data, event.text, event.kind == POLKIT_HELPER_EVENT_ERROR_MSG);
-        }
+        self->cb.status(self->user_data, event.text, event.kind == POLKIT_HELPER_EVENT_ERROR_MSG);
         break;
 
       case POLKIT_HELPER_EVENT_SUCCESS:
-        LOG_INFO("authentication succeeded");
         agent_finish_active(self, REQUEST_SUCCESS);
         agent_start_next(self);
         return;
@@ -737,11 +722,8 @@ void polkit_agent_dispatch_helper(polkit_agent_t* self) {
         polkit_helper_destroy(self->helper);
         self->helper = NULL;
         ++self->attempts;
-        LOG_INFO("authentication failed (attempt %d of %d)", self->attempts, MAX_ATTEMPTS);
         if (self->attempts < MAX_ATTEMPTS && agent_start_helper(self)) {
-          if (self->cb.status != NULL) {
-            self->cb.status(self->user_data, _("Authentication failed, please try again."), true);
-          }
+          self->cb.status(self->user_data, _("Authentication failed, please try again."), true);
         } else {
           agent_finish_active(self, REQUEST_FAILED);
           agent_start_next(self);

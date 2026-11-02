@@ -29,7 +29,7 @@
 /// a time; concurrent requests are queued.
 typedef struct polkit_agent_s polkit_agent_t;
 
-/// @brief Callbacks used by the agent to interact with the user.
+/// @brief Callbacks used by the agent to interact with the user (all are required).
 ///
 /// The callbacks are invoked from polkit_agent_dispatch_dbus() and
 /// polkit_agent_dispatch_helper(). It is safe to call polkit_agent_respond() and
@@ -60,7 +60,7 @@ typedef struct {
 } polkit_agent_callbacks_t;
 
 /// @brief Create a polkit authentication agent and register it with the polkit authority.
-/// @param callbacks The user interaction callbacks (copied).
+/// @param callbacks The user interaction callbacks (copied). All callbacks must be set.
 /// @param user_data User data passed to the callbacks.
 /// @returns A new agent, or NULL if the agent could not be registered (e.g. because another
 /// agent is already registered for the session).

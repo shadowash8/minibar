@@ -37,6 +37,7 @@
 #include <text/text_renderer.h>
 #include <ui/dialog_factory.h>
 #include <ui/text_edit.h>
+#include <ui/text_field.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "dialog"
@@ -249,13 +250,6 @@ static int dialog_row_y(const dialog_layout_t* layout, int row) {
 
 static int dialog_baseline(const dialog_layout_t* layout, int h) {
   return (h * 4 + layout->font_size * 3) / 8;
-}
-
-static int clamp_int(int value, int lo, int hi) {
-  if (value < lo) {
-    return lo;
-  }
-  return value > hi ? hi : value;
 }
 
 // Return the index of the button at the given position (0 = left/Cancel, 1 = right/OK), or -1 if
@@ -681,86 +675,41 @@ static void dialog_draw_entry(dialog_t* self,
                 field_h - 2,
                 gfx_mean_color(self->cfg->menu_color_bg1, self->cfg->menu_color_bg2));
 
-  // A clipped sub-view over the field interior.
-  image_t field_img = {
-      .width = field_w - 2,
-      .height = field_h - 2,
-      .byte_stride = img->byte_stride,
-      .pixels = img->pixels + ((ptrdiff_t)(row_y + 1) * img->byte_stride) +
-                ((ptrdiff_t)(field_x + 1) * 4),
-      .pixels_are_owned = false,
-  };
-
-  // Build the displayed text (masked unless echo is enabled), up to and including the cursor.
+  // Build the displayed text (masked unless echo is enabled), and the caret offset in it.
   char shown[(TEXT_EDIT_MAX_BYTES * (sizeof(BULLET) - 1)) + 1];
-  char prefix[sizeof(shown)];
   const char* text = text_edit_text(&self->edit);
   const size_t cursor = text_edit_cursor(&self->edit);
+  size_t caret = self->echo ? cursor : 0;
   if (self->echo) {
     snprintf(shown, sizeof(shown), "%s", text);
-    memcpy(prefix, text, cursor);
-    prefix[cursor] = 0;
   } else {
     size_t shown_len = 0;
-    size_t prefix_len = 0;
     for (size_t i = 0; text[i] != 0; ++i) {
-      // Count codepoints (skip UTF-8 continuation bytes).
+      // One bullet per codepoint (skip UTF-8 continuation bytes).
       if (((unsigned char)text[i] & 0xc0U) == 0x80U) {
         continue;
       }
+      if (i < cursor) {
+        caret = shown_len + sizeof(BULLET) - 1;
+      }
       memcpy(&shown[shown_len], BULLET, sizeof(BULLET) - 1);
       shown_len += sizeof(BULLET) - 1;
-      if (i < cursor) {
-        prefix_len = shown_len;
-      }
     }
     shown[shown_len] = 0;
-    memcpy(prefix, shown, prefix_len);
-    prefix[prefix_len] = 0;
   }
 
-  const int text_pad = layout->font_size / 2;
-  const int caret_x = text_renderer_measure_string(self->txt, prefix);
-  int available = field_img.width - (2 * text_pad) - 2;
-  if (available < 1) {
-    available = 1;
-  }
-  int scroll = self->text_scroll;
-  if (caret_x - scroll > available) {
-    scroll = caret_x - available;
-  } else if (caret_x < scroll) {
-    scroll = caret_x;
-  }
-  const int total_width = text_renderer_measure_string(self->txt, shown);
-  scroll = clamp_int(scroll, 0, total_width > available ? total_width - available : 0);
-  self->text_scroll = scroll;
-
-  text_renderer_draw_string(self->txt,
-                            &field_img,
-                            shown,
-                            text_pad - scroll,
-                            baseline - 1,
-                            fg,
-                            TEXT_ANCHOR_LEFT,
-                            NULL,
-                            NULL);
-
-  if (self->input_enabled) {
-    int caret_w = layout->font_size / 10;
-    if (caret_w < 1) {
-      caret_w = 1;
-    }
-    const int caret_max_x = field_img.width > caret_w ? field_img.width - caret_w : 0;
-    const int draw_caret_x = clamp_int(text_pad + caret_x - scroll, 0, caret_max_x);
-    int caret_y = (field_img.height - layout->font_size) / 2;
-    if (caret_y < 0) {
-      caret_y = 0;
-    }
-    gfx_fill_rect(&field_img, draw_caret_x, caret_y, caret_w, layout->font_size, fg);
-  }
+  const text_field_style_t field_style = {
+      .x = field_x + 1,
+      .y = row_y + 1,
+      .width = field_w - 2,
+      .height = field_h - 2,
+      .pad = layout->font_size / 2,
+      .color = fg,
+      .show_caret = self->input_enabled,
+  };
+  text_field_draw(self->txt, img, &field_style, shown, caret, &self->text_scroll);
 
   explicit_bzero(shown, sizeof(shown));
-  explicit_bzero(prefix, sizeof(prefix));
 }
 
 static void dialog_draw_button(dialog_t* self,

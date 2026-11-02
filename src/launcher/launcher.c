@@ -35,6 +35,7 @@
 #include <system/sys_utils.h>
 #include <text/text_renderer.h>
 #include <ui/text_edit.h>
+#include <ui/text_field.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "launcher"
@@ -381,73 +382,24 @@ static void launcher_draw(launcher_t* self, image_t* img) {
                 layout.field_h,
                 gfx_mean_color(self->cfg->menu_color_bg1, self->cfg->menu_color_bg2));
 
-  // A clipped sub-view over the search field.
-  image_t field_img = {
+  // Search text (or a placeholder if empty).
+  const char* query = text_edit_text(&self->edit);
+  const bool empty = query[0] == 0;
+  const text_field_style_t field_style = {
+      .x = layout.field_x,
+      .y = layout.field_y,
       .width = layout.field_w,
       .height = layout.field_h,
-      .byte_stride = img->byte_stride,
-      .pixels = img->pixels + ((ptrdiff_t)layout.field_y * img->byte_stride) +
-                ((ptrdiff_t)layout.field_x * 4),
-      .pixels_are_owned = false,
+      .pad = layout.text_pad,
+      .color = self->cfg->menu_color_fg,
+      .show_caret = !empty,
   };
-
-  const char* query = text_edit_text(&self->edit);
-  const int field_baseline = (layout.field_h * 4 + font_size * 3) / 8;
-
-  if (query[0] == 0) {
-    text_renderer_draw_string(self->txt,
-                              &field_img,
-                              _("Search..."),
-                              layout.text_pad,
-                              field_baseline,
-                              self->cfg->menu_color_fg,
-                              TEXT_ANCHOR_LEFT,
-                              NULL,
-                              NULL);
-  } else {
-    const size_t cursor = text_edit_cursor(&self->edit);
-    char prefix[TEXT_EDIT_MAX_BYTES + 1];
-    memcpy(prefix, query, cursor);
-    prefix[cursor] = 0;
-    const int caret_x = text_renderer_measure_string(self->txt, prefix);
-
-    int available = layout.field_w - (2 * layout.text_pad) - 2;
-    if (available < 1) {
-      available = 1;
-    }
-
-    int scroll = self->text_scroll;
-    if (caret_x - scroll > available) {
-      scroll = caret_x - available;
-    } else if (caret_x < scroll) {
-      scroll = caret_x;
-    }
-    const int total_width = text_renderer_measure_string(self->txt, query);
-    scroll = clamp_int(scroll, 0, total_width > available ? total_width - available : 0);
-    self->text_scroll = scroll;
-
-    text_renderer_draw_string(self->txt,
-                              &field_img,
-                              query,
-                              layout.text_pad - scroll,
-                              field_baseline,
-                              self->cfg->menu_color_fg,
-                              TEXT_ANCHOR_LEFT,
-                              NULL,
-                              NULL);
-
-    int caret_w = font_size / 10;
-    if (caret_w < 1) {
-      caret_w = 1;
-    }
-    const int caret_max_x = layout.field_w > caret_w ? layout.field_w - caret_w : 0;
-    int draw_caret_x = clamp_int(layout.text_pad + caret_x - scroll, 0, caret_max_x);
-    int caret_y = (layout.field_h - font_size) / 2;
-    if (caret_y < 0) {
-      caret_y = 0;
-    }
-    gfx_fill_rect(&field_img, draw_caret_x, caret_y, caret_w, font_size, self->cfg->menu_color_fg);
-  }
+  text_field_draw(self->txt,
+                  img,
+                  &field_style,
+                  empty ? _("Search...") : query,
+                  empty ? 0 : text_edit_cursor(&self->edit),
+                  &self->text_scroll);
 
   // Results, or the "No matches" message.
   if (query[0] != 0 && self->result_count == 0) {

@@ -1,0 +1,61 @@
+//-------------------------------------------------------------------------------------------------
+// Copyright (c) 2026 Marcus Geelnard
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//-------------------------------------------------------------------------------------------------
+
+#ifndef MINIBAR_TEXT_FIELD_H_
+#define MINIBAR_TEXT_FIELD_H_
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+struct image_s;
+typedef struct image_s image_t;
+struct text_renderer_s;
+typedef struct text_renderer_s text_renderer_t;
+
+/// @brief Geometry and style of a single-line text field.
+typedef struct {
+  int x;            ///< Left edge of the field in the target image.
+  int y;            ///< Top edge of the field in the target image.
+  int width;        ///< Field width.
+  int height;       ///< Field height.
+  int pad;          ///< Horizontal padding between the field edges and the text.
+  uint32_t color;   ///< Text and caret color.
+  bool show_caret;  ///< Draw the caret.
+} text_field_style_t;
+
+/// @brief Draw the text and caret of a single-line text field.
+///
+/// The text is clipped to the field rectangle, and scrolled horizontally to keep the caret
+/// visible. The field background is not drawn.
+///
+/// @param txt The text renderer.
+/// @param img The target image.
+/// @param style The field geometry and style.
+/// @param text The text to show.
+/// @param caret The caret position (byte offset into @p text, at most 4 * TEXT_EDIT_MAX_BYTES).
+/// @param[in,out] scroll The horizontal scroll offset in pixels (kept between calls).
+void text_field_draw(text_renderer_t* txt,
+                     image_t* img,
+                     const text_field_style_t* style,
+                     const char* text,
+                     size_t caret,
+                     int* scroll);
+
+#endif  // MINIBAR_TEXT_FIELD_H_

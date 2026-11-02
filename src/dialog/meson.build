@@ -22,7 +22,7 @@ minibar_dialog_lib = static_library(
   ),
   include_directories: minibar_dialog_inc,
   dependencies: minibar_dialog_deps,
-  c_args: extra_warnings,
+  c_args: extra_warnings + size_optimize_flags,
 )
 
 minibar_dialog_dep = declare_dependency(

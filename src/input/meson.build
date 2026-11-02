@@ -14,7 +14,7 @@ minibar_input_lib = static_library(
   ),
   include_directories: minibar_input_inc,
   dependencies: minibar_input_deps,
-  c_args: extra_warnings,
+  c_args: extra_warnings + size_optimize_flags,
 )
 
 minibar_input_dep = declare_dependency(

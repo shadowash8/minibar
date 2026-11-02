@@ -26,7 +26,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <sys/uio.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -66,6 +65,9 @@ static bool starts_with(const char* str, const char* prefix) {
 
 // Unescape a string in place, using the same rules as g_strcompress().
 static void unescape(char* str) {
+  // Pairs of escape letters and the characters they represent.
+  static const char ESCAPES[] = "b\bf\fn\nr\rt\tv\v";
+
   const char* src = str;
   char* dst = str;
   while (*src != 0) {
@@ -74,89 +76,45 @@ static void unescape(char* str) {
       continue;
     }
     ++src;
-    switch (*src) {
-      case 0:
-        // Trailing backslash: drop it.
-        break;
-      case 'b':
-        *dst++ = '\b';
-        ++src;
-        break;
-      case 'f':
-        *dst++ = '\f';
-        ++src;
-        break;
-      case 'n':
-        *dst++ = '\n';
-        ++src;
-        break;
-      case 'r':
-        *dst++ = '\r';
-        ++src;
-        break;
-      case 't':
-        *dst++ = '\t';
-        ++src;
-        break;
-      case 'v':
-        *dst++ = '\v';
-        ++src;
-        break;
-      default:
-        if (*src >= '0' && *src <= '7') {
-          unsigned value = 0;
-          for (int i = 0; i < 3 && *src >= '0' && *src <= '7'; ++i) {
-            value = (value * 8U) + (unsigned)(*src - '0');
-            ++src;
-          }
-          *dst++ = (char)(unsigned char)value;
-        } else {
-          *dst++ = *src++;
-        }
-        break;
+    if (*src == 0) {
+      break;  // Trailing backslash: drop it.
     }
+    if (*src >= '0' && *src <= '7') {
+      unsigned value = 0;
+      for (int i = 0; i < 3 && *src >= '0' && *src <= '7'; ++i) {
+        value = (value * 8U) + (unsigned)(*src++ - '0');
+      }
+      *dst++ = (char)(unsigned char)value;
+      continue;
+    }
+    const char* esc = strchr(ESCAPES, *src);
+    char c = *src++;
+    if (esc != NULL && ((esc - ESCAPES) & 1) == 0) {
+      c = esc[1];
+    }
+    *dst++ = c;
   }
   *dst = 0;
 }
 
-static bool write_all(int fd, const struct iovec* iov_in, int iov_count) {
-  struct iovec iov[2];
-  if (iov_count > 2) {
-    return false;
-  }
-  memcpy(iov, iov_in, sizeof(iov[0]) * (size_t)iov_count);
-
-  struct iovec* cur = iov;
-  int remaining = iov_count;
-  while (remaining > 0) {
-    struct msghdr msg = {.msg_iov = cur, .msg_iovlen = (size_t)remaining};
-    ssize_t count = sendmsg(fd, &msg, MSG_NOSIGNAL);
+static bool send_all(int fd, const char* buf, size_t len, int flags) {
+  while (len > 0) {
+    ssize_t count = send(fd, buf, len, flags | MSG_NOSIGNAL);
     if (count < 0) {
       if (errno == EINTR) {
         continue;
       }
       return false;
     }
-    size_t written = (size_t)count;
-    while (remaining > 0 && written >= cur->iov_len) {
-      written -= cur->iov_len;
-      ++cur;
-      --remaining;
-    }
-    if (remaining > 0) {
-      cur->iov_base = (char*)cur->iov_base + written;
-      cur->iov_len -= written;
-    }
+    buf += count;
+    len -= (size_t)count;
   }
   return true;
 }
 
+// Send a string followed by a newline (without copying the string, which may be a secret).
 static bool write_line(int fd, const char* str) {
-  struct iovec iov[2] = {
-      {.iov_base = (void*)str, .iov_len = strlen(str)},
-      {.iov_base = (void*)"\n", .iov_len = 1},
-  };
-  return write_all(fd, iov, 2);
+  return send_all(fd, str, strlen(str), MSG_MORE) && send_all(fd, "\n", 1, 0);
 }
 
 static int connect_helper_socket(void) {

@@ -11,11 +11,12 @@ minibar_ui_lib = static_library(
   files(
     'menu_items.c',
     'text_edit.c',
+    'text_field.c',
     'widget.c',
   ),
   include_directories: minibar_ui_inc,
   dependencies: minibar_ui_deps,
-  c_args: extra_warnings,
+  c_args: extra_warnings + size_optimize_flags,
 )
 
 minibar_ui_dep = declare_dependency(

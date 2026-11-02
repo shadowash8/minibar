@@ -28,7 +28,7 @@ minibar_bar_lib = static_library(
   ),
   include_directories: minibar_bar_inc,
   dependencies: minibar_bar_deps,
-  c_args: extra_warnings,
+  c_args: extra_warnings + size_optimize_flags,
 )
 
 minibar_bar_dep = declare_dependency(

@@ -6,7 +6,8 @@ project('minibar', 'c',
             'c_std=c11',
             'warning_level=1',
             'werror=true',
-            'b_ndebug=if-release'])
+            'b_ndebug=if-release',
+            'strip=true'])
 
 #------------------------------------------------------------------------------
 # Compiler and build configuration.
@@ -28,6 +29,15 @@ add_project_arguments(
   (is_debug_build ? ['-D_DEBUG'] : []),
   language: 'c',
 )
+
+# Unwind tables are not needed by C code, and make up a large part of the binary (they are kept in
+# debug builds for reliable backtraces).
+if not is_debug_build
+  add_project_arguments(
+    cc.get_supported_arguments(['-fno-asynchronous-unwind-tables', '-fno-unwind-tables']),
+    language: 'c',
+  )
+endif
 
 #------------------------------------------------------------------------------
 # Reduce binary size with function/data sections and garbage collection.
@@ -157,6 +167,18 @@ version_h = custom_target(
             meson.project_version(), '@CURRENT_SOURCE_DIR@', '@OUTPUT@'])
 
 version_dep = declare_dependency(sources: version_h)
+
+#------------------------------------------------------------------------------
+# Optimize code that is not performance critical for size. Modules with hot
+# code paths (drawing, text rendering, image loading, hashing) use the
+# optimization level of the build type, while the others add
+# size_optimize_flags.
+#------------------------------------------------------------------------------
+
+size_optimize_flags = []
+if get_option('optimization') in ['2', '3']
+  size_optimize_flags = cc.get_supported_arguments(['-Os'])
+endif
 
 #------------------------------------------------------------------------------
 # Extra warnings for src/ only (not test targets).

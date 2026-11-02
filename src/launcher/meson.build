@@ -24,7 +24,7 @@ minibar_launcher_lib = static_library(
   ),
   include_directories: minibar_launcher_inc,
   dependencies: minibar_launcher_deps,
-  c_args: extra_warnings,
+  c_args: extra_warnings + size_optimize_flags,
 )
 
 minibar_launcher_dep = declare_dependency(
