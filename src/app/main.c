@@ -678,26 +678,33 @@ static const struct wl_keyboard_listener keyboard_listener = {
     .repeat_info = &keyboard_handle_repeat_info,
 };
 
+// Note: The compositor may send the capabilities event several times (e.g. whenever an input
+// device is added or removed), so only create pointer/keyboard objects that do not already exist.
+// Otherwise every input event would be received once per object.
 static void seat_handle_capabilities(void* data, struct wl_seat* seat, uint32_t caps) {
   if (caps & WL_SEAT_CAPABILITY_POINTER) {
-    s_pointer = wl_seat_get_pointer(seat);
-    wl_pointer_add_listener(s_pointer, &pointer_listener, data);
-  } else {
-    if (s_pointer) {
-      wl_pointer_destroy(s_pointer);
-      s_pointer = NULL;
+    if (s_pointer == NULL) {
+      s_pointer = wl_seat_get_pointer(seat);
+      wl_pointer_add_listener(s_pointer, &pointer_listener, data);
     }
+  } else if (s_pointer != NULL) {
+    wl_pointer_release(s_pointer);
+    s_pointer = NULL;
+    s_pointer_on_cover = false;
   }
 
   if (caps & WL_SEAT_CAPABILITY_KEYBOARD) {
-    s_keyboard = wl_seat_get_keyboard(seat);
-    wl_keyboard_add_listener(s_keyboard, &keyboard_listener, data);
-  } else {
-    if (s_keyboard) {
-      key_repeat_stop(s_key_repeat);
-      wl_keyboard_destroy(s_keyboard);
-      s_keyboard = NULL;
+    if (s_keyboard == NULL) {
+      s_keyboard = wl_seat_get_keyboard(seat);
+      wl_keyboard_add_listener(s_keyboard, &keyboard_listener, data);
     }
+  } else if (s_keyboard != NULL) {
+    key_repeat_stop(s_key_repeat);
+    keyboard_reset_compose(s_input);
+    wl_keyboard_release(s_keyboard);
+    s_keyboard = NULL;
+    s_keyboard_surface = NULL;
+    s_repeat_surface = NULL;
   }
 }
 
@@ -1095,10 +1102,10 @@ out:
     wl_cursor_theme_destroy(s_cursor_theme);
   }
   if (s_pointer != NULL) {
-    wl_pointer_destroy(s_pointer);
+    wl_pointer_release(s_pointer);
   }
   if (s_keyboard != NULL) {
-    wl_keyboard_destroy(s_keyboard);
+    wl_keyboard_release(s_keyboard);
   }
   key_repeat_destroy(s_key_repeat);
   s_key_repeat = NULL;
