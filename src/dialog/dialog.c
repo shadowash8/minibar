@@ -21,9 +21,9 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
@@ -31,6 +31,7 @@
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <text/text_renderer.h>
+#include <ui/dialog_factory.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "dialog"

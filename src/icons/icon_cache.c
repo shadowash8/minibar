@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <gfx/image.h>
 #include <gfx/image_loader.h>
 #include <icons/icon_theme.h>
 

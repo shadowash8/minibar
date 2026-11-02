@@ -19,12 +19,13 @@
 
 #include <gfx/image_resample.h>
 
+#include <minitest.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include <minitest.h>
+#include <gfx/image.h>
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.

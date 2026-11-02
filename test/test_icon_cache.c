@@ -21,6 +21,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <minitest.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -30,7 +31,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include <minitest.h>
+#include <gfx/image.h>
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.

@@ -18,9 +18,11 @@
 //-------------------------------------------------------------------------------------------------
 
 #include <gfx/icon_makers.h>
+#include <gfx/mask.h>
 
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 
 //-------------------------------------------------------------------------------------------------
 // Helpers for signed distance field (SDF) evaluation.

@@ -21,6 +21,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #ifdef __linux__
 #include <dirent.h>
@@ -31,7 +32,9 @@
 #include <base/time_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
+#include <gfx/image.h>
 #include <text/text_renderer.h>
+#include <ui/widget.h>
 
 #define LOG_MODULE "battery_widget"
 #define LOG_ENABLE_DBG 0

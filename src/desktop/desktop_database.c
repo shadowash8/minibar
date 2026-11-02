@@ -24,10 +24,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <unistd.h>
 
 #include <base/hash_map.h>
 #include <base/string_utils.h>
+#include <desktop/desktop_entry.h>
 #include <system/sys_utils.h>
 
 #define DESKTOP_SUFFIX ".desktop"

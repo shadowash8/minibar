@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 #include <ft2build.h>
@@ -37,6 +38,7 @@
 
 #include <base/string_utils.h>
 #include <gfx/gfx.h>
+#include <gfx/image.h>
 #include <gfx/mask.h>
 #include <text/text_bidi.h>
 #include <text/text_shaper.h>

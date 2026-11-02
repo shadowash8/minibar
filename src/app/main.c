@@ -21,6 +21,9 @@
 #include <assert.h>
 #include <errno.h>
 #include <getopt.h>
+#include <libintl.h>
+#include <linux/input.h>
+#include <locale.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -28,13 +31,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-
-#include <linux/input.h>
 #include <sys/signalfd.h>
+#include <unistd.h>
 #include <wayland-client.h>
 #include <wayland-cursor.h>
-
 #include <wlr-layer-shell-unstable-v1.h>
 #include <wlr-output-management-unstable-v1.h>
 

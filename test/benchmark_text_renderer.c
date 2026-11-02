@@ -21,8 +21,8 @@
 
 #include <stddef.h>
 
-#include <minitest.h>
 #include <gfx/image.h>
+#include <minitest.h>
 
 BENCH_MAIN("text renderer") {
   BENCH_CASE("Draw string") {

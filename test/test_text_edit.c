@@ -19,9 +19,8 @@
 
 #include <ui/text_edit.h>
 
-#include <string.h>
-
 #include <minitest.h>
+#include <string.h>
 
 TEST_MAIN("text edit") {
   TEST_CASE("Insert and move by codepoint") {

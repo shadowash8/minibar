@@ -19,6 +19,7 @@
 
 #include <text/text_bidi.h>
 
+#include <stdint.h>
 #include <string.h>
 
 #include <base/string_utils.h>

@@ -19,9 +19,9 @@
 
 #include <base/string_utils.h>
 
-#include <stddef.h>
-
 #include <minitest.h>
+#include <stddef.h>
+#include <stdint.h>
 
 // Decode one codepoint from |str| and return the number of bytes consumed.
 static int decode_len(const char* str, uint32_t* cp) {

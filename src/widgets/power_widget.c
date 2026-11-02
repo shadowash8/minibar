@@ -22,6 +22,7 @@
 #include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -33,8 +34,12 @@
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
+#include <gfx/image.h>
+#include <gfx/mask.h>
 #include <text/text_renderer.h>
+#include <ui/dialog_factory.h>
 #include <ui/menu_items.h>
+#include <ui/widget.h>
 
 #define LOG_MODULE "power_widget"
 #define LOG_ENABLE_DBG 0

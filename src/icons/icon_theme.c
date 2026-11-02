@@ -81,7 +81,7 @@ static void str_list_free(str_list_t* list) {
   for (int i = 0; i < list->count; ++i) {
     free(list->items[i]);
   }
-  free(list->items);
+  free((void*)list->items);
   str_list_init(list);
 }
 
@@ -105,7 +105,7 @@ static bool str_list_add(str_list_t* list, const char* value) {
 
   if (list->count >= list->capacity) {
     const int new_capacity = list->capacity > 0 ? list->capacity * 2 : 16;
-    char** new_items = (char**)realloc(list->items, (size_t)new_capacity * sizeof(char*));
+    char** new_items = (char**)realloc((void*)list->items, (size_t)new_capacity * sizeof(char*));
     if (new_items == NULL) {
       return false;
     }
@@ -201,8 +201,7 @@ static char* make_png_file_name(const char* icon) {
   if (name == NULL) {
     return NULL;
   }
-  memcpy(name, icon, base_len);
-  memcpy(name + base_len, ".png", 5);
+  snprintf(name, base_len + 5, "%.*s.png", (int)base_len, icon);
   return name;
 }
 
@@ -235,6 +234,8 @@ static int parse_directory_size(const char* dir) {
   return (int)width;
 }
 
+// Owns the path handed to it, so the parameter is intentionally non-const.
+// NOLINTNEXTLINE(readability-non-const-parameter)
 static bool theme_add_dir(icon_theme_entry_t* entry, char* path, int size, int root_index) {
   if (entry->count >= entry->capacity) {
     const int new_capacity = entry->capacity > 0 ? entry->capacity * 2 : 32;
@@ -386,7 +387,7 @@ static void collect_theme_names(const str_list_t* roots, str_list_t* names) {
   }
 
   if (names->count > 1) {
-    qsort(names->items, (size_t)names->count, sizeof(char*), compare_strings);
+    qsort((void*)names->items, (size_t)names->count, sizeof(char*), compare_strings);
   }
 }
 

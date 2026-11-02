@@ -20,9 +20,9 @@
 #include <launcher/launcher.h>
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-
 #include <wlr-layer-shell-unstable-v1.h>
 
 #include <base/i18n.h>
@@ -31,6 +31,7 @@
 #include <desktop/desktop_entry.h>
 #include <gfx/gfx.h>
 #include <icons/icon_cache.h>
+#include <input/events.h>
 #include <system/sys_utils.h>
 #include <text/text_renderer.h>
 #include <ui/text_edit.h>

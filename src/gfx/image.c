@@ -19,6 +19,7 @@
 
 #include <gfx/image.h>
 
+#include <stdint.h>
 #include <stdlib.h>
 
 #define LOG_MODULE "image"

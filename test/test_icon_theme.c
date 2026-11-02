@@ -21,14 +21,13 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <minitest.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
-#include <minitest.h>
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.

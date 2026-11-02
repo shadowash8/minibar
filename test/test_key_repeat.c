@@ -19,11 +19,11 @@
 
 #include <input/key_repeat.h>
 
+#include <minitest.h>
 #include <poll.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
-
-#include <minitest.h>
 
 // Wait for the timer fd to become readable.
 static bool wait_readable(key_repeat_t* repeat, int timeout_ms) {

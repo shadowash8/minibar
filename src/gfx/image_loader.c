@@ -21,15 +21,15 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stb_image.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <unistd.h>
-
-#include <stb_image.h>
 
 #if defined(__SSE2__)
 #include <emmintrin.h>
@@ -37,6 +37,7 @@
 #include <arm_neon.h>
 #endif
 
+#include <gfx/image.h>
 #include <gfx/image_resample.h>
 
 #define LOG_MODULE "image_loader"

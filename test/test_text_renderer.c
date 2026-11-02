@@ -22,11 +22,10 @@
 
 #include <text/text_renderer.h>
 
+#include <minitest.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-
-#include <minitest.h>
 
 #include <gfx/image.h>
 
@@ -119,7 +118,8 @@ TEST_MAIN("text renderer") {
     CHECK_EQ_INT(count_lit_pixels(img), 0);
 
     // left/right outputs for an empty string must equal the anchor x.
-    int left, right;
+    int left;
+    int right;
     text_renderer_draw_string(
         txt, img, "", 50, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, &left, &right);
     CHECK_EQ_INT(left, 50);
@@ -203,7 +203,10 @@ TEST_MAIN("text renderer") {
 
     // The codepoint advance for two identical multi-byte characters must be roughly twice the
     // advance for one: verifies the UTF-8 decoder steps by codepoint rather than by byte.
-    int left1, right1, left2, right2;
+    int left1;
+    int right1;
+    int left2;
+    int right2;
     text_renderer_draw_string(
         txt, img, "å", 0, BASELINE, COLOR_WHITE, TEXT_ANCHOR_LEFT, &left1, &right1);
     int width1 = right1 - left1;
@@ -222,7 +225,8 @@ TEST_MAIN("text renderer") {
     text_renderer_t* txt = text_renderer_create(NULL, 20);
     image_t* img = image_create(IMG_W, IMG_H, NULL, 0);
     clear_image(img);
-    int left, right;
+    int left;
+    int right;
 
     // LEFT anchor at x=0: left output must be 0 and text must extend rightward.
     text_renderer_draw_string(
@@ -300,7 +304,8 @@ TEST_MAIN("text renderer") {
   TEST_CASE("Glyph clipping") {
     text_renderer_t* txt = text_renderer_create(NULL, 20);
     image_t* img = image_create(IMG_W, IMG_H, NULL, 0);
-    int left, right;
+    int left;
+    int right;
 
     // Measure the logical advance width of "Hello" at this font/size for reuse below.
     text_renderer_draw_string(

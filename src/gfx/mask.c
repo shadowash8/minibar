@@ -19,6 +19,7 @@
 
 #include <gfx/mask.h>
 
+#include <stdint.h>
 #include <stdlib.h>
 
 mask_t* mask_create(int width, int height) {

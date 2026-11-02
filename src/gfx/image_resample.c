@@ -30,6 +30,8 @@
 #include <arm_neon.h>
 #endif
 
+#include <gfx/image.h>
+
 typedef struct level_s {
   const uint8_t* pixels;
   int width;

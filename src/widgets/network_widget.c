@@ -23,22 +23,22 @@
 #define HAS_RTNETLINK
 #endif
 
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <threads.h>
-#include <unistd.h>
-
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <stdatomic.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <sys/uio.h>
+#include <threads.h>
+#include <unistd.h>
 
 #ifdef HAS_RTNETLINK
 #include <linux/if.h>
@@ -75,10 +75,12 @@
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
+#include <gfx/image.h>
 #include <gfx/mask.h>
 #include <system/sys_utils.h>
 #include <text/text_renderer.h>
 #include <ui/menu_items.h>
+#include <ui/widget.h>
 #include <version.h>
 
 #define LOG_MODULE "network_widget"

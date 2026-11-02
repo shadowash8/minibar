@@ -19,15 +19,18 @@
 
 #include <input/keyboard.h>
 
+#include <linux/input.h>
 #include <locale.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-
-#include <linux/input.h>
 #include <sys/mman.h>
+#include <unistd.h>
 #include <xkbcommon/xkbcommon-compose.h>
+#include <xkbcommon/xkbcommon-keysyms.h>
 #include <xkbcommon/xkbcommon.h>
+
+#include <input/events.h>
 
 #define LOG_MODULE "keyboard"
 #define LOG_ENABLE_DBG 0

@@ -19,11 +19,11 @@
 
 #include <gfx/gfx.h>
 
+#include <minitest.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdlib.h>
 
-#include <minitest.h>
+#include <gfx/image.h>
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.

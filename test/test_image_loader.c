@@ -19,11 +19,13 @@
 
 #include <gfx/image_loader.h>
 
+#include <minitest.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-#include <minitest.h>
+#include <gfx/image.h>
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.

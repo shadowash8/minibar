@@ -19,12 +19,11 @@
 
 #include <base/ini.h>
 
+#include <minitest.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-#include <minitest.h>
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -62,14 +61,19 @@ static const char* create_tmpfile(const char* str) {
   return s_tmpfile_path;
 }
 
+static void set_str(const char** dst, const char* value) {
+  free((void*)*dst);
+  *dst = value != NULL ? strdup(value) : NULL;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Unit tests.
 //-------------------------------------------------------------------------------------------------
 
-TEST_MAIN("ini file loader") {
-  //-----------------------------------------------------------------------------------------------
-  // Test all types.
-  //-----------------------------------------------------------------------------------------------
+//-----------------------------------------------------------------------------------------------
+// Test all types.
+//-----------------------------------------------------------------------------------------------
+static void test_types(void) {
   TEST_CASE("Types") {
     // GIVEN
     static const char* TEST_STR =
@@ -86,7 +90,7 @@ TEST_MAIN("ini file loader") {
     double val_double = -1.0;
     while (ini_next(ini)) {
       if (ini_is_key(ini, "hello.val_str")) {
-        val_str = strdup(ini_as_str(ini));
+        set_str(&val_str, ini_as_str(ini));
       } else if (ini_is_key(ini, "hello.val_int")) {
         val_int = ini_as_int(ini);
       } else if (ini_is_key(ini, "hello.val_double")) {
@@ -104,10 +108,12 @@ TEST_MAIN("ini file loader") {
     ini_close(ini);
     delete_tmpfile();
   }
+}
 
-  //-----------------------------------------------------------------------------------------------
-  // Test strings.
-  //-----------------------------------------------------------------------------------------------
+//-----------------------------------------------------------------------------------------------
+// Test strings.
+//-----------------------------------------------------------------------------------------------
+static void test_strings(void) {
   TEST_CASE("Strings") {
     // GIVEN
     static const char* TEST_STR =
@@ -136,23 +142,23 @@ TEST_MAIN("ini file loader") {
     const char* i = NULL;
     while (ini_next(ini)) {
       if (ini_is_key(ini, "strings.a")) {
-        a = strdup(ini_as_str(ini));
+        set_str(&a, ini_as_str(ini));
       } else if (ini_is_key(ini, "strings.b")) {
-        b = strdup(ini_as_str(ini));
+        set_str(&b, ini_as_str(ini));
       } else if (ini_is_key(ini, "strings.c")) {
-        c = strdup(ini_as_str(ini));
+        set_str(&c, ini_as_str(ini));
       } else if (ini_is_key(ini, "strings.d")) {
-        d = strdup(ini_as_str(ini));
+        set_str(&d, ini_as_str(ini));
       } else if (ini_is_key(ini, "strings.e")) {
-        e = strdup(ini_as_str(ini));
+        set_str(&e, ini_as_str(ini));
       } else if (ini_is_key(ini, "strings.f")) {
-        f = strdup(ini_as_str(ini));
+        set_str(&f, ini_as_str(ini));
       } else if (ini_is_key(ini, "strings.g")) {
-        g = strdup(ini_as_str(ini));
+        set_str(&g, ini_as_str(ini));
       } else if (ini_is_key(ini, "strings.h")) {
-        h = strdup(ini_as_str(ini));
+        set_str(&h, ini_as_str(ini));
       } else if (ini_is_key(ini, "strings.i")) {
-        i = strdup(ini_as_str(ini));
+        set_str(&i, ini_as_str(ini));
       }
     }
 
@@ -180,10 +186,12 @@ TEST_MAIN("ini file loader") {
     ini_close(ini);
     delete_tmpfile();
   }
+}
 
-  //-----------------------------------------------------------------------------------------------
-  // Test keys.
-  //-----------------------------------------------------------------------------------------------
+//-----------------------------------------------------------------------------------------------
+// Test keys.
+//-----------------------------------------------------------------------------------------------
+static void test_keys(void) {
   TEST_CASE("Keys") {
     // GIVEN
     static const char* TEST_STR =
@@ -251,10 +259,12 @@ TEST_MAIN("ini file loader") {
     ini_close(ini);
     delete_tmpfile();
   }
+}
 
-  //-----------------------------------------------------------------------------------------------
-  // Test section names with spaces (e.g. [Desktop Entry], [Desktop Action New]).
-  //-----------------------------------------------------------------------------------------------
+//-----------------------------------------------------------------------------------------------
+// Test section names with spaces (e.g. [Desktop Entry], [Desktop Action New]).
+//-----------------------------------------------------------------------------------------------
+static void test_sections_with_spaces(void) {
   TEST_CASE("Sections with spaces") {
     static const char* TEST_STR =
         "[Desktop Entry]\n"
@@ -272,13 +282,13 @@ TEST_MAIN("ini file loader") {
     const char* da_exec = NULL;
     while (ini_next(ini)) {
       if (ini_is_key(ini, "Desktop Entry.Name")) {
-        de_name = strdup(ini_as_str(ini));
+        set_str(&de_name, ini_as_str(ini));
       } else if (ini_is_key(ini, "Desktop Entry.Exec")) {
-        de_exec = strdup(ini_as_str(ini));
+        set_str(&de_exec, ini_as_str(ini));
       } else if (ini_is_key(ini, "Desktop Action New.Name")) {
-        da_name = strdup(ini_as_str(ini));
+        set_str(&da_name, ini_as_str(ini));
       } else if (ini_is_key(ini, "Desktop Action New.Exec")) {
-        da_exec = strdup(ini_as_str(ini));
+        set_str(&da_exec, ini_as_str(ini));
       }
     }
 
@@ -294,10 +304,12 @@ TEST_MAIN("ini file loader") {
     ini_close(ini);
     delete_tmpfile();
   }
+}
 
-  //-----------------------------------------------------------------------------------------------
-  // Test key names with spaces.
-  //-----------------------------------------------------------------------------------------------
+//-----------------------------------------------------------------------------------------------
+// Test key names with spaces.
+//-----------------------------------------------------------------------------------------------
+static void test_keys_with_spaces(void) {
   TEST_CASE("Keys with spaces") {
     static const char* TEST_STR =
         "[section]\n"
@@ -310,9 +322,9 @@ TEST_MAIN("ini file loader") {
     const char* plain = NULL;
     while (ini_next(ini)) {
       if (ini_is_key(ini, "section.key with spaces")) {
-        spaced = strdup(ini_as_str(ini));
+        set_str(&spaced, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.nospace")) {
-        plain = strdup(ini_as_str(ini));
+        set_str(&plain, ini_as_str(ini));
       }
     }
 
@@ -324,10 +336,12 @@ TEST_MAIN("ini file loader") {
     ini_close(ini);
     delete_tmpfile();
   }
+}
 
-  //-----------------------------------------------------------------------------------------------
-  // Test '#' as the first character of a value (e.g. hex colors).
-  //-----------------------------------------------------------------------------------------------
+//-----------------------------------------------------------------------------------------------
+// Test '#' as the first character of a value (e.g. hex colors).
+//-----------------------------------------------------------------------------------------------
+static void test_hash_at_value_start(void) {
   TEST_CASE("Hash at value start") {
     static const char* TEST_STR =
         "[section]\n"
@@ -342,11 +356,11 @@ TEST_MAIN("ini file loader") {
     const char* nospace = NULL;
     while (ini_next(ini)) {
       if (ini_is_key(ini, "section.color")) {
-        color = strdup(ini_as_str(ini));
+        set_str(&color, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.inline")) {
-        inline_val = strdup(ini_as_str(ini));
+        set_str(&inline_val, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.nospace")) {
-        nospace = strdup(ini_as_str(ini));
+        set_str(&nospace, ini_as_str(ini));
       }
     }
 
@@ -360,10 +374,12 @@ TEST_MAIN("ini file loader") {
     ini_close(ini);
     delete_tmpfile();
   }
+}
 
-  //-----------------------------------------------------------------------------------------------
-  // Test edge cases: empty sections, unclosed brackets, whitespace padding.
-  //-----------------------------------------------------------------------------------------------
+//-----------------------------------------------------------------------------------------------
+// Test edge cases: empty sections, unclosed brackets, whitespace padding.
+//-----------------------------------------------------------------------------------------------
+static void test_section_edge_cases(void) {
   TEST_CASE("Section edge cases") {
     static const char* TEST_STR =
         "[Section A]\n"
@@ -397,10 +413,12 @@ TEST_MAIN("ini file loader") {
     ini_close(ini);
     delete_tmpfile();
   }
+}
 
-  //-----------------------------------------------------------------------------------------------
-  // Test boolean parsing.
-  //-----------------------------------------------------------------------------------------------
+//-----------------------------------------------------------------------------------------------
+// Test boolean parsing.
+//-----------------------------------------------------------------------------------------------
+static void test_booleans(void) {
   TEST_CASE("Booleans") {
     // GIVEN
     static const char* TEST_STR =
@@ -464,10 +482,12 @@ TEST_MAIN("ini file loader") {
     ini_close(ini);
     delete_tmpfile();
   }
+}
 
-  //-----------------------------------------------------------------------------------------------
-  // Test line continuation with '\'.
-  //-----------------------------------------------------------------------------------------------
+//-----------------------------------------------------------------------------------------------
+// Test line continuation with '\'.
+//-----------------------------------------------------------------------------------------------
+static void test_line_continuation(void) {
   TEST_CASE("Line continuation") {
     // GIVEN
     static const char* TEST_STR =
@@ -511,27 +531,27 @@ TEST_MAIN("ini file loader") {
     const char* l_val = NULL;
     while (ini_next(ini)) {
       if (ini_is_key(ini, "section.a")) {
-        a = strdup(ini_as_str(ini));
+        set_str(&a, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.b")) {
-        b = strdup(ini_as_str(ini));
+        set_str(&b, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.c")) {
-        c = strdup(ini_as_str(ini));
+        set_str(&c, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.d")) {
-        d = strdup(ini_as_str(ini));
+        set_str(&d, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.e")) {
-        e = strdup(ini_as_str(ini));
+        set_str(&e, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.f")) {
-        f = strdup(ini_as_str(ini));
+        set_str(&f, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.g")) {
-        g = strdup(ini_as_str(ini));
+        set_str(&g, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.h")) {
-        h = strdup(ini_as_str(ini));
+        set_str(&h, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.i")) {
-        i = strdup(ini_as_str(ini));
+        set_str(&i, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.j")) {
-        j = strdup(ini_as_str(ini));
+        set_str(&j, ini_as_str(ini));
       } else if (ini_is_key(ini, "section.l")) {
-        l_val = strdup(ini_as_str(ini));
+        set_str(&l_val, ini_as_str(ini));
       }
     }
 
@@ -557,7 +577,21 @@ TEST_MAIN("ini file loader") {
     free((void*)g);
     free((void*)h);
     free((void*)i);
+    free((void*)j);
+    free((void*)l_val);
     ini_close(ini);
     delete_tmpfile();
   }
+}
+
+TEST_MAIN("ini file loader") {
+  test_types();
+  test_strings();
+  test_keys();
+  test_sections_with_spaces();
+  test_keys_with_spaces();
+  test_hash_at_value_start();
+  test_section_edge_cases();
+  test_booleans();
+  test_line_continuation();
 }

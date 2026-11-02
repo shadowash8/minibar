@@ -21,6 +21,8 @@
 
 #include <gfx/image.h>
 #include <minitest.h>
+#include <stddef.h>
+#include <stdint.h>
 
 static image_t* create_test_image(int width, int height) {
   image_t* img = image_create(width, height, NULL, 0);

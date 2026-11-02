@@ -20,6 +20,8 @@
 #include <text/text_bidi.h>
 
 #include <minitest.h>
+#include <stddef.h>
+#include <stdint.h>
 
 // Hebrew codepoints used for RTL test data.
 #define ALEF 0x05D0

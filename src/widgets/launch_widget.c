@@ -21,10 +21,10 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include <base/i18n.h>
 #include <base/time_utils.h>
@@ -33,9 +33,12 @@
 #include <desktop/desktop_entry.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
+#include <gfx/image.h>
+#include <gfx/mask.h>
 #include <system/sys_utils.h>
 #include <text/text_renderer.h>
 #include <ui/menu_items.h>
+#include <ui/widget.h>
 
 #define LOG_MODULE "launch_widget"
 #define LOG_ENABLE_DBG 0

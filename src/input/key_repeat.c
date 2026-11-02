@@ -20,10 +20,12 @@
 #include <input/key_repeat.h>
 
 #include <errno.h>
+#include <stdint.h>
 #include <stdlib.h>
-#include <unistd.h>
-
 #include <sys/timerfd.h>
+#include <sys/types.h>
+#include <time.h>
+#include <unistd.h>
 
 #define LOG_MODULE "key_repeat"
 #define LOG_ENABLE_DBG 0

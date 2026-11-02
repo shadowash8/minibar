@@ -20,10 +20,10 @@
 #include <bar/bar.h>
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-
 #include <wayland-client.h>
 
 #include <base/string_utils.h>
@@ -32,12 +32,14 @@
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
 #include <gfx/mask.h>
+#include <input/events.h>
 #include <launcher/launcher.h>
 #include <menu/menu.h>
 #include <text/text_renderer.h>
+#include <ui/dialog_factory.h>
+#include <ui/launcher_factory.h>
 #include <ui/menu_items.h>
 #include <ui/widget.h>
-
 #include <widgets/battery_widget.h>
 #include <widgets/clock_widget.h>
 #include <widgets/launch_widget.h>

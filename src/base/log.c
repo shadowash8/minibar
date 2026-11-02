@@ -27,9 +27,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-
 #include <syslog.h>
+#include <unistd.h>
 
 static bool colorize = false;
 static bool do_syslog = true;

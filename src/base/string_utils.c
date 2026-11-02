@@ -20,6 +20,7 @@
 #include <base/string_utils.h>
 
 #include <stddef.h>
+#include <stdint.h>
 
 //-------------------------------------------------------------------------------------------------
 // Public API.

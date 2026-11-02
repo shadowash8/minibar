@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOL="${SCRIPT_DIR}/build/gen_shape_lut"
-OUTPUT="${1:-$SCRIPT_DIR/../src/gfx/text_shaper_luts.h}"
+OUTPUT="${1:-$SCRIPT_DIR/../src/text/include/text/text_shaper_luts.h}"
 DATADIR="${SCRIPT_DIR}/data"
 
 mkdir -p "${DATADIR}"

@@ -1,3 +1,6 @@
+# NOTE: misc-include-cleaner is intentionally disabled. clang-tidy 18 reports many false
+# positives for glibc/Wayland/FreeType headers (e.g. symbols from <poll.h>, <signal.h> and
+# umbrella headers), and its fix-its add implementation and C++ headers.
 ---
 Checks: >
   clang-analyzer-*,

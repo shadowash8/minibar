@@ -18,8 +18,11 @@
 //-------------------------------------------------------------------------------------------------
 
 #include <gfx/gfx.h>
+#include <gfx/image.h>
+#include <gfx/mask.h>
 
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 #ifdef __SSE2__

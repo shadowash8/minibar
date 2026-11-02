@@ -20,15 +20,16 @@
 #include <menu/menu.h>
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
 #include <base/time_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
+#include <input/events.h>
 #include <text/text_bidi.h>
 #include <text/text_renderer.h>
 #include <ui/menu_items.h>
