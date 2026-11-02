@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 19:33+0100\n"
+"POT-Creation-Date: 2026-11-02 23:26+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Vietnamese\n"
@@ -15,62 +15,66 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/widgets/power_widget.c:360
+#: src/widgets/power_widget.c:347
 msgid "Restart system?"
 msgstr "Khởi động lại hệ thống?"
 
-#: src/widgets/power_widget.c:367
+#: src/widgets/power_widget.c:354
 msgid "Power off system?"
 msgstr "Tắt máy hệ thống?"
 
-#: src/widgets/power_widget.c:375
+#: src/widgets/power_widget.c:362
 msgid "Log out?"
 msgstr "Đăng xuất?"
+
+#: src/widgets/power_widget.c:467
+msgid "Lock Screen"
+msgstr "Khoá Màn hình"
 
 #: src/widgets/power_widget.c:474
 msgid "Suspend"
 msgstr "Tạm dừng"
 
-#: src/widgets/power_widget.c:475
+#: src/widgets/power_widget.c:476
 msgid "Restart..."
 msgstr "Khởi động lại..."
 
-#: src/widgets/power_widget.c:477
+#: src/widgets/power_widget.c:478
 msgid "Power Off..."
 msgstr "Tắt máy..."
 
-#: src/widgets/power_widget.c:479
+#: src/widgets/power_widget.c:481
 msgid "Log Out..."
 msgstr "Đăng xuất..."
 
-#: src/widgets/network_widget.c:2013
+#: src/widgets/network_widget.c:2017
 msgid "Wired"
 msgstr "Có dây"
 
-#: src/widgets/network_widget.c:2022
+#: src/widgets/network_widget.c:2026
 msgid "WiFi"
 msgstr "WiFi"
 
-#: src/widgets/network_widget.c:2053
+#: src/widgets/network_widget.c:2057
 msgid "Network Settings..."
 msgstr "Cài đặt mạng..."
 
-#: src/widgets/launch_widget.c:450
+#: src/widgets/launch_widget.c:462
 msgid "Launch..."
 msgstr "Khởi chạy..."
 
-#: src/dialog.c:251
+#: src/dialog/dialog.c:253
 msgid "Cancel"
 msgstr "Thôi"
 
-#: src/dialog.c:253
+#: src/dialog/dialog.c:255
 msgid "OK"
 msgstr "OK"
 
-#: src/launcher.c:355
+#: src/launcher/launcher.c:381
 msgid "Search..."
 msgstr "Tìm kiếm..."
 
-#: src/launcher.c:413
+#: src/launcher/launcher.c:439
 msgid "No matches"
 msgstr "Không có kết quả"

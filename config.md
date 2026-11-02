@@ -89,7 +89,13 @@ These colors are used for popup menus and dialogs.
 | `color_none` | color | `80a0b0ff` | Widget color when no network interface is present. |
 | `color_no_internet` | color | `bb9980ff` | Widget color when connected but internet is unreachable. |
 | `show_ssid` | boolean | `true` | Show the Wi-Fi SSID next to the network icon. |
-| `tool` | string | *(auto)* | Command launched by the widget's menu ("Network Settings...") (e.g. `gnome-control-center network`). Supports arguments. If empty, a fallback list is tried (nm-connection-editor, connman-gtk, etc). |
+| `tool` | string | *(auto)* | Command launched by the widget's "Network Settings..." menu (e.g. `gnome-control-center network`). Supports arguments. If empty, a fallback list is tried (nm-connection-editor, connman-gtk, etc). |
+
+### `[power]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `lock_tool` | string | *(auto)* | Command launched by the widget's "Lock Screen" menu (e.g. `swaylock --color 404040`). Supports arguments. If empty, a fallback list is tried (swaylock, waylock, etc). |
 
 ### `[launch]`
 

@@ -55,6 +55,7 @@ static const uint32_t DEFAULT_NETWORK_COLOR_NONE = 0x80a0b0ffU;
 static const uint32_t DEFAULT_NETWORK_COLOR_NO_INTERNET = 0xbb9980ffU;
 static const bool DEFAULT_NETWORK_SHOW_SSID = true;
 static const char* DEFAULT_NETWORK_TOOL = "";
+static const char* DEFAULT_POWER_LOCK_TOOL = "";
 
 // Opinionated list of apps, with a preference for lightweight yet feature rich alternatives.
 static const char* DEFAULT_LAUNCH_MENU =
@@ -290,6 +291,9 @@ static bool load_config_file(config_t* self, const char* filename) {
     } else if (ini_is_key(ini, "network.tool")) {
       free((void*)self->network_tool);
       self->network_tool = strdup(ini_as_str(ini));
+    } else if (ini_is_key(ini, "power.lock_tool")) {
+      free((void*)self->power_lock_tool);
+      self->power_lock_tool = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "launch.menu")) {
       free((void*)self->launch_menu);
       self->launch_menu = strdup(ini_as_str(ini));
@@ -389,6 +393,7 @@ static void load_config_inplace(config_t* self) {
   self->network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET;
   self->network_show_ssid = DEFAULT_NETWORK_SHOW_SSID;
   self->network_tool = strdup(DEFAULT_NETWORK_TOOL);
+  self->power_lock_tool = strdup(DEFAULT_POWER_LOCK_TOOL);
   self->launch_menu = strdup(DEFAULT_LAUNCH_MENU);
 
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).

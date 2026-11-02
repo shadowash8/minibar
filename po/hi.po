@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 19:33+0100\n"
+"POT-Creation-Date: 2026-11-02 23:26+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Hindi\n"
@@ -15,62 +15,66 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/widgets/power_widget.c:360
+#: src/widgets/power_widget.c:347
 msgid "Restart system?"
 msgstr "सिस्टम पुनर्प्रारंभ करें?"
 
-#: src/widgets/power_widget.c:367
+#: src/widgets/power_widget.c:354
 msgid "Power off system?"
 msgstr "सिस्टम बंद करें?"
 
-#: src/widgets/power_widget.c:375
+#: src/widgets/power_widget.c:362
 msgid "Log out?"
 msgstr "लॉग आउट करें?"
+
+#: src/widgets/power_widget.c:467
+msgid "Lock Screen"
+msgstr "लॉकस्क्रीन"
 
 #: src/widgets/power_widget.c:474
 msgid "Suspend"
 msgstr "निलंबित करें"
 
-#: src/widgets/power_widget.c:475
+#: src/widgets/power_widget.c:476
 msgid "Restart..."
 msgstr "पुनर्प्रारंभ करें..."
 
-#: src/widgets/power_widget.c:477
+#: src/widgets/power_widget.c:478
 msgid "Power Off..."
 msgstr "बंद करें..."
 
-#: src/widgets/power_widget.c:479
+#: src/widgets/power_widget.c:481
 msgid "Log Out..."
 msgstr "लॉग आउट..."
 
-#: src/widgets/network_widget.c:2013
+#: src/widgets/network_widget.c:2017
 msgid "Wired"
 msgstr "तारयुक्त"
 
-#: src/widgets/network_widget.c:2022
+#: src/widgets/network_widget.c:2026
 msgid "WiFi"
 msgstr "वाई-फ़ाई"
 
-#: src/widgets/network_widget.c:2053
+#: src/widgets/network_widget.c:2057
 msgid "Network Settings..."
 msgstr "नेटवर्क सेटिंग्स..."
 
-#: src/widgets/launch_widget.c:450
+#: src/widgets/launch_widget.c:462
 msgid "Launch..."
 msgstr "लॉन्च करें..."
 
-#: src/dialog.c:251
+#: src/dialog/dialog.c:253
 msgid "Cancel"
 msgstr "रद्द करें"
 
-#: src/dialog.c:253
+#: src/dialog/dialog.c:255
 msgid "OK"
 msgstr "ठीक"
 
-#: src/launcher.c:355
+#: src/launcher/launcher.c:381
 msgid "Search..."
 msgstr "खोजें..."
 
-#: src/launcher.c:413
+#: src/launcher/launcher.c:439
 msgid "No matches"
 msgstr "कोई मेल नहीं"

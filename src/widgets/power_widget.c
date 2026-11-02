@@ -38,6 +38,7 @@
 #include <gfx/icon_makers.h>
 #include <gfx/image.h>
 #include <gfx/mask.h>
+#include <system/sys_utils.h>
 #include <system/wayland_peer.h>
 #include <text/text_renderer.h>
 #include <ui/dialog_factory.h>
@@ -51,6 +52,7 @@
 typedef struct {
   widget_t base;
   mask_t* mask;
+  char* lock_tool;
   menu_items_t* menu_items;
 #ifdef HAS_DBUS
   DBusConnection* conn;
@@ -62,6 +64,56 @@ typedef struct {
 //-------------------------------------------------------------------------------------------------
 
 #define MASK_HEIGHT_PERC 56  // Height of masks (% of bar height).
+
+//-------------------------------------------------------------------------------------------------
+// Screen lock tool helpers.
+//-------------------------------------------------------------------------------------------------
+
+static char* resolve_lock_tool(const config_t* cfg) {
+  // User-configured tool takes precedence.
+  if (cfg->power_lock_tool != NULL && cfg->power_lock_tool[0] != 0) {
+    return strdup(cfg->power_lock_tool);
+  }
+
+  // Fallback: try common network config tools in priority order.
+  // Each entry is either a bare command or "cmd arg..." (args are passed as-is).
+  static const char* fallbacks[] = {
+      "swaylock",
+      "waylock",
+      NULL,
+  };
+
+  for (int i = 0; fallbacks[i] != NULL; i++) {
+    // Extract the binary name (first token) for PATH lookup.
+    const char* cmd = fallbacks[i];
+    const char* space = strchr(cmd, ' ');
+    size_t name_len = space ? (size_t)(space - cmd) : strlen(cmd);
+
+    if (name_len > 0) {
+      char binary[256];
+      if (name_len < sizeof(binary)) {
+        memcpy(binary, cmd, name_len);
+        binary[name_len] = 0;
+        if (sys_find_on_path(binary)) {
+          return strdup(cmd);
+        }
+      }
+    }
+  }
+
+  return NULL;
+}
+
+/// @brief Menu action: launch the network config tool.
+static void power_widget_action_lock_screen(widget_t* base, void* user_data) {
+  (void)user_data;
+  power_widget_t* self = (power_widget_t*)base;
+  if (self == NULL || self->lock_tool == NULL) {
+    return;
+  }
+
+  sys_launch_program(self->lock_tool, false);
+}
 
 //-------------------------------------------------------------------------------------------------
 // Menu actions.
@@ -404,8 +456,20 @@ static const menu_items_t* power_widget_get_menu_items(widget_t* base) {
     return self->menu_items;
   }
 
+  // Resolve the screen lock tool.
+  free(self->lock_tool);
+  self->lock_tool = resolve_lock_tool(self->base.cfg);
+
   // Create the menu items on first call (cached for subsequent calls).
-  self->menu_items = menu_items_create(5);
+  self->menu_items = menu_items_create(7);
+  if (self->lock_tool != NULL && self->lock_tool[0] != 0) {
+    menu_items_append(self->menu_items,
+                      _("Lock Screen"),
+                      power_widget_action_lock_screen,
+                      NULL,
+                      MENU_SYMBOL_NONE);
+    menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
+  }
   menu_items_append(
       self->menu_items, _("Suspend"), power_widget_action_suspend, NULL, MENU_SYMBOL_NONE);
   menu_items_append(
