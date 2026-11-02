@@ -103,6 +103,14 @@ These colors are used for popup menus and dialogs.
 |-----|------|---------|-------------|
 | `menu` | string | *(curated set)* | Comma-separated list of launch menu entries (see below). |
 
+### `[launcher]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `visible_rows` | int | 8 | Number of search result rows to display. |
+| `max_results` | int | 16 | Maximum number of search results. |
+| `icon_size` | int | 300 | Icon size in percent of the icon caption text height. |
+
 ### `launch.menu` syntax
 
 The `menu` value is a comma-separated list of entries. Each entry is either the filename of a

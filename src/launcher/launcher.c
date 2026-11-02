@@ -41,15 +41,21 @@
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
 
-#define LAUNCHER_VISIBLE_ROWS 8
-#define LAUNCHER_MAX_RESULTS (LAUNCHER_VISIBLE_ROWS * 2)
 #define LAUNCHER_WIDTH_PERC 45
 #define LAUNCHER_MIN_WIDTH 320
 #define LAUNCHER_MAX_WIDTH 900
 
+#define LAUNCHER_MIN_VISIBLE_ROWS 1
+#define LAUNCHER_MAX_VISIBLE_ROWS 999
+#define LAUNCHER_MIN_MAX_RESULTS 1
+#define LAUNCHER_MAX_MAX_RESULTS 999
+#define LAUNCHER_MIN_ICON_SIZE 1
+#define LAUNCHER_MAX_ICON_SIZE 999
+
 typedef struct {
   int font_size;
   int row_height;
+  int item_height;
   int pad_x;
   int pad_y;
   int field_x;
@@ -89,7 +95,8 @@ struct launcher_s {
   int pool_height;
 
   text_edit_t edit;
-  desktop_entry_t* results[LAUNCHER_MAX_RESULTS];
+  desktop_entry_t** results;
+  int result_capacity;
   int result_count;
   int selected_index;
   int first_visible;
@@ -114,8 +121,7 @@ static int clamp_int(int value, int min_value, int max_value) {
   return value;
 }
 
-static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
-  const int font_size = text_renderer_font_size(self->txt);
+static launcher_layout_t compute_layout(int font_size, int width, const config_t* cfg) {
   int row_height = font_size * 3 / 2;
   if (row_height < 1) {
     row_height = 1;
@@ -126,7 +132,7 @@ static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
   }
   const int pad_y = row_height / 3;
   const int field_h = row_height;
-  int field_w = self->width - (2 * pad_x);
+  int field_w = width - (2 * pad_x);
   if (field_w < 1) {
     field_w = 1;
   }
@@ -135,9 +141,16 @@ static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
   if (text_pad < 1) {
     text_pad = 1;
   }
-  int icon_size = row_height * 3 / 4;
+  // The icon size is relative to the default icon size (3/4 of the row height). Larger icons grow
+  // the result rows, keeping the default spacing around the icon.
+  const int default_icon_size = row_height * 3 / 4;
+  int icon_size = ((default_icon_size * cfg->launcher_icon_size) + 50) / 100;
   if (icon_size < 1) {
     icon_size = 1;
+  }
+  int item_height = row_height;
+  if (icon_size > default_icon_size) {
+    item_height += icon_size - default_icon_size;
   }
   int icon_gap = row_height / 3;
   if (icon_gap < 1) {
@@ -147,6 +160,7 @@ static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
   return (launcher_layout_t){
       .font_size = font_size,
       .row_height = row_height,
+      .item_height = item_height,
       .pad_x = pad_x,
       .pad_y = pad_y,
       .field_x = pad_x,
@@ -154,12 +168,16 @@ static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
       .field_w = field_w,
       .field_h = field_h,
       .list_y = pad_y + field_h + pad_y,
-      .visible_rows = LAUNCHER_VISIBLE_ROWS,
+      .visible_rows = cfg->launcher_visible_rows,
       .text_pad = text_pad,
       .icon_size = icon_size,
       .icon_x = pad_x + text_pad,
       .text_x = pad_x + text_pad + icon_size + icon_gap,
   };
+}
+
+static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
+  return compute_layout(text_renderer_font_size(self->txt), self->width, self->cfg);
 }
 
 static void launcher_mark_dirty(launcher_t* self) {
@@ -172,8 +190,9 @@ static void launcher_update_scroll(launcher_t* self) {
     return;
   }
 
-  const int visible_rows =
-      self->result_count < LAUNCHER_VISIBLE_ROWS ? self->result_count : LAUNCHER_VISIBLE_ROWS;
+  const int visible_rows = self->result_count < self->cfg->launcher_visible_rows
+                               ? self->result_count
+                               : self->cfg->launcher_visible_rows;
 
   if (self->selected_index < self->first_visible) {
     self->first_visible = self->selected_index;
@@ -206,12 +225,12 @@ static int launcher_row_at_pos(const launcher_t* self, int x, int y) {
     return -1;
   }
 
-  const int row = (y - layout.list_y) / layout.row_height;
+  const int row = (y - layout.list_y) / layout.item_height;
   if (row < 0 || row >= layout.visible_rows) {
     return -1;
   }
 
-  const int row_bottom = layout.list_y + ((row + 1) * layout.row_height);
+  const int row_bottom = layout.list_y + ((row + 1) * layout.item_height);
   if (row_bottom > self->height) {
     return -1;
   }
@@ -232,7 +251,7 @@ static void launcher_refresh_results(launcher_t* self) {
   }
 
   self->result_count =
-      desktop_database_query_apps(self->db, query, self->results, LAUNCHER_MAX_RESULTS);
+      desktop_database_query_apps(self->db, query, self->results, self->result_capacity);
   self->selected_index = self->result_count > 0 ? 0 : -1;
   self->first_visible = 0;
   self->text_scroll = 0;
@@ -432,7 +451,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
 
   // Results, or the "No matches" message.
   if (query[0] != 0 && self->result_count == 0) {
-    const int list_height = layout.visible_rows * layout.row_height;
+    const int list_height = layout.visible_rows * layout.item_height;
     const int baseline = layout.list_y + ((list_height * 4 + font_size * 3) / 8);
     text_renderer_draw_string(self->txt,
                               img,
@@ -451,7 +470,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
                                : layout.visible_rows;
   for (int row = 0; row < visible_rows; ++row) {
     const int index = self->first_visible + row;
-    const int row_y = layout.list_y + (row * layout.row_height);
+    const int row_y = layout.list_y + (row * layout.item_height);
     if (row_y >= self->height) {
       break;
     }
@@ -461,21 +480,21 @@ static void launcher_draw(launcher_t* self, image_t* img) {
                     layout.field_x,
                     row_y,
                     layout.field_w,
-                    layout.row_height,
+                    layout.item_height,
                     self->cfg->menu_color_focus);
     }
 
     const image_t* icon =
         self->icons != NULL ? icon_cache_get(self->icons, self->results[index]->icon) : NULL;
     if (icon != NULL) {
-      const int icon_y = row_y + ((layout.row_height - icon->height) / 2);
+      const int icon_y = row_y + ((layout.item_height - icon->height) / 2);
       const int icon_x = layout.icon_x + ((layout.icon_size - icon->width) / 2);
       gfx_draw_image(img, icon_x, icon_y, icon);
     }
 
     char name_buffer[256];
     const char* name = result_display_name(self->results[index], name_buffer, sizeof(name_buffer));
-    const int row_baseline = (layout.row_height * 4 + font_size * 3) / 8;
+    const int row_baseline = (layout.item_height * 4 + font_size * 3) / 8;
     text_renderer_draw_string(self->txt,
                               img,
                               name,
@@ -545,12 +564,16 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
     return NULL;
   }
 
-  const int font_size = text_renderer_font_size(txt);
-  int row_height = font_size * 3 / 2;
-  if (row_height < 1) {
-    row_height = 1;
+  // Sanity check the configuration.
+  if (cfg->launcher_visible_rows < LAUNCHER_MIN_VISIBLE_ROWS ||
+      cfg->launcher_visible_rows > LAUNCHER_MAX_VISIBLE_ROWS ||
+      cfg->launcher_max_results < LAUNCHER_MIN_MAX_RESULTS ||
+      cfg->launcher_max_results > LAUNCHER_MAX_MAX_RESULTS ||
+      cfg->launcher_icon_size < LAUNCHER_MIN_ICON_SIZE ||
+      cfg->launcher_icon_size > LAUNCHER_MAX_ICON_SIZE) {
+    LOG_ERR("invalid launcher configuration parameters");
+    return NULL;
   }
-  const int pad_y = row_height / 3;
 
   int width = (output_width * LAUNCHER_WIDTH_PERC + 50) / 100;
   width = clamp_int(width, LAUNCHER_MIN_WIDTH, LAUNCHER_MAX_WIDTH);
@@ -561,7 +584,8 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
     width = 1;
   }
 
-  int height = pad_y + row_height + pad_y + (LAUNCHER_VISIBLE_ROWS * row_height) + pad_y;
+  const launcher_layout_t layout = compute_layout(text_renderer_font_size(txt), width, cfg);
+  int height = layout.list_y + (layout.visible_rows * layout.item_height) + layout.pad_y;
   if (output_height > bar_height) {
     const int max_height = output_height - bar_height;
     if (height > max_height) {
@@ -589,12 +613,18 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
       .db = db,
       .selected_index = -1,
   };
-  text_edit_init(&self->edit);
-  int icon_size = row_height * 3 / 4;
-  if (icon_size < 1) {
-    icon_size = 1;
+
+  // Allocate the results array.
+  const int result_capacity = cfg->launcher_max_results;
+  self->results = (desktop_entry_t**)malloc(sizeof(desktop_entry_t*) * (size_t)result_capacity);
+  if (self->results == NULL) {
+    launcher_destroy(self);
+    return NULL;
   }
-  self->icons = icon_cache_create(icon_size);
+  self->result_capacity = result_capacity;
+
+  text_edit_init(&self->edit);
+  self->icons = icon_cache_create(layout.icon_size);
   if (initial_query != NULL && text_edit_insert(&self->edit, initial_query)) {
     launcher_refresh_results(self);
   }
@@ -654,6 +684,11 @@ void launcher_destroy(launcher_t* self) {
   if (self->surf != NULL) {
     wl_surface_destroy(self->surf);
     self->surf = NULL;
+  }
+
+  if (self->results != NULL) {
+    free((void*)self->results);
+    self->results = NULL;
   }
 
   free(self);
