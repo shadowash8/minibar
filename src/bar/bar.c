@@ -750,9 +750,55 @@ bool bar_launcher_key(bar_t* self, const key_event_t* event) {
 
 void bar_close_dialog(bar_t* self) {
   if (self != NULL && self->dialog != NULL) {
-    dialog_destroy(self->dialog);
+    // Detach the dialog before destroying it, since the dialog callback may open a new dialog.
+    dialog_t* dialog = self->dialog;
     self->dialog = NULL;
     self->dialog_focused = false;
+    dialog_destroy(dialog);
+  }
+}
+
+bool bar_open_password_dialog(bar_t* self,
+                              const char* message,
+                              const char* username,
+                              dialog_password_callback_t callback,
+                              void* user_data) {
+  if (self == NULL || message == NULL || username == NULL) {
+    return false;
+  }
+
+  bar_close_menu(self);
+  bar_close_dialog(self);
+  bar_close_launcher(self);
+
+  // Center the dialog on the output.
+  int center_x = self->output_width / 2;
+  int center_y = self->output_height / 2;
+
+  self->dialog = dialog_create_password(self->compositor,
+                                        self->layer_shell,
+                                        self->output,
+                                        self->shm,
+                                        center_x,
+                                        center_y,
+                                        self->menu_txt,
+                                        self->cfg,
+                                        message,
+                                        username,
+                                        callback,
+                                        user_data);
+  return self->dialog != NULL;
+}
+
+void bar_dialog_set_prompt(bar_t* self, const char* prompt, bool echo) {
+  if (self != NULL) {
+    dialog_set_prompt(self->dialog, prompt, echo);
+  }
+}
+
+void bar_dialog_set_status(bar_t* self, const char* text, bool is_error) {
+  if (self != NULL) {
+    dialog_set_status(self->dialog, text, is_error);
   }
 }
 
@@ -855,25 +901,9 @@ void bar_key(bar_t* self, const key_event_t* event) {
   }
 
   if (self->dialog != NULL) {
-    switch (event->key) {
-      case KEY_CODE_LEFT:
-        dialog_key_left(self->dialog);
-        break;
-      case KEY_CODE_RIGHT:
-        dialog_key_right(self->dialog);
-        break;
-      case KEY_CODE_ENTER:
-        // Activate the focused button and close the dialog (if a button was activated).
-        if (dialog_key_activate(self->dialog)) {
-          bar_close_dialog(self);
-        }
-        break;
-      case KEY_CODE_ESCAPE:
-        // Closing without a response cancels the dialog.
-        bar_close_dialog(self);
-        break;
-      default:
-        break;
+    if (dialog_key(self->dialog, event)) {
+      // Closing without a response cancels the dialog.
+      bar_close_dialog(self);
     }
     return;
   }

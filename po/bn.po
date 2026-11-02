@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-02 23:26+0100\n"
+"POT-Creation-Date: 2026-11-03 13:46+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Bengali\n"
@@ -63,18 +63,35 @@ msgstr "নেটওয়ার্ক সেটিংস..."
 msgid "Launch..."
 msgstr "চালু করুন..."
 
-#: src/dialog/dialog.c:253
+#: src/dialog/dialog.c:475 src/dialog/dialog.c:519
 msgid "Cancel"
 msgstr "বাতিল করুন"
 
-#: src/dialog/dialog.c:255
+#: src/dialog/dialog.c:476
 msgid "OK"
 msgstr "ঠিক আছে"
 
-#: src/launcher/launcher.c:381
+#: src/dialog/dialog.c:512
+#, c-format
+msgid "Authenticating as %s"
+msgstr "%s হিসেবে প্রমাণীকরণ করা হচ্ছে"
+
+#: src/dialog/dialog.c:520
+msgid "Authenticate"
+msgstr "প্রমাণীকরণ করুন"
+
+#: src/dialog/dialog.c:534 src/dialog/dialog.c:645
+msgid "Password:"
+msgstr "পাসওয়ার্ড:"
+
+#: src/launcher/launcher.c:400
 msgid "Search..."
 msgstr "অনুসন্ধান..."
 
-#: src/launcher/launcher.c:439
+#: src/launcher/launcher.c:458
 msgid "No matches"
 msgstr "কোনো মিল নেই"
+
+#: src/polkit/polkit_agent.c:745
+msgid "Authentication failed, please try again."
+msgstr "প্রমাণীকরণ ব্যর্থ হয়েছে, অনুগ্রহ করে আবার চেষ্টা করুন।"

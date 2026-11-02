@@ -111,6 +111,12 @@ These colors are used for popup menus and dialogs.
 | `max_results` | int | 16 | Maximum number of search results. |
 | `icon_size` | int | 300 | Icon size in percent of the icon caption text height. |
 
+### `[polkit]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `agent` | boolean | `true` | Act as the [polkit](https://github.com/polkit-org/polkit) authentication agent for the login session, so that e.g. `pkexec` can ask for a password. Ignored (a warning is logged) if another agent is already registered for the session. Requires D-Bus support. Read at startup only. |
+
 ### `launch.menu` syntax
 
 The `menu` value is a comma-separated list of entries. Each entry is either the filename of a
@@ -160,6 +166,9 @@ show_percent   = true
 color_none         = 6272a4
 color_no_internet  = ffb86c
 show_ssid          = true
+
+[polkit]
+agent              = true
 
 [launch]
 menu = firefox.desktop | chromium.desktop, \

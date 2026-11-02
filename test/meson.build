@@ -109,3 +109,12 @@ test_icon_cache = executable(
   dependencies: [minitest_dep, minibar_icons_dep],
 )
 test('test icon cache', test_icon_cache, env: test_env)
+
+if dbus_dep.found()
+  test_polkit_helper = executable(
+    'test_polkit_helper',
+    'test_polkit_helper.c',
+    dependencies: [minitest_dep, minibar_polkit_dep],
+  )
+  test('test polkit helper', test_polkit_helper)
+endif

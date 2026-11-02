@@ -17,6 +17,10 @@ minibar_app_deps = [
   wayland_cursor_dep,
   wayland_proto_dep]
 
+if dbus_dep.found()
+  minibar_app_deps += minibar_polkit_dep
+endif
+
 minibar_app_inc = include_directories('include')
 
 executable(

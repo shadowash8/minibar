@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-02 23:26+0100\n"
+"POT-Creation-Date: 2026-11-03 13:46+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Spanish\n"
@@ -63,18 +63,35 @@ msgstr "Configuración de red..."
 msgid "Launch..."
 msgstr "Iniciar..."
 
-#: src/dialog/dialog.c:253
+#: src/dialog/dialog.c:475 src/dialog/dialog.c:519
 msgid "Cancel"
 msgstr "Cancelar"
 
-#: src/dialog/dialog.c:255
+#: src/dialog/dialog.c:476
 msgid "OK"
 msgstr "Aceptar"
 
-#: src/launcher/launcher.c:381
+#: src/dialog/dialog.c:512
+#, c-format
+msgid "Authenticating as %s"
+msgstr "Autenticando como %s"
+
+#: src/dialog/dialog.c:520
+msgid "Authenticate"
+msgstr "Autenticar"
+
+#: src/dialog/dialog.c:534 src/dialog/dialog.c:645
+msgid "Password:"
+msgstr "Contraseña:"
+
+#: src/launcher/launcher.c:400
 msgid "Search..."
 msgstr "Buscar..."
 
-#: src/launcher/launcher.c:439
+#: src/launcher/launcher.c:458
 msgid "No matches"
 msgstr "Sin resultados"
+
+#: src/polkit/polkit_agent.c:745
+msgid "Authentication failed, please try again."
+msgstr "La autenticación ha fallado, inténtelo de nuevo."

@@ -22,6 +22,7 @@
 
 #include <stdbool.h>
 
+#include <dialog/dialog.h>
 #include <input/events.h>
 
 struct config_s;
@@ -195,6 +196,33 @@ void bar_menu_set_focused(bar_t* self, bool focused);
 /// @param self The bar instance (may be NULL).
 /// @returns true if the menu has pointer focus.
 bool bar_menu_is_focused(bar_t* self);
+
+/// @brief Open a password (authentication) dialog, centered on the bar's output.
+///
+/// Closes any open menu, dialog or launcher first. See dialog_create_password().
+/// @param self The bar instance.
+/// @param message The message to display.
+/// @param username The name of the user that is authenticating.
+/// @param callback Callback invoked when the input is submitted or the dialog is cancelled.
+/// @param user_data User data passed to @p callback.
+/// @returns true if the dialog was opened.
+bool bar_open_password_dialog(bar_t* self,
+                              const char* message,
+                              const char* username,
+                              dialog_password_callback_t callback,
+                              void* user_data);
+
+/// @brief Set the input prompt of the open password dialog, and enable input.
+/// @param self The bar instance.
+/// @param prompt The prompt text.
+/// @param echo true if the input may be shown, false if it should be masked.
+void bar_dialog_set_prompt(bar_t* self, const char* prompt, bool echo);
+
+/// @brief Set the status message of the open password dialog.
+/// @param self The bar instance.
+/// @param text The message, or NULL to clear it.
+/// @param is_error true if the message is an error.
+void bar_dialog_set_status(bar_t* self, const char* text, bool is_error);
 
 /// @brief Close the currently open dialog, if any.
 /// @param self The bar instance.

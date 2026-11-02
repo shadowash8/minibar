@@ -15,7 +15,7 @@ priority.
 * wayland-cursor
 * xkbcommon
 * freetype2
-* dbus (optional, for full NetworkManager and session support)
+* dbus (optional, for full NetworkManager and session support, and the polkit agent)
 
 ### Compile time
 
@@ -62,6 +62,12 @@ labwc's `rc.xml`:
 To enable the "Lock Screen" option in the power widget menu, install a wayland screen look tool
 such as `swaylock` or `waylock`. If minibar does not automatically find your tool of preference,
 you can configure which lock tool to use in the [configuration](config.md).
+
+When built with D-Bus support, minibar acts as the [polkit](https://github.com/polkit-org/polkit)
+authentication agent for the login session, so that programs started via `pkexec` (e.g.
+`gparted`) can ask for a password without a separate agent such as `polkit-gnome` or `lxpolkit`.
+If another agent is already registered for the session, minibar leaves it in charge. The agent
+can be disabled in the [configuration](config.md).
 
 ## License
 

@@ -5,3 +5,4 @@ src/widgets/network_widget.c
 src/widgets/launch_widget.c
 src/dialog/dialog.c
 src/launcher/launcher.c
+src/polkit/polkit_agent.c

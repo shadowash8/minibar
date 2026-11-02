@@ -59,6 +59,7 @@ static const char* DEFAULT_POWER_LOCK_TOOL = "";
 static const int DEFAULT_LAUNCHER_VISIBLE_ROWS = 8;
 static const int DEFAULT_LAUNCHER_MAX_RESULTS = 16;
 static const int DEFAULT_LAUNCHER_ICON_SIZE = 300;
+static const bool DEFAULT_POLKIT_AGENT = true;
 
 // Opinionated list of apps, with a preference for lightweight yet feature rich alternatives.
 static const char* DEFAULT_LAUNCH_MENU =
@@ -306,6 +307,8 @@ static bool load_config_file(config_t* self, const char* filename) {
       self->launcher_max_results = ini_as_int(ini);
     } else if (ini_is_key(ini, "launcher.icon_size")) {
       self->launcher_icon_size = ini_as_int(ini);
+    } else if (ini_is_key(ini, "polkit.agent")) {
+      self->polkit_agent = ini_as_bool(ini);
     } else {
       LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
     }
@@ -407,6 +410,7 @@ static void load_config_inplace(config_t* self) {
   self->launcher_visible_rows = DEFAULT_LAUNCHER_VISIBLE_ROWS;
   self->launcher_max_results = DEFAULT_LAUNCHER_MAX_RESULTS;
   self->launcher_icon_size = DEFAULT_LAUNCHER_ICON_SIZE;
+  self->polkit_agent = DEFAULT_POLKIT_AGENT;
 
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
   const char* system_config = find_system_config_file();

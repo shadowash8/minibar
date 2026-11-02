@@ -50,6 +50,10 @@
 #include <ui/widget.h>
 #include <version.h>
 
+#ifdef HAS_DBUS
+#include <polkit/polkit_agent.h>
+#endif
+
 #define LOG_MODULE "minibar"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
@@ -82,6 +86,82 @@ static struct wl_surface* s_keyboard_surface;
 
 // Surface that had keyboard focus when the currently repeating key was pressed.
 static struct wl_surface* s_repeat_surface;
+
+//-------------------------------------------------------------------------------------------------
+// Polkit authentication agent.
+//-------------------------------------------------------------------------------------------------
+
+#ifdef HAS_DBUS
+static polkit_agent_t* s_polkit_agent;
+
+// The bar that shows the authentication dialog, or NULL if no authentication dialog is open.
+static bar_t* s_polkit_bar;
+
+static void polkit_dialog_callback(void* user_data, const char* text) {
+  (void)user_data;
+  if (text == NULL) {
+    // The dialog was cancelled or destroyed (e.g. by the user, or because the output was
+    // removed), so it must not be closed again.
+    s_polkit_bar = NULL;
+    polkit_agent_cancel(s_polkit_agent);
+    return;
+  }
+  polkit_agent_respond(s_polkit_agent, text);
+}
+
+static bool polkit_show(void* user_data, const char* message, const char* username) {
+  (void)user_data;
+  // Prefer the bar that the user interacts with, and fall back to the primary output's bar.
+  bar_t* bar = output_manager_active_bar(s_output_mgr);
+  if (bar == NULL) {
+    bar = output_get_bar(output_manager_primary(s_output_mgr));
+  }
+  if (bar == NULL ||
+      !bar_open_password_dialog(bar, message, username, &polkit_dialog_callback, NULL)) {
+    return false;
+  }
+  s_polkit_bar = bar;
+  keyboard_reset_compose(s_input);
+  return true;
+}
+
+static void polkit_prompt(void* user_data, const char* prompt, bool echo) {
+  (void)user_data;
+  bar_dialog_set_prompt(s_polkit_bar, prompt, echo);
+}
+
+static void polkit_status(void* user_data, const char* text, bool is_error) {
+  (void)user_data;
+  bar_dialog_set_status(s_polkit_bar, text, is_error);
+}
+
+static void polkit_close(void* user_data) {
+  (void)user_data;
+  bar_t* bar = s_polkit_bar;
+  s_polkit_bar = NULL;
+  bar_close_dialog(bar);
+}
+
+static void polkit_agent_start(void) {
+  if (!s_cfg->polkit_agent) {
+    return;
+  }
+  static const polkit_agent_callbacks_t callbacks = {
+      .show = &polkit_show,
+      .prompt = &polkit_prompt,
+      .status = &polkit_status,
+      .close = &polkit_close,
+  };
+  s_polkit_agent = polkit_agent_create(&callbacks, NULL);
+}
+
+static void polkit_agent_stop(void) {
+  polkit_agent_t* agent = s_polkit_agent;
+  s_polkit_agent = NULL;
+  s_polkit_bar = NULL;
+  polkit_agent_destroy(agent);
+}
+#endif
 
 static void shm_format(void* data, struct wl_shm* wl_shm, uint32_t format) {
   (void)data;
@@ -854,7 +934,19 @@ int main(int argc, char* const* argv) {
     goto out;
   }
 
+#ifdef HAS_DBUS
+  polkit_agent_start();
+#endif
+
   while (true) {
+    int polkit_dbus_fd = -1;
+    int polkit_helper_fd = -1;
+#ifdef HAS_DBUS
+    polkit_agent_process(s_polkit_agent);
+    polkit_dbus_fd = polkit_agent_get_dbus_fd(s_polkit_agent);
+    polkit_helper_fd = polkit_agent_get_helper_fd(s_polkit_agent);
+#endif
+
     wl_display_flush(s_display);
 
     struct pollfd fds[] = {
@@ -863,6 +955,8 @@ int main(int argc, char* const* argv) {
         {.fd = ipc_fd, .events = POLLIN},
         {.fd = s_cfg->watch.fd, .events = POLLIN},
         {.fd = key_repeat_get_fd(s_key_repeat), .events = POLLIN},
+        {.fd = polkit_dbus_fd, .events = POLLIN},
+        {.fd = polkit_helper_fd, .events = POLLIN},
     };
     int ret = poll(fds, sizeof(fds) / sizeof(fds[0]), -1);
 
@@ -936,9 +1030,23 @@ int main(int argc, char* const* argv) {
     if (fds[4].revents & POLLIN) {
       handle_key_repeat();
     }
+
+#ifdef HAS_DBUS
+    if (fds[5].revents & (POLLIN | POLLHUP | POLLERR)) {
+      polkit_agent_dispatch_dbus(s_polkit_agent);
+    }
+
+    if (fds[6].revents & (POLLIN | POLLHUP | POLLERR)) {
+      polkit_agent_dispatch_helper(s_polkit_agent);
+    }
+#endif
   }
 
 out:
+#ifdef HAS_DBUS
+  polkit_agent_stop();
+#endif
+
   ipc_shutdown(ipc_fd);
 
   if (sig_fd >= 0) {

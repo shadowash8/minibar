@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-02 23:26+0100\n"
+"POT-Creation-Date: 2026-11-03 13:46+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Sorani Kurdish\n"
@@ -63,18 +63,35 @@ msgstr "ڕێکخستنەکانی تۆڕ..."
 msgid "Launch..."
 msgstr "دەستپێکردن..."
 
-#: src/dialog/dialog.c:253
+#: src/dialog/dialog.c:475 src/dialog/dialog.c:519
 msgid "Cancel"
 msgstr "پاشگەزبوونەوە"
 
-#: src/dialog/dialog.c:255
+#: src/dialog/dialog.c:476
 msgid "OK"
 msgstr "باشە"
 
-#: src/launcher/launcher.c:381
+#: src/dialog/dialog.c:512
+#, c-format
+msgid "Authenticating as %s"
+msgstr "ناسینەوە وەک %s"
+
+#: src/dialog/dialog.c:520
+msgid "Authenticate"
+msgstr "ناسینەوە"
+
+#: src/dialog/dialog.c:534 src/dialog/dialog.c:645
+msgid "Password:"
+msgstr "وشەی نهێنی:"
+
+#: src/launcher/launcher.c:400
 msgid "Search..."
 msgstr "گەڕان..."
 
-#: src/launcher/launcher.c:439
+#: src/launcher/launcher.c:458
 msgid "No matches"
 msgstr "هیچ ئەنجامێک نەدۆزرایەوە"
+
+#: src/polkit/polkit_agent.c:745
+msgid "Authentication failed, please try again."
+msgstr "ناسینەوە سەرکەوتوو نەبوو، تکایە دووبارە هەوڵ بدەرەوە."

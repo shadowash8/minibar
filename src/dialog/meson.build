@@ -6,6 +6,7 @@ minibar_dialog_deps = [
   minibar_base_dep,
   minibar_config_dep,
   minibar_gfx_dep,
+  minibar_input_dep,
   minibar_text_dep,
   minibar_ui_dep,
   minibar_wayland_dep,
