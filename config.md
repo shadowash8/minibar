@@ -52,10 +52,10 @@ is treated as **false**.
 |-----|------|---------|-------------|
 | `font` | string | `Noto Sans` | Font family name or path to a font file used for all text in the bar. |
 | `height` | integer | `32` | Bar height in pixels. |
-| `color_bg1` | color | `111111ff` | Top color of the vertical background gradient. |
-| `color_bg2` | color | `151515ff` | Bottom color of the vertical background gradient. |
-| `color_fg` | color | `eaeaeaff` | Foreground color used for all text in the bar. |
-| `color_focus` | color | `383838ff` | Highlight color drawn behind a clickable widget when hovered by the mouse. |
+| `color_bg1` | color | `181818ff` | Top color of the vertical background gradient. |
+| `color_bg2` | color | `101010ff` | Bottom color of the vertical background gradient. |
+| `color_fg` | color | `eeeeeeff` | Foreground color used for all text in the bar. |
+| `color_focus` | color | `443328ff` | Highlight color drawn behind a clickable widget when hovered by the mouse. |
 
 ### `[menu]`
 
@@ -63,10 +63,10 @@ These colors are used for popup menus and dialogs.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `color_bg1` | color | `f0f0f0f0` | Top color of the vertical background gradient. |
-| `color_bg2` | color | `fafafafa` | Bottom color of the vertical background gradient. |
-| `color_fg` | color | `3d3d3dff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |
-| `color_focus` | color | `d8d8d8ff` | Highlight color of the hovered menu item or focused dialog button. |
+| `color_bg1` | color | `22201cf8` | Top color of the vertical background gradient. |
+| `color_bg2` | color | `282220f8` | Bottom color of the vertical background gradient. |
+| `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |
+| `color_focus` | color | `554433ff` | Highlight color of the hovered menu item or focused dialog button. |
 
 ### `[clock]`
 

@@ -39,14 +39,14 @@
 
 static const char* DEFAULT_THEME_FONT = "Noto Sans";
 static const int DEFAULT_THEME_HEIGHT = 32;
-static const uint32_t DEFAULT_THEME_COLOR_BG1 = 0x111111ffU;
-static const uint32_t DEFAULT_THEME_COLOR_BG2 = 0x151515ffU;
-static const uint32_t DEFAULT_THEME_COLOR_FG = 0xeaeaeaffU;
-static const uint32_t DEFAULT_THEME_COLOR_FOCUS = 0x383838ffU;
-static const uint32_t DEFAULT_MENU_COLOR_BG1 = 0xf0f0f0f0U;
-static const uint32_t DEFAULT_MENU_COLOR_BG2 = 0xfafafafaU;
-static const uint32_t DEFAULT_MENU_COLOR_FG = 0x3d3d3dffU;
-static const uint32_t DEFAULT_MENU_COLOR_FOCUS = 0xd8d8d8ffU;
+static const uint32_t DEFAULT_THEME_COLOR_BG1 = 0x181818ffU;
+static const uint32_t DEFAULT_THEME_COLOR_BG2 = 0x101010ffU;
+static const uint32_t DEFAULT_THEME_COLOR_FG = 0xeeeeeeffU;
+static const uint32_t DEFAULT_THEME_COLOR_FOCUS = 0x443328ffU;
+static const uint32_t DEFAULT_MENU_COLOR_BG1 = 0x22201cf8U;
+static const uint32_t DEFAULT_MENU_COLOR_BG2 = 0x282220f8U;
+static const uint32_t DEFAULT_MENU_COLOR_FG = 0xeeeeeeffU;
+static const uint32_t DEFAULT_MENU_COLOR_FOCUS = 0x554433ff;
 static const char* DEFAULT_CLOCK_DATE_FMT = "%Y-%m-%d %H:%M:%S";
 static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
 static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
