@@ -323,22 +323,128 @@ static void resample_row_horizontal(const level_t* src,
   }
 }
 
+static inline void blend_pixel_scalar(const uint8_t* row0,
+                                      const uint8_t* row1,
+                                      uint32_t wy0,
+                                      uint32_t wy1,
+                                      uint8_t* dst) {
+  for (int c = 0; c < 4; ++c) {
+    dst[c] = (uint8_t)(((uint32_t)row0[c] * wy0 + (uint32_t)row1[c] * wy1 + 128U) >> 8);
+  }
+}
+
+#if !defined(__SSE2__) && !defined(__ARM_NEON)
+static void blend_rows_scalar(const uint8_t* row0,
+                              const uint8_t* row1,
+                              uint32_t fy,
+                              int dst_w,
+                              uint8_t* dst_row) {
+  const uint32_t wy0 = 256U - fy;
+  const uint32_t wy1 = fy;
+
+  for (int x = 0; x < dst_w; ++x) {
+    blend_pixel_scalar(row0, row1, wy0, wy1, dst_row);
+    row0 += 4;
+    row1 += 4;
+    dst_row += 4;
+  }
+}
+#endif
+
+#if defined(__SSE2__)
+static void blend_rows_sse2(const uint8_t* row0,
+                            const uint8_t* row1,
+                            uint32_t fy,
+                            int dst_w,
+                            uint8_t* dst_row) {
+  const uint32_t wy0 = 256U - fy;
+  const uint32_t wy1 = fy;
+
+  const __m128i zero = _mm_setzero_si128();
+  const __m128i w0 = _mm_set1_epi16((short)(wy0 << 8));
+  const __m128i w1 = _mm_set1_epi16((short)(wy1 << 8));
+  const __m128i bias = _mm_set1_epi16(1);
+
+  const int n = dst_w * 4;
+  int i = 0;
+
+  for (; i <= n - 16; i += 16) {
+    const __m128i r0 = _mm_loadu_si128((const __m128i*)(row0 + i));
+    const __m128i r1 = _mm_loadu_si128((const __m128i*)(row1 + i));
+
+    const __m128i a0 = _mm_unpacklo_epi8(r0, zero);
+    const __m128i a1 = _mm_unpackhi_epi8(r0, zero);
+    const __m128i b0 = _mm_unpacklo_epi8(r1, zero);
+    const __m128i b1 = _mm_unpackhi_epi8(r1, zero);
+
+    const __m128i s0 =
+        _mm_add_epi16(_mm_add_epi16(_mm_mulhi_epu16(a0, w0), _mm_mulhi_epu16(b0, w1)), bias);
+    const __m128i s1 =
+        _mm_add_epi16(_mm_add_epi16(_mm_mulhi_epu16(a1, w0), _mm_mulhi_epu16(b1, w1)), bias);
+
+    _mm_storeu_si128((__m128i*)(dst_row + i), _mm_packus_epi16(s0, s1));
+  }
+
+  for (; i < n; i += 4) {
+    blend_pixel_scalar(row0 + i, row1 + i, wy0, wy1, dst_row + i);
+  }
+}
+#elif defined(__ARM_NEON)
+static void blend_rows_neon(const uint8_t* row0,
+                            const uint8_t* row1,
+                            uint32_t fy,
+                            int dst_w,
+                            uint8_t* dst_row) {
+  const uint32_t wy0 = 256U - fy;
+  const uint32_t wy1 = fy;
+
+  const uint16x8_t w0 = vdupq_n_u16((uint16_t)wy0);
+  const uint16x8_t w1 = vdupq_n_u16((uint16_t)wy1);
+  const uint16x8_t rounding = vdupq_n_u16(128);
+
+  const int n = dst_w * 4;
+  int i = 0;
+
+  for (; i <= n - 16; i += 16) {
+    const uint8x16_t r0 = vld1q_u8(row0 + i);
+    const uint8x16_t r1 = vld1q_u8(row1 + i);
+
+    const uint16x8_t a0 = vmovl_u8(vget_low_u8(r0));
+    const uint16x8_t a1 = vmovl_u8(vget_high_u8(r0));
+    const uint16x8_t b0 = vmovl_u8(vget_low_u8(r1));
+    const uint16x8_t b1 = vmovl_u8(vget_high_u8(r1));
+
+    const uint16x8_t s0 =
+        vshrq_n_u16(vaddq_u16(vaddq_u16(vmulq_u16(a0, w0), vmulq_u16(b0, w1)), rounding), 8);
+    const uint16x8_t s1 =
+        vshrq_n_u16(vaddq_u16(vaddq_u16(vmulq_u16(a1, w0), vmulq_u16(b1, w1)), rounding), 8);
+
+    vst1q_u8(dst_row + i, vcombine_u8(vmovn_u16(s0), vmovn_u16(s1)));
+  }
+
+  for (; i < n; i += 4) {
+    blend_pixel_scalar(row0 + i, row1 + i, wy0, wy1, dst_row + i);
+  }
+}
+#endif
+
 static void blend_rows(const uint8_t* row0,
                        const uint8_t* row1,
                        uint32_t fy,
                        int dst_w,
                        uint8_t* dst_row) {
-  const uint32_t wy0 = 256U - fy;
-  const uint32_t wy1 = fy;
-
-  for (int x = 0; x < dst_w; ++x) {
-    for (int c = 0; c < 4; ++c) {
-      dst_row[c] = (uint8_t)(((uint32_t)row0[c] * wy0 + (uint32_t)row1[c] * wy1 + 128U) >> 8);
-    }
-    row0 += 4;
-    row1 += 4;
-    dst_row += 4;
+  if (fy == 0) {
+    memcpy(dst_row, row0, (size_t)dst_w * 4);
+    return;
   }
+
+#if defined(__SSE2__)
+  blend_rows_sse2(row0, row1, fy, dst_w, dst_row);
+#elif defined(__ARM_NEON)
+  blend_rows_neon(row0, row1, fy, dst_w, dst_row);
+#else
+  blend_rows_scalar(row0, row1, fy, dst_w, dst_row);
+#endif
 }
 
 typedef struct hrow_cache_s {
