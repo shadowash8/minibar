@@ -24,6 +24,8 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
 #include <unistd.h>
 
 #ifdef HAS_DBUS
@@ -36,6 +38,7 @@
 #include <gfx/icon_makers.h>
 #include <gfx/image.h>
 #include <gfx/mask.h>
+#include <system/wayland_peer.h>
 #include <text/text_renderer.h>
 #include <ui/dialog_factory.h>
 #include <ui/menu_items.h>
@@ -118,37 +121,30 @@ static void dbus_login1_method_call(DBusConnection* conn, const char* method) {
   }
 }
 
-/// Parse session_id from a GetSessionByPID reply (expected as struct (so)).
-static const char* parse_session_id(DBusMessage* reply) {
+/// Parse an object path reply (e.g. from GetSessionByPID). Returns a copy, or NULL.
+static char* parse_object_path(DBusMessage* reply) {
   DBusMessageIter iter;
-  if (!dbus_message_iter_init(reply, &iter)) {
+  if (!dbus_message_iter_init(reply, &iter) ||
+      dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_OBJECT_PATH) {
+    LOG_ERR("unexpected D-Bus reply signature: %s", dbus_message_get_signature(reply));
     return NULL;
   }
-  if (dbus_message_iter_get_arg_type(&iter) == DBUS_TYPE_STRUCT) {
-    DBusMessageIter sub;
-    dbus_message_iter_recurse(&iter, &sub);
-    if (dbus_message_iter_get_arg_type(&sub) == DBUS_TYPE_STRING) {
-      const char* session_id;
-      dbus_message_iter_get_basic(&sub, (void*)&session_id);
-      return session_id;
-    }
-  }
-  return NULL;
+  const char* path = NULL;
+  dbus_message_iter_get_basic(&iter, (void*)&path);
+  return (path != NULL && path[0] != 0) ? strdup(path) : NULL;
 }
 
-/// Try GetSessionByPID(pid).  Returns reply (keeps session_id alive) or NULL.
-static DBusMessage* dbus_session_by_pid(DBusConnection* conn,
-                                        uint32_t pid,
-                                        const char** out_session_id) {
-  DBusMessage* msg = login1_msg("GetSessionByPID");
+/// Call a login1 manager method with a single argument that returns a session object path.
+static char* dbus_session_path(DBusConnection* conn, const char* method, int arg_type, void* arg) {
+  DBusMessage* msg = login1_msg(method);
   if (msg == NULL) {
     return NULL;
   }
 
   DBusMessageIter args;
   dbus_message_iter_init_append(msg, &args);
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_UINT32, &pid)) {
-    LOG_ERR("failed to append PID to GetSessionByPID");
+  if (!dbus_message_iter_append_basic(&args, arg_type, arg)) {
+    LOG_ERR("failed to append args for %s", method);
     dbus_message_unref(msg);
     return NULL;
   }
@@ -157,145 +153,81 @@ static DBusMessage* dbus_session_by_pid(DBusConnection* conn,
   if (reply == NULL) {
     return NULL;
   }
-
-  *out_session_id = parse_session_id(reply);
-  if (*out_session_id == NULL || (*out_session_id)[0] == 0) {
-    dbus_message_unref(reply);
-    return NULL;
-  }
-  return reply;
+  char* path = parse_object_path(reply);
+  dbus_message_unref(reply);
+  return path;
 }
 
-static void dbus_login1_logout(DBusConnection* conn) {
+static char* dbus_session_path_by_pid(DBusConnection* conn, pid_t pid) {
+  uint32_t upid = (uint32_t)pid;
+  return dbus_session_path(conn, "GetSessionByPID", DBUS_TYPE_UINT32, &upid);
+}
+
+/// Terminate the logind session that this process (or the compositor) belongs to.
+static bool dbus_login1_terminate_session(DBusConnection* conn, pid_t compositor_pid) {
   if (conn == NULL) {
-    LOG_ERR("no D-Bus connection, cannot log out");
-    return;
+    LOG_ERR("no D-Bus connection, cannot terminate session");
+    return false;
   }
 
-  // Resolve the session ID via a chain of strategies.
-  const char* session_id = NULL;
-  DBusMessage* session_msg = NULL;
-
-  // Strategy 1: GetSessionByPID for this process.
-  session_msg = dbus_session_by_pid(conn, (uint32_t)getpid(), &session_id);
-
-  // Strategy 2: GetSessionByPID for the parent process (compositor).
-  if (session_msg == NULL) {
-    session_msg = dbus_session_by_pid(conn, (uint32_t)getppid(), &session_id);
+  // Resolve the session object path.
+  char* session_path = dbus_session_path_by_pid(conn, getpid());
+  if (session_path == NULL && compositor_pid > 0) {
+    session_path = dbus_session_path_by_pid(conn, compositor_pid);
+  }
+  if (session_path == NULL) {
+    const char* session_id = getenv("XDG_SESSION_ID");
+    if (session_id != NULL && session_id[0] != 0) {
+      session_path = dbus_session_path(conn, "GetSession", DBUS_TYPE_STRING, (void*)&session_id);
+    }
+  }
+  if (session_path == NULL) {
+    LOG_ERR("unable to determine the logind session");
+    return false;
   }
 
-  // Strategy 3: Enumerate sessions via ListSessions and match by UID.
-  if (session_msg == NULL) {
-    DBusMessage* reply = login1_call(conn, login1_msg("ListSessions"));
+  DBusMessage* msg = dbus_message_new_method_call(
+      "org.freedesktop.login1", session_path, "org.freedesktop.login1.Session", "Terminate");
+  bool success = false;
+  if (msg != NULL) {
+    DBusMessage* reply = login1_call(conn, msg);
     if (reply != NULL) {
-      DBusMessageIter iter;
-      if (dbus_message_iter_init(reply, &iter) &&
-          dbus_message_iter_get_arg_type(&iter) == DBUS_TYPE_ARRAY) {
-        DBusMessageIter array;
-        dbus_message_iter_recurse(&iter, &array);
-        uint32_t uid = (uint32_t)getuid();
-        while (dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_STRUCT) {
-          DBusMessageIter sub;
-          dbus_message_iter_recurse(&array, &sub);
-          if (dbus_message_iter_get_arg_type(&sub) == DBUS_TYPE_STRING) {
-            const char* sid;
-            dbus_message_iter_get_basic(&sub, (void*)&sid);
-            if (dbus_message_iter_next(&sub) &&
-                dbus_message_iter_get_arg_type(&sub) == DBUS_TYPE_UINT32) {
-              uint32_t u;
-              dbus_message_iter_get_basic(&sub, &u);
-              if (u == uid) {
-                session_id = sid;
-                session_msg = reply;
-                break;
-              }
-            }
-          }
-          dbus_message_iter_next(&array);
-        }
-      }
-      if (session_msg == NULL) {
-        dbus_message_unref(reply);
-      }
+      dbus_message_unref(reply);
+      LOG_INFO("logout: terminated session %s", session_path);
+      success = true;
     }
+  } else {
+    LOG_ERR("failed to create D-Bus message for Session.Terminate");
   }
 
-  if (session_msg != NULL) {
-    // KillSession (leader, SIGTERM) — gentlest: signals only the compositor.
-    {
-      DBusMessage* msg = login1_msg("KillSession");
-      if (msg != NULL) {
-        DBusMessageIter args;
-        dbus_message_iter_init_append(msg, &args);
-        const char* who = "leader";
-        int32_t sig = SIGTERM;
-        if (dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&session_id) &&
-            dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&who) &&
-            dbus_message_iter_append_basic(&args, DBUS_TYPE_INT32, &sig)) {
-          DBusMessage* reply = login1_call(conn, msg);
-          if (reply != NULL) {
-            dbus_message_unref(reply);
-            dbus_message_unref(session_msg);
-            LOG_INFO("logout: sent SIGTERM to session leader");
-            return;
-          }
-        } else {
-          dbus_message_unref(msg);
-        }
-      }
-    }
-
-    // Fallback: TerminateSession — logind terminates the session cgroup.
-    LOG_WARN("KillSession failed; trying TerminateSession");
-    {
-      DBusMessage* msg = login1_msg("TerminateSession");
-      if (msg != NULL) {
-        DBusMessageIter args;
-        dbus_message_iter_init_append(msg, &args);
-        if (dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&session_id)) {
-          DBusMessage* reply = login1_call(conn, msg);
-          if (reply != NULL) {
-            dbus_message_unref(reply);
-            dbus_message_unref(session_msg);
-            LOG_INFO("logout: session terminated via TerminateSession");
-            return;
-          }
-        } else {
-          dbus_message_unref(msg);
-        }
-      }
-    }
-
-    dbus_message_unref(session_msg);
-  }
-
-  // Strategy 4: KillUser as last resort (sends SIGTERM to all user processes).
-  LOG_WARN("session lookup failed; falling back to KillUser");
-  {
-    DBusMessage* msg = login1_msg("KillUser");
-    if (msg != NULL) {
-      DBusMessageIter args;
-      dbus_message_iter_init_append(msg, &args);
-      uint32_t uid = (uint32_t)getuid();
-      int32_t sig = SIGTERM;
-      if (dbus_message_iter_append_basic(&args, DBUS_TYPE_UINT32, &uid) &&
-          dbus_message_iter_append_basic(&args, DBUS_TYPE_INT32, &sig)) {
-        DBusMessage* reply = login1_call(conn, msg);
-        if (reply != NULL) {
-          dbus_message_unref(reply);
-          LOG_INFO("logout: sent SIGTERM via KillUser");
-          return;
-        }
-      } else {
-        dbus_message_unref(msg);
-      }
-    }
-  }
-
-  LOG_ERR("logout: all methods failed");
+  free(session_path);
+  return success;
 }
 
 #endif  // HAS_DBUS
+
+static void power_widget_logout(power_widget_t* self) {
+  // Graceful: ask the compositor to exit, which ends the session.
+  pid_t compositor_pid = 0;
+  if (wayland_compositor_pid(&compositor_pid)) {
+    if (kill(compositor_pid, SIGTERM) == 0) {
+      LOG_INFO("logout: sent SIGTERM to compositor (pid %d)", (int)compositor_pid);
+      return;
+    }
+    LOG_WARN("failed to send SIGTERM to compositor (pid %d)", (int)compositor_pid);
+  }
+
+#ifdef HAS_DBUS
+  // Fallback: ask logind to terminate the session.
+  if (dbus_login1_terminate_session(self->conn, compositor_pid)) {
+    return;
+  }
+#else
+  (void)self;
+#endif
+
+  LOG_ERR("logout: all methods failed");
+}
 
 static void power_widget_action_suspend(widget_t* base, void* user_data) {
   (void)user_data;
@@ -330,12 +262,7 @@ static void power_widget_do_poweroff(power_widget_t* self) {
 }
 
 static void power_widget_do_logout(power_widget_t* self) {
-#ifdef HAS_DBUS
-  dbus_login1_logout(self->conn);
-#else
-  (void)self;
-  LOG_WARN("logout action - not yet implemented");
-#endif
+  power_widget_logout(self);
 }
 
 static void restart_dialog_cb(void* user_data, enum dialog_response_t response) {

@@ -11,6 +11,7 @@ minibar_system_lib = static_library(
   files(
     'ipc.c',
     'sys_utils.c',
+    'wayland_peer.c',
   ),
   include_directories: minibar_system_inc,
   dependencies: minibar_system_deps,
