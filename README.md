@@ -1,7 +1,11 @@
 # minibar
 
-A lightweight and minimalist status bar application for Wayland compositors implementing the
-layer-shell protocol (most wlroots-based compositors, including Sway, labwc, etc).
+A lightweight and minimalist status bar and program launcher application for Wayland compositors
+implementing the layer-shell protocol (most wlroots-based compositors, including Sway, labwc, etc).
+
+Key design goals are: Minimal memory and disk footprint, minimal CPU load, low latency user
+interaction and few third party dependencies. At the same time, a compelling and useful UI is a
+priority.
 
 ## Requirements
 
@@ -11,7 +15,7 @@ layer-shell protocol (most wlroots-based compositors, including Sway, labwc, etc
 * wayland-cursor
 * xkbcommon
 * freetype2
-* dbus (optional, for more accurate NetworkManager support)
+* dbus (optional, for full NetworkManager and session support)
 
 ### Compile time
 
@@ -27,19 +31,26 @@ ninja -C build
 sudo ninja -C build install
 ```
 
+## Usage
+
+Start minibar by running `minibar`.
+
+To launch new programs, click the upper left "m" menu, which offers a selection of programs to run.
+Clicking on the "Launch..." menu item, or simply typing any letter on the keyboard, will open the
+quick-launch dialog that searches among all installed programs as you type.
+
+Network and session actions such as connecting to a WiFi network or logging out can be reached via
+the rightmost widgets.
+
 ## Configuration
 
 See [config.md](config.md) for the configuration reference.
 
-## Usage
-
-minibar enforces a single instance per graphical session. Instances communicate over a Unix domain
-socket placed in `$XDG_RUNTIME_DIR` and scoped by `$WAYLAND_DISPLAY`, so starting a second instance
-simply exits.
+## Integration
 
 Passing `--focus-launch` sends a command to the running instance, asking it to open the launch menu
-ready for keyboard navigation. If no instance is running, the command does nothing and minibar exits
-successfully. This is intended to be bound to a global compositor key binding, for example in
+ready for keyboard navigation. If no instance is running, the command does nothing and minibar
+exits successfully. This is intended to be bound to a global compositor key binding, for example in
 labwc's `rc.xml`:
 
 ```xml
@@ -47,6 +58,10 @@ labwc's `rc.xml`:
       <action name="Execute" command="minibar --focus-launch" />
     </keybind>
 ```
+
+To enable the "Lock Screen" option in the power widget menu, install a wayland screen look tool
+such as `swaylock` or `waylock`. If minibar does not automatically find your tool of preference,
+you can configure which lock tool to use in the [configuration](config.md).
 
 ## License
 
