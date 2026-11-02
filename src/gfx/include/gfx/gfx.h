@@ -81,8 +81,10 @@ void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, uint32_t colo
 
 /// @brief Draw an image onto another image, using per-pixel alpha blending.
 ///
-/// Both images use B8G8R8A8 pixel memory. The source image is drawn at its natural size; callers
-/// that need a different size should scale the image once beforehand.
+/// Both images use B8G8R8A8 pixel memory, and the source image must use premultiplied alpha (as
+/// produced by the image loader and the image resampler). The source is composited using the
+/// "over" operator: dst = src + dst * (1 - src_alpha). The source image is drawn at its natural
+/// size; callers that need a different size should scale the image once beforehand.
 ///
 /// @param img The target image.
 /// @param x The x coordinate of the upper left corner.

@@ -30,7 +30,7 @@
 //-------------------------------------------------------------------------------------------------
 
 static void set_pixel(image_t* img, int x, int y, uint8_t b, uint8_t g, uint8_t r, uint8_t a) {
-  uint8_t* pixel = img->pixels + (ptrdiff_t)y * img->byte_stride + (ptrdiff_t)x * 4;
+  uint8_t* pixel = img->pixels + ((ptrdiff_t)y * img->byte_stride) + ((ptrdiff_t)x * 4);
   pixel[0] = b;
   pixel[1] = g;
   pixel[2] = r;
@@ -39,7 +39,7 @@ static void set_pixel(image_t* img, int x, int y, uint8_t b, uint8_t g, uint8_t 
 
 static void
 check_pixel(const image_t* img, int x, int y, uint8_t b, uint8_t g, uint8_t r, uint8_t a) {
-  const uint8_t* pixel = img->pixels + (ptrdiff_t)y * img->byte_stride + (ptrdiff_t)x * 4;
+  const uint8_t* pixel = img->pixels + ((ptrdiff_t)y * img->byte_stride) + ((ptrdiff_t)x * 4);
   CHECK_EQ_INT(pixel[0], b);
   CHECK_EQ_INT(pixel[1], g);
   CHECK_EQ_INT(pixel[2], r);
@@ -120,7 +120,7 @@ TEST_MAIN("gfx image drawing") {
     }
 
     set_pixel(dst, 0, 0, 10, 20, 30, 40);
-    set_pixel(src, 0, 0, 200, 100, 50, 0);
+    set_pixel(src, 0, 0, 0, 0, 0, 0);
 
     gfx_draw_image(dst, 0, 0, src);
 

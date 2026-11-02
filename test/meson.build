@@ -12,6 +12,13 @@ benchmark_image_resample = executable(
 )
 test('benchmark image resample', benchmark_image_resample)
 
+benchmark_gfx = executable(
+  'benchmark_gfx',
+  'benchmark_gfx.c',
+  dependencies: [minitest_dep, minibar_gfx_dep],
+)
+test('benchmark gfx', benchmark_gfx)
+
 benchmark_text_renderer = executable(
   'benchmark_text_renderer',
   'benchmark_text_renderer.c',
