@@ -45,10 +45,17 @@ typedef struct menu_s menu_t;
 struct bar_s;
 typedef struct bar_s bar_t;
 
-/// @brief Callback for showing or hiding the cover behind dialogs.
+/// @brief The kind of screen cover that is shown behind a popup.
+enum bar_cover_t {
+  BAR_COVER_NONE = 0,  ///< No cover.
+  BAR_COVER_DIM,       ///< A cover that dims all outputs (behind dialogs and the launcher).
+  BAR_COVER_CLEAR,     ///< A transparent cover that leaves the bar clickable (behind menus).
+};
+
+/// @brief Callback for showing or hiding the screen cover behind popups.
 /// @param context The context given to bar_set_cover_callback().
-/// @param show true to show the cover, false to hide it.
-typedef void (*bar_cover_callback_t)(void* context, bool show);
+/// @param cover The kind of cover to show (BAR_COVER_NONE hides the cover).
+typedef void (*bar_cover_callback_t)(void* context, enum bar_cover_t cover);
 
 /// @brief Refresh the font used by the bar (e.g. after a DPI/scale change).
 /// @param self The bar instance.
@@ -164,6 +171,10 @@ void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int 
 /// @param self The bar instance.
 void bar_close_menu(bar_t* self);
 
+/// @brief Close any open popup (menu, dialog or launcher).
+/// @param self The bar instance.
+void bar_close_popups(bar_t* self);
+
 /// @brief Check whether the bar currently has an open menu.
 /// @param self The bar instance (may be NULL).
 /// @returns true if a menu is open.
@@ -186,11 +197,16 @@ void bar_menu_pointer_enter(bar_t* self, int x, int y);
 /// @param y Pointer y-coordinate relative to the menu surface.
 void bar_menu_pointer_move(bar_t* self, int x, int y);
 
+/// @brief Forward a pointer-leave event to the menu (clears the menu-focused flag).
+/// @param self The bar instance.
+void bar_menu_pointer_leave(bar_t* self);
+
 /// @brief Forward a pointer-button event to the menu.
 /// @param self The bar instance.
 /// @param button The mouse button id.
 /// @param press true for press, false for release.
-void bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
+/// @returns true if a menu item was activated (and the menu should be closed).
+bool bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
 
 /// @brief Set or clear the menu-focused flag.
 /// @param self The bar instance.
@@ -204,8 +220,8 @@ bool bar_menu_is_focused(bar_t* self);
 
 /// @brief Open a password (authentication) dialog, centered on the bar's output.
 ///
-/// Closes any open menu, dialog or launcher first, and shows the cover (see
-/// bar_set_cover_callback()). See dialog_create_password().
+/// Closes any open popup first, and shows the cover (see bar_set_cover_callback()). See
+/// dialog_create_password().
 /// @param self The bar instance.
 /// @param message The message to display.
 /// @param username The name of the user that is authenticating.
@@ -244,10 +260,10 @@ bool bar_has_dialog(bar_t* self);
 /// @returns true if a modal dialog is open.
 bool bar_dialog_is_modal(bar_t* self);
 
-/// @brief Set the callback that shows or hides the cover behind dialogs.
+/// @brief Set the callback that shows or hides the screen cover behind popups.
 ///
-/// The callback is called with show = true before a dialog surface is created (so that the
-/// dialog is stacked above the cover), and with show = false when the last dialog is closed.
+/// The callback is called with the kind of cover before a popup surface is created (so that the
+/// popup is stacked above the cover), and with BAR_COVER_NONE when the popup is closed.
 /// @param self The bar instance.
 /// @param callback The callback (may be NULL).
 /// @param context Context passed to @p callback.
@@ -291,8 +307,8 @@ bool bar_dialog_is_focused(bar_t* self);
 
 /// @brief Open the launcher overlay.
 ///
-/// Closes any open menu or dialog first. The database is borrowed by the launcher and must remain
-/// valid until the launcher is closed.
+/// Closes any open popup first, and shows the cover (see bar_set_cover_callback()). The database is
+/// borrowed by the launcher and must remain valid until the launcher is closed.
 /// @param self The bar instance.
 /// @param db The desktop database to query.
 /// @param initial_query Initial search text (may be NULL or empty).

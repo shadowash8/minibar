@@ -101,7 +101,8 @@ void menu_pointer_move(menu_t* self, int x, int y);
 /// @param self The menu instance.
 /// @param button The mouse button id.
 /// @param press true for press, false for release.
-void menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press);
+/// @returns true if a menu item was activated (and the menu should be closed).
+bool menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press);
 
 /// @brief Called when the up-arrow key is pressed while the menu is open.
 ///

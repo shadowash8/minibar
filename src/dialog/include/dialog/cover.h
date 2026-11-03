@@ -45,14 +45,18 @@ typedef struct cover_s cover_t;
 /// @param viewporter The viewporter, used for scaling the single pixel buffer.
 /// @param shm The Wayland SHM global.
 /// @param output The output to cover.
-/// @param color The cover color (in RGBA8888 format, not premultiplied).
+/// @param color The cover color (in RGBA8888 format, not premultiplied). A fully transparent cover
+/// still receives pointer input.
+/// @param input_skip_top Height of an area at the top of the output that does not receive pointer
+/// input (e.g. a bar that shall remain clickable), or 0.
 /// @returns A new cover, or NULL on failure.
 cover_t* cover_create(struct wl_compositor* compositor,
                       struct zwlr_layer_shell_v1* layer_shell,
                       struct wp_viewporter* viewporter,
                       struct wl_shm* shm,
                       struct wl_output* output,
-                      uint32_t color);
+                      uint32_t color,
+                      int input_skip_top);
 
 /// @brief Destroy a cover.
 /// @param self The cover (may be NULL).

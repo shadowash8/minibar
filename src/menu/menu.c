@@ -510,6 +510,8 @@ void menu_pointer_leave(menu_t* self) {
   if (self == NULL) {
     return;
   }
+  // Do not leave a hover highlight behind.
+  self->selected_index = -1;
   self->got_input_event = true;
 }
 
@@ -525,9 +527,9 @@ void menu_pointer_move(menu_t* self, int x, int y) {
   self->got_input_event = true;
 }
 
-void menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
+bool menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
   if (self == NULL || !press || button != MOUSE_BTN_LEFT) {
-    return;
+    return false;
   }
 
   // Determine which item was clicked and dispatch its action.
@@ -539,10 +541,11 @@ void menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
       // state before invoking it.
       self->got_input_event = true;
       item->action(self->widget, item->user_data);
-      return;
+      return true;
     }
   }
   self->got_input_event = true;
+  return false;
 }
 
 void menu_key_up(menu_t* self) {

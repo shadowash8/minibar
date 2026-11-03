@@ -26,23 +26,22 @@
 /// @brief Application configuration.
 /// @note Colors are in RGBA8888 format.
 typedef struct config_s {
-  const char* bar_font;             ///< Font name or path ("bar.font").
-  int bar_height;                   ///< Bar height in pixels ("bar.height").
-  uint32_t bar_color_bg1;           ///< Background gradient top color ("bar.color_bg1").
-  uint32_t bar_color_bg2;           ///< Background gradient bottom color ("bar.color_bg2").
-  uint32_t bar_color_fg;            ///< Foreground text color ("bar.color_fg").
-  uint32_t bar_color_focus;         ///< Widget focus color ("bar.color_focus").
-  uint32_t popup_color_bg1;         ///< Popup background gradient top ("popup.color_bg1").
-  uint32_t popup_color_bg2;         ///< Popup background gradient bottom ("popup.color_bg2").
-  uint32_t popup_color_fg;          ///< Popup text color ("popup.color_fg").
-  uint32_t popup_color_focus;       ///< Menu hover highlight color ("popup.color_focus").
-  bool popup_cover;                 ///< Cover all outputs while a dialog is open ("popup.cover").
-  uint32_t popup_color_cover;       ///< Color of the dialog cover ("popup.color_cover").
-  const char* clock_date_fmt;       ///< strftime format string for the clock ("clock.date_fmt").
-  uint32_t battery_color_charging;  ///< Battery charging color ("battery.color_charging").
-  uint32_t battery_color_low;       ///< Battery low color ("battery.color_low").
-  bool battery_show_percent;        ///< Show battery charge percentage ("battery.show_percent").
-  uint32_t network_color_none;      ///< Network not present color ("network.color_none").
+  const char* bar_font;                ///< Font name or path ("bar.font").
+  int bar_height;                      ///< Bar height in pixels ("bar.height").
+  uint32_t bar_color_bg1;              ///< Background gradient top color ("bar.color_bg1").
+  uint32_t bar_color_bg2;              ///< Background gradient bottom color ("bar.color_bg2").
+  uint32_t bar_color_fg;               ///< Foreground text color ("bar.color_fg").
+  uint32_t bar_color_focus;            ///< Widget focus color ("bar.color_focus").
+  uint32_t popup_color_bg1;            ///< Popup background gradient top ("popup.color_bg1").
+  uint32_t popup_color_bg2;            ///< Popup background gradient bottom ("popup.color_bg2").
+  uint32_t popup_color_fg;             ///< Popup text color ("popup.color_fg").
+  uint32_t popup_color_focus;          ///< Menu hover highlight color ("popup.color_focus").
+  uint32_t popup_color_cover;          ///< Color of the popup cover ("popup.color_cover").
+  const char* clock_date_fmt;          ///< strftime format string for the clock ("clock.date_fmt").
+  uint32_t battery_color_charging;     ///< Battery charging color ("battery.color_charging").
+  uint32_t battery_color_low;          ///< Battery low color ("battery.color_low").
+  bool battery_show_percent;           ///< Show battery charge percentage ("battery.show_percent").
+  uint32_t network_color_none;         ///< Network not present color ("network.color_none").
   uint32_t network_color_no_internet;  ///< Network connected but no internet color
                                        ///< ("network.color_no_internet").
   bool network_show_ssid;              ///< Show WiFi SSID ("network.show_ssid").

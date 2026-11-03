@@ -90,7 +90,7 @@ struct output_manager_s {
 
   tll(output_t) outputs;
   output_t* focused_output;
-  bool cover_active;
+  enum bar_cover_t cover;  // The kind of cover shown on all outputs.
 };
 
 static output_t* get_primary_output(output_manager_t* self) {
@@ -348,31 +348,31 @@ static const struct wl_output_listener output_listener = {
 };
 
 static void add_cover_to_output(output_manager_t* self, output_t* output) {
-  if (output->cover == NULL) {
-    output->cover = cover_create(self->compositor,
-                                 self->layer_shell,
-                                 self->viewporter,
-                                 self->shm,
-                                 output->wl_output,
-                                 self->cfg->popup_color_cover);
+  if (self->cover != BAR_COVER_NONE && output->cover == NULL) {
+    // The clear cover (behind menus) is transparent, and leaves the bar clickable.
+    const bool clear = (self->cover == BAR_COVER_CLEAR);
+    output->cover =
+        cover_create(self->compositor,
+                     self->layer_shell,
+                     self->viewporter,
+                     self->shm,
+                     output->wl_output,
+                     clear ? 0U : self->cfg->popup_color_cover,
+                     clear && output->bar != NULL ? bar_unscaled_height(output->bar) : 0);
   }
 }
 
-// Show or hide a full-screen cover on all outputs (used as the bar's cover callback).
-static void set_cover(void* context, bool show) {
+// Show a full-screen cover of the given kind on all outputs (used as the bar's cover callback).
+static void set_cover(void* context, enum bar_cover_t cover) {
   output_manager_t* self = context;
-  show = show && self->cfg->popup_cover && self->viewporter != NULL;
-  if (show == self->cover_active) {
+  if (cover == self->cover) {
     return;
   }
-  self->cover_active = show;
+  self->cover = cover;
   tll_foreach(self->outputs, it) {
-    if (show) {
-      add_cover_to_output(self, &it->item);
-    } else {
-      cover_destroy(it->item.cover);
-      it->item.cover = NULL;
-    }
+    cover_destroy(it->item.cover);
+    it->item.cover = NULL;
+    add_cover_to_output(self, &it->item);
   }
 }
 
@@ -693,9 +693,7 @@ void output_manager_handle_output(output_manager_t* self,
   output_t* output = &tll_back(self->outputs);
   wl_output_add_listener(wl_output, &output_listener, output);
   add_surface_to_output(self, output);
-  if (self->cover_active) {
-    add_cover_to_output(self, output);
-  }
+  add_cover_to_output(self, output);
 }
 
 void output_manager_handle_output_remove(output_manager_t* self, uint32_t name) {

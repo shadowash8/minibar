@@ -74,8 +74,7 @@ launcher.
 | `color_bg2` | color | `282220f8` | Bottom color of the vertical background gradient. |
 | `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |
 | `color_focus` | color | `554433ff` | Highlight color of the hovered menu item or focused dialog button. |
-| `cover` | boolean | `true` | Cover all outputs with a semi-transparent layer while a dialog (e.g. the authentication dialog or a power confirmation dialog) is open, blocking mouse input to other windows. Clicking the cover cancels confirmation dialogs, but not the authentication dialog. Requires a compositor that supports the `wp_viewporter` protocol. |
-| `color_cover` | color | `00000080` | Color of the cover. |
+| `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a power confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
 
 ### `[clock]`
 
@@ -210,7 +209,6 @@ color_bg1     = f0f0f0f0
 color_bg2     = fafafafa
 color_fg      = 3d3d3d
 color_focus   = d8d8d8
-cover         = true
 color_cover   = 00000060
 
 [clock]

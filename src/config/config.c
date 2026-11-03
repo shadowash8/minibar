@@ -47,7 +47,6 @@ static const uint32_t DEFAULT_POPUP_COLOR_BG1 = 0x22201cf8U;
 static const uint32_t DEFAULT_POPUP_COLOR_BG2 = 0x282220f8U;
 static const uint32_t DEFAULT_POPUP_COLOR_FG = 0xeeeeeeffU;
 static const uint32_t DEFAULT_POPUP_COLOR_FOCUS = 0x554433ff;
-static const bool DEFAULT_POPUP_COVER = true;
 static const uint32_t DEFAULT_POPUP_COLOR_COVER = 0x00000080;
 static const char* DEFAULT_CLOCK_DATE_FMT = "%Y-%m-%d %H:%M:%S";
 static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
@@ -400,8 +399,6 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->popup_color_fg = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "popup.color_focus")) {
       self->popup_color_focus = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "popup.cover")) {
-      self->popup_cover = ini_as_bool(ini);
     } else if (ini_is_key(ini, "popup.color_cover")) {
       self->popup_color_cover = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "clock.date_fmt")) {
@@ -523,7 +520,6 @@ static void load_config_inplace(config_t* self) {
   self->popup_color_bg2 = DEFAULT_POPUP_COLOR_BG2;
   self->popup_color_fg = DEFAULT_POPUP_COLOR_FG;
   self->popup_color_focus = DEFAULT_POPUP_COLOR_FOCUS;
-  self->popup_cover = DEFAULT_POPUP_COVER;
   self->popup_color_cover = DEFAULT_POPUP_COLOR_COVER;
   self->clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT);
   self->battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING;

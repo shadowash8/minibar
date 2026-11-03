@@ -11,6 +11,7 @@ priority.
 
 ### Runtime
 
+* A Wayland compositor that supports the `wlr-layer-shell-unstable-v1` and `viewporter` protocols
 * wayland-client
 * wayland-cursor
 * xkbcommon

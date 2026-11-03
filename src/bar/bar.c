@@ -70,7 +70,7 @@ struct bar_s {
   menu_t* menu;
   dialog_t* dialog;
   launcher_t* launcher;
-  bar_cover_callback_t cover_callback;  // Shows/hides the cover behind dialogs (may be NULL).
+  bar_cover_callback_t cover_callback;  // Shows/hides the cover behind popups (may be NULL).
   void* cover_context;                  // Context for cover_callback.
 
   int unscaled_height;  // Unscaled bar height (from configuration).
@@ -111,28 +111,26 @@ struct bar_s {
 #define MENU_SYMBOL_ASPECT_PERC 180
 
 //-------------------------------------------------------------------------------------------------
-// Dialog helpers.
+// Popup helpers (menus, dialogs and the launcher).
 //-------------------------------------------------------------------------------------------------
 
-static void bar_set_cover(bar_t* self, bool show) {
+static void bar_set_cover(bar_t* self, enum bar_cover_t cover) {
   if (self->cover_callback != NULL) {
-    self->cover_callback(self->cover_context, show);
+    self->cover_callback(self->cover_context, cover);
   }
 }
 
-// Close any transient UI and show the cover. The cover must be created before the dialog, so that
-// the dialog is stacked above it.
-static void bar_prepare_dialog(bar_t* self) {
-  bar_close_menu(self);
-  bar_close_dialog(self);
-  bar_close_launcher(self);
-  bar_set_cover(self, true);
+// Close any open popup and show the cover for a new popup. The cover must be created before the
+// popup, so that the popup is stacked above it.
+static void bar_begin_popup(bar_t* self, enum bar_cover_t cover) {
+  bar_close_popups(self);
+  bar_set_cover(self, cover);
 }
 
-// Hide the cover again if the dialog could not be created.
-static void bar_finish_dialog(bar_t* self) {
-  if (self->dialog == NULL) {
-    bar_set_cover(self, false);
+// Hide the cover if no popup is open (e.g. if a popup was closed or could not be created).
+static void bar_end_popup(bar_t* self) {
+  if (self->menu == NULL && self->dialog == NULL && self->launcher == NULL) {
+    bar_set_cover(self, BAR_COVER_NONE);
   }
 }
 
@@ -154,7 +152,7 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
     return;
   }
 
-  bar_prepare_dialog(self);
+  bar_begin_popup(self, BAR_COVER_DIM);
   self->dialog = dialog_create(self->compositor,
                                self->layer_shell,
                                self->output,
@@ -167,7 +165,7 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
                                question,
                                callback,
                                user_data);
-  bar_finish_dialog(self);
+  bar_end_popup(self);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -309,10 +307,8 @@ bool bar_reconfigure(bar_t* self) {
     return false;
   }
 
-  // Close any transient UI (its widgets are about to be refreshed/recreated).
-  bar_close_menu(self);
-  bar_close_dialog(self);
-  bar_close_launcher(self);
+  // Close any popup (its widgets are about to be refreshed/recreated).
+  bar_close_popups(self);
 
   // A changed bar height affects the focus indicator masks.
   const bool height_changed = (self->unscaled_height != self->cfg->bar_height);
@@ -390,9 +386,7 @@ void bar_destroy(bar_t* self) {
     return;
   }
 
-  bar_close_menu(self);
-  bar_close_dialog(self);
-  bar_close_launcher(self);
+  bar_close_popups(self);
 
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     widget_t* widget = self->widgets[k];
@@ -574,15 +568,7 @@ void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int 
     return;
   }
 
-  // Close any existing dialog first.
-  bar_close_dialog(self);
-
-  // Close any existing menu first.
-  bar_close_menu(self);
-
-  // Close any existing launcher first.
-  bar_close_launcher(self);
-
+  bar_begin_popup(self, BAR_COVER_CLEAR);
   self->menu = menu_create(self->compositor,
                            self->layer_shell,
                            output,
@@ -592,6 +578,7 @@ void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int 
                            self->menu_txt,
                            self->cfg,
                            (const mask_t* const*)self->menu_symbol_masks);
+  bar_end_popup(self);
 }
 
 void bar_close_menu(bar_t* self) {
@@ -599,7 +586,14 @@ void bar_close_menu(bar_t* self) {
     menu_destroy(self->menu);
     self->menu = NULL;
     self->menu_focused = false;
+    bar_end_popup(self);
   }
+}
+
+void bar_close_popups(bar_t* self) {
+  bar_close_menu(self);
+  bar_close_dialog(self);
+  bar_close_launcher(self);
 }
 
 bool bar_has_menu(bar_t* self) {
@@ -626,10 +620,15 @@ void bar_menu_pointer_move(bar_t* self, int x, int y) {
   }
 }
 
-void bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
-  if (self != NULL && self->menu != NULL) {
-    menu_pointer_click(self->menu, button, press);
+void bar_menu_pointer_leave(bar_t* self) {
+  if (self != NULL) {
+    self->menu_focused = false;
+    menu_pointer_leave(self->menu);
   }
+}
+
+bool bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
+  return self != NULL && menu_pointer_click(self->menu, button, press);
 }
 
 void bar_menu_set_focused(bar_t* self, bool focused) {
@@ -651,15 +650,12 @@ void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* i
     return;
   }
 
-  bar_close_menu(self);
-  bar_close_dialog(self);
-  bar_close_launcher(self);
-
   if (self->output == NULL) {
     LOG_WARN("no output available for the launcher");
     return;
   }
 
+  bar_begin_popup(self, BAR_COVER_DIM);
   self->launcher = launcher_create(self->compositor,
                                    self->layer_shell,
                                    self->output,
@@ -671,6 +667,7 @@ void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* i
                                    self->cfg,
                                    db,
                                    initial_query);
+  bar_end_popup(self);
 }
 
 void bar_close_launcher(bar_t* self) {
@@ -678,6 +675,7 @@ void bar_close_launcher(bar_t* self) {
     launcher_destroy(self->launcher);
     self->launcher = NULL;
     self->launcher_focused = false;
+    bar_end_popup(self);
   }
 }
 
@@ -748,11 +746,7 @@ void bar_close_dialog(bar_t* self) {
     self->dialog = NULL;
     self->dialog_focused = false;
     dialog_destroy(dialog);
-
-    // Keep the cover if the dialog callback opened a new dialog.
-    if (self->dialog == NULL) {
-      bar_set_cover(self, false);
-    }
+    bar_end_popup(self);
   }
 }
 
@@ -765,7 +759,7 @@ bool bar_open_password_dialog(bar_t* self,
     return false;
   }
 
-  bar_prepare_dialog(self);
+  bar_begin_popup(self, BAR_COVER_DIM);
   self->dialog = dialog_create_password(self->compositor,
                                         self->layer_shell,
                                         self->output,
@@ -778,7 +772,7 @@ bool bar_open_password_dialog(bar_t* self,
                                         username,
                                         callback,
                                         user_data);
-  bar_finish_dialog(self);
+  bar_end_popup(self);
   return self->dialog != NULL;
 }
 

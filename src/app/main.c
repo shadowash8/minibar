@@ -82,7 +82,7 @@ static bool s_have_argb8888 = false;
 static int s_last_mouse_x = 0;
 static int s_last_mouse_y = 0;
 
-// True while the pointer is over a cover surface (shown behind dialogs).
+// True while the pointer is over a cover surface (shown behind popups).
 static bool s_pointer_on_cover;
 
 // Surface currently holding keyboard focus (i.e. a menu/dialog/launcher surface with keyboard
@@ -276,9 +276,9 @@ static void pointer_handle_leave(void* data,
     return;
   }
 
-  // Leaving the menu surface closes the menu.
+  // Leaving the menu surface only clears focus; it does not close the menu.
   if (bar_has_menu(bar) && bar_menu_is_focused(bar)) {
-    bar_close_menu(bar);
+    bar_menu_pointer_leave(bar);
   }
   // Leaving the dialog surface — tell the dialog that it lost focus.
   else if (bar_has_dialog(bar) && bar_dialog_is_focused(bar)) {
@@ -345,24 +345,22 @@ static void pointer_handle_button(void* data,
   }
   const bool press = (state == WL_POINTER_BUTTON_STATE_PRESSED);
 
-  // A click on the cover cancels the dialog that is shown above it, unless it is modal (e.g. an
-  // authentication dialog). The dialog belongs to the (only) bar, on the primary output.
-  if (s_pointer_on_cover) {
-    bar_t* dialog_bar = output_get_bar(output_manager_primary(s_output_mgr));
-    if (press && !bar_dialog_is_modal(dialog_bar)) {
-      bar_close_dialog(dialog_bar);
-    }
-    return;
-  }
-
-  bar_t* bar = get_active_bar();
+  // The cover belongs to the popup of the (only) bar, on the primary output.
+  bar_t* bar =
+      s_pointer_on_cover ? output_get_bar(output_manager_primary(s_output_mgr)) : get_active_bar();
   if (bar == NULL) {
     return;
   }
 
   const bool had_launcher = bar_has_launcher(bar);
 
-  if (bar_has_launcher(bar) && bar_launcher_is_focused(bar)) {
+  if (s_pointer_on_cover) {
+    // A click on the cover (i.e. outside of the popup) closes the popup that is shown above it,
+    // unless it is a modal dialog (e.g. an authentication dialog).
+    if (press && !bar_dialog_is_modal(bar)) {
+      bar_close_popups(bar);
+    }
+  } else if (bar_has_launcher(bar) && bar_launcher_is_focused(bar)) {
     // The launcher was clicked. Launch the clicked result and close on press.
     if (press) {
       if (bar_launcher_pointer_click(bar, button_id, press)) {
@@ -370,9 +368,8 @@ static void pointer_handle_button(void* data,
       }
     }
   } else if (bar_has_menu(bar) && bar_menu_is_focused(bar)) {
-    // The menu was clicked. Dispatch the action and close on press.
-    bar_menu_pointer_click(bar, button_id, press);
-    if (press) {
+    // The menu was clicked. Dispatch the action and close the menu if an item was activated.
+    if (bar_menu_pointer_click(bar, button_id, press)) {
       bar_close_menu(bar);
     }
   } else if (bar_has_dialog(bar) && bar_dialog_is_focused(bar)) {
@@ -384,24 +381,18 @@ static void pointer_handle_button(void* data,
       }
     }
   } else {
-    // Clicking the bar (anywhere) closes the menu, dialog and launcher.
+    // Clicking the bar closes an open menu (dialogs and the launcher cover the bar).
     widget_t* closed_widget = NULL;
     if (press && bar_has_menu(bar)) {
       closed_widget = bar_widget_for_active_menu(bar);
       bar_close_menu(bar);
-    }
-    if (press && bar_has_dialog(bar)) {
-      bar_close_dialog(bar);
-    }
-    if (press && bar_has_launcher(bar)) {
-      bar_close_launcher(bar);
     }
 
     // Let the bar know that it was clicked.
     bar_pointer_click(bar, button_id, press);
 
     // Check if any clickable widget wants to handle this click directly.
-    if (press && !bar_has_menu(bar) && !bar_has_dialog(bar)) {
+    if (press && !bar_has_menu(bar)) {
       widget_t* clicked = bar_widget_at_pos(bar, s_last_mouse_x);
       if (clicked != NULL && clicked != closed_widget) {
         if (clicked->on_click != NULL) {
@@ -952,6 +943,10 @@ int main(int argc, char* const* argv) {
   }
   if (s_layer_shell == NULL) {
     LOG_ERR("no layer shell interface");
+    goto out;
+  }
+  if (s_viewporter == NULL) {
+    LOG_ERR("no viewporter interface");
     goto out;
   }
 

@@ -34,11 +34,13 @@
 #include <base/log.h>
 
 struct cover_s {
+  struct wl_compositor* compositor;
   struct wl_surface* surf;
   struct zwlr_layer_surface_v1* layer;
   struct wp_viewport* viewport;
   shm_pool_t* shm_pool;
   shm_buffer_t* buf;
+  int input_skip_top;
 };
 
 static void cover_layer_surface_configure(void* data,
@@ -50,6 +52,15 @@ static void cover_layer_surface_configure(void* data,
   zwlr_layer_surface_v1_ack_configure(surface, serial);
   if (w == 0 || h == 0) {
     return;
+  }
+
+  // Let pointer input through to the area at the top of the surface (e.g. the bar).
+  if (self->input_skip_top > 0) {
+    struct wl_region* region = wl_compositor_create_region(self->compositor);
+    wl_region_add(region, 0, 0, (int32_t)w, (int32_t)h);
+    wl_region_subtract(region, 0, 0, (int32_t)w, self->input_skip_top);
+    wl_surface_set_input_region(self->surf, region);
+    wl_region_destroy(region);
   }
 
   // Stretch the single pixel buffer to cover the entire surface.
@@ -83,7 +94,8 @@ cover_t* cover_create(struct wl_compositor* compositor,
                       struct wp_viewporter* viewporter,
                       struct wl_shm* shm,
                       struct wl_output* output,
-                      uint32_t color) {
+                      uint32_t color,
+                      int input_skip_top) {
   if (compositor == NULL || layer_shell == NULL || viewporter == NULL || shm == NULL ||
       output == NULL) {
     return NULL;
@@ -102,6 +114,8 @@ cover_t* cover_create(struct wl_compositor* compositor,
     return NULL;
   }
   cover_set_pixel(self->buf->img->pixels, color);
+  self->compositor = compositor;
+  self->input_skip_top = input_skip_top;
 
   self->surf = wl_compositor_create_surface(compositor);
   self->viewport = wp_viewporter_get_viewport(viewporter, self->surf);
