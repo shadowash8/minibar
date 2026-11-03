@@ -187,6 +187,97 @@ static const char* find_user_config_file(void) {
   return NULL;
 }
 
+// Get an environment variable, treating an empty value as unset (as per the XDG base directory
+// specification).
+static const char* get_env_dir(const char* name) {
+  const char* value = getenv(name);
+  return (value != NULL && value[0] != 0) ? value : NULL;
+}
+
+// Find <dir><rel> in a colon-separated list of directories. The found path is written to path.
+static bool find_in_dirs(const char* dirs, const char* rel, char* path, size_t path_size) {
+  while (dirs != NULL && *dirs != 0) {
+    const char* sep = strchr(dirs, ':');
+    const int dir_len = sep != NULL ? (int)(sep - dirs) : (int)strlen(dirs);
+    if (dir_len > 0) {
+      const int len = snprintf(path, path_size, "%.*s%s", dir_len, dirs, rel);
+      if (len > 0 && (size_t)len < path_size && file_exists(path)) {
+        return true;
+      }
+    }
+    dirs = sep != NULL ? sep + 1 : NULL;
+  }
+  return false;
+}
+
+// Find <xdg_var><rel>, falling back to $HOME<home_rel><rel> if xdg_var is not set.
+static bool find_in_xdg_home(const char* xdg_var,
+                             const char* home_rel,
+                             const char* rel,
+                             char* path,
+                             size_t path_size) {
+  const char* dir = get_env_dir(xdg_var);
+  if (dir != NULL) {
+    return find_in_dirs(dir, rel, path, path_size);
+  }
+  const char* home = get_env_dir("HOME");
+  if (home == NULL) {
+    return false;
+  }
+  char home_dir[PATH_MAX];
+  const int len = snprintf(home_dir, sizeof(home_dir), "%s%s", home, home_rel);
+  if (len <= 0 || (size_t)len >= sizeof(home_dir) || strchr(home_dir, ':') != NULL) {
+    return false;
+  }
+  return find_in_dirs(home_dir, rel, path, path_size);
+}
+
+static bool has_ini_suffix(const char* name) {
+  static const char SUFFIX[] = ".ini";
+  const size_t len = strlen(name);
+  return len >= sizeof(SUFFIX) - 1 && strcmp(name + len - (sizeof(SUFFIX) - 1), SUFFIX) == 0;
+}
+
+// Find the file for an include value (a file path or a theme name), as given by the "main.include"
+// key in including_file. Note: The found path is written to path, and no static buffers (e.g.
+// concat_paths()) may be used, since including_file must remain valid during nested includes.
+static bool find_include_file(const char* name,
+                              const char* including_file,
+                              char* path,
+                              size_t path_size) {
+  int len = 0;
+
+  // A value that contains a slash or ends with ".ini" is a file path, relative to the directory of
+  // the including file.
+  if (strchr(name, '/') != NULL || has_ini_suffix(name)) {
+    const char* slash = strrchr(including_file, '/');
+    if (name[0] == '/' || slash == NULL) {
+      len = snprintf(path, path_size, "%s", name);
+    } else {
+      const int dir_len = (int)(slash - including_file);
+      len = snprintf(path, path_size, "%.*s/%s", dir_len, including_file, name);
+    }
+    return len > 0 && (size_t)len < path_size && file_exists(path);
+  }
+
+  // Otherwise, look for <name>.ini in the themes directories. MINIBAR_THEMEDIR (e.g. for running
+  // from the source tree) and THEMEDIR (the install directory) contain the theme files directly.
+  static const char THEMES_SUBDIR[] = "/minibar/themes";
+  char rel[NAME_MAX + 32];
+  len = snprintf(rel, sizeof(rel), "%s/%s.ini", THEMES_SUBDIR, name);
+  if (len <= 0 || (size_t)len >= sizeof(rel)) {
+    return false;
+  }
+  const char* file_rel = rel + (sizeof(THEMES_SUBDIR) - 1);
+  const char* data_dirs = get_env_dir("XDG_DATA_DIRS");
+  return find_in_dirs(get_env_dir("MINIBAR_THEMEDIR"), file_rel, path, path_size) ||
+         find_in_xdg_home("XDG_CONFIG_HOME", "/.config", rel, path, path_size) ||
+         find_in_xdg_home("XDG_DATA_HOME", "/.local/share", rel, path, path_size) ||
+         find_in_dirs(
+             data_dirs != NULL ? data_dirs : "/usr/local/share:/usr/share", rel, path, path_size) ||
+         find_in_dirs(THEMEDIR, file_rel, path, path_size);
+}
+
 static uint32_t from_hex_nibble(char c) {
   uint32_t c32 = (uint32_t)((uint8_t)c);
   if ((c32 >= (uint32_t)'0') && (c32 <= (uint32_t)'9')) {
@@ -249,10 +340,36 @@ static uint32_t str_to_color(const char* str) {
   return col;
 }
 
-static bool load_config_file(config_t* self, const char* filename) {
+// Maximum nesting level of included files (guards against circular includes).
+#define MAX_INCLUDE_DEPTH 8
+
+static void load_config_file(config_t* self, const char* filename, int depth);
+
+// Load a file that is included by the "main.include" key in including_file.
+static void load_include(config_t* self, const char* value, const char* including_file, int depth) {
+  char name[PATH_MAX];
+  snprintf(name, sizeof(name), "%s", value);
+  if (name[0] == 0) {
+    return;
+  }
+  if (depth >= MAX_INCLUDE_DEPTH) {
+    LOG_WARN("include depth exceeded (circular include?): \"%s\" in %s", name, including_file);
+    return;
+  }
+  char path[PATH_MAX];
+  if (!find_include_file(name, including_file, path, sizeof(path))) {
+    LOG_WARN("include not found: \"%s\" in %s", name, including_file);
+    return;
+  }
+  load_config_file(self, path, depth + 1);
+}
+
+// Load a configuration file. Included files are loaded at the point where they are included, so
+// keys after the include override the included settings.
+static void load_config_file(config_t* self, const char* filename, int depth) {
   ini_t* ini = ini_open(filename);
   if (ini == NULL) {
-    return false;
+    return;
   }
   LOG_INFO("loading configuration file %s", filename);
 
@@ -260,7 +377,9 @@ static bool load_config_file(config_t* self, const char* filename) {
     if (!ini_has_key_value(ini)) {
       continue;
     }
-    if (ini_is_key(ini, "bar.font")) {
+    if (ini_is_key(ini, "main.include")) {
+      load_include(self, ini_as_str(ini), filename, depth);
+    } else if (ini_is_key(ini, "bar.font")) {
       free((void*)self->bar_font);
       self->bar_font = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "bar.height")) {
@@ -323,7 +442,6 @@ static bool load_config_file(config_t* self, const char* filename) {
   }
 
   ini_close(ini);
-  return true;
 }
 
 static void unwatch_config_file(config_t* self) {
@@ -425,13 +543,13 @@ static void load_config_inplace(config_t* self) {
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
   const char* system_config = find_system_config_file();
   if (system_config != NULL) {
-    load_config_file(self, system_config);
+    load_config_file(self, system_config, 0);
   }
 
   // Load the user config file (replaces system config values).
   const char* user_config = find_user_config_file();
   if (user_config != NULL) {
-    load_config_file(self, user_config);
+    load_config_file(self, user_config, 0);
     watch_config_file(self, user_config);
   }
 }

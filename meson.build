@@ -22,10 +22,12 @@ src_inc = include_directories('src')
 #------------------------------------------------------------------------------
 
 localedir = join_paths(get_option('prefix'), get_option('localedir'))
+themedir = join_paths(get_option('prefix'), get_option('datadir'), 'minibar', 'themes')
 
 add_project_arguments(
   ['-D_POSIX_C_SOURCE=200809L', '-D_GNU_SOURCE', '-DENABLE_NLS',
-   '-DLOCALEDIR="' + localedir + '"'] +
+   '-DLOCALEDIR="' + localedir + '"',
+   '-DTHEMEDIR="' + themedir + '"'] +
   (is_debug_build ? ['-D_DEBUG'] : []),
   language: 'c',
 )
@@ -218,3 +220,13 @@ subdir('third_party')
 subdir('src')
 subdir('po')
 subdir('test')
+
+#------------------------------------------------------------------------------
+# Themes.
+#------------------------------------------------------------------------------
+
+install_data(
+  'themes/dark.ini',
+  'themes/light.ini',
+  install_dir: themedir,
+)

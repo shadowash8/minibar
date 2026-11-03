@@ -46,6 +46,12 @@ is treated as **false**.
 
 ## Parameters
 
+### `[main]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `include` | string | *(none)* | Load a theme or another INI file at this point (see [Themes and includes](#themes-and-includes)). May be given several times. |
+
 ### `[bar]`
 
 | Key | Type | Default | Description |
@@ -140,9 +146,57 @@ If none of the alternatives for an entry are available, that entry is omitted fr
 The default value is a curated set covering common desktop categories: web browser, terminal,
 text editor, file manager, calculator, office applications and graphics applications.
 
+## Themes and includes
+
+The `include` key in the `[main]` section loads another INI file, with the same format as the
+configuration file. This is typically used for selecting a theme (a file containing colors and
+fonts), which makes it easy to switch between e.g. a light and a dark theme by changing a single
+line.
+
+The included file is loaded at the point where `include` appears. Keys before it may be overridden
+by the included file, and keys after it override the included settings, so put `[main]` with
+`include` at the top of the file. For instance:
+
+```ini
+[main]
+include = light       # The "light" theme.
+include = colors.ini  # A file next to this configuration file.
+
+[bar]
+height = 40           # Overrides the theme.
+```
+
+`include` may be given several times, and included files may include other files (up to 8 levels).
+Each file has its own section scope, so the sections of an included file do not affect the file
+that includes it.
+
+The `include` value is interpreted as follows:
+
+- If it contains a `/` or ends with `.ini`, it is the path of a file. A relative path is relative
+  to the directory of the file that contains the `include` key.
+- Otherwise, it is the name of a theme, which is loaded from the first existing `<name>.ini` file
+  in the following directories:
+  1. `$MINIBAR_THEMEDIR`, if set (e.g. `MINIBAR_THEMEDIR=themes build/src/app/minibar` uses the
+     themes from the source tree without installing them)
+  2. `$XDG_CONFIG_HOME/minibar/themes` (falling back to `~/.config/minibar/themes`)
+  3. `$XDG_DATA_HOME/minibar/themes` (falling back to `~/.local/share/minibar/themes`)
+  4. `minibar/themes` in each of the `$XDG_DATA_DIRS` (falling back to
+     `/usr/local/share:/usr/share`)
+  5. The install directory (`<prefix>/share/minibar/themes`)
+
+minibar comes with the following themes:
+
+| Name | Description |
+|------|-------------|
+| `dark` | Dark theme (same as the default settings). |
+| `light` | Light theme. |
+
 ## Example
 
 ```ini
+[main]
+include       = dark
+
 [bar]
 font          = Noto Sans
 height        = 28
