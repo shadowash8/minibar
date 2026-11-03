@@ -67,9 +67,11 @@ static const uint32_t DEFAULT_POLKIT_COVER_COLOR = 0x00000080;
 static const char* DEFAULT_LAUNCH_MENU =
     // Web browser.
     "firefox.desktop"
+    "|firefox_firefox.desktop"
     "|ungoogled-chromium.desktop"
     "|chromium.desktop"
     "|chrome.desktop"
+    "|org.gnome.Epiphany.desktop"
 
     ",-"
 
