@@ -434,7 +434,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     if (clean_exec != NULL && name != NULL && self->app_count < MAX_APPS) {
       // If we have a pending separator, now is the time to insert it.
       if (has_pending_separator) {
-        if (self->app_count < MAX_APPS) {
+        if (self->app_count > 0 && self->app_count < MAX_APPS) {
           char* caption = strdup("-");
           if (caption != NULL) {
             application_t app = {.exec = NULL, .caption = caption};
