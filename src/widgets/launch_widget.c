@@ -255,7 +255,7 @@ static bool launch_widget_draw(widget_t* base, image_t* img, int x_pos) {
 
   if (self->mask != NULL) {
     int y_pos = (img->height - self->mask->height) / 2;
-    gfx_draw_mask(img, x_pos, y_pos, self->mask, self->base.cfg->theme_color_fg);
+    gfx_draw_mask(img, x_pos, y_pos, self->mask, self->base.cfg->bar_color_fg);
     x_pos += self->mask->width;
   }
 

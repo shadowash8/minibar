@@ -26,34 +26,34 @@
 /// @brief Application configuration.
 /// @note Colors are in RGBA8888 format.
 typedef struct config_s {
-  const char* theme_font;              ///< Font name or path ("theme.font").
-  int theme_height;                    ///< Bar height in pixels ("theme.height").
-  uint32_t theme_color_bg1;            ///< Background gradient top color ("theme.color_bg1").
-  uint32_t theme_color_bg2;            ///< Background gradient bottom color ("theme.color_bg2").
-  uint32_t theme_color_fg;             ///< Foreground text color ("theme.color_fg").
-  uint32_t theme_color_focus;          ///< Widget focus color ("theme.color_focus").
-  uint32_t menu_color_bg1;             ///< Menu background gradient top ("menu.color_bg1").
-  uint32_t menu_color_bg2;             ///< Menu background gradient bottom ("menu.color_bg2").
-  uint32_t menu_color_fg;              ///< Menu text color ("menu.color_fg").
-  uint32_t menu_color_focus;           ///< Menu hover highlight color ("menu.color_focus").
-  const char* clock_date_fmt;          ///< strftime format string for the clock ("clock.date_fmt").
-  uint32_t battery_color_charging;     ///< Battery charging color ("battery.color_charging").
-  uint32_t battery_color_low;          ///< Battery low color ("battery.color_low").
-  bool battery_show_percent;           ///< Show battery charge percentage ("battery.show_percent").
-  uint32_t network_color_none;         ///< Network not present color ("network.color_none").
+  const char* bar_font;             ///< Font name or path ("bar.font").
+  int bar_height;                   ///< Bar height in pixels ("bar.height").
+  uint32_t bar_color_bg1;           ///< Background gradient top color ("bar.color_bg1").
+  uint32_t bar_color_bg2;           ///< Background gradient bottom color ("bar.color_bg2").
+  uint32_t bar_color_fg;            ///< Foreground text color ("bar.color_fg").
+  uint32_t bar_color_focus;         ///< Widget focus color ("bar.color_focus").
+  uint32_t popup_color_bg1;         ///< Popup background gradient top ("popup.color_bg1").
+  uint32_t popup_color_bg2;         ///< Popup background gradient bottom ("popup.color_bg2").
+  uint32_t popup_color_fg;          ///< Popup text color ("popup.color_fg").
+  uint32_t popup_color_focus;       ///< Menu hover highlight color ("popup.color_focus").
+  bool popup_cover;                 ///< Cover all outputs while a dialog is open ("popup.cover").
+  uint32_t popup_color_cover;       ///< Color of the dialog cover ("popup.color_cover").
+  const char* clock_date_fmt;       ///< strftime format string for the clock ("clock.date_fmt").
+  uint32_t battery_color_charging;  ///< Battery charging color ("battery.color_charging").
+  uint32_t battery_color_low;       ///< Battery low color ("battery.color_low").
+  bool battery_show_percent;        ///< Show battery charge percentage ("battery.show_percent").
+  uint32_t network_color_none;      ///< Network not present color ("network.color_none").
   uint32_t network_color_no_internet;  ///< Network connected but no internet color
                                        ///< ("network.color_no_internet").
   bool network_show_ssid;              ///< Show WiFi SSID ("network.show_ssid").
   const char* network_tool;            ///< Network config tool command ("network.tool").
   const char* power_lock_tool;         ///< Screen lock tool command ("power.lock_tool").
   const char* launch_menu;             ///< Launch menu definition ("launch.menu").
-  int launcher_visible_rows;    ///< Launcher number of visible rows ("launcher.visible_rows").
-  int launcher_max_results;     ///< Launcher max number of search results ("launcher.max_results").
-  int launcher_icon_size;       ///< Launcher icon size in percent of the text height
-                                ///< ("launcher.icon_size").
-  bool polkit_agent;            ///< Act as polkit authentication agent ("polkit.agent").
-  bool polkit_cover;            ///< Cover all outputs while authenticating ("polkit.cover").
-  uint32_t polkit_cover_color;  ///< Color of the authentication cover ("polkit.cover_color").
+  int launcher_visible_rows;  ///< Launcher number of visible rows ("launcher.visible_rows").
+  int launcher_max_results;   ///< Launcher max number of search results ("launcher.max_results").
+  int launcher_icon_size;     ///< Launcher icon size in percent of the text height
+                              ///< ("launcher.icon_size").
+  bool polkit_agent;          ///< Act as polkit authentication agent ("polkit.agent").
 
   struct {
     int fd;          ///< inotify event queue file descriptor for the user config dir.

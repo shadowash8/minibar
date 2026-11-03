@@ -354,14 +354,14 @@ static void add_cover_to_output(output_manager_t* self, output_t* output) {
                                  self->viewporter,
                                  self->shm,
                                  output->wl_output,
-                                 self->cfg->polkit_cover_color);
+                                 self->cfg->popup_color_cover);
   }
 }
 
 // Show or hide a full-screen cover on all outputs (used as the bar's cover callback).
 static void set_cover(void* context, bool show) {
   output_manager_t* self = context;
-  show = show && self->cfg->polkit_cover && self->viewporter != NULL;
+  show = show && self->cfg->popup_cover && self->viewporter != NULL;
   if (show == self->cover_active) {
     return;
   }

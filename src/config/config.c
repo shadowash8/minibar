@@ -37,16 +37,18 @@
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
 
-static const char* DEFAULT_THEME_FONT = "Noto Sans";
-static const int DEFAULT_THEME_HEIGHT = 32;
-static const uint32_t DEFAULT_THEME_COLOR_BG1 = 0x181818ffU;
-static const uint32_t DEFAULT_THEME_COLOR_BG2 = 0x101010ffU;
-static const uint32_t DEFAULT_THEME_COLOR_FG = 0xeeeeeeffU;
-static const uint32_t DEFAULT_THEME_COLOR_FOCUS = 0x443328ffU;
-static const uint32_t DEFAULT_MENU_COLOR_BG1 = 0x22201cf8U;
-static const uint32_t DEFAULT_MENU_COLOR_BG2 = 0x282220f8U;
-static const uint32_t DEFAULT_MENU_COLOR_FG = 0xeeeeeeffU;
-static const uint32_t DEFAULT_MENU_COLOR_FOCUS = 0x554433ff;
+static const char* DEFAULT_BAR_FONT = "Noto Sans";
+static const int DEFAULT_BAR_HEIGHT = 32;
+static const uint32_t DEFAULT_BAR_COLOR_BG1 = 0x181818ffU;
+static const uint32_t DEFAULT_BAR_COLOR_BG2 = 0x101010ffU;
+static const uint32_t DEFAULT_BAR_COLOR_FG = 0xeeeeeeffU;
+static const uint32_t DEFAULT_BAR_COLOR_FOCUS = 0x443328ffU;
+static const uint32_t DEFAULT_POPUP_COLOR_BG1 = 0x22201cf8U;
+static const uint32_t DEFAULT_POPUP_COLOR_BG2 = 0x282220f8U;
+static const uint32_t DEFAULT_POPUP_COLOR_FG = 0xeeeeeeffU;
+static const uint32_t DEFAULT_POPUP_COLOR_FOCUS = 0x554433ff;
+static const bool DEFAULT_POPUP_COVER = true;
+static const uint32_t DEFAULT_POPUP_COLOR_COVER = 0x00000080;
 static const char* DEFAULT_CLOCK_DATE_FMT = "%Y-%m-%d %H:%M:%S";
 static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
 static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
@@ -60,8 +62,6 @@ static const int DEFAULT_LAUNCHER_VISIBLE_ROWS = 8;
 static const int DEFAULT_LAUNCHER_MAX_RESULTS = 16;
 static const int DEFAULT_LAUNCHER_ICON_SIZE = 300;
 static const bool DEFAULT_POLKIT_AGENT = true;
-static const bool DEFAULT_POLKIT_COVER = true;
-static const uint32_t DEFAULT_POLKIT_COVER_COLOR = 0x00000080;
 
 // Opinionated list of apps, with a preference for lightweight yet feature rich alternatives.
 static const char* DEFAULT_LAUNCH_MENU =
@@ -260,27 +260,31 @@ static bool load_config_file(config_t* self, const char* filename) {
     if (!ini_has_key_value(ini)) {
       continue;
     }
-    if (ini_is_key(ini, "theme.font")) {
-      free((void*)self->theme_font);
-      self->theme_font = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "theme.height")) {
-      self->theme_height = ini_as_int(ini);
-    } else if (ini_is_key(ini, "theme.color_bg1")) {
-      self->theme_color_bg1 = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "theme.color_bg2")) {
-      self->theme_color_bg2 = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "theme.color_fg")) {
-      self->theme_color_fg = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "theme.color_focus")) {
-      self->theme_color_focus = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "menu.color_bg1")) {
-      self->menu_color_bg1 = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "menu.color_bg2")) {
-      self->menu_color_bg2 = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "menu.color_fg")) {
-      self->menu_color_fg = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "menu.color_focus")) {
-      self->menu_color_focus = str_to_color(ini_as_str(ini));
+    if (ini_is_key(ini, "bar.font")) {
+      free((void*)self->bar_font);
+      self->bar_font = strdup(ini_as_str(ini));
+    } else if (ini_is_key(ini, "bar.height")) {
+      self->bar_height = ini_as_int(ini);
+    } else if (ini_is_key(ini, "bar.color_bg1")) {
+      self->bar_color_bg1 = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "bar.color_bg2")) {
+      self->bar_color_bg2 = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "bar.color_fg")) {
+      self->bar_color_fg = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "bar.color_focus")) {
+      self->bar_color_focus = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "popup.color_bg1")) {
+      self->popup_color_bg1 = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "popup.color_bg2")) {
+      self->popup_color_bg2 = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "popup.color_fg")) {
+      self->popup_color_fg = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "popup.color_focus")) {
+      self->popup_color_focus = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "popup.cover")) {
+      self->popup_cover = ini_as_bool(ini);
+    } else if (ini_is_key(ini, "popup.color_cover")) {
+      self->popup_color_cover = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "clock.date_fmt")) {
       free((void*)self->clock_date_fmt);
       self->clock_date_fmt = strdup(ini_as_str(ini));
@@ -313,10 +317,6 @@ static bool load_config_file(config_t* self, const char* filename) {
       self->launcher_icon_size = ini_as_int(ini);
     } else if (ini_is_key(ini, "polkit.agent")) {
       self->polkit_agent = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "polkit.cover")) {
-      self->polkit_cover = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "polkit.cover_color")) {
-      self->polkit_cover_color = str_to_color(ini_as_str(ini));
     } else {
       LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
     }
@@ -384,7 +384,7 @@ done:
 }
 
 static void free_config_strings(config_t* self) {
-  free((void*)self->theme_font);
+  free((void*)self->bar_font);
   free((void*)self->clock_date_fmt);
   free((void*)self->network_tool);
   free((void*)self->launch_menu);
@@ -395,16 +395,18 @@ static void load_config_inplace(config_t* self) {
   unwatch_config_file(self);
 
   // Set the default config.
-  self->theme_font = strdup(DEFAULT_THEME_FONT);
-  self->theme_height = DEFAULT_THEME_HEIGHT;
-  self->theme_color_bg1 = DEFAULT_THEME_COLOR_BG1;
-  self->theme_color_bg2 = DEFAULT_THEME_COLOR_BG2;
-  self->theme_color_fg = DEFAULT_THEME_COLOR_FG;
-  self->theme_color_focus = DEFAULT_THEME_COLOR_FOCUS;
-  self->menu_color_bg1 = DEFAULT_MENU_COLOR_BG1;
-  self->menu_color_bg2 = DEFAULT_MENU_COLOR_BG2;
-  self->menu_color_fg = DEFAULT_MENU_COLOR_FG;
-  self->menu_color_focus = DEFAULT_MENU_COLOR_FOCUS;
+  self->bar_font = strdup(DEFAULT_BAR_FONT);
+  self->bar_height = DEFAULT_BAR_HEIGHT;
+  self->bar_color_bg1 = DEFAULT_BAR_COLOR_BG1;
+  self->bar_color_bg2 = DEFAULT_BAR_COLOR_BG2;
+  self->bar_color_fg = DEFAULT_BAR_COLOR_FG;
+  self->bar_color_focus = DEFAULT_BAR_COLOR_FOCUS;
+  self->popup_color_bg1 = DEFAULT_POPUP_COLOR_BG1;
+  self->popup_color_bg2 = DEFAULT_POPUP_COLOR_BG2;
+  self->popup_color_fg = DEFAULT_POPUP_COLOR_FG;
+  self->popup_color_focus = DEFAULT_POPUP_COLOR_FOCUS;
+  self->popup_cover = DEFAULT_POPUP_COVER;
+  self->popup_color_cover = DEFAULT_POPUP_COLOR_COVER;
   self->clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT);
   self->battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING;
   self->battery_color_low = DEFAULT_BATTERY_COLOR_LOW;
@@ -419,8 +421,6 @@ static void load_config_inplace(config_t* self) {
   self->launcher_max_results = DEFAULT_LAUNCHER_MAX_RESULTS;
   self->launcher_icon_size = DEFAULT_LAUNCHER_ICON_SIZE;
   self->polkit_agent = DEFAULT_POLKIT_AGENT;
-  self->polkit_cover = DEFAULT_POLKIT_COVER;
-  self->polkit_cover_color = DEFAULT_POLKIT_COVER_COLOR;
 
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
   const char* system_config = find_system_config_file();

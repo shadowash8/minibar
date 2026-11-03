@@ -46,7 +46,7 @@ is treated as **false**.
 
 ## Parameters
 
-### `[theme]`
+### `[bar]`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
@@ -57,9 +57,10 @@ is treated as **false**.
 | `color_fg` | color | `eeeeeeff` | Foreground color used for all text in the bar. |
 | `color_focus` | color | `443328ff` | Highlight color drawn behind a clickable widget when hovered by the mouse. |
 
-### `[menu]`
+### `[popup]`
 
-These colors are used for popup menus and dialogs.
+These settings are used for popup menus, dialogs (including the authentication dialog) and the
+launcher.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
@@ -67,6 +68,8 @@ These colors are used for popup menus and dialogs.
 | `color_bg2` | color | `282220f8` | Bottom color of the vertical background gradient. |
 | `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |
 | `color_focus` | color | `554433ff` | Highlight color of the hovered menu item or focused dialog button. |
+| `cover` | boolean | `true` | Cover all outputs with a semi-transparent layer while a dialog (e.g. the authentication dialog or a power confirmation dialog) is open, blocking mouse input to other windows. Clicking the cover cancels confirmation dialogs, but not the authentication dialog. Requires a compositor that supports the `wp_viewporter` protocol. |
+| `color_cover` | color | `00000080` | Color of the cover. |
 
 ### `[clock]`
 
@@ -116,8 +119,6 @@ These colors are used for popup menus and dialogs.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `agent` | boolean | `true` | Act as the [polkit](https://github.com/polkit-org/polkit) authentication agent for the login session, so that e.g. `pkexec` can ask for a password. Ignored (a warning is logged) if another agent is already registered for the session. Requires D-Bus support. Read at startup only. |
-| `cover` | boolean | `true` | Cover all outputs with a semi-transparent layer while a dialog (e.g. the authentication dialog or a power confirmation dialog) is open, blocking mouse input to other windows. Clicking the cover cancels confirmation dialogs, but not the authentication dialog. Requires a compositor that supports the `wp_viewporter` protocol. |
-| `cover_color` | color | `00000080` | Color of the cover. |
 
 ### `launch.menu` syntax
 
@@ -142,7 +143,7 @@ text editor, file manager, calculator, office applications and graphics applicat
 ## Example
 
 ```ini
-[theme]
+[bar]
 font          = Noto Sans
 height        = 28
 color_bg1     = 1a1a2e
@@ -150,11 +151,13 @@ color_bg2     = 16213e
 color_fg      = e0e0e0
 color_focus   = 2a2a4e
 
-[menu]
+[popup]
 color_bg1     = f0f0f0f0
 color_bg2     = fafafafa
 color_fg      = 3d3d3d
 color_focus   = d8d8d8
+cover         = true
+color_cover   = 00000060
 
 [clock]
 date_fmt      = %a %Y-%m-%d  %H:%M
@@ -171,8 +174,6 @@ show_ssid          = true
 
 [polkit]
 agent              = true
-cover              = true
-cover_color        = 00000060
 
 [launch]
 menu = firefox.desktop | chromium.desktop, \

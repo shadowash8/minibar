@@ -271,7 +271,7 @@ static void menu_render(menu_t* self) {
       wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
 
       // Fill background with vertical gradient.
-      gfx_fill_vertical_gradient(buf->img, self->cfg->menu_color_bg1, self->cfg->menu_color_bg2);
+      gfx_fill_vertical_gradient(buf->img, self->cfg->popup_color_bg1, self->cfg->popup_color_bg2);
 
       // Compute dimensions.
       menu_layout_t layout = menu_compute_layout(self->txt, self->items, self->symbol_masks);
@@ -287,14 +287,14 @@ static void menu_render(menu_t* self) {
         bool selected = (self->selected_index == i);
         if (menu_item_is_selectable(item) && selected) {
           gfx_fill_rect(
-              buf->img, 0, y, self->width, layout.item_height, self->cfg->menu_color_focus);
+              buf->img, 0, y, self->width, layout.item_height, self->cfg->popup_color_focus);
         }
 
         if (strcmp(item->caption, "-") != 0) {
           // Disabled items are drawn dimmed.
           uint32_t item_color =
-              item->enabled ? self->cfg->menu_color_fg
-                            : gfx_mean_color(self->cfg->menu_color_fg, self->cfg->menu_color_bg2);
+              item->enabled ? self->cfg->popup_color_fg
+                            : gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2);
 
           // Draw the symbol (right-aligned), if any.
           int content_right = self->width - layout.pad_x;
@@ -324,7 +324,8 @@ static void menu_render(menu_t* self) {
           int sep_x = layout.pad_x;
           int sep_y = y + ((layout.item_height + 1) / 2);
           int sep_w = self->width - (sep_x * 2);
-          uint32_t sep_color = gfx_mean_color(self->cfg->menu_color_fg, self->cfg->menu_color_bg2);
+          uint32_t sep_color =
+              gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2);
           gfx_fill_rect(buf->img, sep_x, sep_y, sep_w, 1, sep_color);
         }
       }

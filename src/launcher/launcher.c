@@ -369,7 +369,7 @@ static const struct zwlr_layer_surface_v1_listener launcher_layer_surface_listen
 //-------------------------------------------------------------------------------------------------
 
 static void launcher_draw(launcher_t* self, image_t* img) {
-  gfx_fill_vertical_gradient(img, self->cfg->menu_color_bg1, self->cfg->menu_color_bg2);
+  gfx_fill_vertical_gradient(img, self->cfg->popup_color_bg1, self->cfg->popup_color_bg2);
 
   const launcher_layout_t layout = launcher_compute_layout(self);
   const int font_size = layout.font_size;
@@ -380,7 +380,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
                 layout.field_y,
                 layout.field_w,
                 layout.field_h,
-                gfx_mean_color(self->cfg->menu_color_bg1, self->cfg->menu_color_bg2));
+                gfx_mean_color(self->cfg->popup_color_bg1, self->cfg->popup_color_bg2));
 
   // Search text (or a placeholder if empty).
   const char* query = text_edit_text(&self->edit);
@@ -391,7 +391,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
       .width = layout.field_w,
       .height = layout.field_h,
       .pad = layout.text_pad,
-      .color = self->cfg->menu_color_fg,
+      .color = self->cfg->popup_color_fg,
       .show_caret = !empty,
   };
   text_field_draw(self->txt,
@@ -410,7 +410,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
                               _("No matches"),
                               self->width / 2,
                               baseline,
-                              self->cfg->menu_color_fg,
+                              self->cfg->popup_color_fg,
                               TEXT_ANCHOR_CENTER,
                               NULL,
                               NULL);
@@ -433,7 +433,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
                     row_y,
                     layout.field_w,
                     layout.item_height,
-                    self->cfg->menu_color_focus);
+                    self->cfg->popup_color_focus);
     }
 
     const image_t* icon =
@@ -452,7 +452,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
                               name,
                               layout.text_x,
                               row_y + row_baseline,
-                              self->cfg->menu_color_fg,
+                              self->cfg->popup_color_fg,
                               TEXT_ANCHOR_LEFT,
                               NULL,
                               NULL);

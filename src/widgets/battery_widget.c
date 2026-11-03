@@ -170,8 +170,7 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t col
 
   // Draw a blink when charging.
   if (self->charge_blink_state) {
-    uint32_t col_bg =
-        gfx_mean_color(self->base.cfg->theme_color_bg1, self->base.cfg->theme_color_bg2);
+    uint32_t col_bg = gfx_mean_color(self->base.cfg->bar_color_bg1, self->base.cfg->bar_color_bg2);
     uint32_t col_blink = gfx_mean_color(col_bg, color);
     int blink_x1 = charge_x1 + charge_width;
     int blink_y1 = charge_y1;
@@ -250,7 +249,7 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
   snprintf(bat_str, sizeof(bat_str), "%d%%", self->status.percent);
 
   // Select color based on status.
-  uint32_t color = self->base.cfg->theme_color_fg;
+  uint32_t color = self->base.cfg->bar_color_fg;
   if (self->status.percent < PERCENT_LOW) {
     color = self->base.cfg->battery_color_low;
   }

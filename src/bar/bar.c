@@ -229,7 +229,7 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
 
   // Create/recreate bar text renderer.
   text_renderer_destroy(self->txt);
-  self->txt = text_renderer_create(self->cfg->theme_font, self->font_size);
+  self->txt = text_renderer_create(self->cfg->bar_font, self->font_size);
   if (self->txt == NULL) {
     LOG_WARN("failed to create text renderer");
     return;
@@ -238,11 +238,11 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   // Create/recreate menu text renderer.
   int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
   text_renderer_destroy(self->menu_txt);
-  self->menu_txt = text_renderer_create(self->cfg->theme_font, menu_font_size);
+  self->menu_txt = text_renderer_create(self->cfg->bar_font, menu_font_size);
 
   // Remember which font the renderers were created from.
   free(self->font_name);
-  self->font_name = strdup(self->cfg->theme_font);
+  self->font_name = strdup(self->cfg->bar_font);
 
   // Recreate the widgets (they need the correct text renderer instance).
   for (int k = 0; k < NUM_WIDGETS; ++k) {
@@ -284,7 +284,7 @@ void bar_refresh_font(bar_t* self) {
   }
 
   const bool font_name_changed =
-      (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->theme_font) != 0);
+      (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->bar_font) != 0);
 
   if (font_size != self->font_size || font_name_changed) {
     self->font_size = font_size;
@@ -315,9 +315,9 @@ bool bar_reconfigure(bar_t* self) {
   bar_close_launcher(self);
 
   // A changed bar height affects the focus indicator masks.
-  const bool height_changed = (self->unscaled_height != self->cfg->theme_height);
+  const bool height_changed = (self->unscaled_height != self->cfg->bar_height);
   if (height_changed) {
-    self->unscaled_height = self->cfg->theme_height;
+    self->unscaled_height = self->cfg->bar_height;
     bar_refresh_focus_masks(self);
   }
 
@@ -325,7 +325,7 @@ bool bar_reconfigure(bar_t* self) {
   // reference the text renderer). Otherwise, let the widgets refresh their own config-derived
   // state.
   const bool font_name_changed =
-      (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->theme_font) != 0);
+      (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->bar_font) != 0);
   if (font_name_changed) {
     bar_refresh_font(self);
   } else {
@@ -366,7 +366,7 @@ bar_t* bar_create(const config_t* cfg,
       .compositor = compositor,
       .layer_shell = layer_shell,
       .shm = shm,
-      .unscaled_height = cfg->theme_height,
+      .unscaled_height = cfg->bar_height,
       .scale = -1,
       .width = -1,
       .height = -1,
@@ -494,7 +494,7 @@ void bar_draw(bar_t* self, image_t* img) {
   const int widget_spacing = (img->height * WIDGET_SPACING_PERC + 50) / 100;
 
   // Clear the background.
-  gfx_fill_vertical_gradient(img, self->cfg->theme_color_bg1, self->cfg->theme_color_bg2);
+  gfx_fill_vertical_gradient(img, self->cfg->bar_color_bg1, self->cfg->bar_color_bg2);
 
   // Draw focus highlights.
   // TODO(m): Add animation.
@@ -508,7 +508,7 @@ void bar_draw(bar_t* self, image_t* img) {
       int sensitivity_x1 = widget->x1 - sensitivity_pad;
       int sensitivity_x2 = widget->x2 + sensitivity_pad;
       if (sensitivity_x1 <= self->mouse_x && self->mouse_x < sensitivity_x2) {
-        const uint32_t color = self->cfg->theme_color_focus;
+        const uint32_t color = self->cfg->bar_color_focus;
 
         // Geometry.
         int focus_height = (self->height * FOCUS_HEIGHT_PERC + 50) / 100;

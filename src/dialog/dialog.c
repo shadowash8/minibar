@@ -638,7 +638,7 @@ static void dialog_draw_entry(dialog_t* self,
                               image_t* img,
                               const dialog_layout_t* layout,
                               int row) {
-  const uint32_t fg = self->cfg->menu_color_fg;
+  const uint32_t fg = self->cfg->popup_color_fg;
   const int row_y = dialog_row_y(layout, row);
   const int baseline = dialog_baseline(layout, layout->row_h);
 
@@ -669,15 +669,15 @@ static void dialog_draw_entry(dialog_t* self,
     return;
   }
 
-  const uint32_t border = self->input_enabled ? self->cfg->menu_color_focus
-                                              : gfx_mean_color(self->cfg->menu_color_bg1, fg);
+  const uint32_t border = self->input_enabled ? self->cfg->popup_color_focus
+                                              : gfx_mean_color(self->cfg->popup_color_bg1, fg);
   gfx_fill_rect(img, field_x, row_y, field_w, field_h, border);
   gfx_fill_rect(img,
                 field_x + 1,
                 row_y + 1,
                 field_w - 2,
                 field_h - 2,
-                gfx_mean_color(self->cfg->menu_color_bg1, self->cfg->menu_color_bg2));
+                gfx_mean_color(self->cfg->popup_color_bg1, self->cfg->popup_color_bg2));
 
   // Build the displayed text (masked unless echo is enabled), and the caret offset in it.
   char shown[(TEXT_EDIT_MAX_BYTES * (sizeof(BULLET) - 1)) + 1];
@@ -724,31 +724,31 @@ static void dialog_draw_button(dialog_t* self,
                                int w,
                                const char* text) {
   if (self->focused_button == index) {
-    gfx_fill_rect(img, x, layout->button_y, w, layout->button_h, self->cfg->menu_color_focus);
+    gfx_fill_rect(img, x, layout->button_y, w, layout->button_h, self->cfg->popup_color_focus);
   }
   text_renderer_draw_string(self->txt,
                             img,
                             text,
                             x + (w / 2),
                             layout->button_y + dialog_baseline(layout, layout->button_h),
-                            self->cfg->menu_color_fg,
+                            self->cfg->popup_color_fg,
                             TEXT_ANCHOR_CENTER,
                             NULL,
                             NULL);
 }
 
 static void dialog_draw(dialog_t* self, image_t* img) {
-  gfx_fill_vertical_gradient(img, self->cfg->menu_color_bg1, self->cfg->menu_color_bg2);
+  gfx_fill_vertical_gradient(img, self->cfg->popup_color_bg1, self->cfg->popup_color_bg2);
 
   const dialog_layout_t layout = dialog_layout(self);
-  const uint32_t fg = self->cfg->menu_color_fg;
+  const uint32_t fg = self->cfg->popup_color_fg;
 
   // The question / message text (centered).
   dialog_draw_centered(self, img, &layout, 0, self->question, fg);
 
   if (self->type == DIALOG_TYPE_PASSWORD) {
     dialog_draw_centered(
-        self, img, &layout, 1, self->identity, gfx_mean_color(fg, self->cfg->menu_color_bg1));
+        self, img, &layout, 1, self->identity, gfx_mean_color(fg, self->cfg->popup_color_bg1));
     dialog_draw_entry(self, img, &layout, 2);
     if (self->status != NULL) {
       dialog_draw_centered(

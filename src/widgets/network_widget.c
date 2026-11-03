@@ -1890,7 +1890,7 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   network_widget_refresh_masks(self, img->height);
 
   // Pick a text color based on connectivity status.
-  uint32_t color = self->base.cfg->theme_color_fg;
+  uint32_t color = self->base.cfg->bar_color_fg;
   switch (self->status.internet_status) {
     case INET_STAT_NONE:
     case INET_STAT_UNKNOWN:
