@@ -587,6 +587,10 @@ struct wl_surface* dialog_get_surface(dialog_t* self) {
   return self != NULL ? self->surf : NULL;
 }
 
+bool dialog_is_modal(const dialog_t* self) {
+  return self != NULL && self->type == DIALOG_TYPE_PASSWORD;
+}
+
 void dialog_set_prompt(dialog_t* self, const char* prompt, bool echo) {
   if (self == NULL || self->type != DIALOG_TYPE_PASSWORD) {
     return;

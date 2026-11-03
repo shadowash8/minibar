@@ -347,6 +347,35 @@ static const struct wl_output_listener output_listener = {
     .description = &output_description,
 };
 
+static void add_cover_to_output(output_manager_t* self, output_t* output) {
+  if (output->cover == NULL) {
+    output->cover = cover_create(self->compositor,
+                                 self->layer_shell,
+                                 self->viewporter,
+                                 self->shm,
+                                 output->wl_output,
+                                 self->cfg->polkit_cover_color);
+  }
+}
+
+// Show or hide a full-screen cover on all outputs (used as the bar's cover callback).
+static void set_cover(void* context, bool show) {
+  output_manager_t* self = context;
+  show = show && self->cfg->polkit_cover && self->viewporter != NULL;
+  if (show == self->cover_active) {
+    return;
+  }
+  self->cover_active = show;
+  tll_foreach(self->outputs, it) {
+    if (show) {
+      add_cover_to_output(self, &it->item);
+    } else {
+      cover_destroy(it->item.cover);
+      it->item.cover = NULL;
+    }
+  }
+}
+
 static void add_surface_to_output(output_manager_t* self, output_t* output) {
   if (self->compositor == NULL || self->layer_shell == NULL || self->shm == NULL) {
     return;
@@ -366,6 +395,7 @@ static void add_surface_to_output(output_manager_t* self, output_t* output) {
       LOG_WARN("failed to create the bar");
       return;
     }
+    bar_set_cover_callback(output->bar, &set_cover, self);
   }
 
   struct wl_surface* surf = wl_compositor_create_surface(self->compositor);
@@ -391,17 +421,6 @@ static void add_surface_to_output(output_manager_t* self, output_t* output) {
 
   zwlr_layer_surface_v1_add_listener(layer, &layer_surface_listener, output);
   wl_surface_commit(surf);
-}
-
-static void add_cover_to_output(output_manager_t* self, output_t* output) {
-  if (output->cover == NULL) {
-    output->cover = cover_create(self->compositor,
-                                 self->layer_shell,
-                                 self->viewporter,
-                                 self->shm,
-                                 output->wl_output,
-                                 self->cfg->polkit_cover_color);
-  }
 }
 
 static void head_handle_name(void* data, struct zwlr_output_head_v1* head, const char* name) {
@@ -650,22 +669,6 @@ void output_manager_set_globals(output_manager_t* self,
 
 void output_manager_set_viewporter(output_manager_t* self, struct wp_viewporter* viewporter) {
   self->viewporter = viewporter;
-}
-
-void output_manager_set_cover(output_manager_t* self, bool show) {
-  show = show && self->cfg->polkit_cover && self->viewporter != NULL;
-  if (show == self->cover_active) {
-    return;
-  }
-  self->cover_active = show;
-  tll_foreach(self->outputs, it) {
-    if (show) {
-      add_cover_to_output(self, &it->item);
-    } else {
-      cover_destroy(it->item.cover);
-      it->item.cover = NULL;
-    }
-  }
 }
 
 bool output_manager_is_cover_surface(output_manager_t* self, struct wl_surface* surface) {

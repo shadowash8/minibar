@@ -45,6 +45,11 @@ typedef struct menu_s menu_t;
 struct bar_s;
 typedef struct bar_s bar_t;
 
+/// @brief Callback for showing or hiding the cover behind dialogs.
+/// @param context The context given to bar_set_cover_callback().
+/// @param show true to show the cover, false to hide it.
+typedef void (*bar_cover_callback_t)(void* context, bool show);
+
 /// @brief Refresh the font used by the bar (e.g. after a DPI/scale change).
 /// @param self The bar instance.
 void bar_refresh_font(bar_t* self);
@@ -199,7 +204,8 @@ bool bar_menu_is_focused(bar_t* self);
 
 /// @brief Open a password (authentication) dialog, centered on the bar's output.
 ///
-/// Closes any open menu, dialog or launcher first. See dialog_create_password().
+/// Closes any open menu, dialog or launcher first, and shows the cover (see
+/// bar_set_cover_callback()). See dialog_create_password().
 /// @param self The bar instance.
 /// @param message The message to display.
 /// @param username The name of the user that is authenticating.
@@ -232,6 +238,20 @@ void bar_close_dialog(bar_t* self);
 /// @param self The bar instance (may be NULL).
 /// @returns true if a dialog is open.
 bool bar_has_dialog(bar_t* self);
+
+/// @brief Check whether the open dialog is modal (i.e. must not be cancelled by outside clicks).
+/// @param self The bar instance (may be NULL).
+/// @returns true if a modal dialog is open.
+bool bar_dialog_is_modal(bar_t* self);
+
+/// @brief Set the callback that shows or hides the cover behind dialogs.
+///
+/// The callback is called with show = true before a dialog surface is created (so that the
+/// dialog is stacked above the cover), and with show = false when the last dialog is closed.
+/// @param self The bar instance.
+/// @param callback The callback (may be NULL).
+/// @param context Context passed to @p callback.
+void bar_set_cover_callback(bar_t* self, bar_cover_callback_t callback, void* context);
 
 /// @brief Get the Wayland surface of the open dialog, if any.
 /// @param self The bar instance.

@@ -135,6 +135,13 @@ void dialog_set_status(dialog_t* self, const char* text, bool is_error);
 /// @returns The Wayland surface, or NULL if @p self is NULL.
 struct wl_surface* dialog_get_surface(dialog_t* self);
 
+/// @brief Check if a dialog is modal.
+///
+/// A modal dialog (e.g. a password dialog) must not be cancelled by clicking outside of it.
+/// @param self The dialog instance (may be NULL).
+/// @returns true if @p self is a modal dialog.
+bool dialog_is_modal(const dialog_t* self);
+
 /// @brief Forward a pointer-enter event to the dialog.
 /// @param self The dialog instance.
 /// @param x Pointer x-coordinate relative to the dialog surface.

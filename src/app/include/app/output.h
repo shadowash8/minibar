@@ -69,16 +69,6 @@ void output_manager_set_globals(output_manager_t* self,
 /// @param viewporter The viewporter global.
 void output_manager_set_viewporter(output_manager_t* self, struct wp_viewporter* viewporter);
 
-/// @brief Show or hide a full-screen cover on all outputs.
-///
-/// The cover blocks pointer input to other windows, and is placed below surfaces that are created
-/// after it (e.g. a dialog). Outputs that are added while the cover is shown are covered too. The
-/// cover is not shown if it is disabled in the configuration, or if the compositor does not support
-/// the viewporter protocol.
-/// @param self The output manager.
-/// @param show true to show the cover, false to hide it.
-void output_manager_set_cover(output_manager_t* self, bool show);
-
 /// @brief Check if a surface is a cover surface.
 /// @param self The output manager.
 /// @param surface The surface.

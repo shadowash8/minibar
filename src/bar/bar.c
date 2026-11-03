@@ -70,6 +70,8 @@ struct bar_s {
   menu_t* menu;
   dialog_t* dialog;
   launcher_t* launcher;
+  bar_cover_callback_t cover_callback;  // Shows/hides the cover behind dialogs (may be NULL).
+  void* cover_context;                  // Context for cover_callback.
 
   int unscaled_height;  // Unscaled bar height (from configuration).
   int scale;            // The scale factor.
@@ -109,6 +111,32 @@ struct bar_s {
 #define MENU_SYMBOL_ASPECT_PERC 180
 
 //-------------------------------------------------------------------------------------------------
+// Dialog helpers.
+//-------------------------------------------------------------------------------------------------
+
+static void bar_set_cover(bar_t* self, bool show) {
+  if (self->cover_callback != NULL) {
+    self->cover_callback(self->cover_context, show);
+  }
+}
+
+// Close any transient UI and show the cover. The cover must be created before the dialog, so that
+// the dialog is stacked above it.
+static void bar_prepare_dialog(bar_t* self) {
+  bar_close_menu(self);
+  bar_close_dialog(self);
+  bar_close_launcher(self);
+  bar_set_cover(self, true);
+}
+
+// Hide the cover again if the dialog could not be created.
+static void bar_finish_dialog(bar_t* self) {
+  if (self->dialog == NULL) {
+    bar_set_cover(self, false);
+  }
+}
+
+//-------------------------------------------------------------------------------------------------
 // Dialog factory (called by widgets through dialog_factory_t).
 //-------------------------------------------------------------------------------------------------
 
@@ -126,31 +154,20 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
     return;
   }
 
-  // Close any existing menu first.
-  bar_close_menu(self);
-
-  // Close any existing dialog first.
-  bar_close_dialog(self);
-
-  // Close any existing launcher first.
-  bar_close_launcher(self);
-
-  // Center the dialog on the output.
-  int center_x = self->width / 2;
-  int center_y = self->output_height / 2;
-
+  bar_prepare_dialog(self);
   self->dialog = dialog_create(self->compositor,
                                self->layer_shell,
-                               NULL,
+                               self->output,
                                self->shm,
-                               center_x,
-                               center_y,
+                               self->output_width / 2,
+                               self->output_height / 2,
                                self->menu_txt,
                                self->cfg,
                                kind,
                                question,
                                callback,
                                user_data);
+  bar_finish_dialog(self);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -234,46 +251,22 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
       widget->destroy(widget);
     }
   }
-  int widget_idx = 0;
-  self->widgets[widget_idx] = launch_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_LEFT);
-  self->launch_widget = self->widgets[widget_idx];
-  self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
-      .open = &bar_open_dialog_via_factory,
-      .context = self,
-  };
-  self->widgets[widget_idx]->launcher_factory = (launcher_factory_t){
+  self->launch_widget = launch_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_LEFT);
+  self->launch_widget->launcher_factory = (launcher_factory_t){
       .open = &bar_open_launcher_via_factory,
       .context = self,
   };
-  widget_idx++;
-
-  self->widgets[widget_idx] = clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
-  self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
-      .open = &bar_open_dialog_via_factory,
-      .context = self,
-  };
-  widget_idx++;
-
-  self->widgets[widget_idx] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-  self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
-      .open = &bar_open_dialog_via_factory,
-      .context = self,
-  };
-  widget_idx++;
-
-  self->widgets[widget_idx] = battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-  self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
-      .open = &bar_open_dialog_via_factory,
-      .context = self,
-  };
-  widget_idx++;
-
-  self->widgets[widget_idx] = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-  self->widgets[widget_idx]->dialog_factory = (dialog_factory_t){
-      .open = &bar_open_dialog_via_factory,
-      .context = self,
-  };
-  widget_idx++;
+  self->widgets[0] = self->launch_widget;
+  self->widgets[1] = clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
+  self->widgets[2] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[3] = battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[4] = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  for (int k = 0; k < NUM_WIDGETS; ++k) {
+    self->widgets[k]->dialog_factory = (dialog_factory_t){
+        .open = &bar_open_dialog_via_factory,
+        .context = self,
+    };
+  }
 
   // Refresh the menu symbols (their size depends on the menu font size).
   bar_refresh_menu_symbol_masks(self);
@@ -755,6 +748,11 @@ void bar_close_dialog(bar_t* self) {
     self->dialog = NULL;
     self->dialog_focused = false;
     dialog_destroy(dialog);
+
+    // Keep the cover if the dialog callback opened a new dialog.
+    if (self->dialog == NULL) {
+      bar_set_cover(self, false);
+    }
   }
 }
 
@@ -767,26 +765,20 @@ bool bar_open_password_dialog(bar_t* self,
     return false;
   }
 
-  bar_close_menu(self);
-  bar_close_dialog(self);
-  bar_close_launcher(self);
-
-  // Center the dialog on the output.
-  int center_x = self->output_width / 2;
-  int center_y = self->output_height / 2;
-
+  bar_prepare_dialog(self);
   self->dialog = dialog_create_password(self->compositor,
                                         self->layer_shell,
                                         self->output,
                                         self->shm,
-                                        center_x,
-                                        center_y,
+                                        self->output_width / 2,
+                                        self->output_height / 2,
                                         self->menu_txt,
                                         self->cfg,
                                         message,
                                         username,
                                         callback,
                                         user_data);
+  bar_finish_dialog(self);
   return self->dialog != NULL;
 }
 
@@ -804,6 +796,17 @@ void bar_dialog_set_status(bar_t* self, const char* text, bool is_error) {
 
 bool bar_has_dialog(bar_t* self) {
   return self != NULL && self->dialog != NULL;
+}
+
+bool bar_dialog_is_modal(bar_t* self) {
+  return self != NULL && dialog_is_modal(self->dialog);
+}
+
+void bar_set_cover_callback(bar_t* self, bar_cover_callback_t callback, void* context) {
+  if (self != NULL) {
+    self->cover_callback = callback;
+    self->cover_context = context;
+  }
 }
 
 struct wl_surface* bar_dialog_surface(bar_t* self) {

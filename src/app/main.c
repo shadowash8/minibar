@@ -82,7 +82,7 @@ static bool s_have_argb8888 = false;
 static int s_last_mouse_x = 0;
 static int s_last_mouse_y = 0;
 
-// True while the pointer is over a cover surface (see output_manager_set_cover()).
+// True while the pointer is over a cover surface (shown behind dialogs).
 static bool s_pointer_on_cover;
 
 // Surface currently holding keyboard focus (i.e. a menu/dialog/launcher surface with keyboard
@@ -108,7 +108,6 @@ static void polkit_dialog_callback(void* user_data, const char* text) {
     // The dialog was cancelled or destroyed (e.g. by the user, or because the output was
     // removed), so it must not be closed again.
     s_polkit_bar = NULL;
-    output_manager_set_cover(s_output_mgr, false);
     polkit_agent_cancel(s_polkit_agent);
     return;
   }
@@ -122,14 +121,8 @@ static bool polkit_show(void* user_data, const char* message, const char* userna
   if (bar == NULL) {
     bar = output_get_bar(output_manager_primary(s_output_mgr));
   }
-  if (bar == NULL) {
-    return false;
-  }
-
-  // Create the cover before the dialog, so that the dialog is stacked above it.
-  output_manager_set_cover(s_output_mgr, true);
-  if (!bar_open_password_dialog(bar, message, username, &polkit_dialog_callback, NULL)) {
-    output_manager_set_cover(s_output_mgr, false);
+  if (bar == NULL ||
+      !bar_open_password_dialog(bar, message, username, &polkit_dialog_callback, NULL)) {
     return false;
   }
   s_polkit_bar = bar;
@@ -152,7 +145,6 @@ static void polkit_close(void* user_data) {
   bar_t* bar = s_polkit_bar;
   s_polkit_bar = NULL;
   bar_close_dialog(bar);
-  output_manager_set_cover(s_output_mgr, false);
 }
 
 static void polkit_agent_start(void) {
@@ -353,8 +345,13 @@ static void pointer_handle_button(void* data,
   }
   const bool press = (state == WL_POINTER_BUTTON_STATE_PRESSED);
 
-  // Clicks on the cover are swallowed (they must not close the dialog that is shown above it).
+  // A click on the cover cancels the dialog that is shown above it, unless it is modal (e.g. an
+  // authentication dialog). The dialog belongs to the (only) bar, on the primary output.
   if (s_pointer_on_cover) {
+    bar_t* dialog_bar = output_get_bar(output_manager_primary(s_output_mgr));
+    if (press && !bar_dialog_is_modal(dialog_bar)) {
+      bar_close_dialog(dialog_bar);
+    }
     return;
   }
 
