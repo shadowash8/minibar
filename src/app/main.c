@@ -823,23 +823,53 @@ static void handle_focus_launch(void) {
 }
 
 int main(int argc, char* const* argv) {
-  // Parse command line options (long options only).
+  // Parse command line options.
   bool opt_focus_launch = false;
-  enum { OPT_FOCUS_LAUNCH = 256 };
+  bool opt_help = false;
+  bool opt_version = false;
+  bool opt_reconfigure = false;
   static const struct option long_options[] = {
-      {"focus-launch", no_argument, NULL, OPT_FOCUS_LAUNCH},
+      {"help", no_argument, NULL, 'h'},
+      {"version", no_argument, NULL, 'V'},
+      {"reconfigure", no_argument, NULL, 'r'},
+      {"focus-launch", no_argument, NULL, 'l'},
       {NULL, 0, NULL, 0},
   };
 
   int opt;
-  while ((opt = getopt_long(argc, argv, "", long_options, NULL)) != -1) {
+  while ((opt = getopt_long(argc, argv, "hVrl", long_options, NULL)) != -1) {
     switch (opt) {
-      case OPT_FOCUS_LAUNCH:
+      case 'h':
+        opt_help = true;
+        break;
+      case 'V':
+        opt_version = true;
+        break;
+      case 'r':
+        opt_reconfigure = true;
+        break;
+      case 'l':
         opt_focus_launch = true;
         break;
       default:
         return EXIT_FAILURE;
     }
+  }
+
+  if (opt_help) {
+    printf("Usage: %s [OPTIONS]\n", argv[0]);
+    printf("\n");
+    printf("Options:\n");
+    printf("  -h, --help          Show this help message and exit\n");
+    printf("  -V, --version       Show version information and exit\n");
+    printf("  -r, --reconfigure   Reconfigure the running instance\n");
+    printf("  -l, --focus-launch  Open the running instance's launch menu\n");
+    return EXIT_SUCCESS;
+  }
+
+  if (opt_version) {
+    printf("minibar %s\n", MINIBAR_VERSION);
+    return EXIT_SUCCESS;
   }
 
   setlocale(LC_ALL, "");
@@ -861,6 +891,13 @@ int main(int argc, char* const* argv) {
   }
 
   // Client mode: forward the command to the running instance and return immediately.
+  if (opt_reconfigure) {
+    if (ipc_send_command("reconfigure") != 0) {
+      LOG_DBG("no running instance to reconfigure");
+    }
+    return EXIT_SUCCESS;
+  }
+
   if (opt_focus_launch) {
     if (ipc_send_command("focus-launch") != 0) {
       LOG_DBG("no running instance to focus");
@@ -1043,6 +1080,10 @@ int main(int argc, char* const* argv) {
       while (ipc_accept_command(ipc_fd, cmd, sizeof(cmd)) == 1) {
         if (strcmp(cmd, "focus-launch") == 0) {
           handle_focus_launch();
+        } else if (strcmp(cmd, "reconfigure") == 0) {
+          LOG_INFO("reconfiguring from IPC command");
+          config_reload(s_cfg);
+          reconfigure_all_outputs();
         } else if (cmd[0] != '\0') {
           LOG_WARN("ignoring unknown session command: %s", cmd);
         }
