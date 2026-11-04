@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-03 13:46+0100\n"
+"POT-Creation-Date: 2026-11-04 20:08+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Hindi\n"
@@ -47,15 +47,15 @@ msgstr "बंद करें..."
 msgid "Log Out..."
 msgstr "लॉग आउट..."
 
-#: src/widgets/network_widget.c:2017
+#: src/widgets/network_widget.c:2020
 msgid "Wired"
 msgstr "तारयुक्त"
 
-#: src/widgets/network_widget.c:2026
+#: src/widgets/network_widget.c:2031
 msgid "WiFi"
 msgstr "वाई-फ़ाई"
 
-#: src/widgets/network_widget.c:2057
+#: src/widgets/network_widget.c:2066
 msgid "Network Settings..."
 msgstr "नेटवर्क सेटिंग्स..."
 
@@ -63,24 +63,24 @@ msgstr "नेटवर्क सेटिंग्स..."
 msgid "Launch..."
 msgstr "लॉन्च करें..."
 
-#: src/dialog/dialog.c:475 src/dialog/dialog.c:519
+#: src/dialog/dialog.c:470 src/dialog/dialog.c:514
 msgid "Cancel"
 msgstr "रद्द करें"
 
-#: src/dialog/dialog.c:476
+#: src/dialog/dialog.c:471
 msgid "OK"
 msgstr "ठीक"
 
-#: src/dialog/dialog.c:512
+#: src/dialog/dialog.c:507
 #, c-format
 msgid "Authenticating as %s"
 msgstr "%s के रूप में प्रमाणीकरण"
 
-#: src/dialog/dialog.c:520
+#: src/dialog/dialog.c:515
 msgid "Authenticate"
 msgstr "प्रमाणित करें"
 
-#: src/dialog/dialog.c:534 src/dialog/dialog.c:645
+#: src/dialog/dialog.c:529 src/dialog/dialog.c:658
 msgid "Password:"
 msgstr "पासवर्ड:"
 
@@ -88,10 +88,10 @@ msgstr "पासवर्ड:"
 msgid "Search..."
 msgstr "खोजें..."
 
-#: src/launcher/launcher.c:458
+#: src/launcher/launcher.c:410
 msgid "No matches"
 msgstr "कोई मेल नहीं"
 
-#: src/polkit/polkit_agent.c:745
+#: src/polkit/polkit_agent.c:726
 msgid "Authentication failed, please try again."
 msgstr "प्रमाणीकरण विफल रहा, कृपया पुनः प्रयास करें।"

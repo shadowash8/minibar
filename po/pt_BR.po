@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-03 13:46+0100\n"
+"POT-Creation-Date: 2026-11-04 20:08+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -47,15 +47,15 @@ msgstr "Desligar..."
 msgid "Log Out..."
 msgstr "Encerrar sessão..."
 
-#: src/widgets/network_widget.c:2017
+#: src/widgets/network_widget.c:2020
 msgid "Wired"
 msgstr "Com fio"
 
-#: src/widgets/network_widget.c:2026
+#: src/widgets/network_widget.c:2031
 msgid "WiFi"
 msgstr "WiFi"
 
-#: src/widgets/network_widget.c:2057
+#: src/widgets/network_widget.c:2066
 msgid "Network Settings..."
 msgstr "Configurações de Rede..."
 
@@ -63,24 +63,24 @@ msgstr "Configurações de Rede..."
 msgid "Launch..."
 msgstr "Iniciar..."
 
-#: src/dialog/dialog.c:475 src/dialog/dialog.c:519
+#: src/dialog/dialog.c:470 src/dialog/dialog.c:514
 msgid "Cancel"
 msgstr "Cancelar"
 
-#: src/dialog/dialog.c:476
+#: src/dialog/dialog.c:471
 msgid "OK"
 msgstr "OK"
 
-#: src/dialog/dialog.c:512
+#: src/dialog/dialog.c:507
 #, c-format
 msgid "Authenticating as %s"
 msgstr "Autenticando como %s"
 
-#: src/dialog/dialog.c:520
+#: src/dialog/dialog.c:515
 msgid "Authenticate"
 msgstr "Autenticar"
 
-#: src/dialog/dialog.c:534 src/dialog/dialog.c:645
+#: src/dialog/dialog.c:529 src/dialog/dialog.c:658
 msgid "Password:"
 msgstr "Senha:"
 
@@ -88,10 +88,10 @@ msgstr "Senha:"
 msgid "Search..."
 msgstr "Pesquisar..."
 
-#: src/launcher/launcher.c:458
+#: src/launcher/launcher.c:410
 msgid "No matches"
 msgstr "Nenhum resultado"
 
-#: src/polkit/polkit_agent.c:745
+#: src/polkit/polkit_agent.c:726
 msgid "Authentication failed, please try again."
 msgstr "Falha na autenticação, tente novamente."

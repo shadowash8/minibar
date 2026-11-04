@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-03 13:46+0100\n"
+"POT-Creation-Date: 2026-11-04 20:08+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Simplified Chinese\n"
@@ -47,15 +47,15 @@ msgstr "关机..."
 msgid "Log Out..."
 msgstr "登出..."
 
-#: src/widgets/network_widget.c:2017
+#: src/widgets/network_widget.c:2020
 msgid "Wired"
 msgstr "有线"
 
-#: src/widgets/network_widget.c:2026
+#: src/widgets/network_widget.c:2031
 msgid "WiFi"
 msgstr "WiFi"
 
-#: src/widgets/network_widget.c:2057
+#: src/widgets/network_widget.c:2066
 msgid "Network Settings..."
 msgstr "网络设置..."
 
@@ -63,24 +63,24 @@ msgstr "网络设置..."
 msgid "Launch..."
 msgstr "启动..."
 
-#: src/dialog/dialog.c:475 src/dialog/dialog.c:519
+#: src/dialog/dialog.c:470 src/dialog/dialog.c:514
 msgid "Cancel"
 msgstr "取消"
 
-#: src/dialog/dialog.c:476
+#: src/dialog/dialog.c:471
 msgid "OK"
 msgstr "确定"
 
-#: src/dialog/dialog.c:512
+#: src/dialog/dialog.c:507
 #, c-format
 msgid "Authenticating as %s"
 msgstr "正在以 %s 身份认证"
 
-#: src/dialog/dialog.c:520
+#: src/dialog/dialog.c:515
 msgid "Authenticate"
 msgstr "认证"
 
-#: src/dialog/dialog.c:534 src/dialog/dialog.c:645
+#: src/dialog/dialog.c:529 src/dialog/dialog.c:658
 msgid "Password:"
 msgstr "密码："
 
@@ -88,10 +88,10 @@ msgstr "密码："
 msgid "Search..."
 msgstr "搜索..."
 
-#: src/launcher/launcher.c:458
+#: src/launcher/launcher.c:410
 msgid "No matches"
 msgstr "没有匹配项"
 
-#: src/polkit/polkit_agent.c:745
+#: src/polkit/polkit_agent.c:726
 msgid "Authentication failed, please try again."
 msgstr "认证失败，请重试。"
