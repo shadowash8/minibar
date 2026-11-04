@@ -90,9 +90,13 @@ static const char* DEFAULT_LAUNCH_MENU =
     "|dev.zed.Zed.desktop"
 
     // File manager.
-    ",pcmanfm.desktop"
-    "|thunar.desktop"
+    ",thunar.desktop"
     "|nemo.desktop"
+    "|pcmanfm-qt.desktop"
+    "|pcmanfm.desktop"
+    "|caja.desktop"
+    "|org.gnome.Nautilus.desktop"
+    "|org.kde.dolphin.desktop"
 
     // Calculator.
     ",galculator.desktop"
