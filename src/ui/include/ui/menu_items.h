@@ -38,12 +38,19 @@ typedef enum {
   MENU_SYMBOL_COUNT,  ///< Number of symbols (including MENU_SYMBOL_NONE).
 } menu_symbol_t;
 
+/// @brief What the menu should do after a menu item action has been invoked.
+typedef enum {
+  MENU_ITEM_BEHAVIOR_CLOSE = 0,  ///< Close the menu (default).
+  MENU_ITEM_BEHAVIOR_STAY_OPEN,  ///< Keep the menu open (e.g. for toggles).
+} menu_item_behavior_t;
+
 typedef struct {
   const char* caption;   ///< Translatable item caption. NULL on the sentinel (last) item.
   menu_action_t action;  ///< Callback invoked when the item is clicked.
   void* user_data;       ///< Opaque user data passed to action callback.
   menu_symbol_t symbol;  ///< Optional graphical symbol (to the right of the caption).
   bool enabled;          ///< Whether the item is selectable (and drawn non-dimmed).
+  menu_item_behavior_t behavior;  ///< What to do with the menu after the action has run.
 } menu_item_t;
 
 typedef struct menu_items_s {
@@ -72,6 +79,12 @@ void menu_items_clear(menu_items_t* self);
 /// @param enabled Whether the menu item is enabled.
 void menu_items_set_enabled(menu_items_t* self, int index, bool enabled);
 
+/// @brief Set what the menu should do after a menu item's action has been invoked.
+/// @param self The menu items instance.
+/// @param index The index of the menu item.
+/// @param behavior The behavior (close the menu, or keep it open).
+void menu_items_set_behavior(menu_items_t* self, int index, menu_item_behavior_t behavior);
+
 /// @brief Append a menu item to a menu items instance.
 /// @param self The menu items instance.
 /// @param caption The menu item caption.
@@ -90,7 +103,8 @@ static inline void menu_items_append(menu_items_t* self,
                                           .action = action,
                                           .user_data = user_data,
                                           .symbol = symbol,
-                                          .enabled = true};
+                                          .enabled = true,
+                                          .behavior = MENU_ITEM_BEHAVIOR_CLOSE};
   self->size++;
 }
 

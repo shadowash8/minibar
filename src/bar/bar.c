@@ -627,8 +627,11 @@ void bar_menu_pointer_leave(bar_t* self) {
   }
 }
 
-bool bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
-  return self != NULL && menu_pointer_click(self->menu, button, press);
+menu_activation_t bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
+  if (self == NULL) {
+    return MENU_ACTIVATION_NONE;
+  }
+  return menu_pointer_click(self->menu, button, press);
 }
 
 void bar_menu_set_focused(bar_t* self, bool focused) {
@@ -917,8 +920,8 @@ void bar_key(bar_t* self, const key_event_t* event) {
       menu_key_down(self->menu);
       break;
     case KEY_CODE_ENTER:
-      // Activate the selected item and close the menu (if an item was activated).
-      if (menu_key_activate(self->menu)) {
+      // Activate the selected item and close the menu unless the item wants to stay open.
+      if (menu_key_activate(self->menu) == MENU_ACTIVATION_CLOSE) {
         bar_close_menu(self);
       }
       break;

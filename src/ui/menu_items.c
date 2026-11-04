@@ -64,3 +64,10 @@ void menu_items_set_enabled(menu_items_t* self, int index, bool enabled) {
   }
   self->items[index].enabled = enabled;
 }
+
+void menu_items_set_behavior(menu_items_t* self, int index, menu_item_behavior_t behavior) {
+  if (self == NULL || index < 0 || index >= self->size) {
+    return;
+  }
+  self->items[index].behavior = behavior;
+}

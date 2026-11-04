@@ -1707,12 +1707,15 @@ static void network_widget_action_toggle_lan(widget_t* base, void* user_data) {
     if (msg) {
       dbus_message_unref(msg);
     }
+    self->status.lan_enabled = false;
   } else {
     // Disconnected: re-activate a connection on the device. Prefer the last known profile,
     // otherwise let NetworkManager pick the best connection for the device by passing "/"
     // (NetworkManager picks the best connection to activate for the given path).
     const char* conn_path = self->lan_conn_path[0] != 0 ? self->lan_conn_path : "/";
-    request_connection_activation(self->conn, conn_path, self->lan_dev_path, "/");
+    if (request_connection_activation(self->conn, conn_path, self->lan_dev_path, "/")) {
+      self->status.lan_enabled = true;
+    }
   }
 #endif
 }
@@ -2018,6 +2021,8 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                       network_widget_action_toggle_lan,
                       NULL,
                       self->status.lan_enabled ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
+    menu_items_set_behavior(
+        self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
     any = true;
   }
 
@@ -2027,6 +2032,8 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                       network_widget_action_toggle_wifi,
                       NULL,
                       self->status.wifi_enabled ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
+    menu_items_set_behavior(
+        self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
     any = true;
   }
 
@@ -2045,6 +2052,8 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                         &self->menu_entries[i],
                         self->menu_entries[i].connected ? MENU_SYMBOL_CHECK : MENU_SYMBOL_NONE);
       menu_items_set_enabled(self->menu_items, self->menu_items->size - 1, enabled);
+      menu_items_set_behavior(
+          self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
     }
     any = true;
   }

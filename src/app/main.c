@@ -368,8 +368,9 @@ static void pointer_handle_button(void* data,
       }
     }
   } else if (bar_has_menu(bar) && bar_menu_is_focused(bar)) {
-    // The menu was clicked. Dispatch the action and close the menu if an item was activated.
-    if (bar_menu_pointer_click(bar, button_id, press)) {
+    // The menu was clicked. Dispatch the action and close the menu unless the activated item
+    // opted to keep it open (e.g. WiFi toggles).
+    if (bar_menu_pointer_click(bar, button_id, press) == MENU_ACTIVATION_CLOSE) {
       bar_close_menu(bar);
     }
   } else if (bar_has_dialog(bar) && bar_dialog_is_focused(bar)) {

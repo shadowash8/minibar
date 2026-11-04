@@ -42,6 +42,13 @@ struct zwlr_layer_shell_v1;
 
 typedef struct menu_s menu_t;
 
+/// @brief The result of activating a menu item.
+typedef enum {
+  MENU_ACTIVATION_NONE = 0,   ///< No selectable item was activated.
+  MENU_ACTIVATION_CLOSE,      ///< An item was activated; the menu should be closed.
+  MENU_ACTIVATION_STAY_OPEN,  ///< An item was activated; the menu should stay open.
+} menu_activation_t;
+
 /// @brief Create a new menu surface as a layer-shell overlay.
 ///
 /// The menu is positioned below the bar, centered on the owning widget and clamped to the output.
@@ -101,8 +108,8 @@ void menu_pointer_move(menu_t* self, int x, int y);
 /// @param self The menu instance.
 /// @param button The mouse button id.
 /// @param press true for press, false for release.
-/// @returns true if a menu item was activated (and the menu should be closed).
-bool menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press);
+/// @returns The result of the activation (whether the menu should be closed or stay open).
+menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press);
 
 /// @brief Called when the up-arrow key is pressed while the menu is open.
 ///
@@ -122,7 +129,8 @@ void menu_key_down(menu_t* self);
 
 /// @brief Called when the enter/return key is pressed while the menu is open.
 /// @param self The menu instance.
-/// @returns true if a selectable item was activated, false otherwise.
-bool menu_key_activate(menu_t* self);
+/// @returns The result of the activation (whether the menu should be closed or stay open), or
+/// MENU_ACTIVATION_NONE if no selectable item was activated.
+menu_activation_t menu_key_activate(menu_t* self);
 
 #endif  // MINIBAR_MENU_H_

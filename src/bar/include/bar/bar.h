@@ -24,6 +24,7 @@
 
 #include <dialog/dialog.h>
 #include <input/events.h>
+#include <menu/menu.h>
 
 struct config_s;
 typedef struct config_s config_t;
@@ -38,9 +39,6 @@ struct wl_output;
 struct wl_shm;
 struct wl_surface;
 struct zwlr_layer_shell_v1;
-
-struct menu_s;
-typedef struct menu_s menu_t;
 
 struct bar_s;
 typedef struct bar_s bar_t;
@@ -205,8 +203,8 @@ void bar_menu_pointer_leave(bar_t* self);
 /// @param self The bar instance.
 /// @param button The mouse button id.
 /// @param press true for press, false for release.
-/// @returns true if a menu item was activated (and the menu should be closed).
-bool bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
+/// @returns The result of the activation (whether the menu should be closed or stay open).
+menu_activation_t bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
 
 /// @brief Set or clear the menu-focused flag.
 /// @param self The bar instance.

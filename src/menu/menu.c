@@ -79,6 +79,7 @@ struct menu_s {
 
   int mouse_x;
   int mouse_y;
+  bool mouse_inside;
   bool got_input_event;
   int selected_index;
 };
@@ -104,6 +105,29 @@ static int calc_menu_item_height(int font_size) {
 
 static bool menu_item_is_selectable(const menu_item_t* item) {
   return item->enabled && item->action != NULL && strcmp(item->caption, "-") != 0;
+}
+
+// Invoke the action of a menu item and report what the menu should do afterwards.
+//
+// Note: The action may destroy the menu (e.g. by opening a dialog), so do not touch `self` after
+// the action has been invoked.
+static menu_activation_t menu_activate_item(menu_t* self, const menu_item_t* item) {
+  const menu_item_behavior_t behavior = item->behavior;
+  const menu_action_t action = item->action;
+  void* user_data = item->user_data;
+  widget_t* widget = self->widget;
+
+  self->got_input_event = true;
+  if (behavior == MENU_ITEM_BEHAVIOR_STAY_OPEN) {
+    // Refresh the menu contents on the next frame, so that toggles and checked items reflect the
+    // new state immediately.
+    self->last_refresh_ms = 0;
+  }
+
+  action(widget, user_data);
+
+  return (behavior == MENU_ITEM_BEHAVIOR_STAY_OPEN) ? MENU_ACTIVATION_STAY_OPEN
+                                                    : MENU_ACTIVATION_CLOSE;
 }
 
 // Return the symbol mask to render for a menu item, or NULL if it has no (usable) symbol.
@@ -181,6 +205,12 @@ static void menu_refresh_items(menu_t* self) {
     return;
   }
   self->items = items;
+
+  // Keep the selection in sync with the pointer, since the item under the pointer may have changed
+  // (e.g. after the list was re-sorted).
+  if (self->mouse_inside) {
+    self->selected_index = menu_item_index_at_pos(self, self->mouse_y);
+  }
 
   menu_layout_t layout = menu_compute_layout(self->txt, self->items, self->symbol_masks);
   if (layout.menu_width != self->width || layout.menu_height != self->height) {
@@ -500,6 +530,7 @@ void menu_pointer_enter(menu_t* self, int x, int y) {
   }
   self->mouse_x = x;
   self->mouse_y = y;
+  self->mouse_inside = true;
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
   self->selected_index = menu_item_index_at_pos(self, y);
@@ -511,6 +542,7 @@ void menu_pointer_leave(menu_t* self) {
     return;
   }
   // Do not leave a hover highlight behind.
+  self->mouse_inside = false;
   self->selected_index = -1;
   self->got_input_event = true;
 }
@@ -521,15 +553,16 @@ void menu_pointer_move(menu_t* self, int x, int y) {
   }
   self->mouse_x = x;
   self->mouse_y = y;
+  self->mouse_inside = true;
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
   self->selected_index = menu_item_index_at_pos(self, y);
   self->got_input_event = true;
 }
 
-bool menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
+menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
   if (self == NULL || !press || button != MOUSE_BTN_LEFT) {
-    return false;
+    return MENU_ACTIVATION_NONE;
   }
 
   // Determine which item was clicked and dispatch its action.
@@ -537,15 +570,11 @@ bool menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
   if (item_idx >= 0) {
     menu_item_t* item = &self->items->items[item_idx];
     if (menu_item_is_selectable(item)) {
-      // Note: The action may destroy the menu (e.g. by opening a dialog), so record the redraw
-      // state before invoking it.
-      self->got_input_event = true;
-      item->action(self->widget, item->user_data);
-      return true;
+      return menu_activate_item(self, item);
     }
   }
   self->got_input_event = true;
-  return false;
+  return MENU_ACTIVATION_NONE;
 }
 
 void menu_key_up(menu_t* self) {
@@ -581,18 +610,15 @@ void menu_key_down(menu_t* self) {
   }
 }
 
-bool menu_key_activate(menu_t* self) {
+menu_activation_t menu_key_activate(menu_t* self) {
   if (self == NULL || self->selected_index < 0 || self->selected_index >= self->items->size) {
-    return false;
+    return MENU_ACTIVATION_NONE;
   }
 
   menu_item_t* item = &self->items->items[self->selected_index];
   if (!menu_item_is_selectable(item)) {
-    return false;
+    return MENU_ACTIVATION_NONE;
   }
 
-  // Note: The action may destroy the menu (e.g. by opening a dialog), so do not touch `self` after
-  // this call.
-  item->action(self->widget, item->user_data);
-  return true;
+  return menu_activate_item(self, item);
 }
