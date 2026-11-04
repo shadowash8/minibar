@@ -506,6 +506,7 @@ static void free_config_strings(config_t* self) {
   free((void*)self->bar_font);
   free((void*)self->clock_date_fmt);
   free((void*)self->network_tool);
+  free((void*)self->power_lock_tool);
   free((void*)self->launch_menu);
 }
 
