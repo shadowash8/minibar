@@ -49,6 +49,7 @@
 
 typedef struct {
   char* exec;
+  char* path;  // Working directory (NULL for the default).
   char* caption;
 } application_t;
 
@@ -93,6 +94,7 @@ static bool str_ends_width(const char* str, const char* ending) {
 static void launch_widget_clear_apps(launch_widget_t* self) {
   for (int k = 0; k < self->app_count; ++k) {
     free(self->apps[k].exec);
+    free(self->apps[k].path);
     free(self->apps[k].caption);
   }
   self->app_count = 0;
@@ -187,7 +189,7 @@ static void launch_widget_action_launch(widget_t* base, void* user_data) {
   (void)base;
   application_t* app = (application_t*)user_data;
   if (app != NULL && app->exec != NULL) {
-    sys_launch_program(app->exec, true);
+    sys_launch_program(app->exec, app->path, true);
   }
 }
 
@@ -359,6 +361,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     }
 
     char* exec = NULL;
+    char* path = NULL;
     char* name = NULL;
 
     if (str_ends_width(menu_item_spec, ".desktop")) {
@@ -405,6 +408,9 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
         name = NULL;
         continue;
       }
+      if (entry->path != NULL && entry->path[0] != '\0') {
+        path = strdup(entry->path);
+      }
     } else {
       // The menu entry is a plain shell command (not a .desktop file).
       const char* colon = strchr(menu_item_spec, ':');
@@ -424,6 +430,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     }
 
     if (exec == NULL) {
+      free(path);
       free(name);
       continue;
     }
@@ -445,11 +452,12 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
       }
 
       // Append the actual app.
-      application_t app = {.exec = clean_exec, .caption = name};
+      application_t app = {.exec = clean_exec, .path = path, .caption = name};
       self->apps[self->app_count++] = app;
       found_alternative = true;
     } else {
       free(clean_exec);
+      free(path);
       free(name);
     }
   }

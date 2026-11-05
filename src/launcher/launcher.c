@@ -321,7 +321,7 @@ static bool launcher_launch_entry(launcher_t* self, const desktop_entry_t* entry
 
   const bool launched = exec[0] != 0;
   if (launched) {
-    sys_launch_program(exec, true);
+    sys_launch_program(exec, entry->path, true);
     launch_history_record(self->history_path, entry->id);
   }
   free(exec);

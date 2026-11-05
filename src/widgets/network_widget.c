@@ -232,7 +232,7 @@ static void network_widget_action_open_settings(widget_t* base, void* user_data)
     return;
   }
 
-  sys_launch_program(self->click_tool, false);
+  sys_launch_program(self->click_tool, NULL, false);
 }
 
 //------------------------------------------------------------------------------------------------
@@ -277,7 +277,7 @@ static enum internet_status_t check_remote_host(const char* host, uint16_t port,
 
   int fd = -1;
   for (struct addrinfo* rp = ai; rp; rp = rp->ai_next) {
-    fd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
+    fd = socket(rp->ai_family, rp->ai_socktype | SOCK_CLOEXEC, rp->ai_protocol);
     if (fd < 0) {
       continue;
     }
@@ -1347,7 +1347,7 @@ static void network_widget_refresh_wifi(network_widget_t* self) {
 #ifdef HAS_RTNETLINK
 
 static void get_wifi_info_ioctl(const char* ifname, network_status_t* status) {
-  int sock = socket(AF_INET, SOCK_DGRAM, 0);
+  int sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
   if (sock < 0) {
     return;
   }
@@ -1395,7 +1395,7 @@ static void get_wifi_info_ioctl(const char* ifname, network_status_t* status) {
 static bool get_network_status_rtnetlink(network_widget_t* self, network_status_t* status) {
   (void)self;
 
-  int fd = socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE);
+  int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
   if (fd < 0) {
     return false;
   }

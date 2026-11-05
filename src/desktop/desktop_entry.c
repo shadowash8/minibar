@@ -232,6 +232,7 @@ desktop_entry_t* load_desktop_file(const char* path) {
         take_string(&entry->exec, ini, ENTRY_KEY("Exec"), &stored) ||
         take_string(&entry->icon, ini, ENTRY_KEY("Icon"), &stored) ||
         take_string(&entry->try_exec, ini, ENTRY_KEY("TryExec"), &stored) ||
+        take_string(&entry->path, ini, ENTRY_KEY("Path"), &stored) ||
         take_localized_string(
             &entry->keywords, &keywords_l10n_level, ini, ENTRY_KEY("Keywords"), &locale, &stored) ||
         take_string(&entry->only_show_in, ini, ENTRY_KEY("OnlyShowIn"), &stored) ||
@@ -264,6 +265,7 @@ void desktop_entry_destroy(desktop_entry_t* self) {
   free(self->exec);
   free(self->icon);
   free(self->try_exec);
+  free(self->path);
   free(self->keywords);
   free(self->only_show_in);
   free(self->not_show_in);

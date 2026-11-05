@@ -46,8 +46,14 @@ bool sys_find_on_path(const char* name);
 int sys_parse_command(char* cmd, char** argv, int max_args);
 
 /// @brief Launch a program in a child process (fork+exec).
+///
+/// The child runs in a new session, with the default signal mask and SIGCHLD disposition. Its
+/// working directory is @p work_dir, or the user's home directory (falling back to the root
+/// directory) if @p work_dir is NULL, empty or not accessible.
+///
 /// @param cmd The command string (e.g. "firefox" or "foot -T Terminal").
+/// @param work_dir The working directory of the program (may be NULL).
 /// @param quiet If true, suppress stdout/stderr from the child process.
-void sys_launch_program(const char* cmd, bool quiet);
+void sys_launch_program(const char* cmd, const char* work_dir, bool quiet);
 
 #endif  // MINIBAR_SYS_UTILS_H_

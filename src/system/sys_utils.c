@@ -20,6 +20,7 @@
 #include <system/sys_utils.h>
 
 #include <fcntl.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -121,14 +122,36 @@ int sys_parse_command(char* cmd, char** argv, int max_args) {
   return argc;
 }
 
-void sys_launch_program(const char* cmd, bool quiet) {
+// Change to the working directory of a launched program (called in the child process).
+static void change_to_work_dir(const char* work_dir) {
+  if (work_dir != NULL && work_dir[0] != 0 && chdir(work_dir) == 0) {
+    return;
+  }
+  const char* home = getenv("HOME");
+  if (home != NULL && home[0] != 0 && chdir(home) == 0) {
+    return;
+  }
+  if (chdir("/") != 0) {
+    _exit(1);
+  }
+}
+
+void sys_launch_program(const char* cmd, const char* work_dir, bool quiet) {
   if (cmd == NULL || cmd[0] == 0) {
     return;
   }
 
   pid_t pid = fork();
   if (pid == 0) {
-    // Child process.
+    // Child process: do not pass on our signal setup, and detach from our session (so that e.g.
+    // Ctrl+C in the terminal that started us does not terminate the program).
+    signal(SIGCHLD, SIG_DFL);
+    sigset_t mask;
+    sigemptyset(&mask);
+    sigprocmask(SIG_SETMASK, &mask, NULL);
+    (void)setsid();
+    change_to_work_dir(work_dir);
+
     if (quiet) {
       int fd = open("/dev/null", O_WRONLY);
       if (fd >= 0) {

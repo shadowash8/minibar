@@ -35,6 +35,7 @@ typedef struct desktop_entry_s {
   char* exec;
   char* icon;
   char* try_exec;
+  char* path;           ///< Working directory to run the program in ("Path" key).
   char* keywords;       // Raw semicolon-separated list.
   char* only_show_in;   // Raw semicolon-separated list.
   char* not_show_in;    // Raw semicolon-separated list.

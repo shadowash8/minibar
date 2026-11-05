@@ -112,7 +112,7 @@ static void power_widget_action_lock_screen(widget_t* base, void* user_data) {
     return;
   }
 
-  sys_launch_program(self->lock_tool, false);
+  sys_launch_program(self->lock_tool, NULL, false);
 }
 
 //-------------------------------------------------------------------------------------------------
