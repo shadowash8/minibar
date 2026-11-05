@@ -440,7 +440,8 @@ static dialog_t* dialog_create_common(struct wl_compositor* compositor,
   self->layer = layer;
 
   // The dialog rises into place.
-  slide_init(&self->slide, 2 * text_renderer_font_size(txt), DIALOG_SLIDE_MS);
+  const int slide_distance = text_renderer_font_size(txt);
+  slide_init(&self->slide, slide_distance, DIALOG_SLIDE_MS);
   zwlr_layer_surface_v1_set_anchor(
       layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
   dialog_apply_margin(self, slide_offset(&self->slide));
