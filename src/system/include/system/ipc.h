@@ -40,6 +40,11 @@ int ipc_listen(bool* already_running);
 /// NUL-terminated and any trailing newline is stripped. Commands longer than @p out_size - 1 bytes
 /// are truncated.
 ///
+/// Commands are sent on the wire as "minibar-ipc/<version> <command>". The version prefix is
+/// validated and stripped, so @p out only holds the command itself. A command with a missing or
+/// incompatible protocol version (e.g. from a client of another minibar version) is logged and
+/// returned as an empty string.
+///
 /// @param listen_fd The listening socket descriptor returned by ipc_listen().
 /// @param out Buffer to store the received command in.
 /// @param out_size Size of @p out in bytes.
@@ -48,9 +53,9 @@ int ipc_accept_command(int listen_fd, char* out, size_t out_size);
 
 /// @brief Send a command to the instance owning this graphical session's socket.
 ///
-/// The command is sent over the same session socket used by ipc_listen(), with a trailing newline
-/// appended. This is a best-effort, non-fatal operation: if no instance is listening, the call
-/// simply fails.
+/// The command is sent over the same session socket used by ipc_listen(), prefixed with the IPC
+/// protocol version ("minibar-ipc/<version> ") and with a trailing newline appended. This is a
+/// best-effort, non-fatal operation: if no instance is listening, the call simply fails.
 ///
 /// @param command The NUL-terminated command to send.
 /// @returns 0 on success, or -1 if no instance is running or on error.

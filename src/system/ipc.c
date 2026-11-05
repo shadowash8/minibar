@@ -41,6 +41,13 @@
 // guards against a client that connects and then stalls.
 #define READ_TIMEOUT_MS 200
 
+// IPC protocol version. Bump this whenever the set or format of commands changes incompatibly, so
+// that a client from a different minibar version is detected by a running instance.
+#define IPC_PROTOCOL_VERSION 1
+
+// Every command line starts with this prefix, followed by the protocol version and a space.
+#define IPC_PREFIX "minibar-ipc/"
+
 // The socket path is stored here so that ipc_shutdown() can unlink it without recomputing it.
 static char s_sock_path[SOCK_PATH_MAX];
 static bool s_have_path;
@@ -81,6 +88,45 @@ static bool build_socket_path(char* dst, size_t dst_size) {
     return false;
   }
   return true;
+}
+
+// Validate the protocol version prefix of a received command line and strip it in place. A command
+// with a missing or incompatible version is cleared.
+static void strip_version_prefix(char* cmd) {
+  if (cmd[0] == '\0') {
+    return;
+  }
+
+  const size_t prefix_len = sizeof(IPC_PREFIX) - 1;
+  int version = -1;
+  size_t payload = 0;
+  if (strncmp(cmd, IPC_PREFIX, prefix_len) == 0) {
+    char* end = NULL;
+    const long v = strtol(cmd + prefix_len, &end, 10);
+    if (end != cmd + prefix_len && *end == ' ' && v >= 0 && v <= 0xffff) {
+      version = (int)v;
+      payload = (size_t)(end + 1 - cmd);
+    }
+  }
+
+  if (version != IPC_PROTOCOL_VERSION) {
+    if (version < 0) {
+      LOG_WARN(
+          "ignoring session command without IPC protocol version (expected %d); restart "
+          "minibar after upgrading",
+          IPC_PROTOCOL_VERSION);
+    } else {
+      LOG_WARN(
+          "ignoring session command with IPC protocol version %d (expected %d); restart "
+          "minibar after upgrading",
+          version,
+          IPC_PROTOCOL_VERSION);
+    }
+    cmd[0] = '\0';
+    return;
+  }
+
+  memmove(cmd, cmd + payload, strlen(cmd + payload) + 1);
 }
 
 // Create and bind a listening socket for path. Returns the fd, or -1 (errno preserved on failure).
@@ -214,6 +260,8 @@ int ipc_accept_command(int listen_fd, char* out, size_t out_size) {
       while (len > 0 && (out[len - 1] == '\n' || out[len - 1] == '\r')) {
         out[--len] = '\0';
       }
+
+      strip_version_prefix(out);
     }
   }
 
@@ -246,9 +294,9 @@ int ipc_send_command(const char* command) {
     return -1;
   }
 
-  // Send the command followed by a newline (the line-delimited protocol).
+  // Send the versioned command followed by a newline (the line-delimited protocol).
   char buf[256];
-  const int n = snprintf(buf, sizeof(buf), "%s\n", command);
+  const int n = snprintf(buf, sizeof(buf), IPC_PREFIX "%d %s\n", IPC_PROTOCOL_VERSION, command);
   if (n < 0 || (size_t)n >= sizeof(buf)) {
     LOG_ERR("session command is too long");
     close(fd);
