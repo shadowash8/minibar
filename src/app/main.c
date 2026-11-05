@@ -815,7 +815,7 @@ static void reconfigure_all_outputs(void) {
   output_manager_reconfigure_all(s_output_mgr);
 }
 
-// UI items that can be opened with --open and the "open:<item>" IPC command.
+// UI items that can be toggled with --toggle and the "toggle:<item>" IPC command.
 static const struct {
   const char* name;
   enum bar_item_t item;
@@ -826,7 +826,7 @@ static const struct {
     {"launcher", BAR_ITEM_LAUNCHER},
 };
 
-#define IPC_OPEN_PREFIX "open:"
+#define IPC_TOGGLE_PREFIX "toggle:"
 
 // Look up a UI item by name. Returns true if the name is known.
 static bool parse_ui_item(const char* name, enum bar_item_t* item) {
@@ -846,16 +846,16 @@ static void print_ui_items(FILE* stream) {
   }
 }
 
-// Open a UI item on the primary output, ready for keyboard navigation. Used to service the
-// "open:<item>" IPC command, e.g. from a compositor key binding.
-static void handle_open(enum bar_item_t item) {
-  output_manager_open(s_output_mgr, item);
+// Close a UI item if it is open, otherwise open it on the primary output, ready for keyboard
+// navigation. Used to service the "toggle:<item>" IPC command, e.g. from a compositor key binding.
+static void handle_toggle(enum bar_item_t item) {
+  output_manager_toggle(s_output_mgr, item);
   keyboard_reset_compose(s_input);
 }
 
 int main(int argc, char* const* argv) {
   // Parse command line options.
-  const char* opt_open = NULL;
+  const char* opt_toggle = NULL;
   bool opt_help = false;
   bool opt_version = false;
   bool opt_reconfigure = false;
@@ -863,12 +863,12 @@ int main(int argc, char* const* argv) {
       {"help", no_argument, NULL, 'h'},
       {"version", no_argument, NULL, 'V'},
       {"reconfigure", no_argument, NULL, 'r'},
-      {"open", required_argument, NULL, 'o'},
+      {"toggle", required_argument, NULL, 't'},
       {NULL, 0, NULL, 0},
   };
 
   int opt;
-  while ((opt = getopt_long(argc, argv, "hVro:", long_options, NULL)) != -1) {
+  while ((opt = getopt_long(argc, argv, "hVrt:", long_options, NULL)) != -1) {
     switch (opt) {
       case 'h':
         opt_help = true;
@@ -879,7 +879,7 @@ int main(int argc, char* const* argv) {
       case 'r':
         opt_reconfigure = true;
         break;
-      case 'o': {
+      case 't': {
         enum bar_item_t item;
         if (!parse_ui_item(optarg, &item)) {
           fprintf(stderr, "%s: unknown UI item: %s\n", argv[0], optarg);
@@ -887,7 +887,7 @@ int main(int argc, char* const* argv) {
           print_ui_items(stderr);
           return EXIT_FAILURE;
         }
-        opt_open = optarg;
+        opt_toggle = optarg;
         break;
       }
       default:
@@ -902,7 +902,7 @@ int main(int argc, char* const* argv) {
     printf("  -h, --help          Show this help message and exit\n");
     printf("  -V, --version       Show version information and exit\n");
     printf("  -r, --reconfigure   Reconfigure the running instance\n");
-    printf("  -o, --open ITEM     Open ITEM in the running instance. ITEM is one of:\n");
+    printf("  -t, --toggle ITEM   Open or close ITEM in the running instance. ITEM is one of:\n");
     print_ui_items(stdout);
     return EXIT_SUCCESS;
   }
@@ -938,11 +938,11 @@ int main(int argc, char* const* argv) {
     return EXIT_SUCCESS;
   }
 
-  if (opt_open != NULL) {
+  if (opt_toggle != NULL) {
     char cmd[64];
-    snprintf(cmd, sizeof(cmd), IPC_OPEN_PREFIX "%s", opt_open);
+    snprintf(cmd, sizeof(cmd), IPC_TOGGLE_PREFIX "%s", opt_toggle);
     if (ipc_send_command(cmd) != 0) {
-      LOG_DBG("no running instance to open %s in", opt_open);
+      LOG_DBG("no running instance to toggle %s in", opt_toggle);
     }
     return EXIT_SUCCESS;
   }
@@ -1120,10 +1120,10 @@ int main(int argc, char* const* argv) {
       // Drain any pending connections.
       char cmd[256];
       while (ipc_accept_command(ipc_fd, cmd, sizeof(cmd)) == 1) {
-        if (strncmp(cmd, IPC_OPEN_PREFIX, sizeof(IPC_OPEN_PREFIX) - 1) == 0) {
+        if (strncmp(cmd, IPC_TOGGLE_PREFIX, sizeof(IPC_TOGGLE_PREFIX) - 1) == 0) {
           enum bar_item_t item;
-          if (parse_ui_item(cmd + sizeof(IPC_OPEN_PREFIX) - 1, &item)) {
-            handle_open(item);
+          if (parse_ui_item(cmd + sizeof(IPC_TOGGLE_PREFIX) - 1, &item)) {
+            handle_toggle(item);
           } else {
             LOG_WARN("ignoring unknown UI item in session command: %s", cmd);
           }

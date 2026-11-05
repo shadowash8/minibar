@@ -759,10 +759,18 @@ void output_manager_reconfigure_all(output_manager_t* self) {
   }
 }
 
-void output_manager_open(output_manager_t* self, enum bar_item_t item) {
+void output_manager_toggle(output_manager_t* self, enum bar_item_t item) {
+  bool closed = false;
+  tll_foreach(self->outputs, it) {
+    closed = bar_close_item(it->item.bar, item) || closed;
+  }
+  if (closed) {
+    return;
+  }
+
   output_t* output = get_primary_output(self);
   if (output == NULL || output->bar == NULL) {
-    LOG_WARN("open: no bar available");
+    LOG_WARN("toggle: no bar available");
     return;
   }
 

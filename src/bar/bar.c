@@ -996,7 +996,7 @@ void bar_open_item(bar_t* self, enum bar_item_t item, struct wl_output* output, 
       break;
     case BAR_ITEM_LAUNCHER:
       if (self->launch_widget == NULL) {
-        LOG_WARN("open: launch widget not available");
+        LOG_WARN("toggle: launch widget not available");
         return;
       }
       launch_widget_open_search(self->launch_widget);
@@ -1004,8 +1004,39 @@ void bar_open_item(bar_t* self, enum bar_item_t item, struct wl_output* output, 
   }
 
   if (widget == NULL) {
-    LOG_WARN("open: widget not available");
+    LOG_WARN("toggle: widget not available");
     return;
   }
   bar_open_menu(self, widget, output, output_width);
+}
+
+bool bar_close_item(bar_t* self, enum bar_item_t item) {
+  if (self == NULL) {
+    return false;
+  }
+
+  widget_t* widget = NULL;
+  switch (item) {
+    case BAR_ITEM_LAUNCH_MENU:
+      widget = self->launch_widget;
+      break;
+    case BAR_ITEM_NETWORK_MENU:
+      widget = self->network_widget;
+      break;
+    case BAR_ITEM_POWER_MENU:
+      widget = self->power_widget;
+      break;
+    case BAR_ITEM_LAUNCHER:
+      if (self->launcher == NULL) {
+        return false;
+      }
+      bar_close_launcher(self);
+      return true;
+  }
+
+  if (widget == NULL || self->menu == NULL || menu_get_widget(self->menu) != widget) {
+    return false;
+  }
+  bar_close_menu(self);
+  return true;
 }

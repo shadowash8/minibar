@@ -49,8 +49,9 @@ See [config.md](config.md) for the configuration reference.
 
 ## Integration
 
-Passing `--open <ui-item>` sends a command to the running instance, asking it to open a UI item
-ready for keyboard navigation. `<ui-item>` is one of:
+Passing `--toggle <ui-item>` sends a command to the running instance, asking it to toggle a UI
+item: if the item is open it is closed, otherwise it is opened ready for keyboard navigation.
+`<ui-item>` is one of:
 
 - `launch-menu`: the launch menu.
 - `network-menu`: the network menu.
@@ -62,7 +63,7 @@ intended to be bound to a global compositor key binding, for example in labwc's 
 
 ```xml
     <keybind key="Super_L" onRelease="yes">
-      <action name="Execute" command="minibar --open launcher" />
+      <action name="Execute" command="minibar --toggle launcher" />
     </keybind>
 ```
 
