@@ -352,6 +352,7 @@ static void power_widget_refresh_masks(power_widget_t* self, int img_height) {
   // Re-generate masks if necessary.
   if (self->mask != NULL && self->mask->height != mask_height) {
     mask_destroy(self->mask);
+    self->mask = NULL;
   }
   if (self->mask == NULL) {
     self->mask = make_power_icon(mask_height, mask_height);
