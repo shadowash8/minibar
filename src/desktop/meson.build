@@ -11,6 +11,7 @@ minibar_desktop_lib = static_library(
   files(
     'desktop_database.c',
     'desktop_entry.c',
+    'launch_history.c',
   ),
   include_directories: minibar_desktop_inc,
   dependencies: minibar_desktop_deps,

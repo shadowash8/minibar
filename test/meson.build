@@ -110,6 +110,13 @@ test_icon_cache = executable(
 )
 test('test icon cache', test_icon_cache, env: test_env)
 
+test_launch_history = executable(
+  'test_launch_history',
+  'test_launch_history.c',
+  dependencies: [minitest_dep, minibar_desktop_dep],
+)
+test('test launch history', test_launch_history)
+
 if dbus_dep.found()
   test_polkit_helper = executable(
     'test_polkit_helper',
