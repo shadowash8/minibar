@@ -9,7 +9,7 @@ sudo ninja -C build install
 ```
 
 - **Build system**: Meson (≥0.58) + Ninja. C11, `werror=true`.
-- **Binary size**: release builds omit unwind tables and `meson install` strips the binary. Modules without hot code paths add `size_optimize_flags` (`-Os`) to their `c_args`; only `base`, `gfx`, `text` and `icons` use the build type's optimization level. New modules should use `c_args: extra_warnings + size_optimize_flags` unless they are performance critical.
+- **Binary size**: release builds omit unwind tables and `meson install` strips the binary. Modules without hot code paths add `size_optimize_flags` (`-Os`) to their `c_args`; only `base`, `gfx`, `text` and `icons` use the build type's optimization level. The vendored `stb_image` (PNG decoding of icons) is also built with `size_optimize_flags`. New modules should use `c_args: extra_warnings + size_optimize_flags` unless they are performance critical.
 - **Generated code at build time**: `wayland-scanner` generates client headers + private-code from `external/wlr-layer-shell-unstable-v1.xml`, `external/wlr-output-management-unstable-v1.xml`, and `viewporter.xml` + `xdg-shell.xml` from `wayland-protocols`. A `version.h` is regenerated on every build (`build_always_stale: true`) by `generate-version.sh`.
 - **Optional D-Bus**: if `dbus-1` is found, `HAS_DBUS` is defined and the `polkit` module is linked in.
 - **Reconfigure** after new source files: just `ninja -C build` — Meson's `build.ninja` handles it. Add new `.c`/`.h` to `meson.build` first.

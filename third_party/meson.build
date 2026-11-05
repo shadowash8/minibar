@@ -10,7 +10,7 @@ minitest_dep = declare_dependency(
 stb_image_lib = static_library(
   'stb_image',
   files('stb/stb_image_impl.c', 'stb/stb_image.h'),
-  c_args: ['-w'],
+  c_args: ['-w'] + size_optimize_flags,
 )
 
 stb_image_dep = declare_dependency(
