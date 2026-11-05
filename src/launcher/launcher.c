@@ -35,6 +35,7 @@
 #include <input/events.h>
 #include <system/sys_utils.h>
 #include <text/text_renderer.h>
+#include <ui/slide.h>
 #include <ui/text_edit.h>
 #include <ui/text_field.h>
 #include <wayland/shm.h>
@@ -46,6 +47,7 @@
 #define LAUNCHER_WIDTH_PERC 45
 #define LAUNCHER_MIN_WIDTH 320
 #define LAUNCHER_MAX_WIDTH 900
+#define LAUNCHER_SLIDE_MS 100  // Duration of the slide into place when opening.
 
 #define LAUNCHER_MIN_VISIBLE_ROWS 1
 #define LAUNCHER_MAX_VISIBLE_ROWS 999
@@ -96,6 +98,9 @@ struct launcher_s {
   struct wl_surface* surf;
   struct zwlr_layer_surface_v1* layer;
   bool configured;
+  bool at_bottom;  // True if the launcher is anchored to the bottom edge.
+  int margin;      // Distance from the anchored edge (when fully opened).
+  slide_t slide;   // Slide into place, from the anchored edge.
 
   struct wl_callback* frame_callback;
 
@@ -384,6 +389,16 @@ static const char* result_display_name(const desktop_entry_t* entry, char* buffe
 
 static void launcher_render(launcher_t* self);
 
+// Set the distance from the anchored edge, minus a slide offset.
+static void launcher_apply_margin(launcher_t* self, int offset) {
+  const int margin = self->margin - offset;
+  if (self->at_bottom) {
+    zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, margin, 0);
+  } else {
+    zwlr_layer_surface_v1_set_margin(self->layer, margin, 0, 0, 0);
+  }
+}
+
 static void launcher_frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
   (void)time;
 
@@ -414,6 +429,7 @@ static void launcher_layer_surface_configure(void* data,
   self->width = (int)w;
   self->height = (int)h;
   self->configured = true;
+  slide_start(&self->slide);
 
   launcher_render(self);
 }
@@ -588,6 +604,11 @@ static void launcher_render(launcher_t* self) {
     }
   }
 
+  int offset = 0;
+  if (slide_update(&self->slide, &offset)) {
+    launcher_apply_margin(self, offset);
+  }
+
   wl_surface_commit(self->surf);
 }
 
@@ -722,22 +743,22 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
     return NULL;
   }
 
-  // Open the launcher at the same edge as the bar, at a distance from the bar.
-  const int margin = bar_height > 0 ? bar_height : 0;
-  if (cfg->bar_position == BAR_POSITION_BOTTOM) {
-    zwlr_layer_surface_v1_set_anchor(layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM);
-    zwlr_layer_surface_v1_set_margin(layer, 0, 0, margin, 0);
-  } else {
-    zwlr_layer_surface_v1_set_anchor(layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP);
-    zwlr_layer_surface_v1_set_margin(layer, margin, 0, 0, 0);
-  }
+  self->surf = surf;
+  self->layer = layer;
+
+  // Open the launcher at the same edge as the bar, at a distance from the bar. It slides into
+  // place from the bar.
+  self->at_bottom = cfg->bar_position == BAR_POSITION_BOTTOM;
+  self->margin = bar_height > 0 ? bar_height : 0;
+  slide_init(&self->slide, 2 * font_size, LAUNCHER_SLIDE_MS);
+  zwlr_layer_surface_v1_set_anchor(
+      layer,
+      self->at_bottom ? ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM : ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP);
+  launcher_apply_margin(self, slide_offset(&self->slide));
   zwlr_layer_surface_v1_set_size(layer, (uint32_t)width, (uint32_t)height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
   zwlr_layer_surface_v1_set_keyboard_interactivity(
       layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
-
-  self->surf = surf;
-  self->layer = layer;
 
   zwlr_layer_surface_v1_add_listener(layer, &launcher_layer_surface_listener, self);
   wl_surface_commit(surf);

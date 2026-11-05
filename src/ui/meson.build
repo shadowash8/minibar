@@ -10,6 +10,7 @@ minibar_ui_lib = static_library(
   'minibar_ui',
   files(
     'menu_items.c',
+    'slide.c',
     'text_edit.c',
     'text_field.c',
     'widget.c',

@@ -36,6 +36,7 @@
 #include <input/events.h>
 #include <text/text_renderer.h>
 #include <ui/dialog_factory.h>
+#include <ui/slide.h>
 #include <ui/text_edit.h>
 #include <ui/text_field.h>
 #include <wayland/shm.h>
@@ -46,6 +47,7 @@
 
 // Color used for error messages.
 #define DIALOG_ERROR_COLOR 0xff7766ffU
+#define DIALOG_SLIDE_MS 100  // Duration of the slide into place when opening.
 
 // Minimum width of the password entry field (in multiples of the font size).
 #define ENTRY_MIN_WIDTH_FONT_SIZES 14
@@ -100,6 +102,7 @@ struct dialog_s {
   struct wl_surface* surf;
   struct zwlr_layer_surface_v1* layer;
   bool configured;
+  slide_t slide;  // Slide into place, from below.
 
   struct wl_callback* frame_callback;
 
@@ -119,6 +122,11 @@ struct dialog_s {
 //-------------------------------------------------------------------------------------------------
 
 static void dialog_render(dialog_t* self);
+
+// Set the position of the dialog, offset downwards by a slide offset.
+static void dialog_apply_margin(dialog_t* self, int offset) {
+  zwlr_layer_surface_v1_set_margin(self->layer, self->y + offset, 0, 0, self->x);
+}
 
 static void dialog_frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
   (void)time;
@@ -150,6 +158,7 @@ static void dialog_layer_surface_configure(void* data,
   self->width = (int)w;
   self->height = (int)h;
   self->configured = true;
+  slide_start(&self->slide);
 
   dialog_render(self);
 }
@@ -421,18 +430,20 @@ static dialog_t* dialog_create_common(struct wl_compositor* compositor,
   struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
       layer_shell, surf, output, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "minibar-dialog");
 
+  self->surf = surf;
+  self->layer = layer;
+
+  // The dialog rises into place.
+  slide_init(&self->slide, 2 * text_renderer_font_size(txt), DIALOG_SLIDE_MS);
   zwlr_layer_surface_v1_set_anchor(
       layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
-  zwlr_layer_surface_v1_set_margin(layer, self->y, 0, 0, self->x);
+  dialog_apply_margin(self, slide_offset(&self->slide));
   zwlr_layer_surface_v1_set_size(layer, (uint32_t)self->width, (uint32_t)self->height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
 
   // Take keyboard focus so the dialog can be navigated with the keyboard.
   zwlr_layer_surface_v1_set_keyboard_interactivity(
       layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
-
-  self->surf = surf;
-  self->layer = layer;
 
   zwlr_layer_surface_v1_add_listener(layer, &dialog_layer_surface_listener, self);
   wl_surface_commit(surf);
@@ -784,6 +795,11 @@ static void dialog_render(dialog_t* self) {
       dialog_draw(self, buf->img);
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
     }
+  }
+
+  int offset = 0;
+  if (slide_update(&self->slide, &offset)) {
+    dialog_apply_margin(self, offset);
   }
 
   wl_surface_commit(self->surf);
