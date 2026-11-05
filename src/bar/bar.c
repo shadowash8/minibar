@@ -44,24 +44,26 @@
 #include <widgets/clock_widget.h>
 #include <widgets/launch_widget.h>
 #include <widgets/network_widget.h>
+#include <widgets/notify_widget.h>
 #include <widgets/power_widget.h>
 
 #define LOG_MODULE "bar"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
 
-#define NUM_WIDGETS 5
+#define NUM_WIDGETS 6
 
 struct bar_s {
-  const config_t* cfg;             // Application configuration.
-  widget_t* widgets[NUM_WIDGETS];  // All widgets.
-  widget_t* launch_widget;         // The launch widget (also stored in widgets[]).
-  widget_t* network_widget;        // The network widget (also stored in widgets[]).
-  widget_t* power_widget;          // The power widget (also stored in widgets[]).
-  text_renderer_t* txt;            // FreeType text renderer for the bar.
-  text_renderer_t* menu_txt;       // FreeType text renderer for menus.
-  char* font_name;                 // Name of the font used by the text renderers.
-  struct wl_output* output;        // The output the bar is shown on.
+  const config_t* cfg;                   // Application configuration.
+  struct notify_store_s* notifications;  // Notification store (may be NULL).
+  widget_t* widgets[NUM_WIDGETS];        // All widgets.
+  widget_t* launch_widget;               // The launch widget (also stored in widgets[]).
+  widget_t* network_widget;              // The network widget (also stored in widgets[]).
+  widget_t* power_widget;                // The power widget (also stored in widgets[]).
+  text_renderer_t* txt;                  // FreeType text renderer for the bar.
+  text_renderer_t* menu_txt;             // FreeType text renderer for menus.
+  char* font_name;                       // Name of the font used by the text renderers.
+  struct wl_output* output;              // The output the bar is shown on.
   mask_t* focus_left_mask;
   mask_t* focus_right_mask;
   mask_t*
@@ -263,6 +265,8 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   self->widgets[3] = battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->network_widget = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[4] = self->network_widget;
+  self->widgets[5] =
+      notify_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER, self->notifications);
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     self->widgets[k]->dialog_factory = (dialog_factory_t){
         .open = &bar_open_dialog_via_factory,
@@ -350,7 +354,8 @@ bool bar_reconfigure(bar_t* self) {
 bar_t* bar_create(const config_t* cfg,
                   struct wl_compositor* compositor,
                   struct zwlr_layer_shell_v1* layer_shell,
-                  struct wl_shm* shm) {
+                  struct wl_shm* shm,
+                  struct notify_store_s* notifications) {
   if (cfg == NULL) {
     LOG_ERR("no configuration specified");
     return NULL;
@@ -363,6 +368,7 @@ bar_t* bar_create(const config_t* cfg,
 
   *self = (bar_t){
       .cfg = cfg,
+      .notifications = notifications,
       .compositor = compositor,
       .layer_shell = layer_shell,
       .shm = shm,
@@ -539,15 +545,16 @@ void bar_draw(bar_t* self, image_t* img) {
     }
   }
 
-  // Draw the centered widgets.
+  // Draw the centered widgets. The first one (the clock) is centered on the bar, and the
+  // following ones are laid out left to right after it, so that the first widget stays put when
+  // the others appear or disappear.
   {
-    // TODO(m): We should pass widget anchoring to the draw() call (center, left, right).
     int x_pos = self->width / 2;
     for (int k = 0; k < NUM_WIDGETS; ++k) {
       widget_t* widget = self->widgets[k];
       if (widget != NULL && widget->cluster == WIDGET_CLUSTER_CENTER &&
           widget->draw(widget, img, x_pos)) {
-        x_pos = widget->x1 - widget_spacing;
+        x_pos = widget->x2 + widget_spacing;
       }
     }
   }

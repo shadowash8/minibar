@@ -85,4 +85,10 @@ mask_t* make_search_icon(int width, int height);
 /// @returns an icon (or NULL on failure).
 mask_t* make_lock_icon(int width, int height);
 
+/// @brief Make a bell icon (for notifications).
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @returns an icon (or NULL on failure).
+mask_t* make_bell_icon(int width, int height);
+
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_

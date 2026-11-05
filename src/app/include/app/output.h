@@ -31,6 +31,8 @@ typedef struct bar_s bar_t;
 struct config_s;
 typedef struct config_s config_t;
 
+struct notify_store_s;
+
 struct wl_compositor;
 struct wl_output;
 struct wl_shm;
@@ -46,8 +48,10 @@ typedef struct output_manager_s output_manager_t;
 
 /// @brief Create an output manager.
 /// @param cfg Application configuration (borrowed by the manager).
+/// @param notifications Notification store shown by the bars (may be NULL; borrowed by the
+///                      manager).
 /// @returns A new output manager, or NULL on failure.
-output_manager_t* output_manager_create(const config_t* cfg);
+output_manager_t* output_manager_create(const config_t* cfg, struct notify_store_s* notifications);
 
 /// @brief Destroy an output manager and all outputs it owns.
 /// @param self The output manager (may be NULL).

@@ -84,6 +84,7 @@ struct output_s {
 
 struct output_manager_s {
   const config_t* cfg;
+  struct notify_store_s* notifications;
 
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
@@ -437,7 +438,8 @@ static void add_surface_to_output(output_manager_t* self, output_t* output) {
   }
 
   if (output->bar == NULL) {
-    output->bar = bar_create(self->cfg, self->compositor, self->layer_shell, self->shm);
+    output->bar =
+        bar_create(self->cfg, self->compositor, self->layer_shell, self->shm, self->notifications);
     if (output->bar == NULL) {
       LOG_WARN("failed to create the bar");
       return;
@@ -669,13 +671,14 @@ static void reconfigure_output(output_t* output) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-output_manager_t* output_manager_create(const config_t* cfg) {
+output_manager_t* output_manager_create(const config_t* cfg, struct notify_store_s* notifications) {
   output_manager_t* self = calloc(1, sizeof(*self));
   if (self == NULL) {
     return NULL;
   }
 
   self->cfg = cfg;
+  self->notifications = notifications;
   return self;
 }
 

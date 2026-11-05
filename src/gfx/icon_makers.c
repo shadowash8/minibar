@@ -560,3 +560,50 @@ mask_t* make_lock_icon(int width, int height) {
 
   return icon;
 }
+
+mask_t* make_bell_icon(int width, int height) {
+  // Create the icon object.
+  mask_t* icon = mask_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size. The bell consists of a dome (a half
+  // circle) with flared sides, a rim, a small knob on top and a clapper below the rim.
+  const float thickness = 0.05F * (float)height;
+  const float cx = 0.5F * (float)width;
+  const float dome_r = 0.24F * (float)width;
+  const float dome_cy = 0.4F * (float)height;
+  const float rim_y = 0.7F * (float)height;
+  const float side_x1 = 0.18F * (float)width;
+  const float side_x2 = 0.82F * (float)width;
+  const float rim_x1 = 0.12F * (float)width;
+  const float rim_x2 = 0.88F * (float)width;
+  const float knob_y1 = dome_cy - dome_r - (0.08F * (float)height);
+  const float knob_y2 = dome_cy - dome_r;
+  const float clapper_cy = 0.88F * (float)height;
+  const float clapper_r = 0.04F * (float)height;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts.
+      const float d_dome = sdf_arc180(x, y, cx, dome_cy, dome_r);
+      const float d_side1 = sdf_line(x, y, cx - dome_r, dome_cy, side_x1, rim_y);
+      const float d_side2 = sdf_line(x, y, cx + dome_r, dome_cy, side_x2, rim_y);
+      const float d_rim = sdf_line(x, y, rim_x1, rim_y, rim_x2, rim_y);
+      const float d_knob = sdf_line(x, y, cx, knob_y1, cx, knob_y2);
+      const float d_clapper = fmaxf(sdf_disc(x, y, cx, clapper_cy, clapper_r), 0.0F);
+      const float d =
+          fminf(fminf(fminf(d_dome, d_side1), fminf(d_side2, d_rim)), fminf(d_knob, d_clapper));
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      const float c = clamp((thickness + 0.5F) - d);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}

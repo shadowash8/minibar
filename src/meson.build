@@ -11,6 +11,7 @@ subdir('text')
 subdir('icons')
 subdir('input')
 subdir('wayland')
+subdir('notify')
 if dbus_dep.found()
   subdir('polkit')
 endif

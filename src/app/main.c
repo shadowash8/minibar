@@ -52,6 +52,7 @@
 #include <version.h>
 
 #ifdef HAS_DBUS
+#include <notify/notify_server.h>
 #include <polkit/polkit_agent.h>
 #endif
 
@@ -166,6 +167,16 @@ static void polkit_agent_stop(void) {
   s_polkit_bar = NULL;
   polkit_agent_destroy(agent);
 }
+#endif
+
+//-------------------------------------------------------------------------------------------------
+// Desktop notifications.
+//-------------------------------------------------------------------------------------------------
+
+#ifdef HAS_DBUS
+// The notification server (its store is shown by the bars), or NULL if notifications are
+// disabled or unavailable.
+static notify_server_t* s_notify_server;
 #endif
 
 static void shm_format(void* data, struct wl_shm* wl_shm, uint32_t format) {
@@ -988,7 +999,16 @@ int main(int argc, char* const* argv) {
     goto out;
   }
 
-  s_output_mgr = output_manager_create(s_cfg);
+  // The notification server is started before the bars are created, since they show its store.
+  struct notify_store_s* notify_store = NULL;
+#ifdef HAS_DBUS
+  if (s_cfg->notifications_enabled) {
+    s_notify_server = notify_server_create();
+    notify_store = notify_server_get_store(s_notify_server);
+  }
+#endif
+
+  s_output_mgr = output_manager_create(s_cfg, notify_store);
   if (s_output_mgr == NULL) {
     LOG_ERR("failed to create the output manager");
     goto out;
@@ -1060,10 +1080,13 @@ int main(int argc, char* const* argv) {
   while (true) {
     int polkit_dbus_fd = -1;
     int polkit_helper_fd = -1;
+    int notify_fd = -1;
 #ifdef HAS_DBUS
     polkit_agent_process(s_polkit_agent);
     polkit_dbus_fd = polkit_agent_get_dbus_fd(s_polkit_agent);
     polkit_helper_fd = polkit_agent_get_helper_fd(s_polkit_agent);
+    notify_server_process(s_notify_server);
+    notify_fd = notify_server_get_fd(s_notify_server);
 #endif
 
     wl_display_flush(s_display);
@@ -1076,6 +1099,7 @@ int main(int argc, char* const* argv) {
         {.fd = key_repeat_get_fd(s_key_repeat), .events = POLLIN},
         {.fd = polkit_dbus_fd, .events = POLLIN},
         {.fd = polkit_helper_fd, .events = POLLIN},
+        {.fd = notify_fd, .events = POLLIN},
     };
     int ret = poll(fds, sizeof(fds) / sizeof(fds[0]), -1);
 
@@ -1165,6 +1189,10 @@ int main(int argc, char* const* argv) {
     if (fds[6].revents & (POLLIN | POLLHUP | POLLERR)) {
       polkit_agent_dispatch_helper(s_polkit_agent);
     }
+
+    if (fds[7].revents & (POLLIN | POLLHUP | POLLERR)) {
+      notify_server_dispatch(s_notify_server);
+    }
 #endif
   }
 
@@ -1181,6 +1209,12 @@ out:
 
   output_manager_destroy(s_output_mgr);
   s_output_mgr = NULL;
+
+#ifdef HAS_DBUS
+  // Destroyed after the bars, since they show its store.
+  notify_server_destroy(s_notify_server);
+  s_notify_server = NULL;
+#endif
 
   if (s_cursor_surface != NULL) {
     wl_surface_destroy(s_cursor_surface);

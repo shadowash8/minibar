@@ -130,6 +130,13 @@ The program launch history keeping track of recently lauched apps is kept in `$X
 |-----|------|---------|-------------|
 | `agent` | boolean | `true` | Act as the [polkit](https://github.com/polkit-org/polkit) authentication agent for the login session, so that e.g. `pkexec` can ask for a password. Ignored (a warning is logged) if another agent is already registered for the session. Requires D-Bus support. Read at startup only. |
 
+### `[notifications]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | boolean | `true` | Act as the desktop notification daemon (`org.freedesktop.Notifications`), so that e.g. `notify-send` works. A bell with the number of unread notifications is shown to the right of the clock while there are notifications; click it to list them. Clicking a notification invokes its default action (e.g. the sending application shows the message) and dismisses it. Transient notifications (e.g. volume change notifications) are not listed, and notifications with the same stack tag (`x-canonical-private-synchronous` or `x-dunst-stack-tag` hint) replace each other. Ignored (logged) if another notification daemon is already running. Requires D-Bus support. Read at startup only. |
+| `color_critical` | color | `ff8866ff` | Bell color while there is an unread critical notification. |
+
 ### `launch.menu` syntax
 
 The `menu` value is a comma-separated list of entries. Each entry is either the filename of a
@@ -231,6 +238,10 @@ show_ssid          = true
 
 [polkit]
 agent              = true
+
+[notifications]
+enabled            = true
+color_critical     = ff5555
 
 [launch]
 menu = firefox.desktop | chromium.desktop, \

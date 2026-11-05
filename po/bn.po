@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-05 15:03+0100\n"
+"POT-Creation-Date: 2026-11-05 19:20+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Bengali\n"
@@ -15,7 +15,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/widgets/clock_widget.c:373
+#: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "ক্যালেন্ডার..."
 
@@ -67,32 +67,36 @@ msgstr "নেটওয়ার্ক সেটিংস..."
 msgid "Launch..."
 msgstr "চালু করুন..."
 
-#: src/dialog/dialog.c:470 src/dialog/dialog.c:514
+#: src/widgets/notify_widget.c:230
+msgid "Clear all"
+msgstr "সব মুছুন"
+
+#: src/dialog/dialog.c:487 src/dialog/dialog.c:531
 msgid "Cancel"
 msgstr "বাতিল করুন"
 
-#: src/dialog/dialog.c:471
+#: src/dialog/dialog.c:488
 msgid "OK"
 msgstr "ঠিক আছে"
 
-#: src/dialog/dialog.c:507
+#: src/dialog/dialog.c:524
 #, c-format
 msgid "Authenticating as %s"
 msgstr "%s হিসেবে প্রমাণীকরণ করা হচ্ছে"
 
-#: src/dialog/dialog.c:515
+#: src/dialog/dialog.c:532
 msgid "Authenticate"
 msgstr "প্রমাণীকরণ করুন"
 
-#: src/dialog/dialog.c:529 src/dialog/dialog.c:658
+#: src/dialog/dialog.c:546 src/dialog/dialog.c:675
 msgid "Password:"
 msgstr "পাসওয়ার্ড:"
 
-#: src/launcher/launcher.c:495
+#: src/launcher/launcher.c:511
 msgid "Search..."
 msgstr "অনুসন্ধান..."
 
-#: src/launcher/launcher.c:505
+#: src/launcher/launcher.c:521
 msgid "No matches"
 msgstr "কোনো মিল নেই"
 

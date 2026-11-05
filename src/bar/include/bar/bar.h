@@ -34,6 +34,7 @@ struct widget_s;
 typedef struct widget_s widget_t;
 
 struct desktop_database_s;
+struct notify_store_s;
 struct wl_compositor;
 struct wl_output;
 struct wl_shm;
@@ -80,11 +81,14 @@ bool bar_reconfigure(bar_t* self);
 /// @param compositor The Wayland compositor global.
 /// @param layer_shell The layer-shell global.
 /// @param shm The SHM global.
+/// @param notifications The notification store shown by the bar (may be NULL; must outlive the
+///                      bar).
 /// @returns A pointer to the new bar, or NULL on failure.
 bar_t* bar_create(const config_t* cfg,
                   struct wl_compositor* compositor,
                   struct zwlr_layer_shell_v1* layer_shell,
-                  struct wl_shm* shm);
+                  struct wl_shm* shm,
+                  struct notify_store_s* notifications);
 
 /// @brief Destroy a bar instance and frees all associated resources.
 /// @param self The bar to destroy.

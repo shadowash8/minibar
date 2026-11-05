@@ -117,6 +117,13 @@ test_launch_history = executable(
 )
 test('test launch history', test_launch_history)
 
+test_notify_store = executable(
+  'test_notify_store',
+  'test_notify_store.c',
+  dependencies: [minitest_dep, minibar_notify_dep],
+)
+test('test notify store', test_notify_store)
+
 if dbus_dep.found()
   test_polkit_helper = executable(
     'test_polkit_helper',
