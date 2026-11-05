@@ -23,11 +23,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// @brief Screen edge that the bar is placed at.
+enum bar_position_t {
+  BAR_POSITION_TOP,     ///< At the top of the output.
+  BAR_POSITION_BOTTOM,  ///< At the bottom of the output.
+};
+
 /// @brief Application configuration.
 /// @note Colors are in RGBA8888 format.
 typedef struct config_s {
   const char* bar_font;                ///< Font name or path ("bar.font").
   int bar_height;                      ///< Bar height in pixels ("bar.height").
+  enum bar_position_t bar_position;    ///< Bar placement ("bar.position").
   uint32_t bar_color_bg1;              ///< Background gradient top color ("bar.color_bg1").
   uint32_t bar_color_bg2;              ///< Background gradient bottom color ("bar.color_bg2").
   uint32_t bar_color_fg;               ///< Foreground text color ("bar.color_fg").

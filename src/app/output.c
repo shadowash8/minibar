@@ -61,6 +61,7 @@ struct output_s {
 
   struct wl_surface* surf;
   struct zwlr_layer_surface_v1* layer;
+  enum bar_position_t position;  // The edge that the layer surface is anchored to.
   bool configured;
 
   struct wl_callback* frame_callback;
@@ -357,7 +358,8 @@ static void add_cover_to_output(output_manager_t* self, output_t* output) {
                      self->shm,
                      output->wl_output,
                      clear ? 0U : self->cfg->popup_color_cover,
-                     clear && output->bar != NULL ? bar_unscaled_height(output->bar) : 0);
+                     clear && output->bar != NULL ? bar_unscaled_height(output->bar) : 0,
+                     self->cfg->bar_position == BAR_POSITION_BOTTOM);
   }
 }
 
@@ -373,6 +375,13 @@ static void set_cover(void* context, enum bar_cover_t cover) {
     it->item.cover = NULL;
     add_cover_to_output(self, &it->item);
   }
+}
+
+// The layer surface anchor for a bar at the given position (spanning the output width).
+static uint32_t bar_anchor(enum bar_position_t position) {
+  const uint32_t edge = position == BAR_POSITION_BOTTOM ? ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM
+                                                        : ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP;
+  return edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;
 }
 
 static void add_surface_to_output(output_manager_t* self, output_t* output) {
@@ -408,10 +417,8 @@ static void add_surface_to_output(output_manager_t* self, output_t* output) {
       self->layer_shell, surf, output->wl_output, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "minibar");
 
   const int bar_height = bar_unscaled_height(output->bar);
-  zwlr_layer_surface_v1_set_anchor(layer,
-                                   ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
-                                       ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT |
-                                       ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
+  output->position = self->cfg->bar_position;
+  zwlr_layer_surface_v1_set_anchor(layer, bar_anchor(output->position));
   zwlr_layer_surface_v1_set_size(layer, 0, (uint32_t)bar_height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, bar_height);
 
@@ -604,9 +611,13 @@ static void reconfigure_output(output_t* output) {
   }
 
   const bool height_changed = bar_reconfigure(output->bar);
+  const enum bar_position_t position = output->manager->cfg->bar_position;
+  const bool position_changed = (position != output->position);
 
-  if (height_changed && output->layer != NULL) {
+  if ((height_changed || position_changed) && output->layer != NULL) {
     const int bar_height = bar_unscaled_height(output->bar);
+    output->position = position;
+    zwlr_layer_surface_v1_set_anchor(output->layer, bar_anchor(position));
     zwlr_layer_surface_v1_set_size(output->layer, 0, (uint32_t)bar_height);
     zwlr_layer_surface_v1_set_exclusive_zone(output->layer, bar_height);
     if (output->surf != NULL) {

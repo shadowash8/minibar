@@ -344,6 +344,17 @@ static uint32_t str_to_color(const char* str) {
   return col;
 }
 
+static enum bar_position_t str_to_bar_position(const char* str, enum bar_position_t fallback) {
+  if (strcmp(str, "top") == 0) {
+    return BAR_POSITION_TOP;
+  }
+  if (strcmp(str, "bottom") == 0) {
+    return BAR_POSITION_BOTTOM;
+  }
+  LOG_WARN("invalid bar position (expected top or bottom): %s", str);
+  return fallback;
+}
+
 // Maximum nesting level of included files (guards against circular includes).
 #define MAX_INCLUDE_DEPTH 8
 
@@ -388,6 +399,8 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->bar_font = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "bar.height")) {
       self->bar_height = ini_as_int(ini);
+    } else if (ini_is_key(ini, "bar.position")) {
+      self->bar_position = str_to_bar_position(ini_as_str(ini), self->bar_position);
     } else if (ini_is_key(ini, "bar.color_bg1")) {
       self->bar_color_bg1 = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "bar.color_bg2")) {
@@ -520,6 +533,7 @@ static void load_config_inplace(config_t* self) {
   // Set the default config.
   self->bar_font = strdup(DEFAULT_BAR_FONT);
   self->bar_height = DEFAULT_BAR_HEIGHT;
+  self->bar_position = BAR_POSITION_TOP;
   self->bar_color_bg1 = DEFAULT_BAR_COLOR_BG1;
   self->bar_color_bg2 = DEFAULT_BAR_COLOR_BG2;
   self->bar_color_fg = DEFAULT_BAR_COLOR_FG;

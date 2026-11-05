@@ -20,6 +20,7 @@
 #ifndef MINIBAR_COVER_H_
 #define MINIBAR_COVER_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
 struct wl_compositor;
@@ -47,8 +48,10 @@ typedef struct cover_s cover_t;
 /// @param output The output to cover.
 /// @param color The cover color (in RGBA8888 format, not premultiplied). A fully transparent cover
 /// still receives pointer input.
-/// @param input_skip_top Height of an area at the top of the output that does not receive pointer
-/// input (e.g. a bar that shall remain clickable), or 0.
+/// @param input_skip_height Height of an area at the top or bottom edge of the output that does not
+/// receive pointer input (e.g. a bar that shall remain clickable), or 0.
+/// @param input_skip_bottom True if the area that does not receive pointer input is at the bottom
+/// edge of the output, false if it is at the top edge.
 /// @returns A new cover, or NULL on failure.
 cover_t* cover_create(struct wl_compositor* compositor,
                       struct zwlr_layer_shell_v1* layer_shell,
@@ -56,7 +59,8 @@ cover_t* cover_create(struct wl_compositor* compositor,
                       struct wl_shm* shm,
                       struct wl_output* output,
                       uint32_t color,
-                      int input_skip_top);
+                      int input_skip_height,
+                      bool input_skip_bottom);
 
 /// @brief Destroy a cover.
 /// @param self The cover (may be NULL).

@@ -40,7 +40,8 @@ struct cover_s {
   struct wp_viewport* viewport;
   shm_pool_t* shm_pool;
   shm_buffer_t* buf;
-  int input_skip_top;
+  int input_skip_height;
+  bool input_skip_bottom;
 };
 
 static void cover_layer_surface_configure(void* data,
@@ -54,11 +55,12 @@ static void cover_layer_surface_configure(void* data,
     return;
   }
 
-  // Let pointer input through to the area at the top of the surface (e.g. the bar).
-  if (self->input_skip_top > 0) {
+  // Let pointer input through to the area at the top or bottom of the surface (e.g. the bar).
+  if (self->input_skip_height > 0) {
     struct wl_region* region = wl_compositor_create_region(self->compositor);
     wl_region_add(region, 0, 0, (int32_t)w, (int32_t)h);
-    wl_region_subtract(region, 0, 0, (int32_t)w, self->input_skip_top);
+    const int32_t skip_y = self->input_skip_bottom ? (int32_t)h - self->input_skip_height : 0;
+    wl_region_subtract(region, 0, skip_y, (int32_t)w, self->input_skip_height);
     wl_surface_set_input_region(self->surf, region);
     wl_region_destroy(region);
   }
@@ -95,7 +97,8 @@ cover_t* cover_create(struct wl_compositor* compositor,
                       struct wl_shm* shm,
                       struct wl_output* output,
                       uint32_t color,
-                      int input_skip_top) {
+                      int input_skip_height,
+                      bool input_skip_bottom) {
   if (compositor == NULL || layer_shell == NULL || viewporter == NULL || shm == NULL ||
       output == NULL) {
     return NULL;
@@ -115,7 +118,8 @@ cover_t* cover_create(struct wl_compositor* compositor,
   }
   cover_set_pixel(self->buf->img->pixels, color);
   self->compositor = compositor;
-  self->input_skip_top = input_skip_top;
+  self->input_skip_height = input_skip_height;
+  self->input_skip_bottom = input_skip_bottom;
 
   self->surf = wl_compositor_create_surface(compositor);
   self->viewport = wp_viewporter_get_viewport(viewporter, self->surf);

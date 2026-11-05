@@ -58,6 +58,7 @@ is treated as **false**.
 |-----|------|---------|-------------|
 | `font` | string | `Noto Sans` | Font family name or path to a font file used for all text in the bar. |
 | `height` | integer | `32` | Bar height in pixels. |
+| `position` | string | `top` | Screen edge to place the bar at: `top` or `bottom`. Menus and the launcher open next to the bar. |
 | `color_bg1` | color | `181818ff` | Top color of the vertical background gradient. |
 | `color_bg2` | color | `101010ff` | Bottom color of the vertical background gradient. |
 | `color_fg` | color | `eeeeeeff` | Foreground color used for all text in the bar. |

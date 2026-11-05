@@ -728,8 +728,15 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
     return NULL;
   }
 
-  zwlr_layer_surface_v1_set_anchor(layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP);
-  zwlr_layer_surface_v1_set_margin(layer, bar_height > 0 ? bar_height : 0, 0, 0, 0);
+  // Open the launcher at the same edge as the bar, at a distance from the bar.
+  const int margin = bar_height > 0 ? bar_height : 0;
+  if (cfg->bar_position == BAR_POSITION_BOTTOM) {
+    zwlr_layer_surface_v1_set_anchor(layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM);
+    zwlr_layer_surface_v1_set_margin(layer, 0, 0, margin, 0);
+  } else {
+    zwlr_layer_surface_v1_set_anchor(layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP);
+    zwlr_layer_surface_v1_set_margin(layer, margin, 0, 0, 0);
+  }
   zwlr_layer_surface_v1_set_size(layer, (uint32_t)width, (uint32_t)height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
   zwlr_layer_surface_v1_set_keyboard_interactivity(

@@ -469,8 +469,11 @@ menu_t* menu_create(struct wl_compositor* compositor,
   struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
       layer_shell, surf, output, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "minibar-menu");
 
-  zwlr_layer_surface_v1_set_anchor(
-      layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
+  // Open the menu next to the bar (the compositor keeps it clear of the bar's exclusive zone).
+  const uint32_t edge = cfg->bar_position == BAR_POSITION_BOTTOM
+                            ? ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM
+                            : ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP;
+  zwlr_layer_surface_v1_set_anchor(layer, edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
   zwlr_layer_surface_v1_set_margin(layer, 0, 0, 0, menu_x);
   zwlr_layer_surface_v1_set_size(layer, (uint32_t)layout.menu_width, (uint32_t)layout.menu_height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
