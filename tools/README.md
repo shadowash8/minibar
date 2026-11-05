@@ -1,14 +1,18 @@
 # gen_shape_lut
 
-Generates `src/gfx/text_shaper_luts.h` — the Unicode text shaping lookup tables for minibar's text
-shaper. Input is parsed from UnicodeData.txt and ArabicShaping.txt.
+Generates `src/text/include/text/text_shaper_luts.h` — the Unicode text shaping lookup tables for
+minibar's text shaper. Input is parsed from UnicodeData.txt and ArabicShaping.txt.
 
 ## Build
 
+The tool is a separate Meson project. From the repository root:
+
 ```sh
-meson setup --buildtype=release build
-ninja -C build
+meson setup --buildtype=release tools/build tools
+ninja -C tools/build
 ```
+
+`gen_shape_lut.sh` expects the binary at `tools/build/gen_shape_lut`.
 
 No external dependencies beyond a C11 compiler and the C standard library.
 
@@ -21,7 +25,7 @@ tools/gen_shape_lut.sh [output.h]
 ```
 
 Downloads Unicode data files (cached in `tools/data/`), runs the tool, and clang‑formats the output.
-Defaults to overwriting `src/gfx/text_shaper_luts.h`.
+Defaults to overwriting `src/text/include/text/text_shaper_luts.h`.
 
 ### Manual
 

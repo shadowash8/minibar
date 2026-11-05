@@ -10,7 +10,8 @@ sudo ninja -C build install
 
 - **Build system**: Meson (≥0.58) + Ninja. C11, `werror=true`.
 - **Binary size**: release builds omit unwind tables and `meson install` strips the binary. Modules without hot code paths add `size_optimize_flags` (`-Os`) to their `c_args`; only `base`, `gfx`, `text` and `icons` use the build type's optimization level. New modules should use `c_args: extra_warnings + size_optimize_flags` unless they are performance critical.
-- **Generated code at build time**: `wayland-scanner` generates client headers + private-code from `external/wlr-layer-shell-unstable-v1.xml`, `external/wlr-output-management-unstable-v1.xml`, and `xdg-shell.xml`. A `version.h` is regenerated on every build (`build_always_stale: true`) by `generate-version.sh`.
+- **Generated code at build time**: `wayland-scanner` generates client headers + private-code from `external/wlr-layer-shell-unstable-v1.xml`, `external/wlr-output-management-unstable-v1.xml`, and `viewporter.xml` + `xdg-shell.xml` from `wayland-protocols`. A `version.h` is regenerated on every build (`build_always_stale: true`) by `generate-version.sh`.
+- **Optional D-Bus**: if `dbus-1` is found, `HAS_DBUS` is defined and the `polkit` module is linked in.
 - **Reconfigure** after new source files: just `ninja -C build` — Meson's `build.ninja` handles it. Add new `.c`/`.h` to `meson.build` first.
 
 ## Code style
@@ -19,7 +20,15 @@ Format all changes with `clang-format` (config in `.clang-format` in the repo ro
 
 All public API functions in header files (under `src/**`) should have proper Doxygen documentation. No doxygen in .c files.
 
-Per-file debug logging is controlled by defining `LOG_ENABLE_DBG` before including `log.h` — set to `1` at the top of the `.c` file, not in the header.
+Per-file debug logging is controlled by `#define LOG_ENABLE_DBG 0` (set to `1` to enable) at the top of the `.c` file, before including `base/log.h` — never in a header.
+
+## Commits
+
+Commits should be brief, usually only a single subject line, for example: "bar: Increase spacing between widgets".
+
+Never include "co-authored" lines in the comment body.
+
+Don't do commits for simple changes that would typically go into a single commit; leave them as unstaged edits. That is, unless the user asks for it.
 
 ## clang-tidy
 
@@ -35,16 +44,16 @@ The project uses clang-tidy via `.clang-tidy` config with `WarningsAsErrors: '*'
 
 - **Entrypoint**: `src/app/main.c` — single-executable Wayland client using `wlr-layer-shell-unstable-v1`. It owns application lifecycle, IPC, input/seat handling and the poll loop.
 - **Application module** (`src/app/`): `output.c` owns `output_t`, the output manager, layer surfaces, the render loop, output hotplug/scale handling and per-output bars. `app/` is application-specific and is not a reusable library.
-- **Modules** (`src/`, one `meson.build` per module): `base` (log, strings, hashing, INI, time, i18n), `system` (syscalls, IPC), `config`, `desktop` (desktop entries/database), `gfx` (image, mask, drawing, icon makers, image loading), `text` (bidirectional text, shaping, FreeType rendering), `icons` (theme lookup and cache), `input` (key events, keyboard translation, key repeat), `wayland` (SHM buffers), `ui` (widget base, menu items, text edit, factory headers), `widgets` (battery, clock, launch, network, power), `menu`, `dialog`, `launcher`, `bar` and `app`.
-- **Dependency direction**: `base` is the lowest layer. `system`, `config`, `desktop`, `gfx`, `input` and `wayland` build on it; `text` and `icons` build on `gfx`; `ui` builds on `gfx` and `text`; `widgets`, `menu`, `dialog` and `launcher` build on `ui`; `bar` combines the UI modules; `app` builds on `bar`. Modules must not depend on `app` or on UI layers above them.
-- **Widgets** (`src/widgets/`): self-contained UI components rendered by `bar.c`. `bar.c` holds a `widget_t*` for each active widget and calls these through the vtable without knowing the concrete type. To add a new widget, implement the callbacks, embed `widget_t` as the first struct member, and register an instance in `bar.c`. Each widget is a heap-allocated struct whose first member is `widget_t` (defined in `src/ui/widget.h`), giving C-style polymorphism via function pointers:
+- **Modules** (`src/`, one `meson.build` per module): `base` (log, strings, hashing, INI, time, i18n), `system` (syscall helpers, IPC, Wayland peer lookup), `config`, `desktop` (desktop entries/database, launch history), `gfx` (image, mask, drawing, icon makers, image loading), `text` (bidirectional text, shaping, FreeType rendering), `icons` (theme lookup and cache), `input` (key events, keyboard translation, key repeat), `wayland` (SHM buffers), `ui` (widget base, menu items, text edit/field, dialog/launcher factory headers), `widgets` (battery, clock, launch, network, power), `menu`, `dialog`, `launcher`, `polkit` (D-Bus polkit authentication agent, optional), `bar` and `app`. Public headers live in `src/<module>/include/<module>/`.
+- **Dependency direction**: `base` is the lowest layer. `system`, `config`, `gfx`, `input` and `polkit` build on it; `desktop` builds on `system`; `wayland`, `text` and `icons` build on `gfx`; `ui` builds on `gfx` and `text`; `widgets`, `menu`, `dialog` and `launcher` build on `ui`; `bar` combines the UI modules; `app` builds on `bar` (and `polkit`). Modules must not depend on `app` or on UI layers above them.
+- **Widgets** (`src/widgets/`): self-contained UI components rendered by `bar.c`. `bar.c` holds a `widget_t*` for each active widget and calls these through the vtable without knowing the concrete type. To add a new widget, implement the callbacks, embed `widget_t` as the first struct member, and register an instance in `bar.c` (`widgets[]`, `NUM_WIDGETS`) with a cluster (`WIDGET_CLUSTER_LEFT/CENTER/RIGHT`). Each widget is a heap-allocated struct whose first member is `widget_t` (defined in `ui/widget.h`), giving C-style polymorphism via function pointers:
   - `destroy()` — free resources.
   - `update()` — poll state; returns `true` if a redraw is needed.
-  - `draw()` — paint the widget right-to-left into an image.
+  - `draw()` — paint the widget into an image at `x_pos` and set `x1`/`x2`; returns `true` if visible. Left-cluster widgets are laid out left to right, center/right clusters right to left from `x_pos`.
   - `get_menu_items()`, `reconfigure()`, `on_click()` and `on_text()` are optional callbacks.
 - **Headers**: include from the project using angle brackets (e.g. `#include <gfx/image.h>`). Do not use paths relative to the current file. Prefer forward declarations in headers when a type is only used through a pointer; keep implementation-only dependencies in `.c` files. Include what you use. Include unit header first, blank line, C/system/third party headers second, blank line, project headers last.
 - **Vendored libraries**: `tllist` (typed linked list, `third_party/tllist/`), `minitest` (unit test framework, `third_party/minitest/`), `stb_image` (PNG-only image decoder, `third_party/stb/`).
-- **Tests**: run with `meson test` or `ninja -C build test`. Tests link the module dependencies they need, not an aggregate library.
+- **Tests** (`test/`, minitest; includes benchmarks): run with `meson test -C build` or `ninja -C build test`. Tests link the module dependencies they need, not an aggregate library.
 - **Dependencies**: should be kept to a minimum.
 - **Philosophy**: resource efficient (minimal CPU and memory overhead) and self contained.
 
@@ -61,22 +70,24 @@ The project uses clang-tidy via `.clang-tidy` config with `WarningsAsErrors: '*'
 
 ## i18n - translations
 
-All translatable strings (e.g. menu item strings) shall use the `_()` macro convention, and all strings shall be
-translated to all the languages found in the po/ folder.
+All translatable strings (e.g. menu item strings) shall use the `_()` macro (`base/i18n.h`), and all strings shall be
+translated to all the languages found in the po/ folder (listed in `po/LINGUAS`). Source files containing translatable
+strings must be listed in `po/POTFILES`.
 
 The project uses standard `gettext()` conventions.
 
 ## Font rendering
 
-Font rendering is done in text_renderer.c, and is using FreeType, a custom glyph cache and a
-custom LUT-based text shaping solution.
+Font rendering lives in `src/text/`: `text_renderer.c` (FreeType and a custom glyph cache),
+`text_shaper.c` (custom LUT-based text shaping) and `text_bidi.c` (bidirectional text).
 
-A separate tool, gen_shape_lut, generates the text shaping LUTs from official Unicode data. The
-tool is built and run separately and it generates the LUT file that is committed to the Git repo.
+A separate tool, gen_shape_lut (`tools/`, its own Meson project), generates the text shaping LUTs
+from official Unicode data into `src/text/include/text/text_shaper_luts.h`, which is committed to
+the Git repo. Build the tool with `meson setup tools/build tools && ninja -C tools/build`.
 
 To regenerate the LUT header, run `tools/gen_shape_lut.sh` (downloads UnicodeData.txt and
 ArabicShaping.txt from unicode.org, runs the tool, and formats the output with clang-format).
 
 ## Configuration
 
-minibar has a central configuration (config.c), with defaults that can be overridden by a user ini file (see config.md). The C implementation and config.md shall be kept in sync.
+minibar has a central configuration (`src/config/config.c`), with defaults that can be overridden by a user ini file (see `config.md`). Installed themes (INI files loaded with `include`) are in `themes/`. The C implementation and config.md shall be kept in sync.
