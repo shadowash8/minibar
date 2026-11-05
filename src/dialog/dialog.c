@@ -125,7 +125,13 @@ static void dialog_render(dialog_t* self);
 
 // Set the position of the dialog, offset downwards by a slide offset.
 static void dialog_apply_margin(dialog_t* self, int offset) {
-  zwlr_layer_surface_v1_set_margin(self->layer, self->y + offset, 0, 0, self->x);
+  int margin = self->y;
+  if (self->cfg->bar_position == BAR_POSITION_BOTTOM) {
+    margin += offset;
+  } else {
+    margin -= offset;
+  }
+  zwlr_layer_surface_v1_set_margin(self->layer, margin, 0, 0, self->x);
 }
 
 static void dialog_frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
