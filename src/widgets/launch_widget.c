@@ -511,3 +511,7 @@ widget_t* launch_widget_create(const config_t* cfg,
 
   return (widget_t*)self;
 }
+
+void launch_widget_open_search(widget_t* widget) {
+  launch_widget_open_launcher((launch_widget_t*)widget, NULL);
+}

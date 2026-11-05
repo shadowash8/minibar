@@ -56,6 +56,8 @@ struct bar_s {
   const config_t* cfg;             // Application configuration.
   widget_t* widgets[NUM_WIDGETS];  // All widgets.
   widget_t* launch_widget;         // The launch widget (also stored in widgets[]).
+  widget_t* network_widget;        // The network widget (also stored in widgets[]).
+  widget_t* power_widget;          // The power widget (also stored in widgets[]).
   text_renderer_t* txt;            // FreeType text renderer for the bar.
   text_renderer_t* menu_txt;       // FreeType text renderer for menus.
   char* font_name;                 // Name of the font used by the text renderers.
@@ -256,9 +258,11 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   };
   self->widgets[0] = self->launch_widget;
   self->widgets[1] = clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
-  self->widgets[2] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->power_widget = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[2] = self->power_widget;
   self->widgets[3] = battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-  self->widgets[4] = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->network_widget = network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[4] = self->network_widget;
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     self->widgets[k]->dialog_factory = (dialog_factory_t){
         .open = &bar_open_dialog_via_factory,
@@ -395,6 +399,8 @@ void bar_destroy(bar_t* self) {
     }
   }
   self->launch_widget = NULL;
+  self->network_widget = NULL;
+  self->power_widget = NULL;
 
   text_renderer_destroy(self->txt);
   text_renderer_destroy(self->menu_txt);
@@ -972,9 +978,34 @@ widget_t* bar_widget_at_pos(bar_t* self, int x) {
   return NULL;
 }
 
-widget_t* bar_launch_widget(bar_t* self) {
+void bar_open_item(bar_t* self, enum bar_item_t item, struct wl_output* output, int output_width) {
   if (self == NULL) {
-    return NULL;
+    return;
   }
-  return self->launch_widget;
+
+  widget_t* widget = NULL;
+  switch (item) {
+    case BAR_ITEM_LAUNCH_MENU:
+      widget = self->launch_widget;
+      break;
+    case BAR_ITEM_NETWORK_MENU:
+      widget = self->network_widget;
+      break;
+    case BAR_ITEM_POWER_MENU:
+      widget = self->power_widget;
+      break;
+    case BAR_ITEM_LAUNCHER:
+      if (self->launch_widget == NULL) {
+        LOG_WARN("open: launch widget not available");
+        return;
+      }
+      launch_widget_open_search(self->launch_widget);
+      return;
+  }
+
+  if (widget == NULL) {
+    LOG_WARN("open: widget not available");
+    return;
+  }
+  bar_open_menu(self, widget, output, output_width);
 }

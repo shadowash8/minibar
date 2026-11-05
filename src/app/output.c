@@ -34,7 +34,6 @@
 #include <base/time_utils.h>
 #include <config/config.h>
 #include <dialog/cover.h>
-#include <ui/widget.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "output"
@@ -760,20 +759,14 @@ void output_manager_reconfigure_all(output_manager_t* self) {
   }
 }
 
-void output_manager_focus_launch(output_manager_t* self) {
+void output_manager_open(output_manager_t* self, enum bar_item_t item) {
   output_t* output = get_primary_output(self);
   if (output == NULL || output->bar == NULL) {
-    LOG_WARN("focus-launch: no bar available");
+    LOG_WARN("open: no bar available");
     return;
   }
 
-  widget_t* widget = bar_launch_widget(output->bar);
-  if (widget == NULL) {
-    LOG_WARN("focus-launch: launch widget not available");
-    return;
-  }
-
-  bar_open_menu(output->bar, widget, output->wl_output, output->render_width);
+  bar_open_item(output->bar, item, output->wl_output, output->render_width);
 }
 
 bar_t* output_get_bar(output_t* self) {

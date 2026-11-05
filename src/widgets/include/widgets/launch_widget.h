@@ -31,4 +31,8 @@ widget_t* launch_widget_create(const config_t* cfg,
                                text_renderer_t* txt,
                                enum widget_cluster_t cluster);
 
+/// @brief Open the quick-launch dialog (the launcher) with an empty search query.
+/// @param widget A launch widget created by launch_widget_create() (may be NULL).
+void launch_widget_open_search(widget_t* widget);
+
 #endif  // MINIBAR_WIDGETS_LAUNCH_WIDGET_H_

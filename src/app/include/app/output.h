@@ -23,6 +23,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <bar/bar.h>
+
 struct bar_s;
 typedef struct bar_s bar_t;
 
@@ -130,9 +132,10 @@ bar_t* output_manager_active_bar(output_manager_t* self);
 /// @param self The output manager.
 void output_manager_reconfigure_all(output_manager_t* self);
 
-/// @brief Open and focus the launch widget's menu on the primary output.
+/// @brief Open a UI item on the primary output, ready for keyboard navigation.
 /// @param self The output manager.
-void output_manager_focus_launch(output_manager_t* self);
+/// @param item The UI item to open.
+void output_manager_open(output_manager_t* self, enum bar_item_t item);
 
 /// @brief Get an output's bar.
 /// @param self The output (may be NULL).

@@ -815,16 +815,47 @@ static void reconfigure_all_outputs(void) {
   output_manager_reconfigure_all(s_output_mgr);
 }
 
-// Open and focus the launch widget's menu on the primary output. Used to service the
-// "focus-launch" IPC command, e.g. from a compositor key binding.
-static void handle_focus_launch(void) {
-  output_manager_focus_launch(s_output_mgr);
+// UI items that can be opened with --open and the "open:<item>" IPC command.
+static const struct {
+  const char* name;
+  enum bar_item_t item;
+} s_ui_items[] = {
+    {"launch-menu", BAR_ITEM_LAUNCH_MENU},
+    {"network-menu", BAR_ITEM_NETWORK_MENU},
+    {"power-menu", BAR_ITEM_POWER_MENU},
+    {"launcher", BAR_ITEM_LAUNCHER},
+};
+
+#define IPC_OPEN_PREFIX "open:"
+
+// Look up a UI item by name. Returns true if the name is known.
+static bool parse_ui_item(const char* name, enum bar_item_t* item) {
+  for (size_t i = 0; i < sizeof(s_ui_items) / sizeof(s_ui_items[0]); ++i) {
+    if (strcmp(name, s_ui_items[i].name) == 0) {
+      *item = s_ui_items[i].item;
+      return true;
+    }
+  }
+  return false;
+}
+
+// Print the names of all UI items, one per line.
+static void print_ui_items(FILE* stream) {
+  for (size_t i = 0; i < sizeof(s_ui_items) / sizeof(s_ui_items[0]); ++i) {
+    fprintf(stream, "                        %s\n", s_ui_items[i].name);
+  }
+}
+
+// Open a UI item on the primary output, ready for keyboard navigation. Used to service the
+// "open:<item>" IPC command, e.g. from a compositor key binding.
+static void handle_open(enum bar_item_t item) {
+  output_manager_open(s_output_mgr, item);
   keyboard_reset_compose(s_input);
 }
 
 int main(int argc, char* const* argv) {
   // Parse command line options.
-  bool opt_focus_launch = false;
+  const char* opt_open = NULL;
   bool opt_help = false;
   bool opt_version = false;
   bool opt_reconfigure = false;
@@ -832,12 +863,12 @@ int main(int argc, char* const* argv) {
       {"help", no_argument, NULL, 'h'},
       {"version", no_argument, NULL, 'V'},
       {"reconfigure", no_argument, NULL, 'r'},
-      {"focus-launch", no_argument, NULL, 'l'},
+      {"open", required_argument, NULL, 'o'},
       {NULL, 0, NULL, 0},
   };
 
   int opt;
-  while ((opt = getopt_long(argc, argv, "hVrl", long_options, NULL)) != -1) {
+  while ((opt = getopt_long(argc, argv, "hVro:", long_options, NULL)) != -1) {
     switch (opt) {
       case 'h':
         opt_help = true;
@@ -848,9 +879,17 @@ int main(int argc, char* const* argv) {
       case 'r':
         opt_reconfigure = true;
         break;
-      case 'l':
-        opt_focus_launch = true;
+      case 'o': {
+        enum bar_item_t item;
+        if (!parse_ui_item(optarg, &item)) {
+          fprintf(stderr, "%s: unknown UI item: %s\n", argv[0], optarg);
+          fprintf(stderr, "Valid UI items are:\n");
+          print_ui_items(stderr);
+          return EXIT_FAILURE;
+        }
+        opt_open = optarg;
         break;
+      }
       default:
         return EXIT_FAILURE;
     }
@@ -863,7 +902,8 @@ int main(int argc, char* const* argv) {
     printf("  -h, --help          Show this help message and exit\n");
     printf("  -V, --version       Show version information and exit\n");
     printf("  -r, --reconfigure   Reconfigure the running instance\n");
-    printf("  -l, --focus-launch  Open the running instance's launch menu\n");
+    printf("  -o, --open ITEM     Open ITEM in the running instance. ITEM is one of:\n");
+    print_ui_items(stdout);
     return EXIT_SUCCESS;
   }
 
@@ -898,9 +938,11 @@ int main(int argc, char* const* argv) {
     return EXIT_SUCCESS;
   }
 
-  if (opt_focus_launch) {
-    if (ipc_send_command("focus-launch") != 0) {
-      LOG_DBG("no running instance to focus");
+  if (opt_open != NULL) {
+    char cmd[64];
+    snprintf(cmd, sizeof(cmd), IPC_OPEN_PREFIX "%s", opt_open);
+    if (ipc_send_command(cmd) != 0) {
+      LOG_DBG("no running instance to open %s in", opt_open);
     }
     return EXIT_SUCCESS;
   }
@@ -1078,8 +1120,13 @@ int main(int argc, char* const* argv) {
       // Drain any pending connections.
       char cmd[256];
       while (ipc_accept_command(ipc_fd, cmd, sizeof(cmd)) == 1) {
-        if (strcmp(cmd, "focus-launch") == 0) {
-          handle_focus_launch();
+        if (strncmp(cmd, IPC_OPEN_PREFIX, sizeof(IPC_OPEN_PREFIX) - 1) == 0) {
+          enum bar_item_t item;
+          if (parse_ui_item(cmd + sizeof(IPC_OPEN_PREFIX) - 1, &item)) {
+            handle_open(item);
+          } else {
+            LOG_WARN("ignoring unknown UI item in session command: %s", cmd);
+          }
         } else if (strcmp(cmd, "reconfigure") == 0) {
           LOG_INFO("reconfiguring from IPC command");
           config_reload(s_cfg);

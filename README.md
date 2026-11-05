@@ -49,14 +49,20 @@ See [config.md](config.md) for the configuration reference.
 
 ## Integration
 
-Passing `--focus-launch` sends a command to the running instance, asking it to open the launch menu
-ready for keyboard navigation. If no instance is running, the command does nothing and minibar
-exits successfully. This is intended to be bound to a global compositor key binding, for example in
-labwc's `rc.xml`:
+Passing `--open <ui-item>` sends a command to the running instance, asking it to open a UI item
+ready for keyboard navigation. `<ui-item>` is one of:
+
+- `launch-menu`: the launch menu.
+- `network-menu`: the network menu.
+- `power-menu`: the power/session menu.
+- `launcher`: the quick-launch dialog.
+
+If no instance is running, the command does nothing and minibar exits successfully. This is
+intended to be bound to a global compositor key binding, for example in labwc's `rc.xml`:
 
 ```xml
     <keybind key="Super_L" onRelease="yes">
-      <action name="Execute" command="minibar --focus-launch" />
+      <action name="Execute" command="minibar --open launcher" />
     </keybind>
 ```
 

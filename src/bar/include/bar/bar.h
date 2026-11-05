@@ -50,6 +50,14 @@ enum bar_cover_t {
   BAR_COVER_CLEAR,     ///< A transparent cover that leaves the bar clickable (behind menus).
 };
 
+/// @brief A bar UI item that can be opened on request (e.g. from a compositor key binding).
+enum bar_item_t {
+  BAR_ITEM_LAUNCH_MENU = 0,  ///< The launch widget's menu.
+  BAR_ITEM_NETWORK_MENU,     ///< The network widget's menu.
+  BAR_ITEM_POWER_MENU,       ///< The power widget's menu.
+  BAR_ITEM_LAUNCHER,         ///< The quick-launch dialog.
+};
+
 /// @brief Callback for showing or hiding the screen cover behind popups.
 /// @param context The context given to bar_set_cover_callback().
 /// @param cover The kind of cover to show (BAR_COVER_NONE hides the cover).
@@ -153,10 +161,12 @@ widget_t* bar_widget_for_active_menu(bar_t* self);
 /// @returns A pointer to the widget at the given position, or NULL.
 widget_t* bar_widget_at_pos(bar_t* self, int x);
 
-/// @brief Get the launch widget.
+/// @brief Open a UI item, ready for keyboard navigation.
 /// @param self The bar instance (may be NULL).
-/// @returns A pointer to the launch widget, or NULL if it is not available.
-widget_t* bar_launch_widget(bar_t* self);
+/// @param item The UI item to open.
+/// @param output The output to place a menu on.
+/// @param output_width Width of the output (used to clamp a menu position).
+void bar_open_item(bar_t* self, enum bar_item_t item, struct wl_output* output, int output_width);
 
 /// @brief Open a popup menu for a clickable widget.
 /// @param self The bar instance.
