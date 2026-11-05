@@ -212,6 +212,15 @@ static void collect_desktop_files_in(desktop_database_t* self,
         continue;
       }
 
+      // Let the entry know its own ID (e.g. for keeping a launch history).
+      desktop_entry->id = strdup(id);
+      if (desktop_entry->id == NULL) {
+        desktop_entry_destroy(desktop_entry);
+        free(id);
+        free(path);
+        continue;
+      }
+
       if (!desktop_database_append(self, desktop_entry)) {
         desktop_entry_destroy(desktop_entry);
         free(id);

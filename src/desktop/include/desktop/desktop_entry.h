@@ -28,6 +28,7 @@
 /// the current locale (LC_MESSAGES), falling back to the unlocalized value when no localized
 /// variant exists.
 typedef struct desktop_entry_s {
+  char* id;  ///< Desktop file ID (set by the desktop database, NULL for entries loaded directly).
   char* name;
   char* generic_name;
   char* comment;

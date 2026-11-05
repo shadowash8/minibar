@@ -257,6 +257,7 @@ void desktop_entry_destroy(desktop_entry_t* self) {
   if (self == NULL) {
     return;
   }
+  free(self->id);
   free(self->name);
   free(self->generic_name);
   free(self->comment);
