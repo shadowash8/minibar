@@ -31,19 +31,31 @@ typedef struct text_renderer_s text_renderer_t;
 
 /// @brief Geometry and style of a single-line text field.
 typedef struct {
-  int x;            ///< Left edge of the field in the target image.
-  int y;            ///< Top edge of the field in the target image.
-  int width;        ///< Field width.
-  int height;       ///< Field height.
-  int pad;          ///< Horizontal padding between the field edges and the text.
-  uint32_t color;   ///< Text and caret color.
-  bool show_caret;  ///< Draw the caret.
+  int x;                  ///< Left edge of the field (including the border) in the target image.
+  int y;                  ///< Top edge of the field (including the border) in the target image.
+  int width;              ///< Field width (including the border).
+  int height;             ///< Field height (including the border).
+  int pad;                ///< Horizontal padding between the inner field edges and the text.
+  uint32_t color;         ///< Text and caret color.
+  uint32_t border_color;  ///< Color of the 1 pixel wide border around the field.
+  uint32_t bg_color;      ///< Background color inside the border.
+  bool show_caret;        ///< Draw the caret.
 } text_field_style_t;
 
-/// @brief Draw the text and caret of a single-line text field.
+/// @brief Get the standard height of a single-line text field (including the border).
+/// @param font_size The font size of the field text.
+/// @returns the field height in pixels.
+int text_field_height(int font_size);
+
+/// @brief Get the standard horizontal text padding of a single-line text field.
+/// @param font_size The font size of the field text.
+/// @returns the padding in pixels (for text_field_style_t::pad).
+int text_field_pad(int font_size);
+
+/// @brief Draw a single-line text field: frame, background, text and caret.
 ///
-/// The text is clipped to the field rectangle, and scrolled horizontally to keep the caret
-/// visible. The field background is not drawn.
+/// The field is drawn with a 1 pixel wide border and a filled background. The text is clipped to
+/// the area inside the border, and scrolled horizontally to keep the caret visible.
 ///
 /// @param txt The text renderer.
 /// @param img The target image.

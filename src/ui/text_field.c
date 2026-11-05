@@ -34,27 +34,45 @@ static int clamp_int(int value, int lo, int hi) {
   return value > hi ? hi : value;
 }
 
+int text_field_height(int font_size) {
+  const int height = font_size * 5 / 2;
+  return height < 3 ? 3 : height;
+}
+
+int text_field_pad(int font_size) {
+  const int pad = font_size / 2;
+  return pad < 1 ? 1 : pad;
+}
+
 void text_field_draw(text_renderer_t* txt,
                      image_t* img,
                      const text_field_style_t* style,
                      const char* text,
                      size_t caret,
                      int* scroll) {
-  if (style->width < 1 || style->height < 1) {
+  if (style->width < 3 || style->height < 3) {
     return;
   }
 
-  // A clipped sub-view over the field.
+  // Frame and background.
+  gfx_fill_rect(img, style->x, style->y, style->width, style->height, style->border_color);
+  gfx_fill_rect(
+      img, style->x + 1, style->y + 1, style->width - 2, style->height - 2, style->bg_color);
+
+  // A clipped sub-view over the area inside the border.
+  const int inner_width = style->width - 2;
+  const int inner_height = style->height - 2;
   image_t field_img = {
-      .width = style->width,
-      .height = style->height,
+      .width = inner_width,
+      .height = inner_height,
       .byte_stride = img->byte_stride,
-      .pixels = img->pixels + ((ptrdiff_t)style->y * img->byte_stride) + ((ptrdiff_t)style->x * 4),
+      .pixels = img->pixels + ((ptrdiff_t)(style->y + 1) * img->byte_stride) +
+                ((ptrdiff_t)(style->x + 1) * 4),
       .pixels_are_owned = false,
   };
 
   const int font_size = text_renderer_font_size(txt);
-  const int baseline = (style->height * 4 + font_size * 3) / 8;
+  const int baseline = (inner_height * 4 + font_size * 3) / 8;
 
   // Measure the caret position.
   char prefix[(TEXT_EDIT_MAX_BYTES * 4) + 1];
@@ -65,7 +83,7 @@ void text_field_draw(text_renderer_t* txt,
   explicit_bzero(prefix, sizeof(prefix));
 
   // Scroll horizontally to keep the caret visible.
-  int available = style->width - (2 * style->pad) - 2;
+  int available = inner_width - (2 * style->pad) - 2;
   if (available < 1) {
     available = 1;
   }
@@ -94,9 +112,9 @@ void text_field_draw(text_renderer_t* txt,
     if (caret_w < 1) {
       caret_w = 1;
     }
-    const int caret_max_x = style->width > caret_w ? style->width - caret_w : 0;
+    const int caret_max_x = inner_width > caret_w ? inner_width - caret_w : 0;
     const int draw_caret_x = clamp_int(style->pad + caret_x - offset, 0, caret_max_x);
-    int caret_y = (style->height - font_size) / 2;
+    int caret_y = (inner_height - font_size) / 2;
     if (caret_y < 0) {
       caret_y = 0;
     }

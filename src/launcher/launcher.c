@@ -148,7 +148,7 @@ static launcher_layout_t compute_layout(int font_size,
     pad_x = 1;
   }
   const int pad_y = row_height / 3;
-  const int field_h = row_height;
+  const int field_h = text_field_height(font_size);
   int field_w = width - (2 * pad_x);
   if (field_w < 1) {
     field_w = 1;
@@ -475,14 +475,6 @@ static void launcher_draw(launcher_t* self, image_t* img) {
 
   launcher_draw_recent(self, img, &layout);
 
-  // Search field background.
-  gfx_fill_rect(img,
-                layout.field_x,
-                layout.field_y,
-                layout.field_w,
-                layout.field_h,
-                gfx_mean_color(self->cfg->popup_color_bg1, self->cfg->popup_color_bg2));
-
   // Search text (or a placeholder if empty).
   const char* query = text_edit_text(&self->edit);
   const bool empty = query[0] == 0;
@@ -491,8 +483,10 @@ static void launcher_draw(launcher_t* self, image_t* img) {
       .y = layout.field_y,
       .width = layout.field_w,
       .height = layout.field_h,
-      .pad = layout.text_pad,
+      .pad = text_field_pad(font_size),
       .color = self->cfg->popup_color_fg,
+      .border_color = self->cfg->popup_color_focus,
+      .bg_color = gfx_mean_color(self->cfg->popup_color_bg1, self->cfg->popup_color_bg2),
       .show_caret = !empty,
   };
   text_field_draw(self->txt,

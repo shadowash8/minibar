@@ -664,20 +664,10 @@ static void dialog_draw_entry(dialog_t* self,
   const int label_w = text_renderer_measure_string(self->txt, prompt);
   const int field_x = layout->pad_x + label_w + layout->font_size;
   const int field_w = self->width - layout->pad_x - field_x;
-  const int field_h = layout->row_h;
+  const int field_h = text_field_height(layout->font_size);
   if (field_w < 1) {
     return;
   }
-
-  const uint32_t border = self->input_enabled ? self->cfg->popup_color_focus
-                                              : gfx_mean_color(self->cfg->popup_color_bg1, fg);
-  gfx_fill_rect(img, field_x, row_y, field_w, field_h, border);
-  gfx_fill_rect(img,
-                field_x + 1,
-                row_y + 1,
-                field_w - 2,
-                field_h - 2,
-                gfx_mean_color(self->cfg->popup_color_bg1, self->cfg->popup_color_bg2));
 
   // Build the displayed text (masked unless echo is enabled), and the caret offset in it.
   char shown[(TEXT_EDIT_MAX_BYTES * (sizeof(BULLET) - 1)) + 1];
@@ -703,12 +693,14 @@ static void dialog_draw_entry(dialog_t* self,
   }
 
   const text_field_style_t field_style = {
-      .x = field_x + 1,
-      .y = row_y + 1,
-      .width = field_w - 2,
-      .height = field_h - 2,
-      .pad = layout->font_size / 2,
+      .x = field_x,
+      .y = row_y,
+      .width = field_w,
+      .height = field_h,
+      .pad = text_field_pad(layout->font_size),
       .color = fg,
+      .border_color = self->cfg->popup_color_focus,
+      .bg_color = gfx_mean_color(self->cfg->popup_color_bg1, self->cfg->popup_color_bg2),
       .show_caret = self->input_enabled,
   };
   text_field_draw(self->txt, img, &field_style, shown, caret, &self->text_scroll);
