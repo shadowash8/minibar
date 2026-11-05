@@ -90,4 +90,4 @@ ArabicShaping.txt from unicode.org, runs the tool, and formats the output with c
 
 ## Configuration
 
-minibar has a central configuration (`src/config/config.c`), with defaults that can be overridden by a user ini file (see `config.md`). Installed themes (INI files loaded with `include`) are in `themes/`. The C implementation and config.md shall be kept in sync.
+minibar has a central configuration (`src/config/config.c`), with defaults that can be overridden by a user ini file (see `doc/config.md`). Installed themes (INI files loaded with `include`) are in `themes/`. The C implementation and config.md shall be kept in sync.

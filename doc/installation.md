@@ -1,0 +1,26 @@
+# minibar - installation
+
+## Requirements
+
+### Runtime
+
+* A Wayland compositor that supports the `wlr-layer-shell-unstable-v1` and `viewporter` protocols
+* wayland-client
+* wayland-cursor
+* xkbcommon
+* freetype2
+* dbus (optional, for full NetworkManager and session support, and the polkit agent)
+
+### Compile time
+
+* Development packages for all the libraries listed under _runtime_.
+* wayland-protocols
+* gettext (optional, for i18n support)
+
+## Building
+
+```sh
+meson setup --buildtype=release build
+ninja -C build
+sudo ninja -C build install
+```
