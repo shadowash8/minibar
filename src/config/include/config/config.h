@@ -52,6 +52,8 @@ typedef struct config_s {
   int launcher_max_results;   ///< Launcher max number of search results ("launcher.max_results").
   int launcher_icon_size;     ///< Launcher icon size in percent of the text height
                               ///< ("launcher.icon_size").
+  int launcher_recent_apps;   ///< Launcher number of recently used app icons
+                              ///< ("launcher.recent_apps").
   bool polkit_agent;          ///< Act as polkit authentication agent ("polkit.agent").
 
   struct {

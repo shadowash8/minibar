@@ -29,6 +29,7 @@
 #include <config/config.h>
 #include <desktop/desktop_database.h>
 #include <desktop/desktop_entry.h>
+#include <desktop/launch_history.h>
 #include <gfx/gfx.h>
 #include <icons/icon_cache.h>
 #include <input/events.h>
@@ -52,6 +53,7 @@
 #define LAUNCHER_MAX_MAX_RESULTS 999
 #define LAUNCHER_MIN_ICON_SIZE 1
 #define LAUNCHER_MAX_ICON_SIZE 999
+#define LAUNCHER_MAX_RECENT_APPS 32
 
 typedef struct {
   int font_size;
@@ -69,6 +71,12 @@ typedef struct {
   int icon_size;
   int icon_x;
   int text_x;
+  int recent_cell;   // Size of a (square) cell in the recent apps row.
+  int recent_count;  // Number of visible recent app icons (0 if the row is hidden).
+  int recent_x;      // X coordinate of the first recent app cell.
+  int sep_y;         // Y coordinate of the separator above the recent apps row.
+  int recent_y;      // Y coordinate of the recent apps row.
+  int height;        // Total launcher height.
 } launcher_layout_t;
 
 struct launcher_s {
@@ -106,6 +114,11 @@ struct launcher_s {
   int mouse_y;
   int text_scroll;
   bool got_input_event;
+
+  char* history_path;
+  desktop_entry_t* recent[LAUNCHER_MAX_RECENT_APPS];
+  int recent_count;
+  int recent_selected;  // Selected recent app, or -1 if the search results have focus.
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -122,7 +135,10 @@ static int clamp_int(int value, int min_value, int max_value) {
   return value;
 }
 
-static launcher_layout_t compute_layout(int font_size, int width, const config_t* cfg) {
+static launcher_layout_t compute_layout(int font_size,
+                                        int width,
+                                        const config_t* cfg,
+                                        int recent_count) {
   int row_height = font_size * 3 / 2;
   if (row_height < 1) {
     row_height = 1;
@@ -158,6 +174,16 @@ static launcher_layout_t compute_layout(int font_size, int width, const config_t
     icon_gap = 1;
   }
 
+  // The recent apps row (if any) goes below the results, separated by a horizontal line.
+  const int list_y = pad_y + field_h + pad_y;
+  const int list_bottom = list_y + (cfg->launcher_visible_rows * item_height);
+  const int recent_cell = icon_size + (2 * text_pad);
+  const int max_recent = (width - (2 * pad_x)) / recent_cell;
+  const int visible_recent = recent_count < max_recent ? recent_count : max_recent;
+  const int sep_y = list_bottom + pad_y;
+  const int recent_y = sep_y + 1 + pad_y;
+  const int height = visible_recent > 0 ? recent_y + recent_cell + pad_y : list_bottom + pad_y;
+
   return (launcher_layout_t){
       .font_size = font_size,
       .row_height = row_height,
@@ -168,17 +194,24 @@ static launcher_layout_t compute_layout(int font_size, int width, const config_t
       .field_y = pad_y,
       .field_w = field_w,
       .field_h = field_h,
-      .list_y = pad_y + field_h + pad_y,
+      .list_y = list_y,
       .visible_rows = cfg->launcher_visible_rows,
       .text_pad = text_pad,
       .icon_size = icon_size,
       .icon_x = pad_x + text_pad,
       .text_x = pad_x + text_pad + icon_size + icon_gap,
+      .recent_cell = recent_cell,
+      .recent_count = visible_recent > 0 ? visible_recent : 0,
+      .recent_x = (width - (visible_recent * recent_cell)) / 2,
+      .sep_y = sep_y,
+      .recent_y = recent_y,
+      .height = height,
   };
 }
 
 static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
-  return compute_layout(text_renderer_font_size(self->txt), self->width, self->cfg);
+  return compute_layout(
+      text_renderer_font_size(self->txt), self->width, self->cfg, self->recent_count);
 }
 
 static void launcher_mark_dirty(launcher_t* self) {
@@ -240,6 +273,27 @@ static int launcher_row_at_pos(const launcher_t* self, int x, int y) {
   return index < self->result_count ? index : -1;
 }
 
+static int launcher_recent_at_pos(const launcher_t* self, int x, int y) {
+  const launcher_layout_t layout = launcher_compute_layout(self);
+  if (layout.recent_count <= 0 || y < layout.recent_y ||
+      y >= layout.recent_y + layout.recent_cell || x < layout.recent_x) {
+    return -1;
+  }
+  const int index = (x - layout.recent_x) / layout.recent_cell;
+  return index < layout.recent_count ? index : -1;
+}
+
+static int launcher_visible_recent_count(const launcher_t* self) {
+  return launcher_compute_layout(self).recent_count;
+}
+
+static void launcher_select_recent(launcher_t* self, int index) {
+  if (index != self->recent_selected) {
+    self->recent_selected = index;
+    launcher_mark_dirty(self);
+  }
+}
+
 static void launcher_refresh_results(launcher_t* self) {
   const char* query = text_edit_text(&self->edit);
   if (query[0] == 0 || self->db == NULL) {
@@ -259,12 +313,8 @@ static void launcher_refresh_results(launcher_t* self) {
   launcher_mark_dirty(self);
 }
 
-static bool launcher_launch_result(launcher_t* self, int index) {
-  if (index < 0 || index >= self->result_count) {
-    return false;
-  }
-
-  char* exec = desktop_entry_build_exec(self->results[index]);
+static bool launcher_launch_entry(launcher_t* self, const desktop_entry_t* entry) {
+  char* exec = desktop_entry_build_exec(entry);
   if (exec == NULL) {
     return false;
   }
@@ -272,10 +322,25 @@ static bool launcher_launch_result(launcher_t* self, int index) {
   const bool launched = exec[0] != 0;
   if (launched) {
     sys_launch_program(exec, true);
+    launch_history_record(self->history_path, entry->id);
   }
   free(exec);
 
   return launched;
+}
+
+static bool launcher_launch_result(launcher_t* self, int index) {
+  if (index < 0 || index >= self->result_count) {
+    return false;
+  }
+  return launcher_launch_entry(self, self->results[index]);
+}
+
+static bool launcher_launch_recent(launcher_t* self, int index) {
+  if (index < 0 || index >= launcher_visible_recent_count(self)) {
+    return false;
+  }
+  return launcher_launch_entry(self, self->recent[index]);
 }
 
 static bool launcher_activate_selected(launcher_t* self) {
@@ -368,11 +433,47 @@ static const struct zwlr_layer_surface_v1_listener launcher_layer_surface_listen
 // Rendering.
 //-------------------------------------------------------------------------------------------------
 
+static void launcher_draw_recent(launcher_t* self, image_t* img, const launcher_layout_t* layout) {
+  if (layout->recent_count <= 0) {
+    return;
+  }
+
+  // Separator line, spanning the full width.
+  gfx_fill_rect(img,
+                0,
+                layout->sep_y,
+                self->width,
+                1,
+                gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2));
+
+  for (int i = 0; i < layout->recent_count; ++i) {
+    const int cell_x = layout->recent_x + (i * layout->recent_cell);
+    if (i == self->recent_selected) {
+      gfx_fill_rect(img,
+                    cell_x,
+                    layout->recent_y,
+                    layout->recent_cell,
+                    layout->recent_cell,
+                    self->cfg->popup_color_focus);
+    }
+
+    const image_t* icon =
+        self->icons != NULL ? icon_cache_get(self->icons, self->recent[i]->icon) : NULL;
+    if (icon != NULL) {
+      const int icon_x = cell_x + ((layout->recent_cell - icon->width) / 2);
+      const int icon_y = layout->recent_y + ((layout->recent_cell - icon->height) / 2);
+      gfx_draw_image(img, icon_x, icon_y, icon);
+    }
+  }
+}
+
 static void launcher_draw(launcher_t* self, image_t* img) {
   gfx_fill_vertical_gradient(img, self->cfg->popup_color_bg1, self->cfg->popup_color_bg2);
 
   const launcher_layout_t layout = launcher_compute_layout(self);
   const int font_size = layout.font_size;
+
+  launcher_draw_recent(self, img, &layout);
 
   // Search field background.
   gfx_fill_rect(img,
@@ -427,7 +528,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
       break;
     }
 
-    if (index == self->selected_index) {
+    if (index == self->selected_index && self->recent_selected < 0) {
       gfx_fill_rect(img,
                     layout.field_x,
                     row_y,
@@ -522,13 +623,38 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
       cfg->launcher_max_results < LAUNCHER_MIN_MAX_RESULTS ||
       cfg->launcher_max_results > LAUNCHER_MAX_MAX_RESULTS ||
       cfg->launcher_icon_size < LAUNCHER_MIN_ICON_SIZE ||
-      cfg->launcher_icon_size > LAUNCHER_MAX_ICON_SIZE) {
+      cfg->launcher_icon_size > LAUNCHER_MAX_ICON_SIZE || cfg->launcher_recent_apps < 0 ||
+      cfg->launcher_recent_apps > LAUNCHER_MAX_RECENT_APPS) {
     LOG_ERR("invalid launcher configuration parameters");
     return NULL;
   }
 
+  // Collect the most frequently/recently launched apps that are still installed.
+  desktop_entry_t* recent[LAUNCHER_MAX_RECENT_APPS];
+  int recent_count = 0;
+  char* history_path = launch_history_default_path();
+  if (cfg->launcher_recent_apps > 0) {
+    launch_history_t* history = launch_history_load(history_path);
+    const int history_count = launch_history_count(history);
+    for (int i = 0; i < history_count && recent_count < cfg->launcher_recent_apps; ++i) {
+      desktop_entry_t* entry = desktop_database_find(db, launch_history_id(history, i));
+      if (entry != NULL) {
+        recent[recent_count++] = entry;
+      }
+    }
+    launch_history_destroy(history);
+  }
+
+  // The launcher is widened to fit the configured number of recent apps (up to the max width).
+  const int font_size = text_renderer_font_size(txt);
   int width = (output_width * LAUNCHER_WIDTH_PERC + 50) / 100;
   width = clamp_int(width, LAUNCHER_MIN_WIDTH, LAUNCHER_MAX_WIDTH);
+  const launcher_layout_t base_layout = compute_layout(font_size, width, cfg, 0);
+  const int recent_width =
+      (2 * base_layout.pad_x) + (cfg->launcher_recent_apps * base_layout.recent_cell);
+  if (recent_width > width) {
+    width = recent_width < LAUNCHER_MAX_WIDTH ? recent_width : LAUNCHER_MAX_WIDTH;
+  }
   if (output_width > 0 && width > output_width) {
     width = output_width;
   }
@@ -536,8 +662,8 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
     width = 1;
   }
 
-  const launcher_layout_t layout = compute_layout(text_renderer_font_size(txt), width, cfg);
-  int height = layout.list_y + (layout.visible_rows * layout.item_height) + layout.pad_y;
+  const launcher_layout_t layout = compute_layout(font_size, width, cfg, recent_count);
+  int height = layout.height;
   if (output_height > bar_height) {
     const int max_height = output_height - bar_height;
     if (height > max_height) {
@@ -550,6 +676,7 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
 
   launcher_t* self = (launcher_t*)calloc(1, sizeof(*self));
   if (self == NULL) {
+    free(history_path);
     return NULL;
   }
 
@@ -564,7 +691,13 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
       .cfg = cfg,
       .db = db,
       .selected_index = -1,
+      .history_path = history_path,
+      .recent_count = recent_count,
+      .recent_selected = -1,
   };
+  for (int i = 0; i < recent_count; ++i) {
+    self->recent[i] = recent[i];
+  }
 
   // Allocate the results array.
   const int result_capacity = cfg->launcher_max_results;
@@ -643,6 +776,7 @@ void launcher_destroy(launcher_t* self) {
     self->results = NULL;
   }
 
+  free(self->history_path);
   free(self);
 }
 
@@ -667,9 +801,18 @@ void launcher_pointer_move(launcher_t* self, int x, int y) {
   self->mouse_y = y;
 
   const int index = launcher_row_at_pos(self, x, y);
-  if (index >= 0 && index != self->selected_index) {
-    self->selected_index = index;
-    launcher_mark_dirty(self);
+  if (index >= 0) {
+    launcher_select_recent(self, -1);
+    if (index != self->selected_index) {
+      self->selected_index = index;
+      launcher_mark_dirty(self);
+    }
+    return;
+  }
+
+  const int recent_index = launcher_recent_at_pos(self, x, y);
+  if (recent_index >= 0) {
+    launcher_select_recent(self, recent_index);
   }
 }
 
@@ -678,12 +821,19 @@ bool launcher_pointer_click(launcher_t* self, enum mouse_button_t button, bool p
     return false;
   }
 
+  const int recent_index = launcher_recent_at_pos(self, self->mouse_x, self->mouse_y);
+  if (recent_index >= 0) {
+    launcher_select_recent(self, recent_index);
+    return launcher_launch_recent(self, recent_index);
+  }
+
   const int index = launcher_row_at_pos(self, self->mouse_x, self->mouse_y);
   if (index < 0) {
     return false;
   }
 
   self->selected_index = index;
+  launcher_select_recent(self, -1);
   launcher_mark_dirty(self);
   return launcher_launch_result(self, index);
 }
@@ -693,27 +843,55 @@ bool launcher_key(launcher_t* self, const key_event_t* event) {
     return false;
   }
 
+  // Up/Down navigate the search results and Left/Right navigate the recent apps row. Switching
+  // between the two starts over from the first item. Without a recent apps row, Left/Right move
+  // the text cursor instead.
+  const bool has_recent = launcher_visible_recent_count(self) > 0;
+  const bool in_recent = self->recent_selected >= 0;
   switch (event->key) {
     case KEY_CODE_UP:
-      if (self->result_count > 0) {
-        launcher_select(self, self->selected_index <= 0 ? 0 : self->selected_index - 1);
-      }
-      return false;
     case KEY_CODE_DOWN:
-      if (self->result_count > 0) {
-        launcher_select(self, self->selected_index < 0 ? 0 : self->selected_index + 1);
+      if (in_recent) {
+        launcher_select_recent(self, -1);
+        self->selected_index = self->result_count > 0 ? 0 : -1;
+        launcher_update_scroll(self);
+      } else if (self->result_count > 0) {
+        const int step = event->key == KEY_CODE_UP ? -1 : 1;
+        launcher_select(self, self->selected_index < 0 ? 0 : self->selected_index + step);
       }
       return false;
     case KEY_CODE_LEFT:
-      if (text_edit_left(&self->edit)) {
-        launcher_mark_dirty(self);
-      }
-      return false;
     case KEY_CODE_RIGHT:
-      if (text_edit_right(&self->edit)) {
+      if (in_recent) {
+        const int step = event->key == KEY_CODE_LEFT ? -1 : 1;
+        launcher_select_recent(
+            self,
+            clamp_int(self->recent_selected + step, 0, launcher_visible_recent_count(self) - 1));
+      } else if (has_recent) {
+        launcher_select_recent(self, 0);
+      } else if (event->key == KEY_CODE_LEFT ? text_edit_left(&self->edit)
+                                             : text_edit_right(&self->edit)) {
         launcher_mark_dirty(self);
       }
       return false;
+    case KEY_CODE_ENTER:
+      return in_recent ? launcher_launch_recent(self, self->recent_selected)
+                       : launcher_activate_selected(self);
+    case KEY_CODE_ESCAPE:
+      return true;
+    case KEY_CODE_NONE:
+      // Typing gives focus back to the search results.
+      if (event->text[0] != 0) {
+        launcher_select_recent(self, -1);
+      }
+      break;
+    default:
+      // Any other (editing) key gives focus back to the search results.
+      launcher_select_recent(self, -1);
+      break;
+  }
+
+  switch (event->key) {
     case KEY_CODE_HOME:
       if (text_edit_home(&self->edit)) {
         launcher_mark_dirty(self);
@@ -734,11 +912,6 @@ bool launcher_key(launcher_t* self, const key_event_t* event) {
         launcher_refresh_results(self);
       }
       return false;
-    case KEY_CODE_ENTER:
-      return launcher_activate_selected(self);
-    case KEY_CODE_ESCAPE:
-      return true;
-    case KEY_CODE_NONE:
     default:
       break;
   }

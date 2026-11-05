@@ -118,6 +118,9 @@ launcher.
 | `visible_rows` | int | 8 | Number of search result rows to display. |
 | `max_results` | int | 16 | Maximum number of search results. |
 | `icon_size` | int | 300 | Icon size in percent of the icon caption text height. |
+| `recent_apps` | int | 8 | Number of icons for the most frequently and recently launched applications (`0` hides the row). |
+
+The program launch history keeping track of recently lauched apps is kept in `$XDG_STATE_HOME/minibar/launch_history` (default `~/.local/state/minibar/launch_history`)
 
 ### `[polkit]`
 
