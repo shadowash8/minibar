@@ -62,6 +62,10 @@ struct menu_s {
   const mask_t* const* symbol_masks;
   widget_t* widget;
   int item_height;
+  int pad_x;           // Horizontal padding around the menu contents.
+  int pad_y;           // Vertical padding around the menu contents.
+  int content_width;   // Width of the custom content (0 if none).
+  int content_height;  // Height of the custom content (0 if none).
 
   struct wl_surface* surf;
   struct zwlr_layer_surface_v1* layer;
@@ -141,20 +145,31 @@ static const mask_t* menu_symbol_mask(const menu_item_t* item, const mask_t* con
 // Return the index of the menu item at the given y-coordinate (relative to the menu surface), or
 // -1 if the position is outside the item area.
 static int menu_item_index_at_pos(const menu_t* self, int y) {
-  const int pad_y = self->item_height / 3;
-  if (y < pad_y) {
+  const int items_y = self->pad_y + self->content_height;
+  if (y < items_y) {
     return -1;
   }
-  int index = (y - pad_y) / self->item_height;
+  int index = (y - items_y) / self->item_height;
   if (index < 0 || index >= self->items->size) {
     return -1;
   }
   return index;
 }
 
+// Check if a position (relative to the menu surface) is inside the custom content area.
+static bool menu_pos_in_content(const menu_t* self, int x, int y) {
+  if (self->widget->menu_content == NULL || !self->mouse_inside) {
+    return false;
+  }
+  return x >= self->pad_x && x < self->width - self->pad_x && y >= self->pad_y &&
+         y < self->pad_y + self->content_height;
+}
+
 static menu_layout_t menu_compute_layout(text_renderer_t* txt,
                                          const menu_items_t* items,
-                                         const mask_t* const* symbol_masks) {
+                                         const mask_t* const* symbol_masks,
+                                         int content_width,
+                                         int content_height) {
   int font_size = text_renderer_font_size(txt);
   int item_height = calc_menu_item_height(font_size);
   int pad_x = (item_height * 2) / 3;
@@ -170,7 +185,7 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
   }
   int symbol_gap = (symbol_w > 0) ? item_height / 4 : 0;
 
-  int max_item_w = 0;
+  int max_item_w = content_width;
   for (int i = 0; i < items->size; i++) {
     int w = text_renderer_measure_string(txt, items->items[i].caption);
     if (menu_symbol_mask(&items->items[i], symbol_masks) != NULL) {
@@ -189,7 +204,7 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
       .symbol_w = symbol_w,
       .symbol_gap = symbol_gap,
       .menu_width = max_item_w + (2 * pad_x),
-      .menu_height = (items->size * item_height) + (2 * pad_y),
+      .menu_height = content_height + (items->size * item_height) + (2 * pad_y),
   };
 }
 
@@ -212,7 +227,8 @@ static void menu_refresh_items(menu_t* self) {
     self->selected_index = menu_item_index_at_pos(self, self->mouse_y);
   }
 
-  menu_layout_t layout = menu_compute_layout(self->txt, self->items, self->symbol_masks);
+  menu_layout_t layout = menu_compute_layout(
+      self->txt, self->items, self->symbol_masks, self->content_width, self->content_height);
   if (layout.menu_width != self->width || layout.menu_height != self->height) {
     // Keep the menu centered on the widget, clamped to the output.
     int menu_x = (self->widget->x1 + self->widget->x2 - layout.menu_width) / 2;
@@ -304,12 +320,32 @@ static void menu_render(menu_t* self) {
       gfx_fill_vertical_gradient(buf->img, self->cfg->popup_color_bg1, self->cfg->popup_color_bg2);
 
       // Compute dimensions.
-      menu_layout_t layout = menu_compute_layout(self->txt, self->items, self->symbol_masks);
+      menu_layout_t layout = menu_compute_layout(
+          self->txt, self->items, self->symbol_masks, self->content_width, self->content_height);
       int text_y_base = (layout.item_height * 4 + layout.font_size * 3) / 8;
+
+      // Draw the custom content (if any).
+      const menu_content_t* content = self->widget->menu_content;
+      if (content != NULL) {
+        int content_mouse_x = -1;
+        int content_mouse_y = -1;
+        if (menu_pos_in_content(self, self->mouse_x, self->mouse_y)) {
+          content_mouse_x = self->mouse_x - layout.pad_x;
+          content_mouse_y = self->mouse_y - layout.pad_y;
+        }
+        content->draw(self->widget,
+                      buf->img,
+                      self->txt,
+                      layout.pad_x,
+                      layout.pad_y,
+                      self->width - (2 * layout.pad_x),
+                      content_mouse_x,
+                      content_mouse_y);
+      }
 
       // Draw menu items.
       for (int i = 0; i < self->items->size; i++) {
-        int y = layout.pad_y + (i * layout.item_height);
+        int y = layout.pad_y + self->content_height + (i * layout.item_height);
         menu_item_t* item = &self->items->items[i];
 
         // Highlight the selected item. The selection follows the pointer, and can also be moved
@@ -423,7 +459,16 @@ menu_t* menu_create(struct wl_compositor* compositor,
     return NULL;
   }
 
-  menu_layout_t layout = menu_compute_layout(txt, items, symbol_masks);
+  // Start the custom content (if any) from its initial state.
+  int content_width = 0;
+  int content_height = 0;
+  if (widget->menu_content != NULL) {
+    widget->menu_content->reset(widget);
+    widget->menu_content->measure(widget, txt, &content_width, &content_height);
+  }
+
+  menu_layout_t layout =
+      menu_compute_layout(txt, items, symbol_masks, content_width, content_height);
 
   // Center the menu on the widget, clamped to the output width.
   int menu_x = (widget->x1 + widget->x2 - layout.menu_width) / 2;
@@ -455,6 +500,10 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .symbol_masks = symbol_masks,
       .widget = widget,
       .item_height = layout.item_height,
+      .pad_x = layout.pad_x,
+      .pad_y = layout.pad_y,
+      .content_width = content_width,
+      .content_height = content_height,
       .configured = false,
       .selected_index = -1,
   };
@@ -568,6 +617,14 @@ menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, b
     return MENU_ACTIVATION_NONE;
   }
 
+  // Let the custom content handle clicks inside its area.
+  if (menu_pos_in_content(self, self->mouse_x, self->mouse_y)) {
+    self->widget->menu_content->click(
+        self->widget, self->mouse_x - self->pad_x, self->mouse_y - self->pad_y);
+    self->got_input_event = true;
+    return MENU_ACTIVATION_NONE;
+  }
+
   // Determine which item was clicked and dispatch its action.
   int item_idx = menu_item_index_at_pos(self, self->mouse_y);
   if (item_idx >= 0) {
@@ -624,4 +681,12 @@ menu_activation_t menu_key_activate(menu_t* self) {
   }
 
   return menu_activate_item(self, item);
+}
+
+void menu_navigate(menu_t* self, enum menu_content_nav_t nav) {
+  if (self == NULL || self->widget->menu_content == NULL) {
+    return;
+  }
+  self->widget->menu_content->navigate(self->widget, nav);
+  self->got_input_event = true;
 }

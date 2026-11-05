@@ -42,6 +42,58 @@ enum widget_cluster_t {
 
 typedef struct widget_s widget_t;
 
+/// @brief A navigation request for custom menu content (see menu_content_t).
+enum menu_content_nav_t {
+  MENU_CONTENT_NAV_PREV = 0,  ///< Go to the previous page (e.g. left arrow key).
+  MENU_CONTENT_NAV_NEXT,      ///< Go to the next page (e.g. right arrow key).
+  MENU_CONTENT_NAV_HOME,      ///< Go back to the initial page (e.g. home key).
+};
+
+/// @brief Custom content that a widget draws at the top of its menu (above the menu items).
+///
+/// Coordinates are in pixels relative to the top left corner of the content area.
+typedef struct menu_content_s {
+  /// @brief Reset the content state (called when the menu is opened).
+  /// @param self Widget instance.
+  void (*reset)(widget_t* self);
+
+  /// @brief Measure the content (the size must not change while the menu is open).
+  /// @param self Widget instance.
+  /// @param txt The text renderer of the menu.
+  /// @param[out] width The width of the content.
+  /// @param[out] height The height of the content.
+  void (*measure)(widget_t* self, text_renderer_t* txt, int* width, int* height);
+
+  /// @brief Draw the content.
+  /// @param self Widget instance.
+  /// @param img The menu image to draw into.
+  /// @param txt The text renderer of the menu.
+  /// @param x The left edge of the content area in @p img.
+  /// @param y The top edge of the content area in @p img.
+  /// @param width The width of the content area (at least the measured width).
+  /// @param mouse_x Pointer x-coordinate, or -1 if the pointer is not over the content.
+  /// @param mouse_y Pointer y-coordinate, or -1 if the pointer is not over the content.
+  void (*draw)(widget_t* self,
+               image_t* img,
+               text_renderer_t* txt,
+               int x,
+               int y,
+               int width,
+               int mouse_x,
+               int mouse_y);
+
+  /// @brief Handle a click on the content.
+  /// @param self Widget instance.
+  /// @param x Pointer x-coordinate.
+  /// @param y Pointer y-coordinate.
+  void (*click)(widget_t* self, int x, int y);
+
+  /// @brief Handle a navigation request (from the keyboard).
+  /// @param self Widget instance.
+  /// @param nav The requested navigation.
+  void (*navigate)(widget_t* self, enum menu_content_nav_t nav);
+} menu_content_t;
+
 /// @brief Widget base class.
 struct widget_s {
   /// @brief Destroy the widget and free all associated resources.
@@ -84,6 +136,9 @@ struct widget_s {
   /// @param text The typed UTF-8 text (non-empty).
   /// @returns true if the text was consumed.
   bool (*on_text)(widget_t* self, const char* text);
+
+  /// @brief Custom content at the top of the widget's menu (optional, NULL if none).
+  const menu_content_t* menu_content;
 
   // Provided as part of the widget construction.
   const config_t* cfg;                  ///< Shared application configuration.

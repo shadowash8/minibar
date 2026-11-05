@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-04 20:08+0100\n"
+"POT-Creation-Date: 2026-11-05 15:03+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Bengali\n"
@@ -15,51 +15,55 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/widgets/power_widget.c:347
+#: src/widgets/clock_widget.c:373
+msgid "Calendar..."
+msgstr "ক্যালেন্ডার..."
+
+#: src/widgets/power_widget.c:322
 msgid "Restart system?"
 msgstr "সিস্টেম রিস্টার্ট করবেন?"
 
-#: src/widgets/power_widget.c:354
+#: src/widgets/power_widget.c:329
 msgid "Power off system?"
 msgstr "সিস্টেম পাওয়ার বন্ধ করবেন?"
 
-#: src/widgets/power_widget.c:362
+#: src/widgets/power_widget.c:337
 msgid "Log out?"
 msgstr "লগআউট করবেন?"
 
-#: src/widgets/power_widget.c:467
+#: src/widgets/power_widget.c:442
 msgid "Lock Screen"
 msgstr "পর্দা লক করুন"
 
-#: src/widgets/power_widget.c:474
+#: src/widgets/power_widget.c:449
 msgid "Suspend"
 msgstr "সাসপেন্ড"
 
-#: src/widgets/power_widget.c:476
+#: src/widgets/power_widget.c:451
 msgid "Restart..."
 msgstr "রিস্টার্ট করুন..."
 
-#: src/widgets/power_widget.c:478
+#: src/widgets/power_widget.c:453
 msgid "Power Off..."
 msgstr "পাওয়ার বন্ধ করুন..."
 
-#: src/widgets/power_widget.c:481
+#: src/widgets/power_widget.c:456
 msgid "Log Out..."
 msgstr "লগআউট..."
 
-#: src/widgets/network_widget.c:2020
+#: src/widgets/network_widget.c:1995
 msgid "Wired"
 msgstr "তারযুক্ত"
 
-#: src/widgets/network_widget.c:2031
+#: src/widgets/network_widget.c:2006
 msgid "WiFi"
 msgstr "ওয়াই-ফাই"
 
-#: src/widgets/network_widget.c:2066
+#: src/widgets/network_widget.c:2041
 msgid "Network Settings..."
 msgstr "নেটওয়ার্ক সেটিংস..."
 
-#: src/widgets/launch_widget.c:462
+#: src/widgets/launch_widget.c:470
 msgid "Launch..."
 msgstr "চালু করুন..."
 
@@ -84,11 +88,11 @@ msgstr "প্রমাণীকরণ করুন"
 msgid "Password:"
 msgstr "পাসওয়ার্ড:"
 
-#: src/launcher/launcher.c:400
+#: src/launcher/launcher.c:495
 msgid "Search..."
 msgstr "অনুসন্ধান..."
 
-#: src/launcher/launcher.c:410
+#: src/launcher/launcher.c:505
 msgid "No matches"
 msgstr "কোনো মিল নেই"
 

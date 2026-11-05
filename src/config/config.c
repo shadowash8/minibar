@@ -55,6 +55,7 @@ static const bool DEFAULT_BATTERY_SHOW_PERCENT = true;
 static const uint32_t DEFAULT_NETWORK_COLOR_NONE = 0x80a0b0ffU;
 static const uint32_t DEFAULT_NETWORK_COLOR_NO_INTERNET = 0xbb9980ffU;
 static const bool DEFAULT_NETWORK_SHOW_SSID = true;
+static const char* DEFAULT_CLOCK_TOOL = "";
 static const char* DEFAULT_NETWORK_TOOL = "";
 static const char* DEFAULT_POWER_LOCK_TOOL = "";
 static const int DEFAULT_LAUNCHER_VISIBLE_ROWS = 8;
@@ -422,6 +423,9 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
     } else if (ini_is_key(ini, "clock.date_fmt")) {
       free((void*)self->clock_date_fmt);
       self->clock_date_fmt = strdup(ini_as_str(ini));
+    } else if (ini_is_key(ini, "clock.tool")) {
+      free((void*)self->clock_tool);
+      self->clock_tool = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "battery.color_charging")) {
       self->battery_color_charging = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "battery.color_low")) {
@@ -521,6 +525,7 @@ done:
 static void free_config_strings(config_t* self) {
   free((void*)self->bar_font);
   free((void*)self->clock_date_fmt);
+  free((void*)self->clock_tool);
   free((void*)self->network_tool);
   free((void*)self->power_lock_tool);
   free((void*)self->launch_menu);
@@ -544,6 +549,7 @@ static void load_config_inplace(config_t* self) {
   self->popup_color_focus = DEFAULT_POPUP_COLOR_FOCUS;
   self->popup_color_cover = DEFAULT_POPUP_COLOR_COVER;
   self->clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT);
+  self->clock_tool = strdup(DEFAULT_CLOCK_TOOL);
   self->battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING;
   self->battery_color_low = DEFAULT_BATTERY_COLOR_LOW;
   self->battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT;

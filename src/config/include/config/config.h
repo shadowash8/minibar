@@ -45,6 +45,7 @@ typedef struct config_s {
   uint32_t popup_color_focus;          ///< Menu hover highlight color ("popup.color_focus").
   uint32_t popup_color_cover;          ///< Color of the popup cover ("popup.color_cover").
   const char* clock_date_fmt;          ///< strftime format string for the clock ("clock.date_fmt").
+  const char* clock_tool;              ///< Calendar tool command ("clock.tool").
   uint32_t battery_color_charging;     ///< Battery charging color ("battery.color_charging").
   uint32_t battery_color_low;          ///< Battery low color ("battery.color_low").
   bool battery_show_percent;           ///< Show battery charge percentage ("battery.show_percent").

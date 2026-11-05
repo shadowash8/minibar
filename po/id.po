@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-04 20:08+0100\n"
+"POT-Creation-Date: 2026-11-05 15:03+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Indonesian\n"
@@ -15,51 +15,55 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/widgets/power_widget.c:347
+#: src/widgets/clock_widget.c:373
+msgid "Calendar..."
+msgstr "Kalender..."
+
+#: src/widgets/power_widget.c:322
 msgid "Restart system?"
 msgstr "Mulai ulang sistem?"
 
-#: src/widgets/power_widget.c:354
+#: src/widgets/power_widget.c:329
 msgid "Power off system?"
 msgstr "Matikan sistem?"
 
-#: src/widgets/power_widget.c:362
+#: src/widgets/power_widget.c:337
 msgid "Log out?"
 msgstr "Keluar?"
 
-#: src/widgets/power_widget.c:467
+#: src/widgets/power_widget.c:442
 msgid "Lock Screen"
 msgstr "Kunci Layar"
 
-#: src/widgets/power_widget.c:474
+#: src/widgets/power_widget.c:449
 msgid "Suspend"
 msgstr "Suspensi"
 
-#: src/widgets/power_widget.c:476
+#: src/widgets/power_widget.c:451
 msgid "Restart..."
 msgstr "Mulai Ulang..."
 
-#: src/widgets/power_widget.c:478
+#: src/widgets/power_widget.c:453
 msgid "Power Off..."
 msgstr "Matikan..."
 
-#: src/widgets/power_widget.c:481
+#: src/widgets/power_widget.c:456
 msgid "Log Out..."
 msgstr "Keluar..."
 
-#: src/widgets/network_widget.c:2020
+#: src/widgets/network_widget.c:1995
 msgid "Wired"
 msgstr "Kabel"
 
-#: src/widgets/network_widget.c:2031
+#: src/widgets/network_widget.c:2006
 msgid "WiFi"
 msgstr "WiFi"
 
-#: src/widgets/network_widget.c:2066
+#: src/widgets/network_widget.c:2041
 msgid "Network Settings..."
 msgstr "Pengaturan Jaringan..."
 
-#: src/widgets/launch_widget.c:462
+#: src/widgets/launch_widget.c:470
 msgid "Launch..."
 msgstr "Jalankan..."
 
@@ -84,11 +88,11 @@ msgstr "Autentikasi"
 msgid "Password:"
 msgstr "Kata sandi:"
 
-#: src/launcher/launcher.c:400
+#: src/launcher/launcher.c:495
 msgid "Search..."
 msgstr "Cari..."
 
-#: src/launcher/launcher.c:410
+#: src/launcher/launcher.c:505
 msgid "No matches"
 msgstr "Tidak ada hasil"
 

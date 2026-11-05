@@ -19,15 +19,21 @@
 
 #include <widgets/clock_widget.h>
 
+#include <langinfo.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
+#include <base/i18n.h>
 #include <config/config.h>
+#include <gfx/gfx.h>
 #include <gfx/image.h>
+#include <system/sys_utils.h>
 #include <text/text_renderer.h>
+#include <ui/menu_items.h>
 #include <ui/widget.h>
 
 #define LOG_MODULE "clock_widget"
@@ -36,10 +42,287 @@
 
 #define MAX_DATE_STR_LEN 128
 
+// Calendar grid: a week number column and seven day columns, and a title row, a weekday header row
+// and six week rows (enough for any month).
+#define CAL_COLUMNS 8
+#define CAL_ROWS 8
+#define CAL_WEEKS 6
+
+#define MAX_MENU_ITEMS 2
+
 typedef struct {
   widget_t base;
   char date_str[MAX_DATE_STR_LEN];
+  char* tool;                // Calendar tool command (NULL if none).
+  menu_items_t* menu_items;  // Menu items below the calendar.
+
+  // Calendar state.
+  int month_offset;   // The displayed month, relative to the current month.
+  int first_weekday;  // First day of the week (0 = Sunday).
+
+  // Calendar layout (set by measure() and draw()).
+  int cell_w;  // Width of a grid cell.
+  int row_h;   // Height of a grid row.
+  int grid_x;  // Left edge of the grid, relative to the content area.
 } clock_widget_t;
+
+//-------------------------------------------------------------------------------------------------
+// Calendar helpers.
+//-------------------------------------------------------------------------------------------------
+
+static char* resolve_tool(const config_t* cfg) {
+  // Common calendar applications, in priority order.
+  static const char* const candidates[] = {
+      "gnome-calendar",
+      "merkuro-calendar",
+      "korganizer",
+      "evolution -c calendar",
+      NULL,
+  };
+  return sys_find_tool(cfg->clock_tool, candidates);
+}
+
+static void clock_widget_action_open_calendar(widget_t* base, void* user_data) {
+  (void)user_data;
+  clock_widget_t* self = (clock_widget_t*)base;
+  if (self == NULL || self->tool == NULL) {
+    return;
+  }
+
+  sys_launch_program(self->tool, NULL, false);
+}
+
+// Get the date of a day of a month. Out of range months and days are normalized (e.g. day 0 is the
+// last day of the previous month), and the day of the week and of the year are set.
+static struct tm get_date(int year, int month, int day) {
+  // Use noon, to stay clear of daylight saving time transitions.
+  struct tm tm = {
+      .tm_year = year - 1900, .tm_mon = month - 1, .tm_mday = day, .tm_hour = 12, .tm_isdst = -1};
+  (void)mktime(&tm);
+  return tm;
+}
+
+// Get the first day of the week according to the LC_TIME locale (0 = Sunday).
+static int get_locale_first_weekday(void) {
+#ifdef __GLIBC__
+  // _NL_TIME_FIRST_WEEKDAY is the first day of the week, where 1 is the day of the week of the
+  // date given by _NL_TIME_WEEK_1STDAY (encoded as the integer YYYYMMDD).
+  union {
+    const char* string;
+    unsigned int word;
+  } week_1stday;
+  week_1stday.string = nl_langinfo(_NL_TIME_WEEK_1STDAY);
+  const int first_weekday = (int)nl_langinfo(_NL_TIME_FIRST_WEEKDAY)[0];
+  const int ymd = (int)week_1stday.word;
+  if (first_weekday >= 1 && first_weekday <= 7 && ymd > 10000101) {
+    const struct tm tm = get_date(ymd / 10000, (ymd / 100) % 100, ymd % 100);
+    return (tm.tm_wday + first_weekday - 1) % 7;
+  }
+#endif
+  // Default to Monday (ISO 8601).
+  return 1;
+}
+
+// Format the title of a month (e.g. "November 2026").
+static void format_month_title(char* buf, size_t size, const struct tm* tm) {
+#ifdef __GLIBC__
+  // %OB is the stand-alone month name (e.g. nominative instead of genitive case).
+  const char* fmt = "%OB %Y";
+#else
+  const char* fmt = "%B %Y";
+#endif
+  if (strftime(buf, size, fmt, tm) == 0) {
+    buf[0] = 0;
+  }
+}
+
+// Format the abbreviated name of a weekday (0 = Sunday).
+static void format_weekday(char* buf, size_t size, int weekday) {
+  struct tm tm = {.tm_wday = weekday};
+  if (strftime(buf, size, "%a", &tm) == 0) {
+    buf[0] = 0;
+  }
+}
+
+// Draw a string centered in a grid cell.
+static void draw_cell_text(text_renderer_t* txt,
+                           image_t* img,
+                           const char* str,
+                           int x,
+                           int y,
+                           int w,
+                           int h,
+                           uint32_t color) {
+  const int base_y = y + (((h * 4) + (text_renderer_font_size(txt) * 3)) / 8);
+  text_renderer_draw_string(
+      txt, img, str, x + (w / 2), base_y, color, TEXT_ANCHOR_CENTER, NULL, NULL);
+}
+
+//-------------------------------------------------------------------------------------------------
+// Menu content (calendar) implementation.
+//-------------------------------------------------------------------------------------------------
+
+static void calendar_reset(widget_t* base) {
+  clock_widget_t* self = (clock_widget_t*)base;
+  self->month_offset = 0;
+  self->first_weekday = get_locale_first_weekday();
+}
+
+static void calendar_measure(widget_t* base, text_renderer_t* txt, int* width, int* height) {
+  clock_widget_t* self = (clock_widget_t*)base;
+  const int font_size = text_renderer_font_size(txt);
+
+  // The cells must fit two digits and the weekday names.
+  int max_text_w = text_renderer_measure_string(txt, "88");
+  for (int wd = 0; wd < 7; ++wd) {
+    char name[64];
+    format_weekday(name, sizeof(name), wd);
+    const int w = text_renderer_measure_string(txt, name);
+    max_text_w = (w > max_text_w) ? w : max_text_w;
+  }
+  self->cell_w = max_text_w + ((font_size * 2) / 3);
+  self->row_h = (font_size * 3) / 2;
+
+  // The title (between the navigation arrows) must fit all month names.
+  int grid_w = CAL_COLUMNS * self->cell_w;
+  for (int month = 1; month <= 12; ++month) {
+    char title[128];
+    const struct tm tm = {.tm_year = 100, .tm_mon = month - 1, .tm_mday = 1};
+    format_month_title(title, sizeof(title), &tm);
+    const int w = text_renderer_measure_string(txt, title) + (2 * self->cell_w);
+    grid_w = (w > grid_w) ? w : grid_w;
+  }
+
+  *width = grid_w;
+  *height = CAL_ROWS * self->row_h;
+}
+
+static void calendar_draw(widget_t* base,
+                          image_t* img,
+                          text_renderer_t* txt,
+                          int x,
+                          int y,
+                          int width,
+                          int mouse_x,
+                          int mouse_y) {
+  clock_widget_t* self = (clock_widget_t*)base;
+  const config_t* cfg = self->base.cfg;
+  const int cell_w = self->cell_w;
+  const int row_h = self->row_h;
+
+  // Colors.
+  const uint32_t color_fg = cfg->popup_color_fg;
+  const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg2);
+  const uint32_t color_label = gfx_mean_color(color_fg, color_dim);
+
+  // Center the grid in the content area.
+  self->grid_x = (width - (CAL_COLUMNS * cell_w)) / 2;
+  const int x0 = x + self->grid_x;
+  const int mx = mouse_x - self->grid_x;
+
+  // Determine the displayed month.
+  const time_t now = time(NULL);
+  const struct tm today = *localtime(&now);
+  const struct tm first = get_date(today.tm_year + 1900, today.tm_mon + 1 + self->month_offset, 1);
+  const int year = first.tm_year + 1900;
+  const int month = first.tm_mon + 1;
+
+  // Title row: navigation arrows and the month title.
+  if (mouse_y >= 0 && mouse_y < row_h) {
+    const int col = (mx >= 0) ? (mx / cell_w) : -1;
+    if (col == 0 || col == CAL_COLUMNS - 1) {
+      gfx_fill_rect(img, x0 + (col * cell_w), y, cell_w, row_h, cfg->popup_color_focus);
+    }
+  }
+  draw_cell_text(txt, img, "‹", x0, y, cell_w, row_h, color_fg);
+  draw_cell_text(txt, img, "›", x0 + ((CAL_COLUMNS - 1) * cell_w), y, cell_w, row_h, color_fg);
+  char title[128];
+  format_month_title(title, sizeof(title), &first);
+  draw_cell_text(txt, img, title, x, y, width, row_h, color_fg);
+
+  // Weekday header row.
+  int row_y = y + row_h;
+  for (int col = 0; col < 7; ++col) {
+    char name[64];
+    format_weekday(name, sizeof(name), (self->first_weekday + col) % 7);
+    draw_cell_text(txt, img, name, x0 + ((col + 1) * cell_w), row_y, cell_w, row_h, color_label);
+  }
+
+  // Week rows, starting with the week that contains the first day of the month.
+  int day = 1 - (((first.tm_wday - self->first_weekday) + 7) % 7);
+  const int monday_col = ((1 - self->first_weekday) + 7) % 7;
+  for (int week = 0; week < CAL_WEEKS; ++week) {
+    row_y += row_h;
+
+    // ISO 8601 week number (the week of the Monday in this row).
+    char str[16];
+    const struct tm monday = get_date(year, month, day + monday_col);
+    if (strftime(str, sizeof(str), "%V", &monday) == 0) {
+      str[0] = 0;
+    }
+    const char* week_str = (str[0] == '0') ? &str[1] : str;  // Drop the zero padding.
+    draw_cell_text(txt, img, week_str, x0, row_y, cell_w, row_h, color_label);
+
+    for (int col = 1; col < CAL_COLUMNS; ++col, ++day) {
+      const struct tm date = get_date(year, month, day);
+      const int cell_x = x0 + (col * cell_w);
+      if (date.tm_year == today.tm_year && date.tm_yday == today.tm_yday) {
+        gfx_fill_rect(img, cell_x, row_y, cell_w, row_h, cfg->popup_color_focus);
+      }
+      (void)snprintf(str, sizeof(str), "%d", date.tm_mday);
+      draw_cell_text(txt,
+                     img,
+                     str,
+                     cell_x,
+                     row_y,
+                     cell_w,
+                     row_h,
+                     (date.tm_mon == first.tm_mon) ? color_fg : color_dim);
+    }
+  }
+}
+
+static void calendar_navigate(widget_t* base, enum menu_content_nav_t nav) {
+  clock_widget_t* self = (clock_widget_t*)base;
+  switch (nav) {
+    case MENU_CONTENT_NAV_PREV:
+      self->month_offset--;
+      break;
+    case MENU_CONTENT_NAV_NEXT:
+      self->month_offset++;
+      break;
+    case MENU_CONTENT_NAV_HOME:
+      self->month_offset = 0;
+      break;
+  }
+}
+
+static void calendar_click(widget_t* base, int x, int y) {
+  clock_widget_t* self = (clock_widget_t*)base;
+
+  // Only the title row is clickable: the arrows change the month, and the title goes back to the
+  // current month.
+  if (y >= self->row_h) {
+    return;
+  }
+  const int mx = x - self->grid_x;
+  const int col = (mx >= 0) ? (mx / self->cell_w) : -1;
+  if (col == 0) {
+    calendar_navigate(base, MENU_CONTENT_NAV_PREV);
+  } else if (col == CAL_COLUMNS - 1) {
+    calendar_navigate(base, MENU_CONTENT_NAV_NEXT);
+  } else {
+    calendar_navigate(base, MENU_CONTENT_NAV_HOME);
+  }
+}
+
+static const menu_content_t s_calendar = {
+    .reset = calendar_reset,
+    .measure = calendar_measure,
+    .draw = calendar_draw,
+    .click = calendar_click,
+    .navigate = calendar_navigate,
+};
 
 //-------------------------------------------------------------------------------------------------
 // Interface implementation.
@@ -51,6 +334,8 @@ static void clock_widget_destroy(widget_t* base) {
     return;
   }
 
+  menu_items_destroy(self->menu_items);
+  free(self->tool);
   free(self);
 
   LOG_INFO("clock widget destroyed");
@@ -79,13 +364,12 @@ static bool clock_widget_update(widget_t* base) {
 
 static bool clock_widget_draw(widget_t* base, image_t* img, int x_pos) {
   clock_widget_t* self = (clock_widget_t*)base;
-
-  self->base.x1 = self->base.x2 = -1;
-  self->base.clickable = false;
-
   if (self == NULL || img == NULL) {
     return false;
   }
+
+  self->base.x1 = self->base.x2 = -1;
+  self->base.clickable = true;
 
   // Draw the text centered at the given position.
   int y_pos = widget_text_base_y_pos((widget_t*)self, img);
@@ -100,6 +384,35 @@ static bool clock_widget_draw(widget_t* base, image_t* img, int x_pos) {
                             &self->base.x2);
 
   return true;
+}
+
+static const menu_items_t* clock_widget_get_menu_items(widget_t* base) {
+  clock_widget_t* self = (clock_widget_t*)base;
+  if (self == NULL || self->menu_items == NULL) {
+    return NULL;
+  }
+
+  menu_items_clear(self->menu_items);
+  if (self->tool != NULL) {
+    menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
+    menu_items_append(self->menu_items,
+                      _("Calendar..."),
+                      clock_widget_action_open_calendar,
+                      NULL,
+                      MENU_SYMBOL_NONE);
+  }
+
+  return self->menu_items;
+}
+
+static void clock_widget_reconfigure(widget_t* base) {
+  clock_widget_t* self = (clock_widget_t*)base;
+  if (self == NULL) {
+    return;
+  }
+
+  free(self->tool);
+  self->tool = resolve_tool(self->base.cfg);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -117,10 +430,16 @@ widget_t* clock_widget_create(const config_t* cfg,
                                .destroy = clock_widget_destroy,
                                .update = clock_widget_update,
                                .draw = clock_widget_draw,
+                               .get_menu_items = clock_widget_get_menu_items,
+                               .reconfigure = clock_widget_reconfigure,
+                               .menu_content = &s_calendar,
                                .cfg = cfg,
                                .txt = txt,
                                .cluster = cluster,
                            }};
+
+  self->menu_items = menu_items_create(MAX_MENU_ITEMS);
+  self->tool = resolve_tool(cfg);
 
   LOG_INFO("clock widget created");
 

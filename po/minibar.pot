@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-04 20:08+0100\n"
+"POT-Creation-Date: 2026-11-05 15:03+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,51 +17,55 @@ msgstr ""
 "Content-Type: text/plain; charset=CHARSET\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/widgets/power_widget.c:347
+#: src/widgets/clock_widget.c:373
+msgid "Calendar..."
+msgstr ""
+
+#: src/widgets/power_widget.c:322
 msgid "Restart system?"
 msgstr ""
 
-#: src/widgets/power_widget.c:354
+#: src/widgets/power_widget.c:329
 msgid "Power off system?"
 msgstr ""
 
-#: src/widgets/power_widget.c:362
+#: src/widgets/power_widget.c:337
 msgid "Log out?"
 msgstr ""
 
-#: src/widgets/power_widget.c:467
+#: src/widgets/power_widget.c:442
 msgid "Lock Screen"
 msgstr ""
 
-#: src/widgets/power_widget.c:474
+#: src/widgets/power_widget.c:449
 msgid "Suspend"
 msgstr ""
 
-#: src/widgets/power_widget.c:476
+#: src/widgets/power_widget.c:451
 msgid "Restart..."
 msgstr ""
 
-#: src/widgets/power_widget.c:478
+#: src/widgets/power_widget.c:453
 msgid "Power Off..."
 msgstr ""
 
-#: src/widgets/power_widget.c:481
+#: src/widgets/power_widget.c:456
 msgid "Log Out..."
 msgstr ""
 
-#: src/widgets/network_widget.c:2020
+#: src/widgets/network_widget.c:1995
 msgid "Wired"
 msgstr ""
 
-#: src/widgets/network_widget.c:2031
+#: src/widgets/network_widget.c:2006
 msgid "WiFi"
 msgstr ""
 
-#: src/widgets/network_widget.c:2066
+#: src/widgets/network_widget.c:2041
 msgid "Network Settings..."
 msgstr ""
 
-#: src/widgets/launch_widget.c:462
+#: src/widgets/launch_widget.c:470
 msgid "Launch..."
 msgstr ""
 
@@ -86,11 +90,11 @@ msgstr ""
 msgid "Password:"
 msgstr ""
 
-#: src/launcher/launcher.c:400
+#: src/launcher/launcher.c:495
 msgid "Search..."
 msgstr ""
 
-#: src/launcher/launcher.c:410
+#: src/launcher/launcher.c:505
 msgid "No matches"
 msgstr ""
 

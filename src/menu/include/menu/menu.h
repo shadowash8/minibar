@@ -24,6 +24,7 @@
 #include <stdint.h>
 
 #include <input/events.h>
+#include <ui/widget.h>
 
 struct config_s;
 typedef struct config_s config_t;
@@ -31,8 +32,6 @@ struct mask_s;
 typedef struct mask_s mask_t;
 struct text_renderer_s;
 typedef struct text_renderer_s text_renderer_t;
-struct widget_s;
-typedef struct widget_s widget_t;
 
 struct wl_compositor;
 struct wl_output;
@@ -132,5 +131,12 @@ void menu_key_down(menu_t* self);
 /// @returns The result of the activation (whether the menu should be closed or stay open), or
 /// MENU_ACTIVATION_NONE if no selectable item was activated.
 menu_activation_t menu_key_activate(menu_t* self);
+
+/// @brief Forward a navigation request to the custom content of the menu (if any).
+///
+/// Used for keyboard navigation (e.g. changing the month of a calendar).
+/// @param self The menu instance.
+/// @param nav The requested navigation.
+void menu_navigate(menu_t* self, enum menu_content_nav_t nav);
 
 #endif  // MINIBAR_MENU_H_

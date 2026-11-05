@@ -934,6 +934,15 @@ void bar_key(bar_t* self, const key_event_t* event) {
     case KEY_CODE_ESCAPE:
       bar_close_menu(self);
       break;
+    case KEY_CODE_LEFT:
+      menu_navigate(self->menu, MENU_CONTENT_NAV_PREV);
+      break;
+    case KEY_CODE_RIGHT:
+      menu_navigate(self->menu, MENU_CONTENT_NAV_NEXT);
+      break;
+    case KEY_CODE_HOME:
+      menu_navigate(self->menu, MENU_CONTENT_NAV_HOME);
+      break;
     case KEY_CODE_NONE: {
       // Forward typed text to the menu's widget (e.g. type-to-search in the launch menu). The
       // widget may close the menu.
