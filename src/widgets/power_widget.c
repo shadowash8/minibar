@@ -70,38 +70,13 @@ typedef struct {
 //-------------------------------------------------------------------------------------------------
 
 static char* resolve_lock_tool(const config_t* cfg) {
-  // User-configured tool takes precedence.
-  if (cfg->power_lock_tool != NULL && cfg->power_lock_tool[0] != 0) {
-    return strdup(cfg->power_lock_tool);
-  }
-
-  // Fallback: try common network config tools in priority order.
-  // Each entry is either a bare command or "cmd arg..." (args are passed as-is).
-  static const char* fallbacks[] = {
+  // Common screen lock tools, in priority order.
+  static const char* const candidates[] = {
       "swaylock",
       "waylock",
       NULL,
   };
-
-  for (int i = 0; fallbacks[i] != NULL; i++) {
-    // Extract the binary name (first token) for PATH lookup.
-    const char* cmd = fallbacks[i];
-    const char* space = strchr(cmd, ' ');
-    size_t name_len = space ? (size_t)(space - cmd) : strlen(cmd);
-
-    if (name_len > 0) {
-      char binary[256];
-      if (name_len < sizeof(binary)) {
-        memcpy(binary, cmd, name_len);
-        binary[name_len] = 0;
-        if (sys_find_on_path(binary)) {
-          return strdup(cmd);
-        }
-      }
-    }
-  }
-
-  return NULL;
+  return sys_find_tool(cfg->power_lock_tool, candidates);
 }
 
 /// @brief Menu action: launch the network config tool.

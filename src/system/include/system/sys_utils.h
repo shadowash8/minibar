@@ -38,6 +38,18 @@ char* sys_join_path(const char* dir, const char* name);
 /// @returns true if the executable exists and is executable.
 bool sys_find_on_path(const char* name);
 
+/// @brief Find the command of an external tool (e.g. a settings or screen lock program).
+///
+/// If @p configured is non-empty, it is used as is. Otherwise the first entry of @p candidates
+/// whose program (the first space-separated token) exists on PATH is used.
+///
+/// @param configured The user-configured command (may be NULL or empty).
+/// @param candidates A NULL-terminated array of fallback commands, in priority order. Each entry is
+/// either a bare program name or a program name followed by arguments (may be NULL).
+/// @returns a newly allocated command string that the caller must free, or NULL if no tool was
+/// found.
+char* sys_find_tool(const char* configured, const char* const* candidates);
+
 /// @brief Split a command string into an argv array (destructively modifies @p cmd).
 /// @param cmd The command string (will be modified).
 /// @param argv Array to store token pointers.

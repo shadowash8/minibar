@@ -185,14 +185,8 @@ typedef struct {
 /// @brief Resolve the click tool command (configured or fallback).
 /// @returns A strdup'd command string, or NULL if no tool was found.
 static char* resolve_click_tool(const config_t* cfg) {
-  // User-configured tool takes precedence.
-  if (cfg->network_tool != NULL && cfg->network_tool[0] != 0) {
-    return strdup(cfg->network_tool);
-  }
-
-  // Fallback: try common network config tools in priority order.
-  // Each entry is either a bare command or "cmd arg..." (args are passed as-is).
-  static const char* fallbacks[] = {
+  // Common network config tools, in priority order.
+  static const char* const candidates[] = {
       "nm-connection-editor",
       "gnome-control-center network",
       "kdeconnect-settings",
@@ -202,26 +196,7 @@ static char* resolve_click_tool(const config_t* cfg) {
       "nm-tray",
       NULL,
   };
-
-  for (int i = 0; fallbacks[i] != NULL; i++) {
-    // Extract the binary name (first token) for PATH lookup.
-    const char* cmd = fallbacks[i];
-    const char* space = strchr(cmd, ' ');
-    size_t name_len = space ? (size_t)(space - cmd) : strlen(cmd);
-
-    if (name_len > 0) {
-      char binary[256];
-      if (name_len < sizeof(binary)) {
-        memcpy(binary, cmd, name_len);
-        binary[name_len] = 0;
-        if (sys_find_on_path(binary)) {
-          return strdup(cmd);
-        }
-      }
-    }
-  }
-
-  return NULL;
+  return sys_find_tool(cfg->network_tool, candidates);
 }
 
 /// @brief Menu action: launch the network config tool.

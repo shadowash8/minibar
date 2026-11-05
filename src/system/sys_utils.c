@@ -97,6 +97,29 @@ bool sys_find_on_path(const char* name) {
   return false;
 }
 
+char* sys_find_tool(const char* configured, const char* const* candidates) {
+  // A user-configured tool takes precedence.
+  if (configured != NULL && configured[0] != 0) {
+    return strdup(configured);
+  }
+
+  // Otherwise, use the first candidate whose program (the first token) exists on PATH.
+  for (int i = 0; candidates != NULL && candidates[i] != NULL; i++) {
+    const char* cmd = candidates[i];
+    const size_t name_len = strcspn(cmd, " ");
+    char name[256];
+    if (name_len > 0 && name_len < sizeof(name)) {
+      memcpy(name, cmd, name_len);
+      name[name_len] = 0;
+      if (sys_find_on_path(name)) {
+        return strdup(cmd);
+      }
+    }
+  }
+
+  return NULL;
+}
+
 int sys_parse_command(char* cmd, char** argv, int max_args) {
   if (cmd == NULL || cmd[0] == 0) {
     return 0;
