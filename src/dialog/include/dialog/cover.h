@@ -37,8 +37,13 @@ struct zwlr_layer_shell_v1;
 /// never takes keyboard focus. Create it before the surfaces that shall be shown above it.
 ///
 /// The cover uses a single pixel buffer that is scaled to the output size, so it requires very
-/// little memory.
+/// little memory. It can fade in and out, driven by frame callbacks on its own surface.
 typedef struct cover_s cover_t;
+
+/// @brief Callback that is called when a cover has faded out (see cover_fade_out()).
+/// @param context The context given to cover_fade_out().
+/// @param cover The cover, which may be destroyed by the callback.
+typedef void (*cover_faded_callback_t)(void* context, cover_t* cover);
 
 /// @brief Create a cover for an output.
 /// @param compositor The Wayland compositor.
@@ -48,6 +53,7 @@ typedef struct cover_s cover_t;
 /// @param output The output to cover.
 /// @param color The cover color (in RGBA8888 format, not premultiplied). A fully transparent cover
 /// still receives pointer input.
+/// @param fade_in_ms Duration of the fade-in in milliseconds (0 shows the cover immediately).
 /// @param input_skip_height Height of an area at the top or bottom edge of the output that does not
 /// receive pointer input (e.g. a bar that shall remain clickable), or 0.
 /// @param input_skip_bottom True if the area that does not receive pointer input is at the bottom
@@ -59,6 +65,7 @@ cover_t* cover_create(struct wl_compositor* compositor,
                       struct wl_shm* shm,
                       struct wl_output* output,
                       uint32_t color,
+                      int fade_in_ms,
                       int input_skip_height,
                       bool input_skip_bottom);
 
@@ -70,5 +77,23 @@ void cover_destroy(cover_t* self);
 /// @param self The cover (may be NULL).
 /// @returns The surface, or NULL if @p self is NULL.
 struct wl_surface* cover_get_surface(const cover_t* self);
+
+/// @brief Fade the cover in again (e.g. a cover that is fading out), from its current opacity.
+///
+/// Also makes the cover receive pointer input again, and cancels the callback of a fade-out.
+/// @param self The cover (may be NULL).
+/// @param duration_ms Duration of a full fade in milliseconds (0 shows the cover immediately).
+void cover_fade_in(cover_t* self, int duration_ms);
+
+/// @brief Fade the cover out, from its current opacity.
+///
+/// The cover stops receiving pointer input immediately, so that the surfaces below it can be used
+/// while it fades out.
+/// @param self The cover (may be NULL).
+/// @param duration_ms Duration of a full fade in milliseconds (0 hides the cover immediately).
+/// @param callback Called when the cover has faded out (may be NULL). The callback may destroy the
+/// cover. It may be called before this function returns.
+/// @param context Context for @p callback.
+void cover_fade_out(cover_t* self, int duration_ms, cover_faded_callback_t callback, void* context);
 
 #endif  // MINIBAR_COVER_H_

@@ -42,6 +42,8 @@
 
 // Configuration.
 #define MIN_RENDER_INTERVAL_MS 200  // Time in ms between render attempts.
+#define COVER_FADE_IN_MS 100        // Duration of the fade-in of the dim cover behind popups.
+#define COVER_FADE_OUT_MS 60        // Duration of the fade-out of the dim cover.
 
 struct output_s {
   output_manager_t* manager;
@@ -74,6 +76,7 @@ struct output_s {
 
   bar_t* bar;
   cover_t* cover;
+  cover_t* fading_cover;  // A dim cover that is fading out (destroyed when done).
   shm_pool_t* shm_pool;
   int pool_width;
   int pool_height;
@@ -253,6 +256,8 @@ static void output_destroy(output_manager_t* self, output_t* output) {
   output_layer_destroy(output);
   cover_destroy(output->cover);
   output->cover = NULL;
+  cover_destroy(output->fading_cover);
+  output->fading_cover = NULL;
 
   if (output->wl_output != NULL) {
     wl_output_release(output->wl_output);
@@ -348,19 +353,53 @@ static const struct wl_output_listener output_listener = {
 };
 
 static void add_cover_to_output(output_manager_t* self, output_t* output) {
-  if (self->cover != BAR_COVER_NONE && output->cover == NULL) {
-    // The clear cover (behind menus) is transparent, and leaves the bar clickable.
-    const bool clear = (self->cover == BAR_COVER_CLEAR);
-    output->cover =
-        cover_create(self->compositor,
-                     self->layer_shell,
-                     self->viewporter,
-                     self->shm,
-                     output->wl_output,
-                     clear ? 0U : self->cfg->popup_color_cover,
-                     clear && output->bar != NULL ? bar_unscaled_height(output->bar) : 0,
-                     self->cfg->bar_position == BAR_POSITION_BOTTOM);
+  if (self->cover == BAR_COVER_NONE || output->cover != NULL) {
+    return;
   }
+
+  // Bring back a dim cover that is still fading out, rather than stacking a new one on top of it.
+  if (self->cover == BAR_COVER_DIM && output->fading_cover != NULL) {
+    output->cover = output->fading_cover;
+    output->fading_cover = NULL;
+    cover_fade_in(output->cover, COVER_FADE_IN_MS);
+    return;
+  }
+
+  // The clear cover (behind menus) is transparent, and leaves the bar clickable.
+  const bool clear = (self->cover == BAR_COVER_CLEAR);
+  output->cover = cover_create(self->compositor,
+                               self->layer_shell,
+                               self->viewporter,
+                               self->shm,
+                               output->wl_output,
+                               clear ? 0U : self->cfg->popup_color_cover,
+                               clear ? 0 : COVER_FADE_IN_MS,
+                               clear && output->bar != NULL ? bar_unscaled_height(output->bar) : 0,
+                               self->cfg->bar_position == BAR_POSITION_BOTTOM);
+}
+
+static void on_cover_faded(void* context, cover_t* cover) {
+  output_t* output = context;
+  if (output->fading_cover == cover) {
+    output->fading_cover = NULL;
+  }
+  cover_destroy(cover);
+}
+
+// Remove the cover of an output. A dim cover fades out, and lets input through meanwhile.
+static void remove_cover_from_output(output_t* output, bool fade) {
+  if (output->cover == NULL) {
+    return;
+  }
+  if (!fade) {
+    cover_destroy(output->cover);
+    output->cover = NULL;
+    return;
+  }
+  cover_destroy(output->fading_cover);
+  output->fading_cover = output->cover;
+  output->cover = NULL;
+  cover_fade_out(output->fading_cover, COVER_FADE_OUT_MS, &on_cover_faded, output);
 }
 
 // Show a full-screen cover of the given kind on all outputs (used as the bar's cover callback).
@@ -369,10 +408,10 @@ static void set_cover(void* context, enum bar_cover_t cover) {
   if (cover == self->cover) {
     return;
   }
+  const bool fade = (self->cover == BAR_COVER_DIM);
   self->cover = cover;
   tll_foreach(self->outputs, it) {
-    cover_destroy(it->item.cover);
-    it->item.cover = NULL;
+    remove_cover_from_output(&it->item, fade);
     add_cover_to_output(self, &it->item);
   }
 }
