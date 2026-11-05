@@ -86,6 +86,7 @@ struct menu_s {
   bool mouse_inside;
   bool got_input_event;
   int selected_index;
+  bool keyboard_selection;  // True if the selection was last moved with the keyboard.
 };
 
 typedef struct {
@@ -221,10 +222,15 @@ static void menu_refresh_items(menu_t* self) {
   }
   self->items = items;
 
-  // Keep the selection in sync with the pointer, since the item under the pointer may have changed
-  // (e.g. after the list was re-sorted).
-  if (self->mouse_inside) {
+  // Keep a pointer selection in sync with the pointer, since the item under the pointer may have
+  // changed (e.g. after the list was re-sorted). A keyboard selection is kept as long as it is
+  // still valid.
+  if (self->mouse_inside && !self->keyboard_selection) {
     self->selected_index = menu_item_index_at_pos(self, self->mouse_y);
+  } else if (self->selected_index >= items->size ||
+             (self->selected_index >= 0 &&
+              !menu_item_is_selectable(&items->items[self->selected_index]))) {
+    self->selected_index = -1;
   }
 
   menu_layout_t layout = menu_compute_layout(
@@ -586,6 +592,7 @@ void menu_pointer_enter(menu_t* self, int x, int y) {
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
   self->selected_index = menu_item_index_at_pos(self, y);
+  self->keyboard_selection = false;
   self->got_input_event = true;
 }
 
@@ -603,6 +610,11 @@ void menu_pointer_move(menu_t* self, int x, int y) {
   if (self == NULL) {
     return;
   }
+  // Only an actual pointer movement takes the selection back from the keyboard.
+  if (self->keyboard_selection && self->mouse_inside && x == self->mouse_x && y == self->mouse_y) {
+    return;
+  }
+  self->keyboard_selection = false;
   self->mouse_x = x;
   self->mouse_y = y;
   self->mouse_inside = true;
@@ -647,6 +659,7 @@ void menu_key_up(menu_t* self) {
   for (int i = start - 1; i >= 0; --i) {
     if (menu_item_is_selectable(&self->items->items[i])) {
       self->selected_index = i;
+      self->keyboard_selection = true;
       self->got_input_event = true;
       return;
     }
@@ -664,6 +677,7 @@ void menu_key_down(menu_t* self) {
   for (int i = start + 1; i < self->items->size; ++i) {
     if (menu_item_is_selectable(&self->items->items[i])) {
       self->selected_index = i;
+      self->keyboard_selection = true;
       self->got_input_event = true;
       return;
     }
