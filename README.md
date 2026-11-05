@@ -67,6 +67,10 @@ intended to be bound to a global compositor key binding, for example in labwc's 
     </keybind>
 ```
 
+The configuration is reloaded automatically when the user configuration file changes. A reload can
+also be requested with `minibar --reconfigure`, or by sending `SIGHUP` to the running instance
+(e.g. `pkill -HUP minibar`).
+
 To enable the "Lock Screen" option in the power widget menu, install a wayland screen look tool
 such as `swaylock` or `waylock`. If minibar does not automatically find your tool of preference,
 you can configure which lock tool to use in the [configuration](config.md).

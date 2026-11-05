@@ -815,6 +815,13 @@ static void reconfigure_all_outputs(void) {
   output_manager_reconfigure_all(s_output_mgr);
 }
 
+// Reload the config and reconfigure the bar(s).
+static void reload_config(const char* reason) {
+  LOG_INFO("reconfiguring: %s", reason);
+  config_reload(s_cfg);
+  reconfigure_all_outputs();
+}
+
 // UI items that can be toggled with --toggle and the "toggle:<item>" IPC command.
 static const struct {
   const char* name;
@@ -953,6 +960,7 @@ int main(int argc, char* const* argv) {
 
   sigset_t mask;
   sigemptyset(&mask);
+  sigaddset(&mask, SIGHUP);
   sigaddset(&mask, SIGINT);
   sigaddset(&mask, SIGQUIT);
   sigaddset(&mask, SIGTERM);
@@ -1109,11 +1117,14 @@ int main(int argc, char* const* argv) {
       }
 
       assert(count == sizeof(info));
-      assert(info.ssi_signo == SIGINT || info.ssi_signo == SIGQUIT);
-
-      LOG_INFO("goodbye");
-      exit_code = EXIT_SUCCESS;
-      break;
+      if (info.ssi_signo == SIGHUP) {
+        reload_config("received SIGHUP");
+      } else {
+        assert(info.ssi_signo == SIGINT || info.ssi_signo == SIGQUIT || info.ssi_signo == SIGTERM);
+        LOG_INFO("goodbye");
+        exit_code = EXIT_SUCCESS;
+        break;
+      }
     }
 
     if (ipc_fd >= 0 && (fds[2].revents & POLLIN)) {
@@ -1128,9 +1139,7 @@ int main(int argc, char* const* argv) {
             LOG_WARN("ignoring unknown UI item in session command: %s", cmd);
           }
         } else if (strcmp(cmd, "reconfigure") == 0) {
-          LOG_INFO("reconfiguring from IPC command");
-          config_reload(s_cfg);
-          reconfigure_all_outputs();
+          reload_config("IPC command");
         } else if (cmd[0] != '\0') {
           LOG_WARN("ignoring unknown session command: %s", cmd);
         }
@@ -1140,10 +1149,7 @@ int main(int argc, char* const* argv) {
     if (fds[3].revents & POLLIN) {
       if (config_watch_triggered(s_cfg)) {
         LOG_INFO("user configuration modified: %s", s_cfg->watch.filename);
-
-        // Reload the config and reconfigure the bar(s).
-        config_reload(s_cfg);
-        reconfigure_all_outputs();
+        reload_config("configuration file modified");
       }
     }
 
