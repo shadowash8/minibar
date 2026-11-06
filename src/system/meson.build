@@ -9,6 +9,7 @@ minibar_system_inc = include_directories('include')
 minibar_system_lib = static_library(
   'minibar_system',
   files(
+    'audio_mixer.c',
     'ipc.c',
     'sys_utils.c',
     'wayland_peer.c',

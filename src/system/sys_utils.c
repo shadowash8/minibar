@@ -19,13 +19,19 @@
 
 #include <system/sys_utils.h>
 
+#include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
 #include <unistd.h>
+
+#include <base/time_utils.h>
 
 #define LOG_MODULE "sys_utils"
 #define LOG_ENABLE_DBG 0
@@ -194,4 +200,100 @@ void sys_launch_program(const char* cmd, const char* work_dir, bool quiet) {
   }
   // Parent: nothing to do — SIGCHLD is ignored so children are auto-reaped.
   LOG_INFO("launched \"%s\"", cmd);
+}
+
+bool sys_run_capture(const char* cmd, char* buf, size_t size, int timeout_ms) {
+  if (buf == NULL || size == 0) {
+    return false;
+  }
+  buf[0] = 0;
+  if (cmd == NULL || cmd[0] == 0) {
+    return false;
+  }
+
+  int fds[2];
+  if (pipe(fds) != 0) {
+    LOG_ERRNO("pipe");
+    return false;
+  }
+
+  pid_t pid = fork();
+  if (pid == 0) {
+    // Child process: reset the signal setup, send stdout to the pipe and discard stderr.
+    signal(SIGCHLD, SIG_DFL);
+    sigset_t mask;
+    sigemptyset(&mask);
+    sigprocmask(SIG_SETMASK, &mask, NULL);
+
+    close(fds[0]);
+    dup2(fds[1], STDOUT_FILENO);
+    close(fds[1]);
+    int null_fd = open("/dev/null", O_WRONLY);
+    if (null_fd >= 0) {
+      dup2(null_fd, STDERR_FILENO);
+      close(null_fd);
+    }
+
+    // Make sure that the output is not localized.
+    setenv("LC_ALL", "C", 1);
+
+    char cmd_buf[512];
+    strncpy(cmd_buf, cmd, sizeof(cmd_buf) - 1);
+    cmd_buf[sizeof(cmd_buf) - 1] = 0;
+
+    char* argv[MAX_SYS_ARGS];
+    int argc = sys_parse_command(cmd_buf, argv, MAX_SYS_ARGS);
+    if (argc > 0) {
+      execvp(argv[0], argv);
+    }
+    _exit(1);
+  }
+
+  close(fds[1]);
+  if (pid < 0) {
+    LOG_ERRNO("fork");
+    close(fds[0]);
+    return false;
+  }
+
+  // Read the output until the child closes its end of the pipe, the buffer is full or we time out.
+  bool done = false;
+  size_t len = 0;
+  uint64_t deadline = time_now_ms() + (uint64_t)(timeout_ms > 0 ? timeout_ms : 0);
+  while (len < size - 1) {
+    uint64_t now = time_now_ms();
+    int remaining = (now < deadline) ? (int)(deadline - now) : 0;
+    struct pollfd pfd = {.fd = fds[0], .events = POLLIN};
+    int ret = poll(&pfd, 1, remaining);
+    if (ret < 0 && errno == EINTR) {
+      continue;
+    }
+    if (ret <= 0) {
+      break;
+    }
+
+    ssize_t n = read(fds[0], &buf[len], size - 1 - len);
+    if (n < 0 && errno == EINTR) {
+      continue;
+    }
+    if (n <= 0) {
+      done = (n == 0);
+      break;
+    }
+    len += (size_t)n;
+  }
+  buf[len] = 0;
+  close(fds[0]);
+
+  if (len >= size - 1) {
+    // The buffer is full: we have all the output we can use.
+    done = true;
+  }
+  if (!done) {
+    // Make sure that the child does not linger (SIGCHLD is ignored so it is reaped automatically).
+    LOG_WARN("\"%s\" timed out", cmd);
+    kill(pid, SIGKILL);
+  }
+
+  return done;
 }

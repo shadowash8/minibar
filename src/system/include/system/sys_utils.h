@@ -21,6 +21,7 @@
 #define MINIBAR_SYS_UTILS_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 
 /// @brief Joins a directory and a file name into a path.
 ///
@@ -67,5 +68,19 @@ int sys_parse_command(char* cmd, char** argv, int max_args);
 /// @param work_dir The working directory of the program (may be NULL).
 /// @param quiet If true, suppress stdout/stderr from the child process.
 void sys_launch_program(const char* cmd, const char* work_dir, bool quiet);
+
+/// @brief Run a program and capture its standard output (fork+exec, blocking).
+///
+/// The child runs with LC_ALL=C (so that its output is not localized) and with its standard error
+/// discarded. The call blocks until the program exits, the output buffer is full or @p timeout_ms
+/// has elapsed (in which case the program is killed).
+///
+/// @param cmd The command string (e.g. "wpctl get-volume @DEFAULT_AUDIO_SINK@").
+/// @param[out] buf The buffer that receives the output (always NUL-terminated on return).
+/// @param size The size of @p buf (output beyond size - 1 bytes is truncated).
+/// @param timeout_ms The maximum time to wait for the program to finish (ms).
+/// @returns true if the program was started and finished (or filled the buffer) before the
+/// timeout.
+bool sys_run_capture(const char* cmd, char* buf, size_t size, int timeout_ms);
 
 #endif  // MINIBAR_SYS_UTILS_H_
