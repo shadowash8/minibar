@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-05 19:20+0100\n"
+"POT-Creation-Date: 2026-11-06 15:02+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Sorani Kurdish\n"
@@ -14,6 +14,22 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+
+#: src/widgets/audio_widget.c:333
+msgid "Audio Output"
+msgstr "دەرچووی دەنگ"
+
+#: src/widgets/audio_widget.c:340
+msgid "Volume Up"
+msgstr "دەنگ بەرزکردنەوە"
+
+#: src/widgets/audio_widget.c:347
+msgid "Volume Down"
+msgstr "دەنگ نزمکردنەوە"
+
+#: src/widgets/audio_widget.c:355
+msgid "Sound Settings..."
+msgstr "ڕێکخستنەکانی دەنگ..."
 
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
@@ -31,64 +47,64 @@ msgstr "سیستەم بیکوژێنەوە؟"
 msgid "Log out?"
 msgstr "بچمە دەرەوە؟"
 
-#: src/widgets/power_widget.c:442
+#: src/widgets/power_widget.c:443
 msgid "Lock Screen"
 msgstr "پەردەی بەکلیلکراو"
 
-#: src/widgets/power_widget.c:449
+#: src/widgets/power_widget.c:450
 msgid "Suspend"
 msgstr "ڕاگرتن"
 
-#: src/widgets/power_widget.c:451
+#: src/widgets/power_widget.c:452
 msgid "Restart..."
 msgstr "دووبارە پێکردنەوە..."
 
-#: src/widgets/power_widget.c:453
+#: src/widgets/power_widget.c:454
 msgid "Power Off..."
 msgstr "بیکوژێنەوە..."
 
-#: src/widgets/power_widget.c:456
+#: src/widgets/power_widget.c:457
 msgid "Log Out..."
 msgstr "دەرچوون..."
 
-#: src/widgets/network_widget.c:1995
+#: src/widgets/network_widget.c:1997
 msgid "Wired"
 msgstr "تێلی"
 
-#: src/widgets/network_widget.c:2006
+#: src/widgets/network_widget.c:2008
 msgid "WiFi"
 msgstr "وایفای"
 
-#: src/widgets/network_widget.c:2041
+#: src/widgets/network_widget.c:2043
 msgid "Network Settings..."
 msgstr "ڕێکخستنەکانی تۆڕ..."
 
-#: src/widgets/launch_widget.c:470
+#: src/widgets/launch_widget.c:471
 msgid "Launch..."
 msgstr "دەستپێکردن..."
 
-#: src/widgets/notify_widget.c:230
+#: src/widgets/notify_widget.c:234
 msgid "Clear all"
 msgstr "هەمووی بسڕەوە"
 
-#: src/dialog/dialog.c:487 src/dialog/dialog.c:531
+#: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"
 msgstr "پاشگەزبوونەوە"
 
-#: src/dialog/dialog.c:488
+#: src/dialog/dialog.c:489
 msgid "OK"
 msgstr "باشە"
 
-#: src/dialog/dialog.c:524
+#: src/dialog/dialog.c:525
 #, c-format
 msgid "Authenticating as %s"
 msgstr "ناسینەوە وەک %s"
 
-#: src/dialog/dialog.c:532
+#: src/dialog/dialog.c:533
 msgid "Authenticate"
 msgstr "ناسینەوە"
 
-#: src/dialog/dialog.c:546 src/dialog/dialog.c:675
+#: src/dialog/dialog.c:547 src/dialog/dialog.c:676
 msgid "Password:"
 msgstr "وشەی نهێنی:"
 

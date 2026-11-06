@@ -40,6 +40,7 @@
 #include <ui/launcher_factory.h>
 #include <ui/menu_items.h>
 #include <ui/widget.h>
+#include <widgets/audio_widget.h>
 #include <widgets/battery_widget.h>
 #include <widgets/clock_widget.h>
 #include <widgets/launch_widget.h>
@@ -58,6 +59,7 @@ enum bar_widget_t {
   BAR_CLOCK_WIDGET,
   BAR_POWER_WIDGET,
   BAR_BATTERY_WIDGET,
+  BAR_AUDIO_WIDGET,
   BAR_NETWORK_WIDGET,
   BAR_NOTIFY_WIDGET,
   NUM_WIDGETS
@@ -271,6 +273,7 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   self->widgets[BAR_POWER_WIDGET] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[BAR_BATTERY_WIDGET] =
       battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[BAR_AUDIO_WIDGET] = audio_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[BAR_NETWORK_WIDGET] =
       network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[BAR_NOTIFY_WIDGET] =
@@ -1034,6 +1037,9 @@ void bar_open_item(bar_t* self, enum bar_item_t item, struct wl_output* output, 
     case BAR_ITEM_NETWORK_MENU:
       widget = self->widgets[BAR_NETWORK_WIDGET];
       break;
+    case BAR_ITEM_AUDIO_MENU:
+      widget = self->widgets[BAR_AUDIO_WIDGET];
+      break;
     case BAR_ITEM_POWER_MENU:
       widget = self->widgets[BAR_POWER_WIDGET];
       break;
@@ -1078,6 +1084,9 @@ bool bar_close_item(bar_t* self, enum bar_item_t item) {
       break;
     case BAR_ITEM_NETWORK_MENU:
       widget = self->widgets[BAR_NETWORK_WIDGET];
+      break;
+    case BAR_ITEM_AUDIO_MENU:
+      widget = self->widgets[BAR_AUDIO_WIDGET];
       break;
     case BAR_ITEM_POWER_MENU:
       widget = self->widgets[BAR_POWER_WIDGET];

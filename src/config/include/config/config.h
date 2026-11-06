@@ -56,6 +56,11 @@ typedef struct config_s {
                                        ///< ("network.color_no_internet").
   bool network_show_ssid;              ///< Show WiFi SSID ("network.show_ssid").
   const char* network_tool;            ///< Network config tool command ("network.tool").
+  int audio_step;                      ///< Volume step in percent ("audio.step").
+  int audio_max_volume;                ///< Highest volume in percent ("audio.max_volume").
+  bool audio_show_percent;             ///< Show the volume percentage ("audio.show_percent").
+  uint32_t audio_color_muted;          ///< Widget color when muted ("audio.color_muted").
+  const char* audio_tool;              ///< Volume control tool command ("audio.tool").
   const char* power_lock_tool;         ///< Screen lock tool command ("power.lock_tool").
   const char* launch_menu;             ///< Launch menu definition ("launch.menu").
   int launcher_visible_rows;   ///< Launcher number of visible rows ("launcher.visible_rows").

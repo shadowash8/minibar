@@ -102,6 +102,17 @@ launcher.
 | `show_ssid` | boolean | `true` | Show the Wi-Fi SSID next to the network icon. |
 | `tool` | string | *(auto)* | Command launched by the widget's "Network Settings..." menu (e.g. `gnome-control-center network`). Supports arguments. If empty, a fallback list is tried (nm-connection-editor, connman-gtk, etc). |
 
+### `[audio]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `backend` | string | `auto` | Command line tool used to read and control the volume of the default audio output: `wpctl` (PipeWire), `pactl` (PulseAudio or PipeWire) or `amixer` (ALSA). `auto` picks the first one that works. The widget is hidden if none works. |
+| `step` | integer | `5` | Volume change (in percent) of the "Volume Up" and "Volume Down" menu items, and of each mouse wheel step when scrolling over the widget. |
+| `max_volume` | integer | `100` | Highest volume (in percent) that the widget sets. |
+| `show_percent` | boolean | `false` | Show the volume percentage next to the speaker icon. |
+| `color_muted` | color | `80a0b0ff` | Widget color when the audio output is muted. |
+| `tool` | string | *(auto)* | Command launched by the widget's "Sound Settings..." menu (e.g. `pavucontrol`). Supports arguments. If empty, a fallback list is tried (pavucontrol, pwvucontrol, etc). |
+
 ### `[power]`
 
 | Key | Type | Default | Description |

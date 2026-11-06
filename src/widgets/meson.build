@@ -20,6 +20,7 @@ minibar_widgets_inc = include_directories('include')
 minibar_widgets_lib = static_library(
   'minibar_widgets',
   files(
+    'audio_widget.c',
     'battery_widget.c',
     'clock_widget.c',
     'launch_widget.c',
