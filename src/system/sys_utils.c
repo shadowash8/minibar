@@ -75,21 +75,16 @@ bool sys_find_on_path(const char* name) {
   }
 
   char full[4096];
-  size_t name_len = strlen(name);
 
   const char* cur = path;
   while (cur != NULL && *cur != 0) {
     const char* next = strchr(cur, ':');
     size_t dir_len = next ? (size_t)(next - cur) : strlen(cur);
 
-    if (dir_len > 0) {
-      if (dir_len + 1 + name_len + 1 <= sizeof(full)) {
-        memcpy(full, cur, dir_len);
-        full[dir_len] = '/';
-        memcpy(full + dir_len + 1, name, name_len + 1);
-        if (access(full, X_OK) == 0) {
-          return true;
-        }
+    if (dir_len > 0 && dir_len < sizeof(full)) {
+      const int n = snprintf(full, sizeof(full), "%.*s/%s", (int)dir_len, cur, name);
+      if (n > 0 && (size_t)n < sizeof(full) && access(full, X_OK) == 0) {
+        return true;
       }
     }
     cur = (next != NULL) ? next + 1 : NULL;

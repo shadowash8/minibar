@@ -30,11 +30,11 @@ typedef void (*menu_action_t)(widget_t* self, void* user_data);
 
 typedef enum {
   MENU_SYMBOL_NONE = 0,
-  MENU_SYMBOL_ON = 1,
-  MENU_SYMBOL_OFF = 2,
-  MENU_SYMBOL_CHECK = 3,
-  MENU_SYMBOL_SEARCH = 4,
-  MENU_SYMBOL_LOCK = 5,
+  MENU_SYMBOL_ON,
+  MENU_SYMBOL_OFF,
+  MENU_SYMBOL_CHECK,
+  MENU_SYMBOL_SEARCH,
+  MENU_SYMBOL_LOCK,
   MENU_SYMBOL_COUNT,  ///< Number of symbols (including MENU_SYMBOL_NONE).
 } menu_symbol_t;
 
@@ -45,11 +45,11 @@ typedef enum {
 } menu_item_behavior_t;
 
 typedef struct {
-  const char* caption;   ///< Translatable item caption. NULL on the sentinel (last) item.
-  menu_action_t action;  ///< Callback invoked when the item is clicked.
-  void* user_data;       ///< Opaque user data passed to action callback.
-  menu_symbol_t symbol;  ///< Optional graphical symbol (to the right of the caption).
-  bool enabled;          ///< Whether the item is selectable (and drawn non-dimmed).
+  const char* caption;            ///< Translatable item caption. NULL on the sentinel (last) item.
+  menu_action_t action;           ///< Callback invoked when the item is clicked.
+  void* user_data;                ///< Opaque user data passed to action callback.
+  menu_symbol_t symbol;           ///< Optional graphical symbol (to the right of the caption).
+  bool enabled;                   ///< Whether the item is selectable (and drawn non-dimmed).
   menu_item_behavior_t behavior;  ///< What to do with the menu after the action has run.
 } menu_item_t;
 

@@ -30,6 +30,10 @@
 #define LOG_ENABLE_DBG 1
 #include <base/log.h>
 
+//-------------------------------------------------------------------------------------------------
+// Private.
+//-------------------------------------------------------------------------------------------------
+
 #define MAX_KEY_SIZE 255  //  Excluding zero termination.
 
 struct ini_s {
@@ -50,6 +54,16 @@ struct ini_s {
 
 static size_t min_size_t(size_t a, size_t b) {
   return (a < b) ? a : b;
+}
+
+// Read the next line into self->line_buf. Same return value as getline().
+static ssize_t ini_read_line(ini_t* self) {
+  char* buf = self->line_buf;
+  size_t size = self->line_buf_size;
+  const ssize_t len = getline(&buf, &size, self->f);
+  self->line_buf = buf;
+  self->line_buf_size = size;
+  return len;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -100,7 +114,7 @@ bool ini_next(ini_t* self) {
   }
 
   // Read the line from the file.
-  ssize_t line_len = getline(&self->line_buf, &self->line_buf_size, self->f);
+  ssize_t line_len = ini_read_line(self);
   if (line_len < 0) {
     return false;
   }
@@ -156,13 +170,14 @@ bool ini_next(ini_t* self) {
   // Construct the "section.key" string.
   size_t partial_key_len = (size_t)(key_end - key_start);
   if (partial_key_len > 0) {
-    size_t full_key_len = self->section_len + 1 + partial_key_len;
-    full_key_len = min_size_t(full_key_len, MAX_KEY_SIZE);
-    memcpy(self->key, self->section, self->section_len);
-    if (self->section_len < MAX_KEY_SIZE) {
-      self->key[self->section_len] = '.';
-      size_t bytes_left = full_key_len - self->section_len - 1;
-      memcpy(&self->key[self->section_len + 1], key_start, bytes_left);
+    const size_t sec_len = min_size_t(self->section_len, MAX_KEY_SIZE);
+    size_t full_key_len = sec_len;
+    memcpy(self->key, self->section, sec_len);
+    if (sec_len < MAX_KEY_SIZE) {
+      self->key[sec_len] = '.';
+      const size_t bytes_left = min_size_t(partial_key_len, MAX_KEY_SIZE - sec_len - 1);
+      memcpy(&self->key[sec_len + 1], key_start, bytes_left);
+      full_key_len = sec_len + 1 + bytes_left;
     }
     self->key[full_key_len] = 0;
     self->key_len = full_key_len;
@@ -226,7 +241,7 @@ bool ini_next(ini_t* self) {
     self->value_buf[buf_pos] = 0;
 
     while (true) {
-      ssize_t cont_line_len = getline(&self->line_buf, &self->line_buf_size, self->f);
+      ssize_t cont_line_len = ini_read_line(self);
       if (cont_line_len < 0) {
         break;
       }
@@ -257,7 +272,9 @@ bool ini_next(ini_t* self) {
           free(self->value_buf);
           self->value_buf_size = 0;
           self->value_buf = NULL;
-          goto no_cont;
+          // ini_read_line() may have reallocated line_buf, so value_start/value_end are stale here.
+          LOG_ERR("line %d: out of memory", self->line_no);
+          goto empty_line;
         }
         self->value_buf = new_buf;
       }

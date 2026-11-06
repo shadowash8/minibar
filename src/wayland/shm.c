@@ -115,7 +115,7 @@ static shm_buffer_t* shm_get_buffer(struct wl_shm* shm,
     pool_fd = memfd_create("minibar-wayland-shm-buffer-pool", MFD_CLOEXEC | MFD_ALLOW_SEALING);
   }
 
-  if (pool_fd == -1) {
+  if (pool_fd < 0) {
     LOG_ERRNO("failed to create SHM backing memory file");
     goto err;
   }
@@ -194,7 +194,7 @@ err:
   if (pool != NULL) {
     wl_shm_pool_destroy(pool);
   }
-  if (pool_fd != -1) {
+  if (pool_fd >= 0) {
     close(pool_fd);
   }
   if (mmapped != NULL) {

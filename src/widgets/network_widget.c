@@ -306,20 +306,22 @@ static enum internet_status_t check_remote_host(const char* host, uint16_t port,
 
   // Read response
   char buf[4096];
-  ssize_t total = 0;
+  size_t total = 0;
 
-  while (total < (ssize_t)sizeof(buf) - 1) {
+  while (total < sizeof(buf) - 1) {
     struct pollfd pfd = {.fd = fd, .events = POLLIN};
     ret = poll(&pfd, 1, timeout_ms);
     if (ret <= 0) {
       break;
     }
 
-    ssize_t n = recv(fd, buf + total, sizeof(buf) - 1 - (size_t)total, 0);
+    ssize_t n = recv(fd, buf + total, sizeof(buf) - 1 - total, 0);
     if (n <= 0) {
       break;
     }
-    total += n;
+    total += (size_t)n;
+    // recv() never returns more than requested, so total < sizeof(buf).
+    // NOLINTNEXTLINE(clang-analyzer-security.ArrayBound)
     buf[total] = 0;
 
     if (strstr(buf, "\r\n")) {

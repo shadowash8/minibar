@@ -156,9 +156,11 @@ static int create_listening_socket(const char* path) {
   }
 
   if (listen(fd, 16) != 0) {
+    const int listen_errno = errno;
     LOG_ERRNO("failed to listen on session socket");
     close(fd);
     unlink(path);
+    errno = listen_errno;
     return -1;
   }
 
