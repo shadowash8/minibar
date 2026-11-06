@@ -91,4 +91,13 @@ mask_t* make_lock_icon(int width, int height);
 /// @returns an icon (or NULL on failure).
 mask_t* make_bell_icon(int width, int height);
 
+/// @brief Make a speaker (audio volume) icon.
+/// @param width Width of the icon (pixels). For best results this should be slightly larger than
+/// the height (e.g. 4:3), which leaves room for the sound waves.
+/// @param height Height of the icon (pixels).
+/// @param num_waves Number of sound waves (0-3).
+/// @param muted True to show a muted speaker (a slash over the dimmed speaker and sound waves).
+/// @returns an icon (or NULL on failure).
+mask_t* make_speaker_icon(int width, int height, int num_waves, bool muted);
+
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_

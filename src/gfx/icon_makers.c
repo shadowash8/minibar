@@ -607,3 +607,90 @@ mask_t* make_bell_icon(int width, int height) {
 
   return icon;
 }
+
+mask_t* make_speaker_icon(int width, int height, int num_waves, bool muted) {
+  // Create the icon object.
+  mask_t* icon = mask_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size.
+  const float thickness = 0.05F * (float)height;
+  const float cy = 0.5F * (float)height;
+  const float box_x1 = 0.05F * (float)width;
+  const float box_x2 = 0.21F * (float)width;
+  const float box_hh = 0.11F * (float)height;  // Half height of the driver box.
+  const float cone_x2 = 0.42F * (float)width;
+  const float cone_hh = 0.32F * (float)height;  // Half height of the cone mouth.
+  const int wave_cx = (int)(0.5F * (float)width);
+  const int wave_cy = (int)cy;
+  const float wave_r1 = 0.14F * (float)height;
+  const float wave_r2 = 0.32F * (float)height;
+  const float wave_r3 = 0.50F * (float)height;
+  const float slash_x1 = (width >= height) ? 0.5F * (float)(width - height) : 0.0F;
+  const float slash_x2 = (width >= height) ? 0.5F * (float)(width + height) : (float)width;
+  const float slash_y1 = (height >= width) ? 0.5F * (float)(height + width) : (float)height;
+  const float slash_y2 = (height >= width) ? 0.5F * (float)(height - width) : 0.0F;
+
+  // The slanted edge of the cone, from (box_x2, box_hh) to (cone_x2, cone_hh) in folded (|y - cy|)
+  // coordinates, and its outward normal.
+  const float slant_dx = cone_x2 - box_x2;
+  const float slant_dh = cone_hh - box_hh;
+  const float slant_len = sqrtf((slant_dx * slant_dx) + (slant_dh * slant_dh));
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      const float px = (float)x;
+      const float fy = fabsf((float)y - cy);
+
+      // The speaker body: a box (the driver) and a trapezoid (the cone).
+      const float d_box =
+          sdf_box(x, y, (box_x1 + box_x2) * 0.5F, cy, box_x2 - box_x1, box_hh * 2.0F);
+      const float d_slant = (((px - box_x2) * -slant_dh) + ((fy - box_hh) * slant_dx)) / slant_len;
+      const float d_cone = fmaxf(fmaxf(box_x2 - px, px - cone_x2), d_slant);
+      const float d_body = fminf(d_box, fmaxf(d_cone, 0.0F));
+
+      float d_bright = d_body;
+      float d_dim = 1.0e20F;
+
+      // The sound waves: 90 degree arcs opening to the right (sdf_arc90 arcs open upwards, so swap
+      // the axes).
+      const float d_1 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r1);
+      const float d_2 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r2);
+      const float d_3 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r3);
+      if (num_waves >= 1) {
+        d_bright = fminf(d_bright, d_1);
+      } else {
+        d_dim = fminf(d_dim, d_1);
+      }
+      if (num_waves >= 2) {
+        d_bright = fminf(d_bright, d_2);
+      } else {
+        d_dim = fminf(d_dim, d_2);
+      }
+      if (num_waves >= 3) {
+        d_bright = fminf(d_bright, d_3);
+      } else {
+        d_dim = fminf(d_dim, d_3);
+      }
+
+      // When muted, draw a slash over the dimmed out icon.
+      if (muted) {
+        d_dim = fminf(d_bright, d_dim);
+        d_bright = sdf_line(x, y, slash_x1, slash_y1, slash_x2, slash_y2);
+      }
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      const float c_bright = clamp((thickness + 0.5F) - d_bright);
+      const float c_dim = clamp((thickness + 0.5F) - d_dim);
+      const float c = clamp(c_bright + (0.4F * c_dim));
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
