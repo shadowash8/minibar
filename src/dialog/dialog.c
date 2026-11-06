@@ -768,6 +768,9 @@ static void dialog_draw(dialog_t* self, image_t* img) {
 
   dialog_draw_button(self, img, &layout, 0, layout.btn1_x, layout.btn1_w, self->btn1_text);
   dialog_draw_button(self, img, &layout, 1, layout.btn2_x, layout.btn2_w, self->btn2_text);
+
+  const int radius = ((layout.font_size * self->cfg->popup_corner_radius) + 50) / 100;
+  gfx_round_corners(img, radius, GFX_CORNERS_ALL);
 }
 
 static void dialog_render(dialog_t* self) {

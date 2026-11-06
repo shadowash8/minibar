@@ -21,6 +21,7 @@
 #include <gfx/image.h>
 #include <gfx/mask.h>
 
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -64,6 +65,14 @@ static inline uint32_t load32(const uint8_t* data) {
 // requirements.
 static inline void store32(uint8_t* data, const uint32_t d) {
   memcpy(data, &d, sizeof(d));
+}
+
+// Scale all channels of a pixel by a weight in the range [0, 256].
+static inline void scale_pixel(uint8_t* pixel, uint32_t w) {
+  const uint32_t p = load32(pixel);
+  const uint32_t even = (((p & 0x00ff00ffU) * w) >> 8) & 0x00ff00ffU;
+  const uint32_t odd = (((p >> 8) & 0x00ff00ffU) * w) & 0xff00ff00U;
+  store32(pixel, even | odd);
 }
 
 // Blend a premultiplied source pixel over a destination pixel: dst = src + dst * (256 - a) / 256.
@@ -527,5 +536,89 @@ void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, uint32_t colo
     blend_mask_row(dst, src, col_end - col_start, bgra);
     src += mask->width;
     dst += img->byte_stride;
+  }
+}
+
+void gfx_round_corners(image_t* img, int radius, unsigned corners) {
+  if (img == NULL || corners == 0U) {
+    return;
+  }
+  if (radius > img->width / 2) {
+    radius = img->width / 2;
+  }
+  if (radius > img->height / 2) {
+    radius = img->height / 2;
+  }
+  if (radius < 1) {
+    return;
+  }
+
+  const int64_t two_r = 2 * (int64_t)radius;
+  const int x_right = img->width - 1;
+  const int y_bottom = img->height - 1;
+
+  // Thresholds for the squared (scaled) distance, so the square root is only needed for
+  // anti-aliased edge pixels.
+  //   full = 256 * (2r + 1): coverage * 256 = (full - sqrt(N)) / 2
+  //   inner_sq: N below this means coverage >= 1 (inside the circle)
+  //   outer_sq: N at or above this means coverage <= 0 (outside the circle)
+  const uint64_t full = 256U * (uint64_t)(two_r + 1);
+  const uint64_t k1 = (256U * (uint64_t)(two_r - 1)) + 1U;  // K + 1, K = 256 * (2r - 1)
+  const uint64_t inner_sq = k1 * k1;
+  const uint64_t outer_sq = full * full;
+
+  for (int i = 0; i < radius; ++i) {
+    uint8_t* row_top = img->pixels + ((ptrdiff_t)i * img->byte_stride);
+    uint8_t* row_bottom = img->pixels + ((ptrdiff_t)(y_bottom - i) * img->byte_stride);
+
+    // Doubled offset from the circle center: 2 * (r - (i + 0.5)).
+    const int64_t dy = two_r - (2 * (int64_t)i) - 1;
+
+    for (int j = 0; j < radius; ++j) {
+      // Doubled offset from the circle center along x.
+      const int64_t dx = two_r - (2 * (int64_t)j) - 1;
+
+      // N = (2 * distance)^2 * 256^2 / 4 scaled so that sqrt(N) = 256 * distance
+      // in half-pixel units. Shifting by 16 gives the Q8 scale.
+      const uint64_t n = ((uint64_t)((dx * dx) + (dy * dy))) << 16;
+
+      if (n < inner_sq) {
+        // coverage >= 1: the rest of the row is inside the circle.
+        break;
+      }
+
+      if (n < outer_sq) {
+        // Only edge pixels reach the square root.
+        const uint64_t t = full - (uint64_t)(sqrtf((float)n) + 0.5F);
+        const uint32_t w = (uint32_t)((t + 1U) >> 1);  // Round half up, result in [0, 256].
+
+        if ((corners & GFX_CORNER_TOP_LEFT) != 0U) {
+          scale_pixel(&row_top[(ptrdiff_t)j * 4], w);
+        }
+        if ((corners & GFX_CORNER_TOP_RIGHT) != 0U) {
+          scale_pixel(&row_top[(ptrdiff_t)(x_right - j) * 4], w);
+        }
+        if ((corners & GFX_CORNER_BOTTOM_LEFT) != 0U) {
+          scale_pixel(&row_bottom[(ptrdiff_t)j * 4], w);
+        }
+        if ((corners & GFX_CORNER_BOTTOM_RIGHT) != 0U) {
+          scale_pixel(&row_bottom[(ptrdiff_t)(x_right - j) * 4], w);
+        }
+      } else {
+        // Outside of the radius, just set the pixels to zero.
+        if ((corners & GFX_CORNER_TOP_LEFT) != 0U) {
+          store32(&row_top[(ptrdiff_t)j * 4], 0U);
+        }
+        if ((corners & GFX_CORNER_TOP_RIGHT) != 0U) {
+          store32(&row_top[(ptrdiff_t)(x_right - j) * 4], 0U);
+        }
+        if ((corners & GFX_CORNER_BOTTOM_LEFT) != 0U) {
+          store32(&row_bottom[(ptrdiff_t)j * 4], 0U);
+        }
+        if ((corners & GFX_CORNER_BOTTOM_RIGHT) != 0U) {
+          store32(&row_bottom[(ptrdiff_t)(x_right - j) * 4], 0U);
+        }
+      }
+    }
   }
 }

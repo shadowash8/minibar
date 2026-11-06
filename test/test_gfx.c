@@ -207,4 +207,52 @@ TEST_MAIN("gfx image drawing") {
     image_destroy(dst);
     image_destroy(src);
   }
+
+  TEST_CASE("round corners clears the selected corners only") {
+    image_t* img = image_create(20, 10, NULL, 0);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    fill_image(img, 200, 200, 200, 200);
+    gfx_round_corners(img, 4, GFX_CORNERS_BOTTOM);
+
+    // The top corners are untouched.
+    check_pixel(img, 0, 0, 200, 200, 200, 200);
+    check_pixel(img, 19, 0, 200, 200, 200, 200);
+
+    // The outermost pixels of the bottom corners are fully transparent.
+    check_pixel(img, 0, 9, 0, 0, 0, 0);
+    check_pixel(img, 19, 9, 0, 0, 0, 0);
+
+    // Pixels inside of the radius are untouched.
+    check_pixel(img, 4, 9, 200, 200, 200, 200);
+    check_pixel(img, 0, 5, 200, 200, 200, 200);
+    check_pixel(img, 3, 6, 200, 200, 200, 200);
+
+    // The edge is anti-aliased (partially transparent), and the corners are symmetric.
+    const uint8_t* left = img->pixels + ((ptrdiff_t)8 * img->byte_stride) + ((ptrdiff_t)1 * 4);
+    const uint8_t* right = img->pixels + ((ptrdiff_t)8 * img->byte_stride) + ((ptrdiff_t)18 * 4);
+    CHECK(left[3] > 0 && left[3] < 200);
+    CHECK_EQ_INT(left[3], right[3]);
+
+    image_destroy(img);
+  }
+
+  TEST_CASE("round corners with zero radius is a no-op") {
+    image_t* img = image_create(4, 4, NULL, 0);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    fill_image(img, 1, 2, 3, 4);
+    gfx_round_corners(img, 0, GFX_CORNERS_ALL);
+    gfx_round_corners(NULL, 2, GFX_CORNERS_ALL);
+    check_pixel(img, 0, 0, 1, 2, 3, 4);
+    check_pixel(img, 3, 3, 1, 2, 3, 4);
+
+    image_destroy(img);
+  }
 }

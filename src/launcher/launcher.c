@@ -600,6 +600,9 @@ static void launcher_render(launcher_t* self) {
     if (buf != NULL) {
       wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
       launcher_draw(self, buf->img);
+      const int radius =
+          ((text_renderer_font_size(self->txt) * self->cfg->popup_corner_radius) + 50) / 100;
+      gfx_round_corners(buf->img, radius, GFX_CORNERS_ALL);
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
     }
   }

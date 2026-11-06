@@ -160,6 +160,22 @@ static void run_gradient_bench(int width, int height, int iterations) {
   image_destroy(dst);
 }
 
+// Round the corners of a popup sized image `count` times. Repeated rounding does not change the
+// amount of work, since the work only depends on the radius.
+static void run_round_corners_bench(int radius, unsigned corners, int count, int iterations) {
+  image_t* dst = image_create(300, 200, NULL, 0);
+  if (dst != NULL) {
+    fill_background(dst);
+
+    BENCH_LOOP_BEGIN(iterations);
+    for (int i = 0; i < count; ++i) {
+      gfx_round_corners(dst, radius, corners);
+    }
+    BENCH_LOOP_END();
+  }
+  image_destroy(dst);
+}
+
 BENCH_MAIN("gfx") {
   BENCH_CASE("Draw image 24x24 icon") {
     run_bench(24, 24, 10, 10, 200000);
@@ -203,5 +219,17 @@ BENCH_MAIN("gfx") {
 
   BENCH_CASE("Fill vertical gradient 61x300") {
     run_gradient_bench(61, 300, 20000);
+  }
+
+  BENCH_CASE("Round corners r=8, all x 100") {
+    run_round_corners_bench(8, GFX_CORNERS_ALL, 100, 20000);
+  }
+
+  BENCH_CASE("Round corners r=8, bottom x 100") {
+    run_round_corners_bench(8, GFX_CORNERS_BOTTOM, 100, 20000);
+  }
+
+  BENCH_CASE("Round corners r=32, all x 10") {
+    run_round_corners_bench(32, GFX_CORNERS_ALL, 10, 10000);
   }
 }

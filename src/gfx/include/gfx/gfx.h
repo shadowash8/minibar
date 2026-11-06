@@ -47,6 +47,17 @@ static inline uint32_t gfx_mult_colors(uint32_t color1, uint32_t color2) {
   return c1 | c2 | c3 | c4;
 }
 
+/// @brief Image corners, used as bit flags.
+enum gfx_corner_t {
+  GFX_CORNER_TOP_LEFT = 1,                                                ///< Upper left corner.
+  GFX_CORNER_TOP_RIGHT = 2,                                               ///< Upper right corner.
+  GFX_CORNER_BOTTOM_LEFT = 4,                                             ///< Lower left corner.
+  GFX_CORNER_BOTTOM_RIGHT = 8,                                            ///< Lower right corner.
+  GFX_CORNERS_TOP = GFX_CORNER_TOP_LEFT | GFX_CORNER_TOP_RIGHT,           ///< Both upper corners.
+  GFX_CORNERS_BOTTOM = GFX_CORNER_BOTTOM_LEFT | GFX_CORNER_BOTTOM_RIGHT,  ///< Both lower corners.
+  GFX_CORNERS_ALL = GFX_CORNERS_TOP | GFX_CORNERS_BOTTOM,                 ///< All four corners.
+};
+
 /// @brief Fill an image with a vertical gradient from top to bottom.
 /// @param img The target image.
 /// @param color1 Top color (in RGBA8888 format).
@@ -91,5 +102,18 @@ void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, uint32_t colo
 /// @param y The y coordinate of the upper left corner.
 /// @param src The source image.
 void gfx_draw_image(image_t* img, int x, int y, const image_t* src);
+
+/// @brief Round the corners of an image by making the pixels outside of the rounded corners
+/// transparent.
+///
+/// The edge of each rounded corner is anti-aliased. All four channels of the affected pixels are
+/// scaled by the coverage, which is correct for images with premultiplied alpha. Call this after
+/// all other drawing operations.
+///
+/// @param img The target image.
+/// @param radius The corner radius in pixels. It is clamped to half the image width and height.
+/// A radius less than one leaves the image unchanged.
+/// @param corners The corners to round (a combination of `gfx_corner_t` flags).
+void gfx_round_corners(image_t* img, int radius, unsigned corners);
 
 #endif  // MINIBAR_GFX_GFX_H_

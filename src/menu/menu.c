@@ -402,6 +402,13 @@ static void menu_render(menu_t* self) {
         }
       }
 
+      // Round the two corners that face away from the bar.
+      const int radius = ((layout.font_size * self->cfg->popup_corner_radius) + 50) / 100;
+      gfx_round_corners(
+          buf->img,
+          radius,
+          self->cfg->bar_position == BAR_POSITION_BOTTOM ? GFX_CORNERS_TOP : GFX_CORNERS_BOTTOM);
+
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
     }
   }
