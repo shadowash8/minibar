@@ -151,6 +151,12 @@ void bar_pointer_move(bar_t* self, int x, int y);
 /// @param press true for press, false for release.
 void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
 
+/// @brief Called when the pointer scrolls (e.g. the mouse wheel) over the bar surface.
+/// @param self The bar instance.
+/// @param x Pointer x-coordinate relative to the surface.
+/// @param steps The number of scroll steps (positive when scrolling up).
+void bar_pointer_scroll(bar_t* self, int x, int steps);
+
 /// @brief Called when a keyboard key is pressed.
 /// @param self The bar instance.
 /// @param event The translated key event.

@@ -137,6 +137,14 @@ struct widget_s {
   /// @returns true if the text was consumed.
   bool (*on_text)(widget_t* self, const char* text);
 
+  /// @brief Handle scrolling (e.g. the mouse wheel) over the widget (optional, NULL if not
+  /// implemented).
+  /// @param self Widget instance.
+  /// @param steps The number of scroll steps: positive when scrolling up (away from the user),
+  /// negative when scrolling down.
+  /// @returns true if the widget state changed and the bar needs to be redrawn.
+  bool (*on_scroll)(widget_t* self, int steps);
+
   /// @brief Custom content at the top of the widget's menu (optional, NULL if none).
   const menu_content_t* menu_content;
 

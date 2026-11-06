@@ -907,6 +907,21 @@ void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
   self->got_mouse_event = true;
 }
 
+void bar_pointer_scroll(bar_t* self, int x, int steps) {
+  if (self == NULL || steps == 0) {
+    return;
+  }
+
+  // Forward the scroll event to the widget under the pointer (if it handles scrolling).
+  widget_t* widget = bar_widget_at_pos(self, x);
+  if (widget == NULL || widget->on_scroll == NULL) {
+    return;
+  }
+  if (widget->on_scroll(widget, steps)) {
+    self->got_mouse_event = true;
+  }
+}
+
 void bar_key(bar_t* self, const key_event_t* event) {
   if (self == NULL || event == NULL) {
     return;

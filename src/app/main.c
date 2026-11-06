@@ -425,6 +425,21 @@ static void pointer_handle_button(void* data,
   }
 }
 
+//-------------------------------------------------------------------------------------------------
+// Scrolling.
+//
+// Vertical scroll events are accumulated until the end of the pointer frame, and then forwarded to
+// the bar as a number of discrete steps. Mouse wheels report discrete steps directly, while e.g.
+// touchpads only report a continuous axis value, which is converted to steps.
+//-------------------------------------------------------------------------------------------------
+
+// Continuous axis value that corresponds to one scroll step (one mouse wheel click).
+#define SCROLL_STEP_VALUE 15.0
+
+static int s_scroll_discrete = 0;  // Accumulated discrete steps in the current frame.
+static bool s_scroll_has_discrete = false;
+static double s_scroll_value = 0.0;  // Accumulated continuous axis value (across frames).
+
 static void pointer_handle_axis(void* data,
                                 struct wl_pointer* pointer,
                                 uint32_t time,
@@ -433,13 +448,38 @@ static void pointer_handle_axis(void* data,
   (void)data;
   (void)pointer;
   (void)time;
-  (void)axis;
-  (void)value;
+
+  if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
+    s_scroll_value += wl_fixed_to_double(value);
+  }
 }
 
 static void pointer_handle_frame(void* data, struct wl_pointer* pointer) {
   (void)data;
   (void)pointer;
+
+  // Determine the number of scroll steps in this frame (positive = down, as in Wayland).
+  int steps = 0;
+  if (s_scroll_has_discrete) {
+    steps = s_scroll_discrete;
+    s_scroll_value = 0.0;
+  } else {
+    steps = (int)(s_scroll_value / SCROLL_STEP_VALUE);
+    s_scroll_value -= (double)steps * SCROLL_STEP_VALUE;
+  }
+  s_scroll_discrete = 0;
+  s_scroll_has_discrete = false;
+  if (steps == 0) {
+    return;
+  }
+
+  // Only the bar itself handles scrolling (not the popups or the cover).
+  bar_t* bar = get_active_bar();
+  if (bar == NULL || s_pointer_on_cover || bar_launcher_is_focused(bar) ||
+      bar_menu_is_focused(bar) || bar_dialog_is_focused(bar)) {
+    return;
+  }
+  bar_pointer_scroll(bar, s_last_mouse_x, -steps);
 }
 
 static void pointer_handle_axis_source(void* data,
@@ -457,7 +497,11 @@ static void pointer_handle_axis_stop(void* data,
   (void)data;
   (void)pointer;
   (void)time;
-  (void)axis;
+
+  // The scroll gesture ended: drop any remaining fraction of a step.
+  if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
+    s_scroll_value = 0.0;
+  }
 }
 
 static void pointer_handle_axis_discrete(void* data,
@@ -466,8 +510,11 @@ static void pointer_handle_axis_discrete(void* data,
                                          int32_t discrete) {
   (void)data;
   (void)pointer;
-  (void)axis;
-  (void)discrete;
+
+  if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
+    s_scroll_discrete += discrete;
+    s_scroll_has_discrete = true;
+  }
 }
 
 static void pointer_handle_axis_value120(void* data,
