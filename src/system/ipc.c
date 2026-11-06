@@ -20,10 +20,12 @@
 #include <system/ipc.h>
 
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -35,6 +37,10 @@
 
 // Maximum length of the session socket path (sockaddr_un::sun_path is typically 108 bytes).
 #define SOCK_PATH_MAX 108
+
+// Session file name suffixes, for the socket and the instance lock file.
+#define SOCK_SUFFIX ".sock"
+#define LOCK_SUFFIX ".lock"
 
 // How long to wait for a client to deliver its command after connecting (milliseconds). Clients
 // send immediately after connecting, so this normally returns without delay; the timeout only
@@ -52,11 +58,34 @@
 static char s_sock_path[SOCK_PATH_MAX];
 static bool s_have_path;
 
-// Build the session socket path in dst. Returns true on success.
-static bool build_socket_path(char* dst, size_t dst_size) {
+// The instance lock file, which is held (flock) for the lifetime of the listening instance.
+static int s_lock_fd = -1;
+
+// Return true if dir is a directory that is owned by the current user and that is not accessible
+// by anyone else (as required for $XDG_RUNTIME_DIR by the XDG base directory specification).
+static bool is_private_dir(const char* dir) {
+  struct stat st;
+  if (stat(dir, &st) != 0) {
+    LOG_ERRNO("failed to stat XDG_RUNTIME_DIR %s", dir);
+    return false;
+  }
+  if (!S_ISDIR(st.st_mode) || st.st_uid != getuid() || (st.st_mode & (S_IRWXG | S_IRWXO)) != 0) {
+    LOG_WARN("XDG_RUNTIME_DIR %s is not a private directory owned by the current user", dir);
+    return false;
+  }
+  return true;
+}
+
+// Build the session path "<XDG_RUNTIME_DIR>/minibar-<display><suffix>" in dst. Returns true on
+// success.
+static bool build_session_path(char* dst, size_t dst_size, const char* suffix) {
   const char* runtime_dir = getenv("XDG_RUNTIME_DIR");
   if (runtime_dir == NULL || runtime_dir[0] == '\0') {
     LOG_WARN("XDG_RUNTIME_DIR is not set; single-instance enforcement is disabled");
+    return false;
+  }
+  if (!is_private_dir(runtime_dir)) {
+    LOG_WARN("single-instance enforcement and session commands are disabled");
     return false;
   }
 
@@ -82,12 +111,23 @@ static bool build_socket_path(char* dst, size_t dst_size) {
     }
   }
 
-  const int n = snprintf(dst, dst_size, "%s/minibar-%s.sock", runtime_dir, token);
+  const int n = snprintf(dst, dst_size, "%s/minibar-%s%s", runtime_dir, token, suffix);
   if (n < 0 || (size_t)n >= dst_size) {
     LOG_ERR("session socket path is too long");
     return false;
   }
   return true;
+}
+
+// Replace any non-printable or non-ASCII bytes in buf (e.g. control characters, terminal escape
+// sequences or embedded NUL bytes) with '?', so that the command can be logged safely.
+static void sanitize_command(char* buf, size_t len) {
+  for (size_t i = 0; i < len; ++i) {
+    const unsigned char c = (unsigned char)buf[i];
+    if (c < 0x20U || c > 0x7eU) {
+      buf[i] = '?';
+    }
+  }
 }
 
 // Validate the protocol version prefix of a received command line and strip it in place. A command
@@ -129,8 +169,11 @@ static void strip_version_prefix(char* cmd) {
   memmove(cmd, cmd + payload, strlen(cmd + payload) + 1);
 }
 
-// Create and bind a listening socket for path. Returns the fd, or -1 (errno preserved on failure).
-static int create_listening_socket(const char* path) {
+// Create and bind a listening socket for path. Returns the fd, or -1 on failure. If the path is
+// already in use, *in_use is set to true (and no error is logged).
+static int create_listening_socket(const char* path, bool* in_use) {
+  *in_use = false;
+
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
   if (fd < 0) {
     LOG_ERRNO("failed to create session socket");
@@ -140,27 +183,27 @@ static int create_listening_socket(const char* path) {
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path);
 
-  if (bind(fd, (const struct sockaddr*)&addr, sizeof(addr)) != 0) {
-    const int bind_errno = errno;
-    if (bind_errno != EADDRINUSE) {
+  // Only the owner should be able to talk to us. The socket file gets its permissions from the
+  // umask when it is created, so there is no window where it is accessible by others.
+  const mode_t old_umask = umask(S_IXUSR | S_IRWXG | S_IRWXO);
+  const int bind_ret = bind(fd, (const struct sockaddr*)&addr, sizeof(addr));
+  const int bind_errno = errno;
+  umask(old_umask);
+  if (bind_ret != 0) {
+    if (bind_errno == EADDRINUSE) {
+      *in_use = true;
+    } else {
+      errno = bind_errno;
       LOG_ERRNO("failed to bind session socket");
     }
     close(fd);
-    errno = bind_errno;
     return -1;
   }
 
-  // Only the owner should be able to talk to us.
-  if (chmod(path, S_IRUSR | S_IWUSR) != 0) {
-    LOG_ERRNO("failed to set session socket permissions");
-  }
-
   if (listen(fd, 16) != 0) {
-    const int listen_errno = errno;
     LOG_ERRNO("failed to listen on session socket");
     close(fd);
     unlink(path);
-    errno = listen_errno;
     return -1;
   }
 
@@ -200,29 +243,56 @@ int ipc_listen(bool* already_running) {
   }
 
   char path[SOCK_PATH_MAX];
-  if (!build_socket_path(path, sizeof(path))) {
+  char lock_path[SOCK_PATH_MAX];
+  if (!build_session_path(path, sizeof(path), SOCK_SUFFIX) ||
+      !build_session_path(lock_path, sizeof(lock_path), LOCK_SUFFIX)) {
     return -1;
   }
 
-  int fd = create_listening_socket(path);
-  if (fd < 0 && errno == EADDRINUSE) {
+  // Take the instance lock, which is held until ipc_shutdown(). This serializes concurrently
+  // starting instances, so that the socket below can be (re)created without races.
+  const int lock_fd = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR);
+  if (lock_fd < 0) {
+    LOG_ERRNO("failed to open session lock file %s", lock_path);
+    return -1;
+  }
+  if (flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
+    if (errno == EWOULDBLOCK) {
+      if (already_running != NULL) {
+        *already_running = true;
+      }
+    } else {
+      LOG_ERRNO("failed to lock session lock file %s", lock_path);
+    }
+    close(lock_fd);
+    return -1;
+  }
+
+  bool in_use = false;
+  int fd = create_listening_socket(path, &in_use);
+  if (fd < 0 && in_use) {
+    // The lock is ours, but an instance that does not use the lock (e.g. an older minibar version)
+    // may still own the socket.
     if (socket_is_live(path)) {
       if (already_running != NULL) {
         *already_running = true;
       }
+      close(lock_fd);
       return -1;
     }
 
     // Stale socket left behind by a crashed instance; replace it.
     LOG_INFO("removing stale session socket: %s", path);
     unlink(path);
-    fd = create_listening_socket(path);
+    fd = create_listening_socket(path, &in_use);
   }
 
   if (fd < 0) {
+    close(lock_fd);
     return -1;
   }
 
+  s_lock_fd = lock_fd;
   snprintf(s_sock_path, sizeof(s_sock_path), "%s", path);
   s_have_path = true;
   LOG_DBG("listening on session socket: %s", path);
@@ -241,6 +311,17 @@ int ipc_accept_command(int listen_fd, char* out, size_t out_size) {
     }
     LOG_ERRNO("failed to accept session connection");
     return -1;
+  }
+
+  // Only accept commands from the user that owns this instance (defense in depth, since the socket
+  // is already only accessible by the owner).
+  struct ucred cred;
+  socklen_t cred_len = sizeof(cred);
+  if (getsockopt(client_fd, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) != 0 ||
+      cred_len != sizeof(cred) || cred.uid != getuid()) {
+    LOG_WARN("rejecting session connection from another user");
+    close(client_fd);
+    return 1;
   }
 
   if (out != NULL && out_size > 0) {
@@ -263,6 +344,7 @@ int ipc_accept_command(int listen_fd, char* out, size_t out_size) {
         out[--len] = '\0';
       }
 
+      sanitize_command(out, len);
       strip_version_prefix(out);
     }
   }
@@ -277,7 +359,7 @@ int ipc_send_command(const char* command) {
   }
 
   char path[SOCK_PATH_MAX];
-  if (!build_socket_path(path, sizeof(path))) {
+  if (!build_session_path(path, sizeof(path), SOCK_SUFFIX)) {
     return -1;
   }
 
@@ -328,9 +410,17 @@ void ipc_shutdown(int listen_fd) {
     close(listen_fd);
   }
 
+  // The socket is only removed while holding the instance lock, so that the socket of another
+  // instance is never removed. The lock file itself is left in place, since removing it would
+  // race with an instance that is about to lock it.
   if (s_have_path) {
     unlink(s_sock_path);
     s_have_path = false;
     s_sock_path[0] = '\0';
+  }
+
+  if (s_lock_fd >= 0) {
+    close(s_lock_fd);
+    s_lock_fd = -1;
   }
 }

@@ -26,10 +26,13 @@
 /// @brief Start listening for inter-process commands from this graphical session.
 ///
 /// The listening socket is placed in $XDG_RUNTIME_DIR and its name is scoped by $WAYLAND_DISPLAY,
-/// so that a single instance is enforced per user and graphical session. A stale socket left
-/// behind by a crashed instance is detected and replaced.
+/// so that a single instance is enforced per user and graphical session. A lock file next to the
+/// socket is held for the lifetime of the instance, which serializes concurrently starting
+/// instances. A stale socket left behind by a crashed instance is detected and replaced. Nothing is
+/// done unless $XDG_RUNTIME_DIR is a directory owned by the current user and inaccessible to
+/// others.
 ///
-/// @param already_running Set to true if another instance already owns the session socket.
+/// @param already_running Set to true if another instance already owns the session lock or socket.
 /// @returns A listening socket file descriptor, or -1 on error or if another instance is running.
 int ipc_listen(bool* already_running);
 
@@ -38,7 +41,8 @@ int ipc_listen(bool* already_running);
 /// The call is non-blocking with respect to the listening socket. Once a connection has been
 /// accepted, the call waits briefly for the client to deliver its command. A received command is
 /// NUL-terminated and any trailing newline is stripped. Commands longer than @p out_size - 1 bytes
-/// are truncated.
+/// are truncated. Non-printable and non-ASCII bytes are replaced with '?', so the command is safe
+/// to log. Connections from other users are rejected and yield an empty command.
 ///
 /// Commands are sent on the wire as "minibar-ipc/<version> <command>". The version prefix is
 /// validated and stripped, so @p out only holds the command itself. A command with a missing or
@@ -61,7 +65,7 @@ int ipc_accept_command(int listen_fd, char* out, size_t out_size);
 /// @returns 0 on success, or -1 if no instance is running or on error.
 int ipc_send_command(const char* command);
 
-/// @brief Stop listening and remove the session socket.
+/// @brief Stop listening, remove the session socket and release the session lock.
 /// @param listen_fd The listening socket descriptor (may be -1).
 void ipc_shutdown(int listen_fd);
 

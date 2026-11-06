@@ -826,6 +826,15 @@ static void reconfigure_all_outputs(void) {
   output_manager_reconfigure_all(s_output_mgr);
 }
 
+// True if the authentication dialog of the polkit agent is open.
+static bool polkit_dialog_active(void) {
+#ifdef HAS_DBUS
+  return s_polkit_bar != NULL;
+#else
+  return false;
+#endif
+}
+
 // Reload the config and reconfigure the bar(s).
 static void reload_config(const char* reason) {
   LOG_INFO("reconfiguring: %s", reason);
@@ -845,6 +854,13 @@ static const struct {
 };
 
 #define IPC_TOGGLE_PREFIX "toggle:"
+
+// Maximum number of IPC commands to service per main loop iteration. Remaining connections stay
+// queued until the next iteration, so that a flood of connections cannot starve the main loop.
+#define MAX_IPC_COMMANDS_PER_ITERATION 4
+
+// A "reconfigure" IPC command that was postponed while the authentication dialog was open.
+static bool s_ipc_reconfigure_pending;
 
 // Look up a UI item by name. Returns true if the name is known.
 static bool parse_ui_item(const char* name, enum bar_item_t* item) {
@@ -869,6 +885,32 @@ static void print_ui_items(FILE* stream) {
 static void handle_toggle(enum bar_item_t item) {
   output_manager_toggle(s_output_mgr, item);
   keyboard_reset_compose(s_input);
+}
+
+// Handle a single IPC command.
+static void handle_ipc_command(const char* cmd) {
+  if (strncmp(cmd, IPC_TOGGLE_PREFIX, sizeof(IPC_TOGGLE_PREFIX) - 1) == 0) {
+    enum bar_item_t item;
+    if (!parse_ui_item(cmd + sizeof(IPC_TOGGLE_PREFIX) - 1, &item)) {
+      LOG_WARN("ignoring unknown UI item in session command: %s", cmd);
+    } else if (polkit_dialog_active()) {
+      // Opening a popup would cancel the authentication, and keyboard input meant for the password
+      // field would end up in the opened popup.
+      LOG_INFO("ignoring session command while authenticating: %s", cmd);
+    } else {
+      handle_toggle(item);
+    }
+  } else if (strcmp(cmd, "reconfigure") == 0) {
+    if (polkit_dialog_active()) {
+      // Reconfiguring would cancel the authentication, so postpone it until the dialog is closed.
+      LOG_INFO("postponing reconfiguration while authenticating");
+      s_ipc_reconfigure_pending = true;
+    } else {
+      reload_config("IPC command");
+    }
+  } else if (cmd[0] != '\0') {
+    LOG_WARN("ignoring unknown session command: %s", cmd);
+  }
 }
 
 int main(int argc, char* const* argv) {
@@ -1152,21 +1194,11 @@ int main(int argc, char* const* argv) {
     }
 
     if (ipc_fd >= 0 && (fds[2].revents & POLLIN)) {
-      // Drain any pending connections.
       char cmd[256];
-      while (ipc_accept_command(ipc_fd, cmd, sizeof(cmd)) == 1) {
-        if (strncmp(cmd, IPC_TOGGLE_PREFIX, sizeof(IPC_TOGGLE_PREFIX) - 1) == 0) {
-          enum bar_item_t item;
-          if (parse_ui_item(cmd + sizeof(IPC_TOGGLE_PREFIX) - 1, &item)) {
-            handle_toggle(item);
-          } else {
-            LOG_WARN("ignoring unknown UI item in session command: %s", cmd);
-          }
-        } else if (strcmp(cmd, "reconfigure") == 0) {
-          reload_config("IPC command");
-        } else if (cmd[0] != '\0') {
-          LOG_WARN("ignoring unknown session command: %s", cmd);
-        }
+      for (int k = 0;
+           k < MAX_IPC_COMMANDS_PER_ITERATION && ipc_accept_command(ipc_fd, cmd, sizeof(cmd)) == 1;
+           ++k) {
+        handle_ipc_command(cmd);
       }
     }
 
@@ -1194,6 +1226,12 @@ int main(int argc, char* const* argv) {
       notify_server_dispatch(s_notify_server);
     }
 #endif
+
+    // Perform an IPC reconfiguration that was postponed while authenticating.
+    if (s_ipc_reconfigure_pending && !polkit_dialog_active()) {
+      s_ipc_reconfigure_pending = false;
+      reload_config("postponed IPC command");
+    }
   }
 
 out:
