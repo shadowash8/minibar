@@ -51,9 +51,11 @@ enum bar_cover_t {
   BAR_COVER_CLEAR,     ///< A transparent cover that leaves the bar clickable (behind menus).
 };
 
-/// @brief A bar UI item that can be opened on request (e.g. from a compositor key binding).
+/// @brief A bar UI item that can be toggeled on request (e.g. from a compositor key binding).
 enum bar_item_t {
   BAR_ITEM_LAUNCH_MENU = 0,  ///< The launch widget's menu.
+  BAR_ITEM_CLOCK_MENU,       ///< The clock widget's menu (calendar).
+  BAR_ITEM_NOTIFY_MENU,      ///< The notifications widget's menu.
   BAR_ITEM_NETWORK_MENU,     ///< The network widget's menu.
   BAR_ITEM_POWER_MENU,       ///< The power widget's menu.
   BAR_ITEM_LAUNCHER,         ///< The quick-launch dialog.

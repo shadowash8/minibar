@@ -848,6 +848,8 @@ static const struct {
   enum bar_item_t item;
 } s_ui_items[] = {
     {"launch-menu", BAR_ITEM_LAUNCH_MENU},
+    {"clock-menu", BAR_ITEM_CLOCK_MENU},
+    {"notify-menu", BAR_ITEM_NOTIFY_MENU},
     {"network-menu", BAR_ITEM_NETWORK_MENU},
     {"power-menu", BAR_ITEM_POWER_MENU},
     {"launcher", BAR_ITEM_LAUNCHER},

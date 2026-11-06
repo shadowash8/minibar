@@ -46,6 +46,8 @@ item: if the item is open it is closed, otherwise it is opened ready for keyboar
 `<ui-item>` is one of:
 
 - `launch-menu`: the launch menu.
+- `clock-menu`: the calendar popup of the clock.
+- `notify-menu`: the notifications list (only while there are notifications).
 - `network-menu`: the network menu.
 - `power-menu`: the power/session menu.
 - `launcher`: the quick-launch dialog.
