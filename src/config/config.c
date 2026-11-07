@@ -84,6 +84,7 @@ static const char* DEFAULT_LAUNCH_MENU =
     "|org.codeberg.dnkl.foot.desktop"
     "|Alacritty.desktop"
     "|kitty.desktop"
+    "|lxterminal.desktop"
     "|debian-xterm.desktop"
     "|xterm.desktop"
 
