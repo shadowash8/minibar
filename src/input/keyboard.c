@@ -227,8 +227,18 @@ void keyboard_install_keymap(keyboard_t* self, int fd, uint32_t size) {
     return;
   }
 
-  struct xkb_keymap* keymap = xkb_keymap_new_from_buffer(
-      self->context, map, size, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+  // The keymap is a NUL-terminated string. Some compositors include the terminator in the
+  // advertised size, and libxkbcommon < 1.6 rejects it if included in the buffer length.
+  size_t keymap_size = size;
+  if (((const char*)map)[keymap_size - 1] == '\0') {
+    --keymap_size;
+  }
+
+  struct xkb_keymap* keymap =
+      keymap_size > 0 ? xkb_keymap_new_from_buffer(self->context, map, keymap_size,
+                                                   XKB_KEYMAP_FORMAT_TEXT_V1,
+                                                   XKB_KEYMAP_COMPILE_NO_FLAGS)
+                      : NULL;
   munmap(map, size);
 
   if (keymap == NULL) {
