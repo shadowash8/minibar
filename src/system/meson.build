@@ -4,12 +4,21 @@
 
 minibar_system_deps = [minibar_base_dep]
 
+# Select which audio mixer solution to use.
+if pulseaudio_dep.found()
+  audio_mixer_sources = files('audio_mixer_pulseaudio.c')
+  minibar_system_deps += [pulseaudio_dep]
+else
+  # Fall back to a command-line based solution.
+  audio_mixer_sources = files('audio_mixer_cmd.c')
+endif
+
 minibar_system_inc = include_directories('include')
 
 minibar_system_lib = static_library(
   'minibar_system',
+  audio_mixer_sources,
   files(
-    'audio_mixer_cmd.c',
     'ipc.c',
     'sys_utils.c',
     'wayland_peer.c',
