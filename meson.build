@@ -88,7 +88,6 @@ endif
 # External dependencies.
 #------------------------------------------------------------------------------
 
-dbus_dep = dependency('dbus-1', required: false)
 freetype_dep = dependency('freetype2')
 math_dep = cc.find_library('m')
 wayland_client_dep = dependency('wayland-client')
@@ -96,8 +95,15 @@ wayland_cursor_dep = dependency('wayland-cursor')
 wayland_protocols_dep = dependency('wayland-protocols')
 xkbcommon_dep = dependency('xkbcommon')
 
+# Optional dependencies.
+dbus_dep = dependency('dbus-1', required: false)
 if dbus_dep.found()
   add_project_arguments('-DHAS_DBUS', language: 'c')
+endif
+
+pulseaudio_dep = dependency('libpulse', required: false)
+if pulseaudio_dep.found()
+  add_project_arguments('-DHAS_PULSEAUDIO', language: 'c')
 endif
 
 #------------------------------------------------------------------------------

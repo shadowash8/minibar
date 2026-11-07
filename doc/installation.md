@@ -10,6 +10,7 @@
 * xkbcommon
 * freetype2
 * dbus (optional, for full NetworkManager and session support, and the polkit agent)
+* pulseaudio (optional, for optimal audio and volume control)
 
 ### Compile time
 
