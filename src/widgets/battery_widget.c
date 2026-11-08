@@ -71,6 +71,12 @@ typedef struct {
 #define ICON_WIDTH_PERC 200            // Width of the icon (% of the icon height).
 #define CHARGE_BLINK_INTERVAL_MS 2500  // Icon blink period when charging (ms).
 
+enum blink_kind_t {
+  BLINK_NONE = 0,
+  BLINK_CHARGING,
+  BLINK_LOW,
+};
+
 //-------------------------------------------------------------------------------------------------
 // Helpers.
 //-------------------------------------------------------------------------------------------------
@@ -151,6 +157,14 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t col
   int top_width = (top_height * 50 + 50) / 100;
   int body_width = full_width - top_width;
 
+  // Determine the blink kind.
+  enum blink_kind_t blink_kind = BLINK_NONE;
+  if (self->status.charging) {
+    blink_kind = BLINK_CHARGING;
+  } else if (self->status.percent < PERCENT_LOW) {
+    blink_kind = BLINK_LOW;
+  }
+
   // Body.
   int body_x1 = *right - full_width;
   int body_y1 = (img->height - body_height + 1) / 2;
@@ -168,13 +182,13 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t col
   int charge_height = body_height - 4;
   gfx_fill_rect(img, charge_x1, charge_y1, charge_width, charge_height, color);
 
-  // Draw a blink when charging.
+  // Draw a blink charging.
   if (self->charge_blink_state) {
     uint32_t col_bg = gfx_mean_color(self->base.cfg->bar_color_bg1, self->base.cfg->bar_color_bg2);
     uint32_t col_blink = gfx_mean_color(col_bg, color);
-    int blink_x1 = charge_x1 + charge_width;
+    int blink_x1 = (blink_kind == BLINK_LOW) ? charge_x1 : charge_x1 + charge_width;
     int blink_y1 = charge_y1;
-    int blink_width = (body_width - 4) - charge_width;
+    int blink_width = (blink_kind == BLINK_LOW) ? charge_width : (body_width - 4) - charge_width;
     int blink_height = charge_height;
     gfx_fill_rect(img, blink_x1, blink_y1, blink_width, blink_height, col_blink);
   }
@@ -212,8 +226,9 @@ static bool battery_widget_update(widget_t* base) {
   if (dt >= CHARGE_BLINK_INTERVAL_MS) {
     self->last_charge_blink_time = t;
   }
-  bool charge_blink_state =
-      status.charging && (status.percent < 100) && (dt >= (CHARGE_BLINK_INTERVAL_MS / 2));
+  const bool should_blink =
+      ((status.charging && (status.percent < 100)) || (self->status.percent < PERCENT_LOW));
+  bool charge_blink_state = should_blink && (dt >= (CHARGE_BLINK_INTERVAL_MS / 2));
 
   // Check if the battery status has changed.
   if (status.present != self->status.present || status.charging != self->status.charging ||
