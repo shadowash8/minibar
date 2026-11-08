@@ -188,6 +188,7 @@ static char* resolve_click_tool(const config_t* cfg) {
   // Common network config tools, in priority order.
   static const char* const candidates[] = {
       "nm-connection-editor",
+      "lp-connection-editor",
       "gnome-control-center network",
       "kdeconnect-settings",
       "connman-gtk",
