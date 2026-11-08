@@ -256,42 +256,30 @@ static void power_widget_logout(power_widget_t* self) {
   LOG_ERR("logout: all methods failed");
 }
 
+#ifdef HAS_DBUS
 static void power_widget_action_suspend(widget_t* base, void* user_data) {
   (void)user_data;
   power_widget_t* self = (power_widget_t*)base;
   if (self == NULL) {
     return;
   }
-#ifdef HAS_DBUS
   dbus_login1_method_call(self->conn, "Suspend");
-#else
-  (void)self;
-  LOG_WARN("suspend action - not yet implemented");
-#endif
 }
 
 static void power_widget_do_restart(power_widget_t* self) {
-#ifdef HAS_DBUS
   dbus_login1_method_call(self->conn, "Reboot");
-#else
-  (void)self;
-  LOG_WARN("reboot action - not yet implemented");
-#endif
 }
 
 static void power_widget_do_poweroff(power_widget_t* self) {
-#ifdef HAS_DBUS
   dbus_login1_method_call(self->conn, "PowerOff");
-#else
-  (void)self;
-  LOG_WARN("shutdown action - not yet implemented");
-#endif
 }
+#endif
 
 static void power_widget_do_logout(power_widget_t* self) {
   power_widget_logout(self);
 }
 
+#ifdef HAS_DBUS
 static void restart_dialog_cb(void* user_data, enum dialog_response_t response) {
   if (response != DIALOG_RESPONSE_OK) {
     return;
@@ -307,6 +295,7 @@ static void poweroff_dialog_cb(void* user_data, enum dialog_response_t response)
   widget_t* base = (widget_t*)user_data;
   power_widget_do_poweroff((power_widget_t*)base);
 }
+#endif
 
 static void logout_dialog_cb(void* user_data, enum dialog_response_t response) {
   if (response != DIALOG_RESPONSE_OK) {
@@ -316,6 +305,7 @@ static void logout_dialog_cb(void* user_data, enum dialog_response_t response) {
   power_widget_do_logout((power_widget_t*)base);
 }
 
+#ifdef HAS_DBUS
 static void power_widget_action_restart(widget_t* base, void* user_data) {
   (void)user_data;
   base->dialog_factory.open(
@@ -330,6 +320,7 @@ static void power_widget_action_poweroff(widget_t* base, void* user_data) {
                             poweroff_dialog_cb,
                             base);
 }
+#endif
 
 static void power_widget_action_logout(widget_t* base, void* user_data) {
   (void)user_data;
@@ -446,6 +437,7 @@ static const menu_items_t* power_widget_get_menu_items(widget_t* base) {
                       MENU_SYMBOL_LOCK);
     menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
   }
+#ifdef HAS_DBUS
   menu_items_append(
       self->menu_items, _("Suspend"), power_widget_action_suspend, NULL, MENU_SYMBOL_NONE);
   menu_items_append(
@@ -453,6 +445,7 @@ static const menu_items_t* power_widget_get_menu_items(widget_t* base) {
   menu_items_append(
       self->menu_items, _("Power Off..."), power_widget_action_poweroff, NULL, MENU_SYMBOL_NONE);
   menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
+#endif
   menu_items_append(
       self->menu_items, _("Log Out..."), power_widget_action_logout, NULL, MENU_SYMBOL_NONE);
 
