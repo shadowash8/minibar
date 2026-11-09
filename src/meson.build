@@ -3,6 +3,7 @@
 #------------------------------------------------------------------------------
 
 subdir('base')
+subdir('sound')
 subdir('system')
 subdir('config')
 subdir('desktop')

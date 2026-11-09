@@ -124,6 +124,13 @@ test_throttle = executable(
 )
 test('test throttle', test_throttle)
 
+test_sound_makers = executable(
+  'test_sound_makers',
+  'test_sound_makers.c',
+  dependencies: [minitest_dep, minibar_sound_dep],
+)
+test('test sound makers', test_sound_makers)
+
 test_slider = executable(
   'test_slider',
   'test_slider.c',
