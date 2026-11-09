@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -202,32 +203,29 @@ void sys_launch_program(const char* cmd, const char* work_dir, bool quiet) {
   LOG_INFO("launched \"%s\"", cmd);
 }
 
-bool sys_run_capture(const char* cmd, char* buf, size_t size, int timeout_ms) {
-  if (buf == NULL || size == 0) {
-    return false;
-  }
-  buf[0] = 0;
-  if (cmd == NULL || cmd[0] == 0) {
-    return false;
+int sys_spawn_capture(const char* cmd, pid_t* pid) {
+  if (cmd == NULL || cmd[0] == 0 || pid == NULL) {
+    return -1;
   }
 
   int fds[2];
-  if (pipe(fds) != 0) {
+  if (pipe2(fds, O_CLOEXEC) != 0) {
     LOG_ERRNO("pipe");
-    return false;
+    return -1;
   }
 
-  pid_t pid = fork();
-  if (pid == 0) {
+  *pid = fork();
+  if (*pid == 0) {
     // Child process: reset the signal setup, send stdout to the pipe and discard stderr.
     signal(SIGCHLD, SIG_DFL);
     sigset_t mask;
     sigemptyset(&mask);
     sigprocmask(SIG_SETMASK, &mask, NULL);
 
-    close(fds[0]);
+    // Don't outlive the (thread of the) parent.
+    (void)prctl(PR_SET_PDEATHSIG, SIGTERM);
+
     dup2(fds[1], STDOUT_FILENO);
-    close(fds[1]);
     int null_fd = open("/dev/null", O_WRONLY);
     if (null_fd >= 0) {
       dup2(null_fd, STDERR_FILENO);
@@ -250,9 +248,23 @@ bool sys_run_capture(const char* cmd, char* buf, size_t size, int timeout_ms) {
   }
 
   close(fds[1]);
-  if (pid < 0) {
+  if (*pid < 0) {
     LOG_ERRNO("fork");
     close(fds[0]);
+    return -1;
+  }
+  return fds[0];
+}
+
+bool sys_run_capture(const char* cmd, char* buf, size_t size, int timeout_ms) {
+  if (buf == NULL || size == 0) {
+    return false;
+  }
+  buf[0] = 0;
+
+  pid_t pid = -1;
+  int fd = sys_spawn_capture(cmd, &pid);
+  if (fd < 0) {
     return false;
   }
 
@@ -263,7 +275,7 @@ bool sys_run_capture(const char* cmd, char* buf, size_t size, int timeout_ms) {
   while (len < size - 1) {
     uint64_t now = time_now_ms();
     int remaining = (now < deadline) ? (int)(deadline - now) : 0;
-    struct pollfd pfd = {.fd = fds[0], .events = POLLIN};
+    struct pollfd pfd = {.fd = fd, .events = POLLIN};
     int ret = poll(&pfd, 1, remaining);
     if (ret < 0 && errno == EINTR) {
       continue;
@@ -272,7 +284,7 @@ bool sys_run_capture(const char* cmd, char* buf, size_t size, int timeout_ms) {
       break;
     }
 
-    ssize_t n = read(fds[0], &buf[len], size - 1 - len);
+    ssize_t n = read(fd, &buf[len], size - 1 - len);
     if (n < 0 && errno == EINTR) {
       continue;
     }
@@ -283,7 +295,7 @@ bool sys_run_capture(const char* cmd, char* buf, size_t size, int timeout_ms) {
     len += (size_t)n;
   }
   buf[len] = 0;
-  close(fds[0]);
+  close(fd);
 
   if (len >= size - 1) {
     // The buffer is full: we have all the output we can use.

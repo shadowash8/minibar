@@ -22,6 +22,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <sys/types.h>
 
 /// @brief Joins a directory and a file name into a path.
 ///
@@ -68,6 +69,18 @@ int sys_parse_command(char* cmd, char** argv, int max_args);
 /// @param work_dir The working directory of the program (may be NULL).
 /// @param quiet If true, suppress stdout/stderr from the child process.
 void sys_launch_program(const char* cmd, const char* work_dir, bool quiet);
+
+/// @brief Start a program with its standard output connected to a pipe (fork+exec).
+///
+/// The child runs with LC_ALL=C (so that its output is not localized), with its standard error
+/// discarded, and is sent SIGTERM when the calling thread exits. The returned pipe is
+/// close-on-exec. Use this for long-running tools whose output is consumed incrementally; use
+/// sys_run_capture() for one-shot tools.
+///
+/// @param cmd The command string (e.g. "pactl subscribe").
+/// @param[out] pid The process id of the child (only valid on success).
+/// @returns the read end of the pipe (to be closed by the caller), or -1 on failure.
+int sys_spawn_capture(const char* cmd, pid_t* pid);
 
 /// @brief Run a program and capture its standard output (fork+exec, blocking).
 ///
