@@ -19,7 +19,6 @@
 
 #include <base/ini.h>
 
-#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,7 +38,6 @@
 struct ini_s {
   FILE* f;
   int line_no;
-  locale_t c_locale;
   char* line_buf;
   size_t line_buf_size;
   char* value_buf;
@@ -87,13 +85,6 @@ ini_t* ini_open(const char* filename) {
     return NULL;
   }
 
-  self->c_locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
-  if (self->c_locale == NULL) {
-    fclose(self->f);
-    free(self);
-    return NULL;
-  }
-
   return self;
 }
 
@@ -103,7 +94,6 @@ void ini_close(ini_t* self) {
   }
   free(self->line_buf);
   free(self->value_buf);
-  freelocale(self->c_locale);
   fclose(self->f);
   free(self);
 }
@@ -351,10 +341,8 @@ double ini_as_double(const ini_t* self) {
   if (self == NULL) {
     return 0.0;
   }
-  locale_t old_locale = uselocale((locale_t)0);
-  uselocale(self->c_locale);
-  double value = atof(self->value);
-  uselocale(old_locale);
+  double value = 0.0;
+  string_to_double(self->value, &value, NULL);
   return value;
 }
 

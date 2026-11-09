@@ -20,7 +20,6 @@
 #include <system/audio_mixer.h>
 
 #include <ctype.h>
-#include <locale.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -28,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <base/string_utils.h>
 #include <base/throttle.h>
 #include <base/time_utils.h>
 #include <system/sys_utils.h>
@@ -123,21 +123,6 @@ static const char* skip_spaces(const char* s) {
   return s;
 }
 
-static double string_to_double(const char* str, char** end) {
-  // TODO(m): Optimize this.
-  locale_t c_locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
-  ;
-  locale_t old_locale = uselocale((locale_t)0);
-  uselocale(c_locale);
-
-  double value = strtod(str, end);
-
-  uselocale(old_locale);
-  freelocale(c_locale);
-
-  return value;
-}
-
 // Parse a non-negative integer followed by a '%' sign. Returns true on success.
 static bool parse_percent(const char* s, int* value) {
   s = skip_spaces(s);
@@ -164,8 +149,8 @@ static bool parse_wpctl(const char* output, audio_mixer_state_t* state) {
     return false;
   }
   char* end = NULL;
-  double v = string_to_double(s, &end);
-  if (end == s || v < 0.0 || v > 10.0) {
+  double v = 0.0;
+  if (!string_to_double(s, &v, &end) || v < 0.0 || v > 10.0) {
     return false;
   }
   state->volume = (int)((v * 100.0) + 0.5);
