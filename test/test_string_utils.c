@@ -145,4 +145,121 @@ TEST_MAIN("string utils") {
     CHECK_EQ_UINTX(utf8_decode(&ptr), 0U);
     CHECK(ptr == NULL);
   }
+
+  TEST_CASE("string_to_double plain numbers") {
+    double v = -1.0;
+    CHECK_EQ_BOOL(string_to_double("0", &v, NULL), true);
+    CHECK_EQ_DBL(v, 0.0);
+    CHECK_EQ_BOOL(string_to_double("42", &v, NULL), true);
+    CHECK_EQ_DBL(v, 42.0);
+    CHECK_EQ_BOOL(string_to_double("-1234.5", &v, NULL), true);
+    CHECK_EQ_DBL(v, -1234.5);
+    CHECK_EQ_BOOL(string_to_double("+3.25", &v, NULL), true);
+    CHECK_EQ_DBL(v, 3.25);
+    CHECK_EQ_BOOL(string_to_double(".5", &v, NULL), true);
+    CHECK_EQ_DBL(v, 0.5);
+    CHECK_EQ_BOOL(string_to_double("1.", &v, NULL), true);
+    CHECK_EQ_DBL(v, 1.0);
+    CHECK_EQ_BOOL(string_to_double(" \t7", &v, NULL), true);
+    CHECK_EQ_DBL(v, 7.0);
+  }
+
+  TEST_CASE("string_to_double is exact for typical inputs") {
+    double v = 0.0;
+    CHECK_EQ_BOOL(string_to_double("0.61", &v, NULL), true);
+    CHECK_EQ_DBL(v, 0.61);
+    CHECK_EQ_BOOL(string_to_double("0.1", &v, NULL), true);
+    CHECK_EQ_DBL(v, 0.1);
+    CHECK_EQ_BOOL(string_to_double("3.14159265358979", &v, NULL), true);
+    CHECK_EQ_DBL(v, 3.14159265358979);
+    CHECK_EQ_BOOL(string_to_double("1234567890.123456789", &v, NULL), true);
+    CHECK_EQ_DBL(v, 1234567890.123456789);
+  }
+
+  TEST_CASE("string_to_double ignores digits beyond the 19th") {
+    // Not necessarily correctly rounded, but close (within a few ULPs).
+    double v = 0.0;
+    CHECK_EQ_BOOL(string_to_double("123456789012345678901234", &v, NULL), true);
+    CHECK(v > 1.23456789012345e23 && v < 1.23456789012346e23);
+    CHECK_EQ_BOOL(string_to_double("0.1234567890123456789012345", &v, NULL), true);
+    CHECK(v > 0.123456789012345 && v < 0.123456789012346);
+  }
+
+  TEST_CASE("string_to_double exponents") {
+    double v = 0.0;
+    char* end = NULL;
+    CHECK_EQ_BOOL(string_to_double("1e3", &v, NULL), true);
+    CHECK_EQ_DBL(v, 1000.0);
+    CHECK_EQ_BOOL(string_to_double("1.5E-3", &v, NULL), true);
+    CHECK_EQ_DBL(v, 0.0015);
+    CHECK_EQ_BOOL(string_to_double("2e+2", &v, NULL), true);
+    CHECK_EQ_DBL(v, 200.0);
+    CHECK_EQ_BOOL(string_to_double("1e22", &v, NULL), true);
+    CHECK_EQ_DBL(v, 1e22);
+    CHECK_EQ_BOOL(string_to_double("1e-22", &v, NULL), true);
+    CHECK_EQ_DBL(v, 1e-22);
+
+    // An exponent without digits is not part of the number.
+    const char* str = "1e";
+    CHECK_EQ_BOOL(string_to_double(str, &v, &end), true);
+    CHECK_EQ_DBL(v, 1.0);
+    CHECK_EQ_INT((int)(end - str), 1);
+    str = "1e+";
+    CHECK_EQ_BOOL(string_to_double(str, &v, &end), true);
+    CHECK_EQ_DBL(v, 1.0);
+    CHECK_EQ_INT((int)(end - str), 1);
+  }
+
+  TEST_CASE("string_to_double endptr") {
+    double v = 0.0;
+    char* end = NULL;
+    const char* str = "1.5 [MUTED]";
+    CHECK_EQ_BOOL(string_to_double(str, &v, &end), true);
+    CHECK_EQ_DBL(v, 1.5);
+    CHECK_EQ_INT((int)(end - str), 3);
+    str = "12abc";
+    CHECK_EQ_BOOL(string_to_double(str, &v, &end), true);
+    CHECK_EQ_DBL(v, 12.0);
+    CHECK_EQ_INT((int)(end - str), 2);
+    str = "  -0.25,";
+    CHECK_EQ_BOOL(string_to_double(str, &v, &end), true);
+    CHECK_EQ_DBL(v, -0.25);
+    CHECK_EQ_INT((int)(end - str), 7);
+  }
+
+  TEST_CASE("string_to_double failures") {
+    static const char* const bad[] = {"", "abc", ".", "-", "+", "e5", "+.e1", " ", "-.e+5"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+      double v = -1.0;
+      char* end = NULL;
+      CHECK_EQ_BOOL(string_to_double(bad[i], &v, &end), false);
+      CHECK_EQ_DBL(v, 0.0);
+      CHECK(end == bad[i]);
+    }
+  }
+
+  TEST_CASE("string_to_double out of range saturates") {
+    double v = 0.0;
+    CHECK_EQ_BOOL(string_to_double("1e400", &v, NULL), true);
+    CHECK(v > 1e308);
+    CHECK_EQ_BOOL(string_to_double("-1e400", &v, NULL), true);
+    CHECK(v < -1e308);
+    CHECK_EQ_BOOL(string_to_double("1e-400", &v, NULL), true);
+    CHECK_EQ_DBL(v, 0.0);
+    CHECK_EQ_BOOL(string_to_double("1e99999999999", &v, NULL), true);
+    CHECK(v > 1e308);
+    CHECK_EQ_BOOL(string_to_double("1e-99999999999", &v, NULL), true);
+    CHECK_EQ_DBL(v, 0.0);
+    CHECK_EQ_BOOL(string_to_double("0e99999999999", &v, NULL), true);
+    CHECK_EQ_DBL(v, 0.0);
+  }
+
+  TEST_CASE("string_to_double handles NULL") {
+    double v = -1.0;
+    char* end = NULL;
+    CHECK_EQ_BOOL(string_to_double(NULL, &v, &end), false);
+    CHECK_EQ_DBL(v, 0.0);
+    CHECK(end == NULL);
+    CHECK_EQ_BOOL(string_to_double("1", NULL, NULL), false);
+  }
 }

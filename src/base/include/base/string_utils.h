@@ -37,6 +37,13 @@ static inline bool is_whitespace(const char c) {
   return (ci > 0) && (ci <= 32);
 }
 
+/// @brief Check if a character is an ASCII decimal digit (0-9).
+/// @param c The character to check.
+/// @returns true if @p c is in the range '0'-'9', otherwise false.
+static inline bool is_digit(const char c) {
+  return (c >= '0') && (c <= '9');
+}
+
 /// @brief Convert an ASCII character to lower case.
 /// @param c The character to convert.
 /// @returns the lower case version of @p c if it is in the range A-Z, otherwise @p c unchanged.
@@ -89,9 +96,29 @@ static inline bool is_control_codepoint(const uint32_t cp) {
 /// No further validation is done: overlong encodings, surrogates (U+D800-U+DFFF) and codepoints
 /// above U+10FFFF are decoded as-is.
 /// @param[in,out] str Pointer to the string pointer (updated to point at the start of the next
-///                    codepoint). If @p str or @p *str is NULL, 0 is returned and nothing is
-///                    updated.
+/// codepoint). If @p str or @p *str is NULL, 0 is returned and nothing is updated.
 /// @returns the Unicode codepoint as a 32-bit integer.
 uint32_t utf8_decode(const char** str);
+
+/// @brief Decode a floating-point value from a string.
+///
+/// This is a simplified, locale independent replacement for strtod(): the decimal separator is
+/// always '.', and errno is never touched.
+///
+/// The accepted syntax is: optional leading whitespace, an optional '+' or '-' sign, decimal
+/// digits with an optional '.' and fraction digits (at least one digit in total, so ".5" and
+/// "1." are valid), and an optional exponent ("e" or "E", an optional sign and at least one
+/// digit). Hexadecimal floats, "inf"/"nan" and thousands grouping are not supported.
+///
+/// Results are correctly rounded for up to 15 significant digits and decimal exponents in the
+/// range -22..22 (i.e. all realistic inputs); outside that range the result may be off by an ULP
+/// or so. At most 19 significant digits are used; the rest are ignored. Magnitudes that do not
+/// fit in a double saturate to +/-inf (or underflow to 0.0) and are still reported as success.
+/// @param str C-string beginning with the representation of a floating-point number.
+/// @param[out] value The converted floating point number (0.0 on conversion failure).
+/// @param[out] endptr If non-NULL, set to the next character in @p str after the numerical value
+/// (or to @p str if no number could be parsed).
+/// @returns true if the conversion was successful, otherwise false.
+bool string_to_double(const char* str, double* value, char** endptr);
 
 #endif  // MINIBAR_STRING_UTILS_H_
