@@ -1745,6 +1745,7 @@ static void network_widget_refresh_masks(network_widget_t* self, int img_height)
   for (int n = 0; n < NUM_MASKS; ++n) {
     if (self->masks[n] != NULL && self->masks[n]->height != mask_height) {
       mask_destroy(self->masks[n]);
+      self->masks[n] = NULL;
     }
   }
   if (self->masks[MASK_NETWORK_NONE] == NULL) {
