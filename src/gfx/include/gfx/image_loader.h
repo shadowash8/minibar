@@ -39,20 +39,4 @@
 /// the file cannot be read, is not a valid PNG, or exceeds the safety limits.
 image_t* image_load_file(const char* path, int target_width, int target_height);
 
-/// @brief Decode a PNG from memory and scale it to fit a target box.
-///
-/// This is the same operation as image_load_file(), but reads the PNG data from a memory buffer.
-/// It is primarily useful for tests.
-///
-/// @param data Pointer to the PNG data.
-/// @param size Number of bytes in @p data.
-/// @param target_width Width of the returned image in pixels.
-/// @param target_height Height of the returned image in pixels.
-/// @returns A newly created image that the caller must destroy with image_destroy(), or NULL on
-/// failure.
-image_t* image_load_memory(const unsigned char* data,
-                           size_t size,
-                           int target_width,
-                           int target_height);
-
 #endif  // MINIBAR_GFX_IMAGE_LOADER_H_

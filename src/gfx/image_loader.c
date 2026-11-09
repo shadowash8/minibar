@@ -241,14 +241,10 @@ static unsigned char* read_file(const char* path, size_t* out_size) {
   return data;
 }
 
-//-------------------------------------------------------------------------------------------------
-// Public API.
-//-------------------------------------------------------------------------------------------------
-
-image_t* image_load_memory(const unsigned char* data,
-                           size_t size,
-                           int target_width,
-                           int target_height) {
+static image_t* load_memory(const unsigned char* data,
+                            size_t size,
+                            int target_width,
+                            int target_height) {
   if (data == NULL || size == 0 || size > MAX_FILE_BYTES || target_width < 1 || target_height < 1 ||
       target_width > MAX_TARGET_DIMENSION || target_height > MAX_TARGET_DIMENSION) {
     return NULL;
@@ -295,6 +291,10 @@ image_t* image_load_memory(const unsigned char* data,
   return img;
 }
 
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
+
 image_t* image_load_file(const char* path, int target_width, int target_height) {
   if (path == NULL) {
     return NULL;
@@ -306,7 +306,7 @@ image_t* image_load_file(const char* path, int target_width, int target_height) 
     return NULL;
   }
 
-  image_t* img = image_load_memory(data, size, target_width, target_height);
+  image_t* img = load_memory(data, size, target_width, target_height);
   free(data);
   return img;
 }

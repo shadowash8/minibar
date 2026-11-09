@@ -126,28 +126,6 @@ static bool shape_and_check(const uint32_t* input,
 }
 
 TEST_MAIN("text shaper") {
-  TEST_CASE("can_shape") {
-    // Arabic chars are shapeable
-    CHECK(text_shaper_can_shape(BEH));
-    CHECK(text_shaper_can_shape(ALEF));
-    CHECK(text_shaper_can_shape(LAM));
-
-    // Latin chars are not
-    CHECK(!text_shaper_can_shape('A'));
-    CHECK(!text_shaper_can_shape('z'));
-
-    // Non-char values
-    CHECK(!text_shaper_can_shape(0));
-    CHECK(!text_shaper_can_shape(0x10FFFFu));
-
-    // ZWJ/ZWNJ are controls that affect shaping
-    CHECK(text_shaper_can_shape(ZWJ));
-    CHECK(text_shaper_can_shape(ZWNJ));
-
-    // Marks are shapeable (they pass through)
-    CHECK(text_shaper_can_shape(FATHA));
-  }
-
   TEST_CASE("pass_through_non_arabic") {
     // Latin text must pass through unchanged.
     uint32_t input[] = {'H', 'e', 'l', 'l', 'o'};

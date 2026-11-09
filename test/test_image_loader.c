@@ -265,9 +265,6 @@ TEST_MAIN("image loader") {
     data_path(path, sizeof(path), "not_png.txt");
 
     CHECK(image_load_file(path, 16, 16) == NULL);
-
-    static const uint8_t NOT_PNG[] = {0x89, 'P', 'N', 'G', 0x00, 0x00};
-    CHECK(image_load_memory(NOT_PNG, sizeof(NOT_PNG), 16, 16) == NULL);
   }
 
   TEST_CASE("invalid arguments are rejected") {
@@ -278,6 +275,5 @@ TEST_MAIN("image loader") {
     CHECK(image_load_file("/this/file/does/not/exist.png", 16, 16) == NULL);
     CHECK(image_load_file(path, 0, 16) == NULL);
     CHECK(image_load_file(path, 16, 0) == NULL);
-    CHECK(image_load_memory(NULL, 0, 16, 16) == NULL);
   }
 }

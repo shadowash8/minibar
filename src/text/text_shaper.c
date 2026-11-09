@@ -75,13 +75,6 @@ static inline const struct text_shaper_mark* find_mark(uint32_t cp) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-bool text_shaper_can_shape(uint32_t cp) {
-  if (cp == ZWJ || cp == ZWNJ) {
-    return true;
-  }
-  return find_char(cp) != NULL || find_mark(cp) != NULL;
-}
-
 size_t text_shaper_shape(const uint32_t* input, size_t len, uint32_t* out) {
   if (len == 0) {
     return 0;

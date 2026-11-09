@@ -20,7 +20,6 @@
 #ifndef MINIBAR_GFX_TEXT_SHAPER_H_
 #define MINIBAR_GFX_TEXT_SHAPER_H_
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -35,10 +34,5 @@
 /// @param out Output buffer (must be >= @p len). May alias @p input.
 /// @return Number of presentation-form codepoints written to @p out.
 size_t text_shaper_shape(const uint32_t* input, size_t len, uint32_t* out);
-
-/// @brief Check whether a codepoint would be shaped by text_shaper_shape().
-/// @param cp Unicode codepoint.
-/// @return true if @p cp is in an Arabic shaping-relevant range.
-bool text_shaper_can_shape(uint32_t cp);
 
 #endif  // MINIBAR_GFX_TEXT_SHAPER_H_

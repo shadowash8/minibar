@@ -73,13 +73,11 @@ static void test_add(void) {
     CHECK(store != NULL);
     CHECK_EQ_INT(notify_store_count(store), 0);
 
-    const uint32_t gen0 = notify_store_generation(store);
     const uint32_t id1 = add(store, 0, "app", "first", "body", NOTIFY_URGENCY_LOW);
     const uint32_t id2 = add(store, 0, NULL, "second", NULL, NOTIFY_URGENCY_NORMAL);
     CHECK(id1 != 0);
     CHECK(id2 != 0);
     CHECK(id1 != id2);
-    CHECK(notify_store_generation(store) != gen0);
 
     // The newest notification comes first.
     CHECK_EQ_INT(notify_store_count(store), 2);
@@ -180,16 +178,9 @@ static void test_unread(void) {
     CHECK_EQ_INT(notify_store_unread(store), 2);
     CHECK(notify_store_unread_critical(store));
 
-    const uint32_t gen = notify_store_generation(store);
     notify_store_mark_read(store);
     CHECK_EQ_INT(notify_store_unread(store), 0);
     CHECK(!notify_store_unread_critical(store));
-    CHECK(notify_store_generation(store) != gen);
-
-    // Marking as read again does not change the generation.
-    const uint32_t gen2 = notify_store_generation(store);
-    notify_store_mark_read(store);
-    CHECK_EQ_INT((int)notify_store_generation(store), (int)gen2);
 
     notify_store_destroy(store);
   }

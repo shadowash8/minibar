@@ -30,7 +30,6 @@ struct notify_store_s {
   notify_entry_t entries[NOTIFY_STORE_CAPACITY];  // Oldest first.
   int count;
   uint32_t next_id;
-  uint32_t generation;
   notify_listener_t listener;
   void* listener_user_data;
 };
@@ -168,7 +167,6 @@ uint32_t notify_store_add(notify_store_t* self, uint32_t replaces_id, const noti
   }
 
   self->entries[self->count++] = entry;
-  self->generation++;
 
   if (dropped_id != 0) {
     notify_closed(self, dropped_id, NOTIFY_CLOSE_EXPIRED);
@@ -186,7 +184,6 @@ bool notify_store_remove(notify_store_t* self, uint32_t id, enum notify_close_re
     return false;
   }
   remove_at(self, index);
-  self->generation++;
   notify_closed(self, id, reason);
   return true;
 }
@@ -220,7 +217,6 @@ void notify_store_clear(notify_store_t* self) {
     free_entry(&self->entries[k]);
   }
   self->count = 0;
-  self->generation++;
   for (int k = 0; k < count; ++k) {
     notify_closed(self, ids[k], NOTIFY_CLOSE_DISMISSED);
   }
@@ -230,13 +226,8 @@ void notify_store_mark_read(notify_store_t* self) {
   if (self == NULL) {
     return;
   }
-  bool changed = false;
   for (int k = 0; k < self->count; ++k) {
-    changed |= self->entries[k].unread;
     self->entries[k].unread = false;
-  }
-  if (changed) {
-    self->generation++;
   }
 }
 
@@ -266,8 +257,4 @@ bool notify_store_unread_critical(const notify_store_t* self) {
     }
   }
   return false;
-}
-
-uint32_t notify_store_generation(const notify_store_t* self) {
-  return self != NULL ? self->generation : 0;
 }

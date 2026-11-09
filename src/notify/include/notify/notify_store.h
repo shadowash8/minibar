@@ -167,9 +167,4 @@ int notify_store_unread(const notify_store_t* self);
 /// @returns true if at least one unread notification has critical urgency.
 bool notify_store_unread_critical(const notify_store_t* self);
 
-/// @brief Get the store generation (incremented every time the store is modified).
-/// @param self The store (may be NULL).
-/// @returns The current generation.
-uint32_t notify_store_generation(const notify_store_t* self);
-
 #endif  // MINIBAR_NOTIFY_STORE_H_
