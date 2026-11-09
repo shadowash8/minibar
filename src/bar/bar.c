@@ -26,6 +26,7 @@
 #include <time.h>
 #include <wayland-client.h>
 
+#include <base/hash_utils.h>
 #include <base/string_utils.h>
 #include <config/config.h>
 #include <dialog/dialog.h>
@@ -96,9 +97,11 @@ struct bar_s {
   int mouse_x;
   int mouse_y;
 
-  bool force_redraw;  // Force a redraw on the next dirty check.
+  uint32_t theme_generation;  // Bumped when configuration-derived visuals may have changed.
+  uint64_t pending_hash;      // Visual hash computed by the last bar_check_dirty().
+  uint64_t last_drawn_hash;   // Visual hash of the last drawn frame.
+  bool drawn_once;            // true once the bar has been drawn.
   bool focused;
-  bool got_mouse_event;
   bool menu_focused;
   bool dialog_focused;
   bool launcher_focused;
@@ -255,6 +258,9 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   free(self->font_name);
   self->font_name = strdup(self->cfg->bar_font);
 
+  // The widgets are recreated below, so the bar must be redrawn even if their state is unchanged.
+  ++self->theme_generation;
+
   // Recreate the widgets (they need the correct text renderer instance).
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     widget_t* widget = self->widgets[k];
@@ -353,7 +359,7 @@ bool bar_reconfigure(bar_t* self) {
   }
 
   // Make sure the new theme is applied even if the dimensions have not changed.
-  self->force_redraw = true;
+  ++self->theme_generation;
 
   return height_changed;
 }
@@ -389,7 +395,6 @@ bar_t* bar_create(const config_t* cfg,
       .height = -1,
       .font_size = -1,
       .font_name = NULL,
-      .force_redraw = false,
   };
 
   // Create the widget focus masks (rounded edges).
@@ -453,13 +458,20 @@ void bar_set_output(bar_t* self, struct wl_output* output, int width, int height
   }
 }
 
-bool bar_is_animating(bar_t* self) {
-  if (self == NULL) {
-    return false;
+// Get the index of the clickable widget under the given x-position, or -1 if there is none. The
+// hit test uses the widget geometry from the last draw.
+static int bar_hovered_widget_index(const bar_t* self, int x) {
+  const int sensitivity_pad = (self->height * WIDGET_SPACING_PERC + 100) / 200;
+  for (int k = 0; k < NUM_WIDGETS; ++k) {
+    const widget_t* widget = self->widgets[k];
+    if (widget == NULL || !widget->clickable) {
+      continue;
+    }
+    if ((widget->x1 - sensitivity_pad) <= x && x < (widget->x2 + sensitivity_pad)) {
+      return k;
+    }
   }
-
-  // TODO(m): If we add animations we should also return true if any animations are still active.
-  return (self->focused || self->got_mouse_event);
+  return -1;
 }
 
 bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
@@ -467,37 +479,36 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
     return false;
   }
 
-  bool need_redraw = false;
-
-  // If dimensions have changed, refresh the font and force a redraw.
+  // If dimensions have changed, refresh the font (which recreates the widgets).
   if (self->width != width || self->height != height || self->scale != scale) {
     self->width = width;
     self->height = height;
     self->scale = scale;
     bar_refresh_font(self);
-    need_redraw = true;
   }
 
-  // Update widget state; check if any widget needs to be redrawn.
+  // Update the widget state (each widget throttles its own polling).
   for (int k = 0; k < NUM_WIDGETS; ++k) {
-    if (self->widgets[k] != NULL) {
-      need_redraw |= self->widgets[k]->update(self->widgets[k]);
+    widget_t* widget = self->widgets[k];
+    if (widget != NULL) {
+      (void)widget->update(widget);
     }
   }
 
-  // If we had a mouse event we may need to redraw.
-  if (self->got_mouse_event) {
-    need_redraw = true;
-    self->got_mouse_event = false;
+  // Compute the visual hash of the bar: everything that bar_draw() depends on.
+  uint64_t h = hash_combine_int(0, self->width);
+  h = hash_combine_int(h, self->height);
+  h = hash_combine_int(h, self->scale);
+  h = hash_combine_int(h, self->theme_generation);
+  h = hash_combine_int(h, self->focused ? bar_hovered_widget_index(self, self->mouse_x) : -1);
+  for (int k = 0; k < NUM_WIDGETS; ++k) {
+    widget_t* widget = self->widgets[k];
+    h = hash_combine64(h, (widget != NULL) ? widget->visual_hash(widget) : 0U);
   }
+  self->pending_hash = h;
 
-  // If the configuration changed we may need to redraw (e.g. new theme colors).
-  if (self->force_redraw) {
-    need_redraw = true;
-    self->force_redraw = false;
-  }
-
-  return need_redraw;
+  // Only redraw if the visual state differs from the last drawn frame.
+  return !self->drawn_once || (self->pending_hash != self->last_drawn_hash);
 }
 
 void bar_draw(bar_t* self, image_t* img) {
@@ -511,35 +522,27 @@ void bar_draw(bar_t* self, image_t* img) {
   // Clear the background.
   gfx_fill_vertical_gradient(img, self->cfg->bar_color_bg1, self->cfg->bar_color_bg2);
 
-  // Draw focus highlights.
+  // Draw the focus highlight under the hovered widget (the same widget that the visual hash in
+  // bar_check_dirty() accounts for).
   // TODO(m): Add animation.
-  if (self->focused) {
-    for (int k = 0; k < NUM_WIDGETS; ++k) {
-      widget_t* widget = self->widgets[k];
-      if (widget == NULL || !widget->clickable) {
-        continue;
-      }
-      int sensitivity_pad = (self->height * WIDGET_SPACING_PERC + 100) / 200;
-      int sensitivity_x1 = widget->x1 - sensitivity_pad;
-      int sensitivity_x2 = widget->x2 + sensitivity_pad;
-      if (sensitivity_x1 <= self->mouse_x && self->mouse_x < sensitivity_x2) {
-        const uint32_t color = self->cfg->bar_color_focus;
+  const int hovered = self->focused ? bar_hovered_widget_index(self, self->mouse_x) : -1;
+  if (hovered >= 0) {
+    const widget_t* widget = self->widgets[hovered];
+    const uint32_t color = self->cfg->bar_color_focus;
 
-        // Geometry.
-        int focus_height = (self->height * FOCUS_HEIGHT_PERC + 50) / 100;
-        int focus_y0 = (self->height - focus_height + 1) / 2;
+    // Geometry.
+    int focus_height = (self->height * FOCUS_HEIGHT_PERC + 50) / 100;
+    int focus_y0 = (self->height - focus_height + 1) / 2;
 
-        // Left rounded edge.
-        gfx_draw_mask(
-            img, widget->x1 - self->focus_left_mask->width, focus_y0, self->focus_left_mask, color);
+    // Left rounded edge.
+    gfx_draw_mask(
+        img, widget->x1 - self->focus_left_mask->width, focus_y0, self->focus_left_mask, color);
 
-        // Middle filled rect.
-        gfx_fill_rect(img, widget->x1, focus_y0, widget->x2 - widget->x1, focus_height, color);
+    // Middle filled rect.
+    gfx_fill_rect(img, widget->x1, focus_y0, widget->x2 - widget->x1, focus_height, color);
 
-        // Right rounded edge.
-        gfx_draw_mask(img, widget->x2, focus_y0, self->focus_right_mask, color);
-      }
-    }
+    // Right rounded edge.
+    gfx_draw_mask(img, widget->x2, focus_y0, self->focus_right_mask, color);
   }
 
   // Draw the leftmost widgets (left to right).
@@ -579,6 +582,9 @@ void bar_draw(bar_t* self, image_t* img) {
       }
     }
   }
+
+  self->last_drawn_hash = self->pending_hash;
+  self->drawn_once = true;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -879,7 +885,6 @@ void bar_pointer_enter(bar_t* self) {
     return;
   }
   self->focused = true;
-  self->got_mouse_event = true;
 }
 
 void bar_pointer_leave(bar_t* self) {
@@ -887,7 +892,6 @@ void bar_pointer_leave(bar_t* self) {
     return;
   }
   self->focused = false;
-  self->got_mouse_event = true;
 }
 
 void bar_pointer_move(bar_t* self, int x, int y) {
@@ -896,18 +900,13 @@ void bar_pointer_move(bar_t* self, int x, int y) {
   }
   self->mouse_x = x;
   self->mouse_y = y;
-  self->got_mouse_event = true;
 }
 
 void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
+  // TODO(m): Implement me!
+  (void)self;
   (void)button;
   (void)press;
-
-  if (self == NULL) {
-    return;
-  }
-  // TODO(m): Implement me!
-  self->got_mouse_event = true;
 }
 
 void bar_pointer_scroll(bar_t* self, int x, int steps) {
@@ -920,9 +919,7 @@ void bar_pointer_scroll(bar_t* self, int x, int steps) {
   if (widget == NULL || widget->on_scroll == NULL) {
     return;
   }
-  if (widget->on_scroll(widget, steps)) {
-    self->got_mouse_event = true;
-  }
+  (void)widget->on_scroll(widget, steps);
 }
 
 void bar_key(bar_t* self, const key_event_t* event) {
@@ -1003,19 +1000,8 @@ widget_t* bar_widget_at_pos(bar_t* self, int x) {
   if (self == NULL) {
     return NULL;
   }
-  const int sensitivity_pad = (self->height * WIDGET_SPACING_PERC + 100) / 200;
-  for (int k = 0; k < NUM_WIDGETS; ++k) {
-    widget_t* widget = self->widgets[k];
-    if (widget == NULL || !widget->clickable) {
-      continue;
-    }
-    int sx1 = widget->x1 - sensitivity_pad;
-    int sx2 = widget->x2 + sensitivity_pad;
-    if (sx1 <= x && x < sx2) {
-      return widget;
-    }
-  }
-  return NULL;
+  const int k = bar_hovered_widget_index(self, x);
+  return (k >= 0) ? self->widgets[k] : NULL;
 }
 
 void bar_open_item(bar_t* self, enum bar_item_t item, struct wl_output* output, int output_width) {

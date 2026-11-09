@@ -109,22 +109,16 @@ int bar_unscaled_height(bar_t* self);
 /// @param height Output height in logical pixels.
 void bar_set_output(bar_t* self, struct wl_output* output, int width, int height);
 
-/// @brief Check if we're animating/focused.
+/// @brief Update the widgets and check whether the bar needs to be redrawn.
 ///
-/// The purpose of this method is to prevent frame rate throttling so that interactive and animated
-/// UI elements are responsive.
-/// @returns true if the bar may need to be repainted at full frame rate.
-bool bar_is_animating(bar_t* self);
-
-/// @brief Check whether any widget state has changed and a redraw is needed.
-///
-/// Updates internal widget state and detects dimension/scale changes.
+/// Updates the widget state (each widget throttles its own polling), detects dimension/scale
+/// changes and computes the visual hash of the bar. Cheap enough to be called once per frame.
 ///
 /// @param self The bar instance.
 /// @param width Current output width in pixels.
 /// @param height Current output height in pixels.
 /// @param scale Current output scale factor.
-/// @returns true if a redraw is needed.
+/// @returns true if the visual state differs from the last drawn frame (a redraw is needed).
 bool bar_check_dirty(bar_t* self, int width, int height, int scale);
 
 /// @brief Draw the bar into an image. Only call after bar_check_dirty() returned true.

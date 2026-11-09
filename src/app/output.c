@@ -31,7 +31,6 @@
 #include <wlr-output-management-unstable-v1.h>
 
 #include <bar/bar.h>
-#include <base/time_utils.h>
 #include <config/config.h>
 #include <dialog/cover.h>
 #include <wayland/shm.h>
@@ -41,9 +40,8 @@
 #include <base/log.h>
 
 // Configuration.
-#define MIN_RENDER_INTERVAL_MS 200  // Time in ms between render attempts.
-#define COVER_FADE_IN_MS 100        // Duration of the fade-in of the dim cover behind popups.
-#define COVER_FADE_OUT_MS 60        // Duration of the fade-out of the dim cover.
+#define COVER_FADE_IN_MS 100  // Duration of the fade-in of the dim cover behind popups.
+#define COVER_FADE_OUT_MS 60  // Duration of the fade-out of the dim cover.
 
 struct output_s {
   output_manager_t* manager;
@@ -71,8 +69,6 @@ struct output_s {
   char* wlr_name;                    // from wl_output.name (v4)
   struct zwlr_output_head_v1* head;  // linked zwlr_output_head_v1
   bool is_primary;                   // primary display flag
-
-  uint64_t last_render_ms;
 
   bar_t* bar;
   cover_t* cover;
@@ -139,25 +135,13 @@ static void render(output_t* output) {
   output->frame_callback = wl_surface_frame(output->surf);
   wl_callback_add_listener(output->frame_callback, &frame_listener, output);
 
-  // Throttle calls to bar_check_dirty() using clock_gettime(CLOCK_MONOTONIC) and a threshold of how
-  // long we should at least wait before calling it.
-  // Special case: We don't throttle the refresh rate if we have mouse focus.
-  // TODO(m): We should skip throttling as long as focus/animations are ongoing.
-  const uint64_t now = time_now_ms();
-  const bool do_redraw = ((now - output->last_render_ms) >= MIN_RENDER_INTERVAL_MS) ||
-                         (output == output->manager->focused_output) ||
-                         bar_is_animating(output->bar);
-  if (do_redraw) {
-    output->last_render_ms = now;
-  }
-
-  // Check whether any widget state has changed (or dimensions differ) before acquiring a buffer.
-  // Skip the entire render if nothing needs updating.
+  // Update the widgets and check whether the visual state of the bar has changed (or the
+  // dimensions differ) before acquiring a buffer. Skip the entire render if nothing needs
+  // repainting. The widgets throttle their own state polling, so this is cheap to do every frame.
   const int scale = output->scale;
   const int buf_width = output->render_width * scale;
   const int buf_height = output->render_height * scale;
-  if (do_redraw && output->bar != NULL &&
-      bar_check_dirty(output->bar, buf_width, buf_height, scale)) {
+  if (output->bar != NULL && bar_check_dirty(output->bar, buf_width, buf_height, scale)) {
     if (output->shm_pool == NULL || output->pool_width != buf_width ||
         output->pool_height != buf_height) {
       shm_pool_destroy(output->shm_pool);
@@ -171,9 +155,7 @@ static void render(output_t* output) {
       wl_surface_set_buffer_scale(output->surf, scale);
       wl_surface_attach(output->surf, buf->wl_buf, 0, 0);
 
-      if (output->bar != NULL) {
-        bar_draw(output->bar, buf->img);
-      }
+      bar_draw(output->bar, buf->img);
 
       wl_surface_damage_buffer(output->surf, 0, 0, buf_width, buf_height);
     }
