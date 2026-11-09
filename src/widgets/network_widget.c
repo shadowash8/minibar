@@ -1163,6 +1163,13 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
   DBusMessageIter array;
   dbus_message_iter_recurse(&iter, &array);
 
+  // The Ethernet device that the wired on/off toggle acts on: prefer a device with an active
+  // connection, otherwise keep the previously known device (e.g. the one that was just
+  // disconnected), and fall back to the first Ethernet device.
+  bool lan_dev_active = false;
+  bool lan_dev_seen = false;
+  char first_lan_dev_path[256] = "";
+
   while (dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_OBJECT_PATH) {
     const char* dev_path;
     dbus_message_iter_get_basic(&array, (void*)&dev_path);
@@ -1178,7 +1185,12 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
 
     if (dev_type == NM_DEVICE_TYPE_ETHERNET) {
       status->lan_present = true;
-      snprintf(self->lan_dev_path, sizeof(self->lan_dev_path), "%s", dev_path);
+      if (first_lan_dev_path[0] == '\0') {
+        snprintf(first_lan_dev_path, sizeof(first_lan_dev_path), "%s", dev_path);
+      }
+      if (strcmp(self->lan_dev_path, dev_path) == 0) {
+        lan_dev_seen = true;
+      }
 
       // ActiveConnection: object path of the active connection, or "/" if none.
       char ac_path[256] = "";
@@ -1191,17 +1203,23 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
           ac_path[0] != '\0' && strcmp(ac_path, "/") != 0) {
         status->lan_enabled = true;
 
-        // Resolve the settings connection path so that we can re-activate it later with
-        // ActivateConnection.
-        char c_path[256] = "";
-        if (nm_get_object_path_property(conn,
-                                        ac_path,
-                                        "org.freedesktop.NetworkManager.Connection.Active",
-                                        "Connection",
-                                        c_path,
-                                        sizeof(c_path)) &&
-            c_path[0] != '\0') {
-          snprintf(self->lan_conn_path, sizeof(self->lan_conn_path), "%s", c_path);
+        if (!lan_dev_active) {
+          // This is the device that the wired toggle acts on.
+          lan_dev_active = true;
+          snprintf(self->lan_dev_path, sizeof(self->lan_dev_path), "%s", dev_path);
+
+          // Resolve the settings connection path so that we can re-activate it later with
+          // ActivateConnection.
+          char c_path[256] = "";
+          if (nm_get_object_path_property(conn,
+                                          ac_path,
+                                          "org.freedesktop.NetworkManager.Connection.Active",
+                                          "Connection",
+                                          c_path,
+                                          sizeof(c_path)) &&
+              c_path[0] != '\0') {
+            snprintf(self->lan_conn_path, sizeof(self->lan_conn_path), "%s", c_path);
+          }
         }
       }
 
@@ -1292,6 +1310,12 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
         status->internet_status = INET_STAT_UNKNOWN;
         break;
     }
+  }
+
+  // No Ethernet device has an active connection: keep the previously known device (so that the
+  // wired toggle re-activates the device that was disconnected), or fall back to the first one.
+  if (!lan_dev_active && !lan_dev_seen) {
+    snprintf(self->lan_dev_path, sizeof(self->lan_dev_path), "%s", first_lan_dev_path);
   }
 
   // Get the global WiFi radio state (used by the WiFi on/off menu toggle).
@@ -1686,10 +1710,10 @@ static void network_widget_action_toggle_lan(widget_t* base, void* user_data) {
     // Connected: disconnect the device.
     DBusMessage* msg = nm_call_method(
         self->conn, self->lan_dev_path, "org.freedesktop.NetworkManager.Device", "Disconnect");
-    if (msg) {
+    if (msg != NULL) {
       dbus_message_unref(msg);
+      self->status.lan_enabled = false;
     }
-    self->status.lan_enabled = false;
   } else {
     // Disconnected: re-activate a connection on the device. Prefer the last known profile,
     // otherwise let NetworkManager pick the best connection for the device by passing "/"
