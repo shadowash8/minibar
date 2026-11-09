@@ -27,8 +27,6 @@
 
 #include <base/hash_utils.h>
 #include <base/i18n.h>
-#include <base/throttle.h>
-#include <base/time_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
@@ -56,9 +54,8 @@ typedef struct {
   widget_t base;
 
   audio_mixer_t* mixer;
-  bool available;  // True if the audio state could be retrieved (the widget is shown).
+  bool available;  // True if the audio state is known (the widget is shown).
   audio_mixer_state_t state;
-  throttle_t poll;  // Throttles the state queries.
 
   mask_t* masks[NUM_MASKS];
 
@@ -70,10 +67,9 @@ typedef struct {
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define POLL_INTERVAL_MS 2000  // Poll interval (ms).
-#define MASK_HEIGHT_PERC 56    // Height of masks (% of bar height).
-#define MASK_WIDTH_PERC 65     // Width of masks (% of bar height).
-#define MASK_SPACING_PERC 10   // Spacing between mask and text (% of the image height).
+#define MASK_HEIGHT_PERC 56   // Height of masks (% of bar height).
+#define MASK_WIDTH_PERC 65    // Width of masks (% of bar height).
+#define MASK_SPACING_PERC 10  // Spacing between mask and text (% of the image height).
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -94,17 +90,12 @@ static char* resolve_click_tool(const config_t* cfg) {
   return sys_find_tool(cfg->audio_tool, candidates);
 }
 
-// Query the audio state.
+// Copy the cached audio state from the mixer.
 static void audio_widget_refresh_state(audio_widget_t* self) {
-  audio_mixer_state_t state;
-  bool available = audio_mixer_get_state(self->mixer, &state);
-  if (!available) {
-    state = (audio_mixer_state_t){.volume = 0, .muted = false};
+  self->available = audio_mixer_get_state(self->mixer, &self->state);
+  if (!self->available) {
+    self->state = (audio_mixer_state_t){.volume = 0, .muted = false};
   }
-
-  self->available = available;
-  self->state = state;
-  throttle_restart(&self->poll, time_now_ms());
 }
 
 static int audio_widget_max_volume(const audio_widget_t* self) {
@@ -270,10 +261,9 @@ static void audio_widget_update(widget_t* base, uint64_t now_ms) {
     return;
   }
 
-  // Throttle the (external tool based) state queries.
-  if (throttle_ready(&self->poll, now_ms)) {
-    audio_widget_refresh_state(self);
-  }
+  // Let the mixer process backend events, and pick up the (possibly changed) state.
+  (void)audio_mixer_update(self->mixer, now_ms);
+  audio_widget_refresh_state(self);
 }
 
 static bool audio_widget_draw(widget_t* base, image_t* img, int x_pos) {
@@ -345,7 +335,6 @@ static void audio_widget_reconfigure(widget_t* base) {
   // Re-create the mixer (the backend may have changed) and re-resolve the configured tool.
   audio_mixer_destroy(self->mixer);
   self->mixer = audio_mixer_create();
-  throttle_force(&self->poll);
   free(self->click_tool);
   self->click_tool = resolve_click_tool(self->base.cfg);
   menu_items_destroy(self->menu_items);
@@ -408,7 +397,6 @@ widget_t* audio_widget_create(const config_t* cfg,
   if (self == NULL) {
     return NULL;
   }
-  throttle_init(&self->poll, POLL_INTERVAL_MS);
   self->base = (widget_t){
       .destroy = audio_widget_destroy,
       .update = audio_widget_update,

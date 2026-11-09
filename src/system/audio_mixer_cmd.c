@@ -20,16 +20,22 @@
 #include <system/audio_mixer.h>
 
 #include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/eventfd.h>
+#include <sys/types.h>
+#include <threads.h>
+#include <unistd.h>
 
 #include <base/string_utils.h>
-#include <base/throttle.h>
-#include <base/time_utils.h>
 #include <system/sys_utils.h>
 
 #define LOG_MODULE "audio_mixer"
@@ -41,22 +47,56 @@
 //-------------------------------------------------------------------------------------------------
 
 #define MAX_VOLUME 150           // Highest volume that can be set (%).
-#define TOOL_TIMEOUT_MS 500      // Time to wait for a backend tool to finish (ms).
+#define TOOL_TIMEOUT_MS 3000     // Time to wait for a backend tool to finish (ms).
 #define PROBE_INTERVAL_MS 30000  // Time between backend probes while no backend works (ms).
+#define RETRY_DELAY_MS 500       // Delay before a failed state query is retried (ms).
+#define MAX_QUERY_FAILURES 3     // Consecutive query failures before the backend is dropped.
+#define EVENT_SETTLE_MS 30       // Time to collect further events before querying (ms).
 #define OUTPUT_BUF_SIZE 1024     // Size of the tool output buffer.
 #define CMD_BUF_SIZE 128         // Size of the command buffer.
+#define LINE_BUF_SIZE 256        // Size of the event line buffer.
 
 // The external tool that is used to query and control the default audio output.
 enum audio_mixer_backend_t {
   AUDIO_MIXER_BACKEND_NONE = 0,  ///< No usable backend.
-  AUDIO_MIXER_BACKEND_WPCTL,     ///< wpctl (PipeWire with WirePlumber).
   AUDIO_MIXER_BACKEND_PACTL,     ///< pactl (PulseAudio or pipewire-pulse).
-  AUDIO_MIXER_BACKEND_AMIXER,    ///< amixer (ALSA).
+  AUDIO_MIXER_BACKEND_WPCTL,     ///< wpctl (PipeWire with WirePlumber).
 };
 
+// The external tools are slow (fork + exec, up to TOOL_TIMEOUT_MS) so they are run by a worker
+// thread. The worker is purely event-driven: it executes the change requests from the main thread
+// and queries the state when the sound server reports a change through the backend's long-running
+// event source child ("pactl subscribe" or "pw-mon"). There is no periodic polling. The worker
+// publishes the state in the mutex-protected shared section; the main thread picks it up in
+// audio_mixer_update().
 struct audio_mixer_s {
+  mtx_t mtx;
+  thrd_t thread;
+  bool thread_created;
+  int wakeup_fd;  // eventfd used to wake up the worker (requests, termination).
+
+  // Shared between the threads (guarded by mtx).
+  bool terminate;                    // Ask the worker to exit.
+  bool volume_requested;             // A volume change is pending (latest wins).
+  int requested_volume;              // The requested volume.
+  bool mute_requested;               // A mute change is pending (latest wins).
+  bool requested_mute;               // The requested mute state.
+  bool shared_available;             // True if shared_state is valid.
+  audio_mixer_state_t shared_state;  // The state published by the worker.
+  uint32_t generation;               // Bumped on every change of the published state.
+
+  // Main thread only.
+  bool available;             // Cached copy of shared_available.
+  audio_mixer_state_t state;  // Cached copy of shared_state.
+  uint32_t seen_generation;   // The generation that was last copied to the cache.
+
+  // Worker thread only.
   enum audio_mixer_backend_t backend;  // The active backend (NONE if none works).
-  throttle_t probe;                    // Throttles the automatic backend probes.
+  int query_failures;                  // Consecutive failed state queries.
+  pid_t event_pid;                     // The event source child (or -1).
+  int event_fd;                        // The stdout pipe of the event source (or -1).
+  char line_buf[LINE_BUF_SIZE];        // Partial event line.
+  size_t line_len;
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -64,13 +104,26 @@ struct audio_mixer_s {
 //-------------------------------------------------------------------------------------------------
 
 typedef struct {
-  const char* name;        // Backend (and tool) name.
-  const char* get_cmd;     // Command that reports the volume.
-  const char* get_cmd2;    // Optional second command that reports the mute state (or NULL).
-  const char* volume_fmt;  // Format of the command that sets the volume (%d = percent).
-  const char* mute_cmd;    // Command that mutes the output.
-  const char* unmute_cmd;  // Command that unmutes the output.
+  const char* name;               // Backend (and tool) name.
+  const char* get_cmd;            // Command that reports the volume.
+  const char* get_cmd2;           // Optional second command that reports the mute state (or NULL).
+  const char* volume_fmt;         // Format of the command that sets the volume (%d = percent).
+  const char* mute_cmd;           // Command that mutes the output.
+  const char* unmute_cmd;         // Command that unmutes the output.
+  const char* event_tool;         // Program of the event source (looked up on PATH).
+  const char* event_cmd;          // Long-running command that reports sound server events.
+  const char* const* event_keys;  // NULL-terminated substrings that mark a relevant event line.
 } backend_def_t;
+
+// pactl subscribe prints lines like "Event 'change' on sink #45" and "Event 'change' on server"
+// (the latter e.g. when the default sink changes). Other facilities (sink inputs, clients, ...)
+// are ignored.
+static const char* const s_pactl_event_keys[] = {" on sink #", " on server", NULL};
+
+// pw-mon (without properties and parameters) prints a block per object event, starting with a
+// line "changed:", "added:" or "removed:". Any object change may affect the default sink (volume,
+// mute, device hotplug, default sink metadata), and a follow-up query is cheap.
+static const char* const s_wpctl_event_keys[] = {"changed:", "added:", "removed:", NULL};
 
 static const backend_def_t s_backends[] = {
     [AUDIO_MIXER_BACKEND_NONE] = {.name = "none"},
@@ -82,6 +135,9 @@ static const backend_def_t s_backends[] = {
             .volume_fmt = "wpctl set-volume @DEFAULT_AUDIO_SINK@ %d%%",
             .mute_cmd = "wpctl set-mute @DEFAULT_AUDIO_SINK@ 1",
             .unmute_cmd = "wpctl set-mute @DEFAULT_AUDIO_SINK@ 0",
+            .event_tool = "pw-mon",
+            .event_cmd = "pw-mon -N -o -a -p",
+            .event_keys = s_wpctl_event_keys,
         },
     [AUDIO_MIXER_BACKEND_PACTL] =
         {
@@ -91,25 +147,21 @@ static const backend_def_t s_backends[] = {
             .volume_fmt = "pactl set-sink-volume @DEFAULT_SINK@ %d%%",
             .mute_cmd = "pactl set-sink-mute @DEFAULT_SINK@ 1",
             .unmute_cmd = "pactl set-sink-mute @DEFAULT_SINK@ 0",
-        },
-    [AUDIO_MIXER_BACKEND_AMIXER] =
-        {
-            .name = "amixer",
-            .get_cmd = "amixer get Master",
-            .get_cmd2 = NULL,
-            .volume_fmt = "amixer set Master %d%%",
-            .mute_cmd = "amixer set Master mute",
-            .unmute_cmd = "amixer set Master unmute",
+            .event_tool = "pactl",
+            .event_cmd = "pactl subscribe",
+            .event_keys = s_pactl_event_keys,
         },
 };
 
 #define NUM_BACKENDS ((int)(sizeof(s_backends) / sizeof(s_backends[0])))
 
-// Automatic selection order.
+// Automatic selection order. wpctl comes first: it talks to PipeWire natively, which stays fast
+// even while the PulseAudio compatibility server (pipewire-pulse) is busy serving another client
+// (e.g. pavucontrol starting up stalls pactl for seconds), and it needs a single process per
+// query. pactl serves PulseAudio proper and PipeWire setups without wpctl.
 static const enum audio_mixer_backend_t s_auto_order[] = {
     AUDIO_MIXER_BACKEND_WPCTL,
     AUDIO_MIXER_BACKEND_PACTL,
-    AUDIO_MIXER_BACKEND_AMIXER,
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -177,22 +229,6 @@ static bool parse_pactl(const char* output, audio_mixer_state_t* state) {
   return true;
 }
 
-static bool parse_amixer(const char* output, audio_mixer_state_t* state) {
-  // Example: "  Front Left: Playback 39669 [61%] [-13.08dB] [on]"
-  const char* s = output;
-  while ((s = strchr(s, '[')) != NULL) {
-    if (parse_percent(s + 1, &state->volume)) {
-      break;
-    }
-    ++s;
-  }
-  if (s == NULL) {
-    return false;
-  }
-  state->muted = (strstr(s, "[off]") != NULL);
-  return true;
-}
-
 static bool audio_mixer_parse_state(enum audio_mixer_backend_t backend,
                                     const char* output,
                                     audio_mixer_state_t* state) {
@@ -205,8 +241,6 @@ static bool audio_mixer_parse_state(enum audio_mixer_backend_t backend,
       return parse_wpctl(output, state);
     case AUDIO_MIXER_BACKEND_PACTL:
       return parse_pactl(output, state);
-    case AUDIO_MIXER_BACKEND_AMIXER:
-      return parse_amixer(output, state);
     case AUDIO_MIXER_BACKEND_NONE:
       break;
   }
@@ -214,7 +248,7 @@ static bool audio_mixer_parse_state(enum audio_mixer_backend_t backend,
 }
 
 //-------------------------------------------------------------------------------------------------
-// Backend handling.
+// Backend handling (worker thread).
 //-------------------------------------------------------------------------------------------------
 
 // Query the state through the given backend. Returns true on success.
@@ -245,14 +279,43 @@ static bool run_command(const char* cmd) {
   return sys_run_capture(cmd, output, sizeof(output), TOOL_TIMEOUT_MS);
 }
 
-// Select the first working backend (automatic selection).
+// Stop the event source child, if any.
+static void stop_event_source(audio_mixer_t* self) {
+  if (self->event_fd >= 0) {
+    close(self->event_fd);
+    self->event_fd = -1;
+  }
+  if (self->event_pid > 0) {
+    // SIGCHLD is ignored by the application, so the child is reaped automatically.
+    kill(self->event_pid, SIGTERM);
+    self->event_pid = -1;
+  }
+  self->line_len = 0;
+}
+
+// Start the event source child of the given backend. Returns true on success.
+static bool start_event_source(audio_mixer_t* self, const backend_def_t* def) {
+  self->event_fd = sys_spawn_capture(def->event_cmd, &self->event_pid);
+  if (self->event_fd < 0) {
+    self->event_pid = -1;
+    LOG_WARN("failed to start \"%s\"", def->event_cmd);
+    return false;
+  }
+  (void)fcntl(self->event_fd, F_SETFL, O_NONBLOCK);
+  LOG_INFO("listening for events from \"%s\"", def->event_cmd);
+  return true;
+}
+
+// Select the first working backend (automatic selection). A backend is usable if both its tool
+// and its event source work.
 static void probe_backends(audio_mixer_t* self) {
-  throttle_restart(&self->probe, time_now_ms());
   for (size_t i = 0; i < sizeof(s_auto_order) / sizeof(s_auto_order[0]); ++i) {
     enum audio_mixer_backend_t backend = s_auto_order[i];
+    const backend_def_t* def = &s_backends[backend];
     audio_mixer_state_t state;
-    if (sys_find_on_path(s_backends[backend].name) && query_state(backend, &state)) {
-      LOG_INFO("using the %s backend", s_backends[backend].name);
+    if (sys_find_on_path(def->name) && query_state(backend, &state) &&
+        sys_find_on_path(def->event_tool) && start_event_source(self, def)) {
+      LOG_INFO("using the %s backend", def->name);
       self->backend = backend;
       return;
     }
@@ -260,19 +323,220 @@ static void probe_backends(audio_mixer_t* self) {
   LOG_INFO("no working audio backend found");
 }
 
-// Make sure that a backend is selected (if possible). Returns true if a backend is available.
-static bool ensure_backend(audio_mixer_t* self) {
-  if (self->backend == AUDIO_MIXER_BACKEND_NONE && throttle_ready(&self->probe, time_now_ms())) {
-    probe_backends(self);
-  }
-  return self->backend != AUDIO_MIXER_BACKEND_NONE;
-}
-
-// Handle a failed backend command: with automatic selection, drop the backend so that it is
-// re-probed later (e.g. when the sound server has been restarted).
+// Handle a failed backend: drop it so that it is re-probed later (e.g. when the sound server has
+// been restarted).
 static void handle_failure(audio_mixer_t* self) {
   LOG_WARN("the %s backend failed", s_backends[self->backend].name);
+  stop_event_source(self);
   self->backend = AUDIO_MIXER_BACKEND_NONE;
+}
+
+// Execute the pending change requests (if any) and query the state. Returns true if the state
+// was retrieved. A failure with an active backend is transient (e.g. the sound server is busy)
+// and is handled by the caller.
+static bool run_tools(audio_mixer_t* self,
+                      bool do_volume,
+                      int volume,
+                      bool do_mute,
+                      bool mute,
+                      audio_mixer_state_t* state) {
+  if (self->backend == AUDIO_MIXER_BACKEND_NONE) {
+    probe_backends(self);
+    if (self->backend == AUDIO_MIXER_BACKEND_NONE) {
+      return false;
+    }
+  }
+  const backend_def_t* def = &s_backends[self->backend];
+
+  if (do_volume) {
+    char cmd[CMD_BUF_SIZE];
+    snprintf(cmd, sizeof(cmd), def->volume_fmt, volume);
+    if (!run_command(cmd)) {
+      LOG_WARN("\"%s\" failed", cmd);
+    }
+  }
+  if (do_mute) {
+    const char* cmd = mute ? def->mute_cmd : def->unmute_cmd;
+    if (!run_command(cmd)) {
+      LOG_WARN("\"%s\" failed", cmd);
+    }
+  }
+  return query_state(self->backend, state);
+}
+
+//-------------------------------------------------------------------------------------------------
+// Event handling (worker thread).
+//-------------------------------------------------------------------------------------------------
+
+// Whether an event line may report a change of the default output (see the event_keys of the
+// backend definitions).
+static bool is_relevant_event(const backend_def_t* def, const char* line) {
+  for (const char* const* key = def->event_keys; *key != NULL; ++key) {
+    if (strstr(line, *key) != NULL) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Read (non-blocking) and parse the available event source output. Returns true if a relevant
+// event was seen. Sets *eof if the event source has ended.
+static bool read_events(audio_mixer_t* self, bool* eof) {
+  bool relevant = false;
+  *eof = false;
+  while (true) {
+    ssize_t n = read(self->event_fd,
+                     &self->line_buf[self->line_len],
+                     sizeof(self->line_buf) - 1 - self->line_len);
+    if (n < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      if (errno != EAGAIN) {
+        *eof = true;
+      }
+      break;
+    }
+    if (n == 0) {
+      *eof = true;
+      break;
+    }
+    self->line_len += (size_t)n;
+    self->line_buf[self->line_len] = 0;
+
+    // Process the complete lines.
+    char* start = self->line_buf;
+    char* nl;
+    while ((nl = strchr(start, '\n')) != NULL) {
+      *nl = 0;
+      LOG_DBG("event: %s", start);
+      relevant = relevant || is_relevant_event(&s_backends[self->backend], start);
+      start = nl + 1;
+    }
+    size_t rest = self->line_len - (size_t)(start - self->line_buf);
+    if (rest == sizeof(self->line_buf) - 1) {
+      // An overlong line: drop it.
+      rest = 0;
+    }
+    memmove(self->line_buf, start, rest);
+    self->line_len = rest;
+    self->line_buf[rest] = 0;
+  }
+  return relevant;
+}
+
+// Wait until the state should be refreshed: a request or termination (wakeup), a relevant server
+// event, the end of the event source (failure) or the timeout (-1 = none).
+static void wait_for_refresh(audio_mixer_t* self, int timeout) {
+  while (true) {
+    struct pollfd fds[] = {
+        {.fd = self->wakeup_fd, .events = POLLIN},
+        {.fd = self->event_fd, .events = POLLIN},
+    };
+    int ret = poll(fds, sizeof(fds) / sizeof(fds[0]), timeout);
+    if (ret < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      LOG_ERRNO("poll");
+      return;
+    }
+    if (ret == 0) {
+      // Timeout: the next probe or retry is due, or the events have settled.
+      return;
+    }
+    if (fds[0].revents != 0) {
+      uint64_t value;
+      (void)!read(self->wakeup_fd, &value, sizeof(value));
+      return;
+    }
+    if (fds[1].revents != 0) {
+      bool eof;
+      bool relevant = read_events(self, &eof);
+      if (eof || (fds[1].revents & (POLLHUP | POLLERR)) != 0) {
+        LOG_WARN("the event source ended");
+        handle_failure(self);
+        return;
+      }
+      if (relevant) {
+        // Collect further events for a short while (e.g. while a volume slider is dragged) so
+        // that a burst results in a single query.
+        timeout = EVENT_SETTLE_MS;
+      }
+    }
+  }
+}
+
+static int worker_thread(void* arg) {
+  audio_mixer_t* self = (audio_mixer_t*)arg;
+
+  while (true) {
+    // Grab the pending requests.
+    mtx_lock(&self->mtx);
+    bool terminate = self->terminate;
+    bool do_volume = self->volume_requested;
+    int volume = self->requested_volume;
+    bool do_mute = self->mute_requested;
+    bool mute = self->requested_mute;
+    self->volume_requested = false;
+    self->mute_requested = false;
+    mtx_unlock(&self->mtx);
+    if (terminate) {
+      break;
+    }
+
+    // Run the (slow) tools without the lock held.
+    audio_mixer_state_t state = {.volume = 0, .muted = false};
+    bool available = run_tools(self, do_volume, volume, do_mute, mute, &state);
+
+    // A failed query with an active backend is most likely transient (e.g. the sound server is
+    // busy serving another client): keep the last state and retry a few times before giving up.
+    int timeout = -1;
+    bool publish = true;
+    if (available) {
+      self->query_failures = 0;
+    } else if (self->backend != AUDIO_MIXER_BACKEND_NONE) {
+      if (++self->query_failures < MAX_QUERY_FAILURES) {
+        LOG_WARN("the %s state query failed (%d/%d); retrying",
+                 s_backends[self->backend].name,
+                 self->query_failures,
+                 MAX_QUERY_FAILURES);
+        timeout = RETRY_DELAY_MS;
+        publish = false;
+      } else {
+        handle_failure(self);
+        self->query_failures = 0;
+      }
+    }
+    if (self->backend == AUDIO_MIXER_BACKEND_NONE) {
+      timeout = PROBE_INTERVAL_MS;
+    }
+
+    // Publish the result, unless a new request arrived meanwhile (the result is then stale and
+    // would momentarily undo the optimistic state set by the main thread).
+    mtx_lock(&self->mtx);
+    if (publish && !self->volume_requested && !self->mute_requested &&
+        (available != self->shared_available || state.volume != self->shared_state.volume ||
+         state.muted != self->shared_state.muted)) {
+      self->shared_available = available;
+      self->shared_state = state;
+      ++self->generation;
+    }
+    mtx_unlock(&self->mtx);
+
+    // Sleep until the next refresh is due.
+    wait_for_refresh(self, timeout);
+  }
+
+  stop_event_source(self);
+  LOG_INFO("audio mixer thread exiting");
+  return 0;
+}
+
+// Wake up the worker thread.
+static void wake_worker(audio_mixer_t* self) {
+  uint64_t value = 1;
+  (void)!write(self->wakeup_fd, &value, sizeof(value));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -284,28 +548,75 @@ audio_mixer_t* audio_mixer_create(void) {
   if (self == NULL) {
     return NULL;
   }
-  throttle_init(&self->probe, PROBE_INTERVAL_MS);
+  self->event_pid = -1;
+  self->event_fd = -1;
+
+  self->wakeup_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+  if (self->wakeup_fd < 0) {
+    LOG_ERRNO("eventfd");
+    free(self);
+    return NULL;
+  }
+  if (mtx_init(&self->mtx, mtx_plain) != thrd_success) {
+    close(self->wakeup_fd);
+    free(self);
+    return NULL;
+  }
+
+  // Start the worker thread. Without it the mixer is simply never available.
+  if (thrd_create(&self->thread, worker_thread, self) == thrd_success) {
+    self->thread_created = true;
+  } else {
+    LOG_WARN("failed to create the audio mixer thread");
+  }
 
   return self;
 }
 
 void audio_mixer_destroy(audio_mixer_t* self) {
+  if (self == NULL) {
+    return;
+  }
+
+  if (self->thread_created) {
+    mtx_lock(&self->mtx);
+    self->terminate = true;
+    mtx_unlock(&self->mtx);
+    wake_worker(self);
+    thrd_join(self->thread, NULL);
+  }
+  mtx_destroy(&self->mtx);
+  close(self->wakeup_fd);
   free(self);
 }
 
-bool audio_mixer_get_state(audio_mixer_t* self, audio_mixer_state_t* state) {
-  if (self == NULL || state == NULL || !ensure_backend(self)) {
+bool audio_mixer_update(audio_mixer_t* self, uint64_t now_ms) {
+  (void)now_ms;
+  if (self == NULL || !self->thread_created) {
     return false;
   }
-  if (!query_state(self->backend, state)) {
-    handle_failure(self);
+
+  mtx_lock(&self->mtx);
+  bool changed = (self->generation != self->seen_generation);
+  if (changed) {
+    self->seen_generation = self->generation;
+    self->available = self->shared_available;
+    self->state = self->shared_state;
+  }
+  mtx_unlock(&self->mtx);
+  return changed;
+}
+
+bool audio_mixer_get_state(const audio_mixer_t* self, audio_mixer_state_t* state) {
+  if (self == NULL || state == NULL || !self->available) {
     return false;
   }
+  *state = self->state;
   return true;
 }
 
 bool audio_mixer_set_volume(audio_mixer_t* self, int volume) {
-  if (self == NULL || !ensure_backend(self)) {
+  if (self == NULL || !self->thread_created || !self->available) {
     return false;
   }
   if (volume < 0) {
@@ -314,23 +625,31 @@ bool audio_mixer_set_volume(audio_mixer_t* self, int volume) {
     volume = MAX_VOLUME;
   }
 
-  char cmd[CMD_BUF_SIZE];
-  snprintf(cmd, sizeof(cmd), s_backends[self->backend].volume_fmt, volume);
-  if (!run_command(cmd)) {
-    handle_failure(self);
-    return false;
-  }
+  // Hand the request to the worker and update the cached state optimistically. The worker
+  // confirms (or corrects) it with a state query right after the change.
+  mtx_lock(&self->mtx);
+  self->volume_requested = true;
+  self->requested_volume = volume;
+  self->shared_state.volume = volume;
+  mtx_unlock(&self->mtx);
+  wake_worker(self);
+  self->state.volume = volume;
   return true;
 }
 
 bool audio_mixer_set_muted(audio_mixer_t* self, bool muted) {
-  if (self == NULL || !ensure_backend(self)) {
+  if (self == NULL || !self->thread_created || !self->available) {
     return false;
   }
-  const backend_def_t* def = &s_backends[self->backend];
-  if (!run_command(muted ? def->mute_cmd : def->unmute_cmd)) {
-    handle_failure(self);
-    return false;
-  }
+
+  // Hand the request to the worker and update the cached state optimistically. The worker
+  // confirms (or corrects) it with a state query right after the change.
+  mtx_lock(&self->mtx);
+  self->mute_requested = true;
+  self->requested_mute = muted;
+  self->shared_state.muted = muted;
+  mtx_unlock(&self->mtx);
+  wake_worker(self);
+  self->state.muted = muted;
   return true;
 }

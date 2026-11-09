@@ -24,11 +24,11 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <pulse/pulseaudio.h>
 
 #include <base/throttle.h>
-#include <base/time_utils.h>
 
 #define LOG_MODULE "audio_mixer"
 #define LOG_ENABLE_DBG 0
@@ -39,95 +39,200 @@
 //-------------------------------------------------------------------------------------------------
 
 #define MAX_VOLUME 150           // Highest volume that can be set (%).
-#define TIMEOUT_MS 500           // Time to wait for a PulseAudio operation (ms).
 #define RETRY_INTERVAL_MS 30000  // Retry interval while the server is down (ms).
 #define SINK_NAME_SIZE 256       // Size of the sink name buffer.
+#define MAX_ITERATIONS 64        // Max mainloop iterations per update (bounds the per-frame work).
 
 struct audio_mixer_s {
   pa_mainloop* mainloop;
   pa_context* ctx;
-  bool ctx_ready;
-  bool ctx_failed;
+  bool failed;       // The context failed (reconnect when the retry throttle is due).
   throttle_t retry;  // Throttles the connection attempts while the server is down.
+
+  // The default sink, as reported by the server.
+  char sink_name[SINK_NAME_SIZE];
+  uint32_t sink_index;
+  uint8_t channels;
+
+  // In-flight info request (server or sink info). Only one at a time: further refresh requests are
+  // coalesced into refresh_pending and issued when the current request completes.
+  pa_operation* info_op;
+  bool refresh_pending;
+  bool sink_info_received;  // The in-flight sink info request has reported the sink.
+
+  // Cached state.
+  bool available;
+  audio_mixer_state_t state;
+  uint32_t generation;       // Bumped on every change of available/state.
+  uint32_t seen_generation;  // The generation last reported by audio_mixer_update().
 };
 
-typedef struct {
-  bool done;
-  bool ok;
-} success_request_t;
+static void request_server_info(audio_mixer_t* self);
+static void request_sink_info(audio_mixer_t* self);
 
-typedef struct {
-  bool done;
-  bool ok;
-  char name[SINK_NAME_SIZE];
-} server_info_request_t;
+static void set_available(audio_mixer_t* self, bool available) {
+  if (self->available != available) {
+    self->available = available;
+    ++self->generation;
+  }
+}
 
-typedef struct {
-  bool done;
-  bool ok;
-  uint32_t index;
-  pa_cvolume volume;
-  pa_channel_map channel_map;
-  int mute;
-} sink_info_request_t;
+static void set_state(audio_mixer_t* self, int volume, bool muted) {
+  if (!self->available || self->state.volume != volume || self->state.muted != muted) {
+    self->available = true;
+    self->state.volume = volume;
+    self->state.muted = muted;
+    ++self->generation;
+  }
+}
+
+static void finish_info_op(audio_mixer_t* self) {
+  if (self->info_op != NULL) {
+    pa_operation_unref(self->info_op);
+    self->info_op = NULL;
+  }
+}
+
+// Issue a pending refresh (if any) now that no info request is in flight.
+static void issue_pending_refresh(audio_mixer_t* self) {
+  if (self->refresh_pending && self->info_op == NULL && self->ctx != NULL) {
+    self->refresh_pending = false;
+    request_server_info(self);
+  }
+}
+
+static void sink_info_cb(pa_context* ctx, const pa_sink_info* info, int eol, void* userdata) {
+  (void)ctx;
+  audio_mixer_t* self = (audio_mixer_t*)userdata;
+  if (eol != 0) {
+    finish_info_op(self);
+    if (eol < 0 || !self->sink_info_received) {
+      LOG_WARN("failed to get the sink info for %s", self->sink_name);
+      set_available(self, false);
+    }
+    issue_pending_refresh(self);
+    return;
+  }
+  if (info == NULL) {
+    return;
+  }
+
+  self->sink_info_received = true;
+  self->sink_index = info->index;
+  self->channels = info->channel_map.channels;
+
+  pa_volume_t avg = pa_cvolume_avg(&info->volume);
+  int volume = (int)(((uint64_t)avg * 100ULL + (PA_VOLUME_NORM / 2)) / PA_VOLUME_NORM);
+  if (volume > MAX_VOLUME) {
+    volume = MAX_VOLUME;
+  }
+  set_state(self, volume, info->mute != 0);
+  LOG_DBG("sink %s: volume=%d muted=%d", self->sink_name, volume, info->mute);
+}
+
+static void server_info_cb(pa_context* ctx, const pa_server_info* info, void* userdata) {
+  (void)ctx;
+  audio_mixer_t* self = (audio_mixer_t*)userdata;
+  finish_info_op(self);
+  if (info == NULL || info->default_sink_name == NULL) {
+    LOG_WARN("failed to get the server info");
+    set_available(self, false);
+    issue_pending_refresh(self);
+    return;
+  }
+
+  if (strcmp(self->sink_name, info->default_sink_name) != 0) {
+    (void)snprintf(self->sink_name, sizeof(self->sink_name), "%s", info->default_sink_name);
+    self->sink_index = PA_INVALID_INDEX;
+    LOG_DBG("default sink: %s", self->sink_name);
+  }
+  request_sink_info(self);
+}
+
+static void request_server_info(audio_mixer_t* self) {
+  if (self->info_op != NULL) {
+    self->refresh_pending = true;
+    return;
+  }
+  self->info_op = pa_context_get_server_info(self->ctx, server_info_cb, self);
+  if (self->info_op == NULL) {
+    LOG_WARN("failed to request the server info");
+  }
+}
+
+static void request_sink_info(audio_mixer_t* self) {
+  if (self->info_op != NULL) {
+    self->refresh_pending = true;
+    return;
+  }
+  self->sink_info_received = false;
+  self->info_op = pa_context_get_sink_info_by_name(self->ctx, self->sink_name, sink_info_cb, self);
+  if (self->info_op == NULL) {
+    LOG_WARN("failed to request the sink info");
+  }
+}
+
+static void subscribe_cb(pa_context* ctx,
+                         pa_subscription_event_type_t type,
+                         uint32_t idx,
+                         void* userdata) {
+  (void)ctx;
+  audio_mixer_t* self = (audio_mixer_t*)userdata;
+  pa_subscription_event_type_t facility = type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
+  pa_subscription_event_type_t event = type & PA_SUBSCRIPTION_EVENT_TYPE_MASK;
+
+  if (facility == PA_SUBSCRIPTION_EVENT_SERVER) {
+    // The default sink may have changed.
+    request_server_info(self);
+  } else if (facility == PA_SUBSCRIPTION_EVENT_SINK) {
+    if (event == PA_SUBSCRIPTION_EVENT_CHANGE && idx == self->sink_index) {
+      request_sink_info(self);
+    } else if (event != PA_SUBSCRIPTION_EVENT_CHANGE) {
+      // A sink appeared or disappeared: the default sink may have changed.
+      request_server_info(self);
+    }
+  }
+}
+
+static void success_cb(pa_context* ctx, int success, void* userdata) {
+  (void)ctx;
+  (void)userdata;
+  if (success == 0) {
+    LOG_WARN("failed to change the sink state");
+  }
+}
 
 static void context_state_cb(pa_context* ctx, void* userdata) {
   audio_mixer_t* self = (audio_mixer_t*)userdata;
   switch (pa_context_get_state(ctx)) {
-    case PA_CONTEXT_READY:
-      self->ctx_ready = true;
+    case PA_CONTEXT_READY: {
+      LOG_INFO("connected to the sound server");
+      pa_context_set_subscribe_callback(ctx, subscribe_cb, self);
+      // The combined mask is not an enumerator (which the clang analyzer flags), but it is how
+      // the libpulse API is meant to be used.
+      // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
+      pa_subscription_mask_t mask = PA_SUBSCRIPTION_MASK_SINK | PA_SUBSCRIPTION_MASK_SERVER;
+      pa_operation* op = pa_context_subscribe(ctx, mask, NULL, NULL);
+      if (op != NULL) {
+        pa_operation_unref(op);
+      }
+      request_server_info(self);
       break;
+    }
     case PA_CONTEXT_FAILED:
     case PA_CONTEXT_TERMINATED:
-      self->ctx_failed = true;
+      self->failed = true;
       break;
     default:
       break;
   }
 }
 
-static void success_cb(pa_context* ctx, int success, void* userdata) {
-  (void)ctx;
-  success_request_t* request = (success_request_t*)userdata;
-  request->done = true;
-  request->ok = (success != 0);
-}
-
-static void server_info_cb(pa_context* ctx, const pa_server_info* info, void* userdata) {
-  (void)ctx;
-  server_info_request_t* request = (server_info_request_t*)userdata;
-  request->done = true;
-  if (info == NULL || info->default_sink_name == NULL) {
-    request->ok = false;
-    return;
-  }
-  (void)snprintf(request->name, sizeof(request->name), "%s", info->default_sink_name);
-  request->ok = true;
-}
-
-static void sink_info_cb(pa_context* ctx, const pa_sink_info* info, int eol, void* userdata) {
-  (void)ctx;
-  sink_info_request_t* request = (sink_info_request_t*)userdata;
-  if (eol != 0) {
-    request->done = true;
-    if (eol < 0) {
-      request->ok = false;
-    }
-    return;
-  }
-  if (info == NULL) {
-    return;
-  }
-  request->index = info->index;
-  request->volume = info->volume;
-  request->channel_map = info->channel_map;
-  request->mute = info->mute;
-  request->ok = true;
-}
-
 static void disconnect(audio_mixer_t* self) {
   if (self->ctx != NULL) {
+    finish_info_op(self);
     pa_context_set_state_callback(self->ctx, NULL, NULL);
+    pa_context_set_subscribe_callback(self->ctx, NULL, NULL);
     pa_context_disconnect(self->ctx);
     pa_context_unref(self->ctx);
     self->ctx = NULL;
@@ -136,44 +241,16 @@ static void disconnect(audio_mixer_t* self) {
     pa_mainloop_free(self->mainloop);
     self->mainloop = NULL;
   }
-  self->ctx_ready = false;
-  self->ctx_failed = false;
+  self->failed = false;
+  self->refresh_pending = false;
+  self->sink_name[0] = 0;
+  self->sink_index = PA_INVALID_INDEX;
+  self->channels = 0;
+  set_available(self, false);
 }
 
-static void handle_failure(audio_mixer_t* self) {
-  throttle_restart(&self->retry, time_now_ms());
-  disconnect(self);
-}
-
-static bool pump_until(audio_mixer_t* self, const bool* done, uint64_t deadline) {
-  while (!*done) {
-    uint64_t now = time_now_ms();
-    if (now >= deadline) {
-      return false;
-    }
-    if (pa_mainloop_prepare(self->mainloop, (int)(deadline - now)) < 0) {
-      return false;
-    }
-    if (pa_mainloop_poll(self->mainloop) < 0) {
-      return false;
-    }
-    if (pa_mainloop_dispatch(self->mainloop) < 0) {
-      return false;
-    }
-  }
-  return true;
-}
-
-static bool ensure_connected(audio_mixer_t* self, uint64_t deadline) {
-  if (self->ctx != NULL) {
-    return true;
-  }
-
-  uint64_t now = time_now_ms();
-  if (!throttle_ready(&self->retry, now)) {
-    return false;
-  }
-
+// Start an asynchronous connection attempt. Returns false if the attempt could not be started.
+static bool start_connect(audio_mixer_t* self) {
   self->mainloop = pa_mainloop_new();
   if (self->mainloop == NULL) {
     return false;
@@ -186,82 +263,36 @@ static bool ensure_connected(audio_mixer_t* self, uint64_t deadline) {
     return false;
   }
 
-  self->ctx_ready = false;
-  self->ctx_failed = false;
   pa_context_set_state_callback(self->ctx, context_state_cb, self);
-
   if (pa_context_connect(self->ctx, NULL, PA_CONTEXT_NOFLAGS, NULL) < 0) {
+    LOG_WARN("failed to connect to the sound server");
     disconnect(self);
     return false;
   }
-
-  while (!self->ctx_ready && !self->ctx_failed) {
-    now = time_now_ms();
-    if (now >= deadline) {
-      disconnect(self);
-      return false;
-    }
-    if (pa_mainloop_prepare(self->mainloop, (int)(deadline - now)) < 0) {
-      disconnect(self);
-      return false;
-    }
-    if (pa_mainloop_poll(self->mainloop) < 0) {
-      disconnect(self);
-      return false;
-    }
-    if (pa_mainloop_dispatch(self->mainloop) < 0) {
-      disconnect(self);
-      return false;
-    }
-  }
-
-  if (!self->ctx_ready || self->ctx_failed) {
-    disconnect(self);
-    return false;
-  }
-
   return true;
 }
 
-static bool get_default_sink(audio_mixer_t* self, char* name, uint64_t deadline) {
-  server_info_request_t request = {0};
-  pa_operation* op = pa_context_get_server_info(self->ctx, server_info_cb, &request);
-  if (op == NULL) {
-    return false;
+static void handle_failure(audio_mixer_t* self, uint64_t now_ms) {
+  LOG_INFO("lost the connection to the sound server");
+  throttle_restart(&self->retry, now_ms);
+  disconnect(self);
+}
+
+// Dispatch all pending events without blocking. Returns false if the mainloop failed.
+static bool pump(audio_mixer_t* self) {
+  for (int k = 0; k < MAX_ITERATIONS; ++k) {
+    int ret = pa_mainloop_iterate(self->mainloop, 0, NULL);
+    if (ret < 0) {
+      return false;
+    }
+    if (self->failed) {
+      return false;
+    }
+    if (ret == 0) {
+      break;
+    }
   }
-  bool ok = pump_until(self, &request.done, deadline);
-  pa_operation_unref(op);
-  if (!ok || !request.ok) {
-    return false;
-  }
-  (void)snprintf(name, SINK_NAME_SIZE, "%s", request.name);
   return true;
-}
-
-static bool get_sink_info(audio_mixer_t* self,
-                          const char* name,
-                          sink_info_request_t* request,
-                          uint64_t deadline) {
-  *request = (sink_info_request_t){0};
-  pa_operation* op = pa_context_get_sink_info_by_name(self->ctx, name, sink_info_cb, request);
-  if (op == NULL) {
-    return false;
-  }
-  bool ok = pump_until(self, &request->done, deadline);
-  pa_operation_unref(op);
-  return ok && request->ok;
-}
-
-static bool wait_success(audio_mixer_t* self,
-                         pa_operation* op,
-                         success_request_t* request,
-                         uint64_t deadline) {
-  if (op == NULL) {
-    return false;
-  }
-  bool ok = pump_until(self, &request->done, deadline);
-  pa_operation_unref(op);
-  return ok && request->ok;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -274,6 +305,7 @@ audio_mixer_t* audio_mixer_create(void) {
     return NULL;
   }
   throttle_init(&self->retry, RETRY_INTERVAL_MS);
+  self->sink_index = PA_INVALID_INDEX;
   return self;
 }
 
@@ -285,37 +317,33 @@ void audio_mixer_destroy(audio_mixer_t* self) {
   free(self);
 }
 
-bool audio_mixer_get_state(audio_mixer_t* self, audio_mixer_state_t* state) {
-  if (self == NULL || state == NULL) {
+bool audio_mixer_update(audio_mixer_t* self, uint64_t now_ms) {
+  if (self == NULL) {
     return false;
   }
 
-  uint64_t deadline = time_now_ms() + TIMEOUT_MS;
-  if (!ensure_connected(self, deadline)) {
+  if (self->ctx == NULL && throttle_ready(&self->retry, now_ms)) {
+    (void)start_connect(self);
+  }
+  if (self->ctx != NULL && !pump(self)) {
+    handle_failure(self, now_ms);
+  }
+
+  bool changed = (self->generation != self->seen_generation);
+  self->seen_generation = self->generation;
+  return changed;
+}
+
+bool audio_mixer_get_state(const audio_mixer_t* self, audio_mixer_state_t* state) {
+  if (self == NULL || state == NULL || !self->available) {
     return false;
   }
-
-  char sink_name[SINK_NAME_SIZE];
-  sink_info_request_t info;
-  if (!get_default_sink(self, sink_name, deadline) ||
-      !get_sink_info(self, sink_name, &info, deadline)) {
-    handle_failure(self);
-    return false;
-  }
-
-  pa_volume_t avg = pa_cvolume_avg(&info.volume);
-  int volume = (int)(((uint64_t)avg * 100ULL + (PA_VOLUME_NORM / 2)) / PA_VOLUME_NORM);
-  if (volume > MAX_VOLUME) {
-    volume = MAX_VOLUME;
-  }
-
-  state->volume = volume;
-  state->muted = (info.mute != 0);
+  *state = self->state;
   return true;
 }
 
 bool audio_mixer_set_volume(audio_mixer_t* self, int volume) {
-  if (self == NULL) {
+  if (self == NULL || self->ctx == NULL || !self->available || self->channels == 0) {
     return false;
   }
 
@@ -325,58 +353,36 @@ bool audio_mixer_set_volume(audio_mixer_t* self, int volume) {
     volume = MAX_VOLUME;
   }
 
-  uint64_t deadline = time_now_ms() + TIMEOUT_MS;
-  if (!ensure_connected(self, deadline)) {
-    return false;
-  }
-
-  char sink_name[SINK_NAME_SIZE];
-  sink_info_request_t info;
-  if (!get_default_sink(self, sink_name, deadline) ||
-      !get_sink_info(self, sink_name, &info, deadline) || info.channel_map.channels == 0) {
-    handle_failure(self);
-    return false;
-  }
-
   pa_cvolume cvolume;
-  pa_cvolume_set(&cvolume,
-                 info.channel_map.channels,
-                 (pa_volume_t)(((int64_t)volume * PA_VOLUME_NORM + 50) / 100));
-
-  success_request_t request = {0};
+  pa_cvolume_set(
+      &cvolume, self->channels, (pa_volume_t)(((int64_t)volume * PA_VOLUME_NORM + 50) / 100));
   pa_operation* op =
-      pa_context_set_sink_volume_by_name(self->ctx, sink_name, &cvolume, success_cb, &request);
-  if (!wait_success(self, op, &request, deadline)) {
-    handle_failure(self);
+      pa_context_set_sink_volume_by_name(self->ctx, self->sink_name, &cvolume, success_cb, NULL);
+  if (op == NULL) {
+    LOG_WARN("failed to request a volume change");
     return false;
   }
+  pa_operation_unref(op);
 
+  // Optimistic update; the sink change event confirms (or corrects) it.
+  set_state(self, volume, self->state.muted);
   return true;
 }
 
 bool audio_mixer_set_muted(audio_mixer_t* self, bool muted) {
-  if (self == NULL) {
+  if (self == NULL || self->ctx == NULL || !self->available) {
     return false;
   }
 
-  uint64_t deadline = time_now_ms() + TIMEOUT_MS;
-  if (!ensure_connected(self, deadline)) {
-    return false;
-  }
-
-  char sink_name[SINK_NAME_SIZE];
-  if (!get_default_sink(self, sink_name, deadline)) {
-    handle_failure(self);
-    return false;
-  }
-
-  success_request_t request = {0};
   pa_operation* op =
-      pa_context_set_sink_mute_by_name(self->ctx, sink_name, muted ? 1 : 0, success_cb, &request);
-  if (!wait_success(self, op, &request, deadline)) {
-    handle_failure(self);
+      pa_context_set_sink_mute_by_name(self->ctx, self->sink_name, muted ? 1 : 0, success_cb, NULL);
+  if (op == NULL) {
+    LOG_WARN("failed to request a mute change");
     return false;
   }
+  pa_operation_unref(op);
 
+  // Optimistic update; the sink change event confirms (or corrects) it.
+  set_state(self, self->state.volume, muted);
   return true;
 }
