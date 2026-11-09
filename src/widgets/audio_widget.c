@@ -94,7 +94,7 @@ static char* resolve_click_tool(const config_t* cfg) {
 static void audio_widget_refresh_state(audio_widget_t* self) {
   self->available = audio_mixer_get_state(self->mixer, &self->state);
   if (!self->available) {
-    self->state = (audio_mixer_state_t){.volume = 0, .muted = false};
+    self->state = (audio_mixer_state_t){0};
   }
 }
 
@@ -105,15 +105,15 @@ static int audio_widget_max_volume(const audio_widget_t* self) {
 
 // Change the volume by delta percent (clamped to the allowed range).
 static void audio_widget_adjust_volume(audio_widget_t* self, int delta) {
-  int volume = self->state.volume + delta;
+  int volume = self->state.out_volume + delta;
   int max_volume = audio_widget_max_volume(self);
   if (volume < 0) {
     volume = 0;
   } else if (volume > max_volume) {
     volume = max_volume;
   }
-  if (volume != self->state.volume) {
-    (void)audio_mixer_set_volume(self->mixer, volume);
+  if (volume != self->state.out_volume) {
+    (void)audio_mixer_set_volume(self->mixer, AUDIO_MIXER_OUTPUT, volume);
   }
   audio_widget_refresh_state(self);
 }
@@ -129,7 +129,7 @@ static void audio_widget_action_toggle_audio_output(widget_t* base, void* user_d
     return;
   }
 
-  (void)audio_mixer_set_muted(self->mixer, !self->state.muted);
+  (void)audio_mixer_set_muted(self->mixer, AUDIO_MIXER_OUTPUT, !self->state.out_muted);
   audio_widget_refresh_state(self);
 }
 
@@ -140,7 +140,7 @@ static void audio_widget_action_set_volume(widget_t* base, void* user_data, int 
     return;
   }
 
-  audio_widget_adjust_volume(self, volume - self->state.volume);
+  audio_widget_adjust_volume(self, volume - self->state.out_volume);
 }
 
 static void audio_widget_action_open_settings(widget_t* base, void* user_data) {
@@ -195,10 +195,10 @@ static int audio_widget_volume_level(int volume) {
 }
 
 static const mask_t* audio_widget_pick_mask(const audio_widget_t* self) {
-  if (self->state.muted) {
+  if (self->state.out_muted) {
     return self->masks[MASK_MUTED];
   }
-  switch (audio_widget_volume_level(self->state.volume)) {
+  switch (audio_widget_volume_level(self->state.out_volume)) {
     case 0:
       return self->masks[MASK_WAVES_0];
     case 1:
@@ -216,10 +216,10 @@ static uint64_t audio_widget_visual_hash(widget_t* base) {
   if (!self->available) {
     return h;
   }
-  h = hash_combine_bool(h, self->state.muted);
-  h = hash_combine_int(h, audio_widget_volume_level(self->state.volume));
+  h = hash_combine_bool(h, self->state.out_muted);
+  h = hash_combine_int(h, audio_widget_volume_level(self->state.out_volume));
   if (self->base.cfg->audio_show_percent) {
-    h = hash_combine_int(h, self->state.volume);
+    h = hash_combine_int(h, self->state.out_volume);
   }
   return h;
 }
@@ -275,7 +275,7 @@ static bool audio_widget_draw(widget_t* base, image_t* img, int x_pos) {
 
   // Select color based on the mute state.
   uint32_t color =
-      self->state.muted ? self->base.cfg->audio_color_muted : self->base.cfg->bar_color_fg;
+      self->state.out_muted ? self->base.cfg->audio_color_muted : self->base.cfg->bar_color_fg;
 
   // Update the visual rightmost position of the widget.
   self->base.x2 = x_pos;
@@ -283,7 +283,7 @@ static bool audio_widget_draw(widget_t* base, image_t* img, int x_pos) {
   // Draw the volume text right-aligned at the provided x position.
   if (self->base.cfg->audio_show_percent) {
     char vol_str[16];
-    snprintf(vol_str, sizeof(vol_str), "%d%%", self->state.volume);
+    snprintf(vol_str, sizeof(vol_str), "%d%%", self->state.out_volume);
     int y_pos = widget_text_base_y_pos((widget_t*)self, img);
     int left;
     text_renderer_draw_string(
@@ -349,14 +349,14 @@ static const menu_items_t* audio_widget_get_menu_items(widget_t* base) {
                     _("Audio Output"),
                     audio_widget_action_toggle_audio_output,
                     NULL,
-                    self->state.muted ? MENU_SYMBOL_OFF : MENU_SYMBOL_ON);
+                    self->state.out_muted ? MENU_SYMBOL_OFF : MENU_SYMBOL_ON);
   menu_items_set_behavior(
       self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
   menu_items_append_slider(self->menu_items,
                            _("Volume"),
                            audio_widget_action_set_volume,
                            NULL,
-                           self->state.volume,
+                           self->state.out_volume,
                            0,
                            audio_widget_max_volume(self),
                            self->base.cfg->audio_step);

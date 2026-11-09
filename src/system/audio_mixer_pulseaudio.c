@@ -40,8 +40,21 @@
 
 #define MAX_VOLUME 150           // Highest volume that can be set (%).
 #define RETRY_INTERVAL_MS 30000  // Retry interval while the server is down (ms).
-#define SINK_NAME_SIZE 256       // Size of the sink name buffer.
+#define DEVICE_NAME_SIZE 256     // Size of the device name buffers.
 #define MAX_ITERATIONS 64        // Max mainloop iterations per update (bounds the per-frame work).
+#define NUM_DEVICES 2            // Output and input.
+
+// The server events that the mixer subscribes to.
+#define SUBSCRIBE_MASK \
+  (PA_SUBSCRIPTION_MASK_SINK | PA_SUBSCRIPTION_MASK_SOURCE | PA_SUBSCRIPTION_MASK_SERVER)
+
+// A default device (sink or source), as reported by the server.
+typedef struct {
+  char name[DEVICE_NAME_SIZE];  // Empty if the server has no default device of this kind.
+  uint32_t index;
+  uint8_t channels;
+  bool info_received;  // The in-flight info request has reported a usable device.
+} pa_device_t;
 
 struct audio_mixer_s {
   pa_mainloop* mainloop;
@@ -49,26 +62,27 @@ struct audio_mixer_s {
   bool failed;       // The context failed (reconnect when the retry throttle is due).
   throttle_t retry;  // Throttles the connection attempts while the server is down.
 
-  // The default sink, as reported by the server.
-  char sink_name[SINK_NAME_SIZE];
-  uint32_t sink_index;
-  uint8_t channels;
+  pa_device_t dev[NUM_DEVICES];  // Indexed by audio_mixer_device_t.
 
-  // In-flight info request (server or sink info). Only one at a time: further refresh requests are
-  // coalesced into refresh_pending and issued when the current request completes.
+  // In-flight info request. Only one at a time: a refresh runs the chain server info -> sink
+  // info -> source info, and further refresh requests are coalesced into refresh_pending and
+  // issued when the chain completes.
   pa_operation* info_op;
   bool refresh_pending;
-  bool sink_info_received;  // The in-flight sink info request has reported the sink.
 
   // Cached state.
-  bool available;
+  bool available;  // The output state is known.
   audio_mixer_state_t state;
   uint32_t generation;       // Bumped on every change of available/state.
   uint32_t seen_generation;  // The generation last reported by audio_mixer_update().
 };
 
 static void request_server_info(audio_mixer_t* self);
-static void request_sink_info(audio_mixer_t* self);
+static void request_device_info(audio_mixer_t* self, audio_mixer_device_t device);
+
+static const char* device_kind(audio_mixer_device_t device) {
+  return device == AUDIO_MIXER_OUTPUT ? "sink" : "source";
+}
 
 static void set_available(audio_mixer_t* self, bool available) {
   if (self->available != available) {
@@ -77,13 +91,39 @@ static void set_available(audio_mixer_t* self, bool available) {
   }
 }
 
-static void set_state(audio_mixer_t* self, int volume, bool muted) {
-  if (!self->available || self->state.volume != volume || self->state.muted != muted) {
-    self->available = true;
-    self->state.volume = volume;
-    self->state.muted = muted;
+static void set_input_available(audio_mixer_t* self, bool available) {
+  if (self->state.in_available != available) {
+    self->state.in_available = available;
     ++self->generation;
   }
+}
+
+static void set_device_state(audio_mixer_t* self,
+                             audio_mixer_device_t device,
+                             int volume,
+                             bool muted) {
+  if (device == AUDIO_MIXER_OUTPUT) {
+    if (!self->available || self->state.out_volume != volume || self->state.out_muted != muted) {
+      self->available = true;
+      self->state.out_volume = volume;
+      self->state.out_muted = muted;
+      ++self->generation;
+    }
+  } else {
+    if (!self->state.in_available || self->state.in_volume != volume ||
+        self->state.in_muted != muted) {
+      self->state.in_available = true;
+      self->state.in_volume = volume;
+      self->state.in_muted = muted;
+      ++self->generation;
+    }
+  }
+}
+
+static int volume_from_cvolume(const pa_cvolume* cvolume) {
+  pa_volume_t avg = pa_cvolume_avg(cvolume);
+  int volume = (int)(((uint64_t)avg * 100ULL + (PA_VOLUME_NORM / 2)) / PA_VOLUME_NORM);
+  return volume > MAX_VOLUME ? MAX_VOLUME : volume;
 }
 
 static void finish_info_op(audio_mixer_t* self) {
@@ -101,33 +141,85 @@ static void issue_pending_refresh(audio_mixer_t* self) {
   }
 }
 
+// A device info request has completed (eol): record the outcome and continue the refresh chain
+// (the source info follows the sink info).
+static void device_info_done(audio_mixer_t* self, audio_mixer_device_t device, int eol) {
+  finish_info_op(self);
+  const pa_device_t* dev = &self->dev[device];
+  if (eol < 0 || !dev->info_received) {
+    if (device == AUDIO_MIXER_OUTPUT) {
+      LOG_WARN("failed to get the sink info for %s", dev->name);
+      set_available(self, false);
+    } else {
+      // No usable input (e.g. the default source is a sink monitor).
+      LOG_DBG("no usable input (%s)", dev->name);
+      set_input_available(self, false);
+    }
+  }
+  if (device == AUDIO_MIXER_OUTPUT && self->dev[AUDIO_MIXER_INPUT].name[0] != 0) {
+    request_device_info(self, AUDIO_MIXER_INPUT);
+  } else {
+    issue_pending_refresh(self);
+  }
+}
+
 static void sink_info_cb(pa_context* ctx, const pa_sink_info* info, int eol, void* userdata) {
   (void)ctx;
   audio_mixer_t* self = (audio_mixer_t*)userdata;
   if (eol != 0) {
-    finish_info_op(self);
-    if (eol < 0 || !self->sink_info_received) {
-      LOG_WARN("failed to get the sink info for %s", self->sink_name);
-      set_available(self, false);
-    }
-    issue_pending_refresh(self);
+    device_info_done(self, AUDIO_MIXER_OUTPUT, eol);
     return;
   }
   if (info == NULL) {
     return;
   }
 
-  self->sink_info_received = true;
-  self->sink_index = info->index;
-  self->channels = info->channel_map.channels;
+  pa_device_t* dev = &self->dev[AUDIO_MIXER_OUTPUT];
+  dev->info_received = true;
+  dev->index = info->index;
+  dev->channels = info->channel_map.channels;
+  const int volume = volume_from_cvolume(&info->volume);
+  set_device_state(self, AUDIO_MIXER_OUTPUT, volume, info->mute != 0);
+  LOG_DBG("sink %s: volume=%d muted=%d", dev->name, volume, info->mute);
+}
 
-  pa_volume_t avg = pa_cvolume_avg(&info->volume);
-  int volume = (int)(((uint64_t)avg * 100ULL + (PA_VOLUME_NORM / 2)) / PA_VOLUME_NORM);
-  if (volume > MAX_VOLUME) {
-    volume = MAX_VOLUME;
+static void source_info_cb(pa_context* ctx, const pa_source_info* info, int eol, void* userdata) {
+  (void)ctx;
+  audio_mixer_t* self = (audio_mixer_t*)userdata;
+  if (eol != 0) {
+    device_info_done(self, AUDIO_MIXER_INPUT, eol);
+    return;
   }
-  set_state(self, volume, info->mute != 0);
-  LOG_DBG("sink %s: volume=%d muted=%d", self->sink_name, volume, info->mute);
+  if (info == NULL) {
+    return;
+  }
+
+  pa_device_t* dev = &self->dev[AUDIO_MIXER_INPUT];
+  if (info->monitor_of_sink != PA_INVALID_INDEX) {
+    // A sink monitor is not a real input (info_received stays false).
+    LOG_DBG("source %s is a sink monitor", dev->name);
+    return;
+  }
+  dev->info_received = true;
+  dev->index = info->index;
+  dev->channels = info->channel_map.channels;
+  const int volume = volume_from_cvolume(&info->volume);
+  set_device_state(self, AUDIO_MIXER_INPUT, volume, info->mute != 0);
+  LOG_DBG("source %s: volume=%d muted=%d", dev->name, volume, info->mute);
+}
+
+// Record the default device name reported by the server (NULL = none).
+static void update_device_name(audio_mixer_t* self, audio_mixer_device_t device, const char* name) {
+  pa_device_t* dev = &self->dev[device];
+  if (name == NULL) {
+    name = "";
+  }
+  if (strcmp(dev->name, name) != 0) {
+    (void)snprintf(dev->name, sizeof(dev->name), "%s", name);
+    dev->index = PA_INVALID_INDEX;
+    dev->channels = 0;
+    LOG_DBG("default %s: %s", device_kind(device), name);
+  }
 }
 
 static void server_info_cb(pa_context* ctx, const pa_server_info* info, void* userdata) {
@@ -137,16 +229,17 @@ static void server_info_cb(pa_context* ctx, const pa_server_info* info, void* us
   if (info == NULL || info->default_sink_name == NULL) {
     LOG_WARN("failed to get the server info");
     set_available(self, false);
+    set_input_available(self, false);
     issue_pending_refresh(self);
     return;
   }
 
-  if (strcmp(self->sink_name, info->default_sink_name) != 0) {
-    (void)snprintf(self->sink_name, sizeof(self->sink_name), "%s", info->default_sink_name);
-    self->sink_index = PA_INVALID_INDEX;
-    LOG_DBG("default sink: %s", self->sink_name);
+  update_device_name(self, AUDIO_MIXER_OUTPUT, info->default_sink_name);
+  update_device_name(self, AUDIO_MIXER_INPUT, info->default_source_name);
+  if (self->dev[AUDIO_MIXER_INPUT].name[0] == 0) {
+    set_input_available(self, false);
   }
-  request_sink_info(self);
+  request_device_info(self, AUDIO_MIXER_OUTPUT);
 }
 
 static void request_server_info(audio_mixer_t* self) {
@@ -160,15 +253,20 @@ static void request_server_info(audio_mixer_t* self) {
   }
 }
 
-static void request_sink_info(audio_mixer_t* self) {
+static void request_device_info(audio_mixer_t* self, audio_mixer_device_t device) {
   if (self->info_op != NULL) {
     self->refresh_pending = true;
     return;
   }
-  self->sink_info_received = false;
-  self->info_op = pa_context_get_sink_info_by_name(self->ctx, self->sink_name, sink_info_cb, self);
+  pa_device_t* dev = &self->dev[device];
+  dev->info_received = false;
+  if (device == AUDIO_MIXER_OUTPUT) {
+    self->info_op = pa_context_get_sink_info_by_name(self->ctx, dev->name, sink_info_cb, self);
+  } else {
+    self->info_op = pa_context_get_source_info_by_name(self->ctx, dev->name, source_info_cb, self);
+  }
   if (self->info_op == NULL) {
-    LOG_WARN("failed to request the sink info");
+    LOG_WARN("failed to request the %s info", device_kind(device));
   }
 }
 
@@ -182,13 +280,17 @@ static void subscribe_cb(pa_context* ctx,
   pa_subscription_event_type_t event = type & PA_SUBSCRIPTION_EVENT_TYPE_MASK;
 
   if (facility == PA_SUBSCRIPTION_EVENT_SERVER) {
-    // The default sink may have changed.
+    // The default sink or source may have changed.
     request_server_info(self);
-  } else if (facility == PA_SUBSCRIPTION_EVENT_SINK) {
-    if (event == PA_SUBSCRIPTION_EVENT_CHANGE && idx == self->sink_index) {
-      request_sink_info(self);
-    } else if (event != PA_SUBSCRIPTION_EVENT_CHANGE) {
-      // A sink appeared or disappeared: the default sink may have changed.
+  } else if (facility == PA_SUBSCRIPTION_EVENT_SINK || facility == PA_SUBSCRIPTION_EVENT_SOURCE) {
+    const audio_mixer_device_t device =
+        (facility == PA_SUBSCRIPTION_EVENT_SINK) ? AUDIO_MIXER_OUTPUT : AUDIO_MIXER_INPUT;
+    if (event == PA_SUBSCRIPTION_EVENT_CHANGE) {
+      if (idx == self->dev[device].index) {
+        request_device_info(self, device);
+      }
+    } else {
+      // A device appeared or disappeared: the default device may have changed.
       request_server_info(self);
     }
   }
@@ -198,7 +300,7 @@ static void success_cb(pa_context* ctx, int success, void* userdata) {
   (void)ctx;
   (void)userdata;
   if (success == 0) {
-    LOG_WARN("failed to change the sink state");
+    LOG_WARN("failed to change the device state");
   }
 }
 
@@ -211,7 +313,7 @@ static void context_state_cb(pa_context* ctx, void* userdata) {
       // The combined mask is not an enumerator (which the clang analyzer flags), but it is how
       // the libpulse API is meant to be used.
       // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
-      pa_subscription_mask_t mask = PA_SUBSCRIPTION_MASK_SINK | PA_SUBSCRIPTION_MASK_SERVER;
+      const pa_subscription_mask_t mask = (pa_subscription_mask_t)SUBSCRIBE_MASK;
       pa_operation* op = pa_context_subscribe(ctx, mask, NULL, NULL);
       if (op != NULL) {
         pa_operation_unref(op);
@@ -243,10 +345,14 @@ static void disconnect(audio_mixer_t* self) {
   }
   self->failed = false;
   self->refresh_pending = false;
-  self->sink_name[0] = 0;
-  self->sink_index = PA_INVALID_INDEX;
-  self->channels = 0;
+  for (int i = 0; i < NUM_DEVICES; ++i) {
+    self->dev[i].name[0] = 0;
+    self->dev[i].index = PA_INVALID_INDEX;
+    self->dev[i].channels = 0;
+    self->dev[i].info_received = false;
+  }
   set_available(self, false);
+  set_input_available(self, false);
 }
 
 // Start an asynchronous connection attempt. Returns false if the attempt could not be started.
@@ -295,6 +401,17 @@ static bool pump(audio_mixer_t* self) {
   return true;
 }
 
+// Check that a device can be controlled right now.
+static bool device_controllable(const audio_mixer_t* self, audio_mixer_device_t device) {
+  if (self == NULL || self->ctx == NULL || !self->available || (unsigned)device >= NUM_DEVICES) {
+    return false;
+  }
+  if (device == AUDIO_MIXER_INPUT && !self->state.in_available) {
+    return false;
+  }
+  return self->dev[device].channels > 0;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -305,7 +422,9 @@ audio_mixer_t* audio_mixer_create(void) {
     return NULL;
   }
   throttle_init(&self->retry, RETRY_INTERVAL_MS);
-  self->sink_index = PA_INVALID_INDEX;
+  for (int i = 0; i < NUM_DEVICES; ++i) {
+    self->dev[i].index = PA_INVALID_INDEX;
+  }
   return self;
 }
 
@@ -342,8 +461,8 @@ bool audio_mixer_get_state(const audio_mixer_t* self, audio_mixer_state_t* state
   return true;
 }
 
-bool audio_mixer_set_volume(audio_mixer_t* self, int volume) {
-  if (self == NULL || self->ctx == NULL || !self->available || self->channels == 0) {
+bool audio_mixer_set_volume(audio_mixer_t* self, audio_mixer_device_t device, int volume) {
+  if (!device_controllable(self, device)) {
     return false;
   }
 
@@ -353,36 +472,46 @@ bool audio_mixer_set_volume(audio_mixer_t* self, int volume) {
     volume = MAX_VOLUME;
   }
 
+  const pa_device_t* dev = &self->dev[device];
   pa_cvolume cvolume;
   pa_cvolume_set(
-      &cvolume, self->channels, (pa_volume_t)(((int64_t)volume * PA_VOLUME_NORM + 50) / 100));
+      &cvolume, dev->channels, (pa_volume_t)(((int64_t)volume * PA_VOLUME_NORM + 50) / 100));
   pa_operation* op =
-      pa_context_set_sink_volume_by_name(self->ctx, self->sink_name, &cvolume, success_cb, NULL);
+      (device == AUDIO_MIXER_OUTPUT)
+          ? pa_context_set_sink_volume_by_name(self->ctx, dev->name, &cvolume, success_cb, NULL)
+          : pa_context_set_source_volume_by_name(self->ctx, dev->name, &cvolume, success_cb, NULL);
   if (op == NULL) {
-    LOG_WARN("failed to request a volume change");
+    LOG_WARN("failed to request a %s volume change", device_kind(device));
     return false;
   }
   pa_operation_unref(op);
 
-  // Optimistic update; the sink change event confirms (or corrects) it.
-  set_state(self, volume, self->state.muted);
+  // Optimistic update; the device change event confirms (or corrects) it.
+  const bool muted = (device == AUDIO_MIXER_OUTPUT) ? self->state.out_muted : self->state.in_muted;
+  set_device_state(self, device, volume, muted);
   return true;
 }
 
-bool audio_mixer_set_muted(audio_mixer_t* self, bool muted) {
-  if (self == NULL || self->ctx == NULL || !self->available) {
+bool audio_mixer_set_muted(audio_mixer_t* self, audio_mixer_device_t device, bool muted) {
+  if (!device_controllable(self, device)) {
     return false;
   }
 
+  const pa_device_t* dev = &self->dev[device];
   pa_operation* op =
-      pa_context_set_sink_mute_by_name(self->ctx, self->sink_name, muted ? 1 : 0, success_cb, NULL);
+      (device == AUDIO_MIXER_OUTPUT)
+          ? pa_context_set_sink_mute_by_name(self->ctx, dev->name, muted ? 1 : 0, success_cb, NULL)
+          : pa_context_set_source_mute_by_name(
+                self->ctx, dev->name, muted ? 1 : 0, success_cb, NULL);
   if (op == NULL) {
-    LOG_WARN("failed to request a mute change");
+    LOG_WARN("failed to request a %s mute change", device_kind(device));
     return false;
   }
   pa_operation_unref(op);
 
-  // Optimistic update; the sink change event confirms (or corrects) it.
-  set_state(self, self->state.volume, muted);
+  // Optimistic update; the device change event confirms (or corrects) it.
+  const int volume =
+      (device == AUDIO_MIXER_OUTPUT) ? self->state.out_volume : self->state.in_volume;
+  set_device_state(self, device, volume, muted);
   return true;
 }

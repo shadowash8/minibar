@@ -23,19 +23,28 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/// @brief The state of the default audio output.
+/// @brief The audio devices that a mixer controls.
+typedef enum {
+  AUDIO_MIXER_OUTPUT = 0,  ///< The default audio output (sink, e.g. speakers).
+  AUDIO_MIXER_INPUT,       ///< The default audio input (source, e.g. a microphone).
+} audio_mixer_device_t;
+
+/// @brief The state of the default audio output and input.
 typedef struct {
-  int volume;  ///< Volume in percent (0-150).
-  bool muted;  ///< True if the output is muted.
+  int out_volume;     ///< Output volume in percent (0-150).
+  bool out_muted;     ///< True if the output is muted.
+  bool in_available;  ///< True if there is a default input (a sink monitor does not count).
+  int in_volume;      ///< Input volume in percent (0-150). Only valid if in_available.
+  bool in_muted;      ///< True if the input is muted. Only valid if in_available.
 } audio_mixer_state_t;
 
 typedef struct audio_mixer_s audio_mixer_t;
 
 /// @brief Create an audio mixer.
 ///
-/// The mixer controls the default audio output (sink). It connects to the backend asynchronously:
-/// the state becomes available through audio_mixer_update() / audio_mixer_get_state() once the
-/// backend has reported it.
+/// The mixer controls the default audio output (sink) and the default audio input (source). It
+/// connects to the backend asynchronously: the state becomes available through
+/// audio_mixer_update() / audio_mixer_get_state() once the backend has reported it.
 ///
 /// @returns a new audio mixer instance, or NULL on failure.
 audio_mixer_t* audio_mixer_create(void);
@@ -54,30 +63,33 @@ void audio_mixer_destroy(audio_mixer_t* self);
 /// @returns true if the cached state or the availability changed since the previous call.
 bool audio_mixer_update(audio_mixer_t* self, uint64_t now_ms);
 
-/// @brief Get the most recently known state of the default audio output.
+/// @brief Get the most recently known state of the default audio devices.
 ///
 /// Returns the cached state (see audio_mixer_update()) and never talks to the backend.
 /// @param self The audio mixer instance.
 /// @param[out] state The current state.
-/// @returns true if a backend is available and has reported its state.
+/// @returns true if a backend is available and has reported the output state (the input state is
+/// only valid if state->in_available is set).
 bool audio_mixer_get_state(const audio_mixer_t* self, audio_mixer_state_t* state);
 
-/// @brief Set the volume of the default audio output.
+/// @brief Set the volume of a default audio device.
 ///
 /// The request is issued asynchronously. The cached state is updated optimistically right away
 /// and later confirmed (or corrected) by the backend.
 /// @param self The audio mixer instance.
+/// @param device The device to control.
 /// @param volume The volume in percent (clamped to 0-150).
-/// @returns true if the request was issued.
-bool audio_mixer_set_volume(audio_mixer_t* self, int volume);
+/// @returns true if the request was issued (false e.g. if the device is not available).
+bool audio_mixer_set_volume(audio_mixer_t* self, audio_mixer_device_t device, int volume);
 
-/// @brief Mute or unmute the default audio output.
+/// @brief Mute or unmute a default audio device.
 ///
 /// The request is issued asynchronously. The cached state is updated optimistically right away
 /// and later confirmed (or corrected) by the backend.
 /// @param self The audio mixer instance.
+/// @param device The device to control.
 /// @param muted True to mute, false to unmute.
-/// @returns true if the request was issued.
-bool audio_mixer_set_muted(audio_mixer_t* self, bool muted);
+/// @returns true if the request was issued (false e.g. if the device is not available).
+bool audio_mixer_set_muted(audio_mixer_t* self, audio_mixer_device_t device, bool muted);
 
 #endif  // MINIBAR_AUDIO_MIXER_H_
