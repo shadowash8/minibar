@@ -96,15 +96,12 @@ wayland_protocols_dep = dependency('wayland-protocols')
 xkbcommon_dep = dependency('xkbcommon')
 
 # Optional dependencies.
-dbus_dep = dependency('dbus-1', required: false)
+dbus_dep = dependency('dbus-1', required: get_option('dbus'))
 if dbus_dep.found()
   add_project_arguments('-DHAS_DBUS', language: 'c')
 endif
 
-pulseaudio_dep = dependency('libpulse', required: false)
-if pulseaudio_dep.found()
-  add_project_arguments('-DHAS_PULSEAUDIO', language: 'c')
-endif
+pulseaudio_dep = dependency('libpulse', required: get_option('pulseaudio'))
 
 #------------------------------------------------------------------------------
 # i18n / gettext.
