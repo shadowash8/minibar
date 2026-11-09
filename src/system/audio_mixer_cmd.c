@@ -836,3 +836,10 @@ bool audio_mixer_set_muted(audio_mixer_t* self, audio_mixer_device_t device, boo
   *state_muted(&self->state, device) = muted;
   return true;
 }
+
+bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
+  // TODO(m): Implement playback support.
+  (void)self;
+  (void)sound;
+  return false;
+}

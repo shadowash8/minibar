@@ -2,7 +2,7 @@
 # System integration.
 #------------------------------------------------------------------------------
 
-minibar_system_deps = [minibar_base_dep]
+minibar_system_deps = [minibar_base_dep, minibar_sound_dep]
 
 # Select which audio mixer solution to use.
 if pulseaudio_dep.found()

@@ -29,6 +29,7 @@
 #include <pulse/pulseaudio.h>
 
 #include <base/throttle.h>
+#include <base/time_utils.h>
 
 #define LOG_MODULE "audio_mixer"
 #define LOG_ENABLE_DBG 0
@@ -43,6 +44,9 @@
 #define DEVICE_NAME_SIZE 256     // Size of the device name buffers.
 #define MAX_ITERATIONS 64        // Max mainloop iterations per update (bounds the per-frame work).
 #define NUM_DEVICES 2            // Output and input.
+#define PLAY_STREAM_NAME "minibar"  // Name of the sound playback stream.
+#define PLAY_SAFETY_MS 1000         // Give up on a stream that never becomes ready (ms).
+#define PLAY_EXTRA_MS 250           // Keep the stream alive after playback (ms).
 
 // The server events that the mixer subscribes to.
 #define SUBSCRIBE_MASK \
@@ -75,10 +79,18 @@ struct audio_mixer_s {
   audio_mixer_state_t state;
   uint32_t generation;       // Bumped on every change of available/state.
   uint32_t seen_generation;  // The generation last reported by audio_mixer_update().
+
+  // Sound playback.
+  pa_stream* play_stream;
+  int16_t* play_pending;      // Data waiting for the stream to become ready.
+  size_t play_pending_bytes;  // Size of play_pending (bytes).
+  uint64_t play_deadline_ms;  // When to tear down the stream (0 = no stream).
+  int play_rate;              // Sample rate of the current stream.
 };
 
 static void request_server_info(audio_mixer_t* self);
 static void request_device_info(audio_mixer_t* self, audio_mixer_device_t device);
+static void stop_playback(audio_mixer_t* self);
 
 static const char* device_kind(audio_mixer_device_t device) {
   return device == AUDIO_MIXER_OUTPUT ? "sink" : "source";
@@ -304,6 +316,86 @@ static void success_cb(pa_context* ctx, int success, void* userdata) {
   }
 }
 
+static void stop_playback(audio_mixer_t* self) {
+  if (self->play_stream != NULL) {
+    pa_stream_set_state_callback(self->play_stream, NULL, NULL);
+    pa_stream_disconnect(self->play_stream);
+    pa_stream_unref(self->play_stream);
+    self->play_stream = NULL;
+  }
+  free(self->play_pending);
+  self->play_pending = NULL;
+  self->play_pending_bytes = 0;
+  self->play_deadline_ms = 0;
+}
+
+static uint64_t play_deadline(int sample_rate, size_t num_samples) {
+  const uint64_t duration_ms = ((uint64_t)num_samples * 1000ULL) / (uint64_t)(unsigned)sample_rate;
+  return time_now_ms() + duration_ms + PLAY_EXTRA_MS;
+}
+
+static void write_play_data(audio_mixer_t* self, const int16_t* samples, size_t num_samples) {
+  if (self->play_stream == NULL || pa_stream_get_state(self->play_stream) != PA_STREAM_READY) {
+    return;
+  }
+  if (pa_stream_write(
+          self->play_stream, samples, num_samples * sizeof(int16_t), NULL, 0, PA_SEEK_RELATIVE) <
+      0) {
+    LOG_WARN("failed to write the sound data");
+    stop_playback(self);
+    return;
+  }
+  self->play_deadline_ms = play_deadline(self->play_rate, num_samples);
+
+  pa_operation* op = pa_stream_trigger(self->play_stream, NULL, NULL);
+  if (op != NULL) {
+    pa_operation_unref(op);
+  }
+}
+
+static void play_stream_state_cb(pa_stream* stream, void* userdata) {
+  audio_mixer_t* self = (audio_mixer_t*)userdata;
+  switch (pa_stream_get_state(stream)) {
+    case PA_STREAM_READY:
+      if (self->play_pending != NULL) {
+        const size_t num_samples = self->play_pending_bytes / sizeof(int16_t);
+        write_play_data(self, self->play_pending, num_samples);
+        free(self->play_pending);
+        self->play_pending = NULL;
+        self->play_pending_bytes = 0;
+      }
+      break;
+    case PA_STREAM_FAILED:
+    case PA_STREAM_TERMINATED:
+      stop_playback(self);
+      break;
+    default:
+      break;
+  }
+}
+
+static bool start_play_stream(audio_mixer_t* self, int sample_rate) {
+  const pa_sample_spec spec = {
+      .format = PA_SAMPLE_S16NE,
+      .rate = (uint32_t)sample_rate,
+      .channels = 1,
+  };
+  self->play_stream = pa_stream_new(self->ctx, PLAY_STREAM_NAME, &spec, NULL);
+  if (self->play_stream == NULL) {
+    LOG_WARN("failed to create the sound stream");
+    return false;
+  }
+  self->play_rate = sample_rate;
+  pa_stream_set_state_callback(self->play_stream, play_stream_state_cb, self);
+  if (pa_stream_connect_playback(self->play_stream, NULL, NULL, PA_STREAM_NOFLAGS, NULL, NULL) <
+      0) {
+    LOG_WARN("failed to connect the sound stream");
+    stop_playback(self);
+    return false;
+  }
+  return true;
+}
+
 static void context_state_cb(pa_context* ctx, void* userdata) {
   audio_mixer_t* self = (audio_mixer_t*)userdata;
   switch (pa_context_get_state(ctx)) {
@@ -331,6 +423,7 @@ static void context_state_cb(pa_context* ctx, void* userdata) {
 }
 
 static void disconnect(audio_mixer_t* self) {
+  stop_playback(self);
   if (self->ctx != NULL) {
     finish_info_op(self);
     pa_context_set_state_callback(self->ctx, NULL, NULL);
@@ -448,6 +541,10 @@ bool audio_mixer_update(audio_mixer_t* self, uint64_t now_ms) {
     handle_failure(self, now_ms);
   }
 
+  if (self->play_deadline_ms != 0 && now_ms >= self->play_deadline_ms) {
+    stop_playback(self);
+  }
+
   bool changed = (self->generation != self->seen_generation);
   self->seen_generation = self->generation;
   return changed;
@@ -513,5 +610,60 @@ bool audio_mixer_set_muted(audio_mixer_t* self, audio_mixer_device_t device, boo
   const int volume =
       (device == AUDIO_MIXER_OUTPUT) ? self->state.out_volume : self->state.in_volume;
   set_device_state(self, device, volume, muted);
+  return true;
+}
+
+bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
+  if (self == NULL || self->ctx == NULL || !self->available || sound == NULL ||
+      sound->samples == NULL || sound->num_samples == 0 || sound->sample_rate <= 0 ||
+      sound->num_samples > (SIZE_MAX / sizeof(int16_t))) {
+    return false;
+  }
+
+  const size_t num_bytes = sound->num_samples * sizeof(int16_t);
+
+  if (self->play_stream != NULL && self->play_rate == sound->sample_rate) {
+    const pa_stream_state_t state = pa_stream_get_state(self->play_stream);
+    if (state == PA_STREAM_READY) {
+      pa_operation* op = pa_stream_flush(self->play_stream, NULL, NULL);
+      if (op != NULL) {
+        pa_operation_unref(op);
+      }
+      free(self->play_pending);
+      self->play_pending = NULL;
+      self->play_pending_bytes = 0;
+      write_play_data(self, sound->samples, sound->num_samples);
+      return self->play_stream != NULL;
+    }
+    if (state == PA_STREAM_CREATING || state == PA_STREAM_UNCONNECTED) {
+      int16_t* pending = (int16_t*)malloc(num_bytes);
+      if (pending == NULL) {
+        return false;
+      }
+      memcpy(pending, sound->samples, num_bytes);
+      free(self->play_pending);
+      self->play_pending = pending;
+      self->play_pending_bytes = num_bytes;
+      self->play_deadline_ms = time_now_ms() + PLAY_SAFETY_MS;
+      return true;
+    }
+    stop_playback(self);
+  } else {
+    stop_playback(self);
+  }
+
+  if (!start_play_stream(self, sound->sample_rate)) {
+    return false;
+  }
+
+  int16_t* pending = (int16_t*)malloc(num_bytes);
+  if (pending == NULL) {
+    stop_playback(self);
+    return false;
+  }
+  memcpy(pending, sound->samples, num_bytes);
+  self->play_pending = pending;
+  self->play_pending_bytes = num_bytes;
+  self->play_deadline_ms = time_now_ms() + PLAY_SAFETY_MS;
   return true;
 }

@@ -21,7 +21,10 @@
 #define MINIBAR_AUDIO_MIXER_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#include <sound/sound.h>
 
 /// @brief The audio devices that a mixer controls.
 typedef enum {
@@ -91,5 +94,15 @@ bool audio_mixer_set_volume(audio_mixer_t* self, audio_mixer_device_t device, in
 /// @param muted True to mute, false to unmute.
 /// @returns true if the request was issued (false e.g. if the device is not available).
 bool audio_mixer_set_muted(audio_mixer_t* self, audio_mixer_device_t device, bool muted);
+
+/// @brief Play a short sound on the default audio output.
+///
+/// The sound is a mono, native-endian, signed 16-bit PCM buffer. The samples are copied before the
+/// call returns, so the caller may free the buffer immediately. Playback is asynchronous; a new
+/// request replaces a sound that is still playing.
+/// @param self The audio mixer instance.
+/// @param sound The sound to play.
+/// @returns true if playback was started (false e.g. if there is no audio output).
+bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound);
 
 #endif  // MINIBAR_AUDIO_MIXER_H_
