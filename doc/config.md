@@ -106,7 +106,6 @@ launcher.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `backend` | string | `auto` | Command line tool used to read and control the volume of the default audio output: `wpctl` (PipeWire), `pactl` (PulseAudio or PipeWire) or `amixer` (ALSA). `auto` picks the first one that works. The widget is hidden if none works. |
 | `step` | integer | `5` | Volume change (in percent) of the "Volume Up" and "Volume Down" menu items, and of each mouse wheel step when scrolling over the widget. |
 | `max_volume` | integer | `100` | Highest volume (in percent) that the widget sets. |
 | `show_percent` | boolean | `false` | Show the volume percentage next to the speaker icon. |
