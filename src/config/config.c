@@ -61,6 +61,7 @@ static const char* DEFAULT_NETWORK_TOOL = "";
 static const int DEFAULT_AUDIO_STEP = 5;
 static const int DEFAULT_AUDIO_MAX_VOLUME = 100;
 static const bool DEFAULT_AUDIO_SHOW_PERCENT = false;
+static const bool DEFAULT_AUDIO_CUE = true;
 static const uint32_t DEFAULT_AUDIO_COLOR_MUTED = 0x80a0b0ffU;
 static const char* DEFAULT_AUDIO_TOOL = "";
 static const char* DEFAULT_POWER_LOCK_TOOL = "";
@@ -458,6 +459,8 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->audio_max_volume = ini_as_int(ini);
     } else if (ini_is_key(ini, "audio.show_percent")) {
       self->audio_show_percent = ini_as_bool(ini);
+    } else if (ini_is_key(ini, "audio.cue")) {
+      self->audio_cue = ini_as_bool(ini);
     } else if (ini_is_key(ini, "audio.color_muted")) {
       self->audio_color_muted = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "audio.tool")) {
@@ -588,6 +591,7 @@ static void load_config_inplace(config_t* self) {
   self->audio_step = DEFAULT_AUDIO_STEP;
   self->audio_max_volume = DEFAULT_AUDIO_MAX_VOLUME;
   self->audio_show_percent = DEFAULT_AUDIO_SHOW_PERCENT;
+  self->audio_cue = DEFAULT_AUDIO_CUE;
   self->audio_color_muted = DEFAULT_AUDIO_COLOR_MUTED;
   self->audio_tool = strdup(DEFAULT_AUDIO_TOOL);
   self->power_lock_tool = strdup(DEFAULT_POWER_LOCK_TOOL);

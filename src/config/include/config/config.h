@@ -59,6 +59,7 @@ typedef struct config_s {
   int audio_step;                      ///< Volume step in percent ("audio.step").
   int audio_max_volume;                ///< Highest volume in percent ("audio.max_volume").
   bool audio_show_percent;             ///< Show the volume percentage ("audio.show_percent").
+  bool audio_cue;                      ///< Play a cue when the volume changes ("audio.cue").
   uint32_t audio_color_muted;          ///< Widget color when muted ("audio.color_muted").
   const char* audio_tool;              ///< Volume control tool command ("audio.tool").
   const char* power_lock_tool;         ///< Screen lock tool command ("power.lock_tool").

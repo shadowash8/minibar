@@ -109,6 +109,7 @@ launcher.
 | `step` | integer | `5` | Volume change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the volume sliders in the widget menu (wheel, arrow buttons, left/right keys). |
 | `max_volume` | integer | `100` | Highest volume (in percent) that the widget sets, for the output and the input. |
 | `show_percent` | boolean | `false` | Show the volume percentage next to the speaker icon. |
+| `cue` | boolean | `true` | Play a short audible cue when the output volume is changed from the widget. |
 | `color_muted` | color | `80a0b0ff` | Widget color when the audio output is muted. |
 | `tool` | string | *(auto)* | Command launched by the widget's "Sound Settings..." menu (e.g. `pavucontrol`). Supports arguments. If empty, a fallback list is tried (pavucontrol, pwvucontrol, etc). |
 
