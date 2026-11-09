@@ -22,7 +22,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <string.h>
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
@@ -33,6 +32,7 @@
 #include <text/text_bidi.h>
 #include <text/text_renderer.h>
 #include <ui/menu_items.h>
+#include <ui/slider.h>
 #include <ui/widget.h>
 #include <wayland/shm.h>
 
@@ -82,6 +82,7 @@ struct menu_s {
   bool mouse_inside;
   int selected_index;
   bool keyboard_selection;  // True if the selection was last moved with the keyboard.
+  int drag_index;           // The slider item that is being dragged (-1 if none).
 };
 
 typedef struct {
@@ -103,8 +104,24 @@ static int calc_menu_item_height(int font_size) {
   return font_size * 3 / 2;
 }
 
+// Gap between the caption and the slider of a slider item.
+static int calc_slider_gap(int item_height) {
+  return item_height / 2;
+}
+
 static bool menu_item_is_selectable(const menu_item_t* item) {
-  return item->enabled && item->action != NULL && strcmp(item->caption, "-") != 0;
+  if (!item->enabled) {
+    return false;
+  }
+  switch (item->type) {
+    case MENU_ITEM_TEXT:
+      return item->action != NULL;
+    case MENU_ITEM_SLIDER:
+      return item->slider_action != NULL;
+    case MENU_ITEM_SEPARATOR:
+      break;
+  }
+  return false;
 }
 
 // Invoke the action of a menu item and report what the menu should do afterwards.
@@ -112,6 +129,9 @@ static bool menu_item_is_selectable(const menu_item_t* item) {
 // Note: The action may destroy the menu (e.g. by opening a dialog), so do not touch `self` after
 // the action has been invoked.
 static menu_activation_t menu_activate_item(menu_t* self, const menu_item_t* item) {
+  if (item->type != MENU_ITEM_TEXT || item->action == NULL) {
+    return MENU_ACTIVATION_NONE;
+  }
   const menu_item_behavior_t behavior = item->behavior;
   const menu_action_t action = item->action;
   void* user_data = item->user_data;
@@ -147,6 +167,59 @@ static int menu_item_index_at_pos(const menu_t* self, int y) {
   return index;
 }
 
+// Get the geometry of the slider of a slider item (relative to the menu surface). The slider fills
+// the row to the right of the caption.
+static slider_layout_t menu_slider_layout(const menu_t* self, int index) {
+  const menu_item_t* item = &self->items->items[index];
+  int x = self->pad_x;
+  if (item->caption != NULL) {
+    x +=
+        text_renderer_measure_string(self->txt, item->caption) + calc_slider_gap(self->item_height);
+  }
+  const int y = self->pad_y + self->content_height + (index * self->item_height);
+  return slider_layout(x, y, self->width - self->pad_x - x, self->item_height);
+}
+
+// Get the part of a slider item that the pointer is over (SLIDER_PART_NONE if the item is not a
+// slider or the pointer is elsewhere). A dragged slider always reports its track.
+static enum slider_part_t menu_slider_hovered_part(const menu_t* self, int index) {
+  if (index < 0 || index >= self->items->size ||
+      self->items->items[index].type != MENU_ITEM_SLIDER) {
+    return SLIDER_PART_NONE;
+  }
+  if (self->drag_index == index) {
+    return SLIDER_PART_TRACK;
+  }
+  if (self->drag_index >= 0 || !self->mouse_inside) {
+    return SLIDER_PART_NONE;
+  }
+  const slider_layout_t layout = menu_slider_layout(self, index);
+  return slider_hit_test(&layout, self->mouse_x, self->mouse_y);
+}
+
+// Set the value of a slider item (clamped to its range) by invoking its action. The value is also
+// stored in the item right away, so that further changes within the same frame (e.g. several
+// wheel steps) build on it; the widget reports the actual value on the next frame.
+//
+// Note: The action may destroy the menu, so do not touch `self` after the action has been
+// invoked.
+static bool menu_set_slider_value(menu_t* self, menu_item_t* item, int value) {
+  if (item->type != MENU_ITEM_SLIDER || !menu_item_is_selectable(item)) {
+    return false;
+  }
+  if (value < item->min_value) {
+    value = item->min_value;
+  } else if (value > item->max_value) {
+    value = item->max_value;
+  }
+  if (value == item->value) {
+    return false;
+  }
+  item->value = value;
+  item->slider_action(self->widget, item->user_data, value);
+  return true;
+}
+
 // Check if a position (relative to the menu surface) is inside the custom content area.
 static bool menu_pos_in_content(const menu_t* self, int x, int y) {
   if (self->widget->menu_content == NULL || !self->mouse_inside) {
@@ -178,8 +251,15 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
 
   int max_item_w = content_width;
   for (int i = 0; i < items->size; i++) {
-    int w = text_renderer_measure_string(txt, items->items[i].caption);
-    if (menu_symbol_mask(&items->items[i], symbol_masks) != NULL) {
+    const menu_item_t* item = &items->items[i];
+    int w = (item->caption != NULL) ? text_renderer_measure_string(txt, item->caption) : 0;
+    if (item->type == MENU_ITEM_SLIDER) {
+      // The caption, a gap and the minimum slider width.
+      if (item->caption != NULL) {
+        w += calc_slider_gap(item_height);
+      }
+      w += slider_min_width(item_height);
+    } else if (menu_symbol_mask(item, symbol_masks) != NULL) {
       w += symbol_gap + symbol_w;
     }
     if (w > max_item_w) {
@@ -204,10 +284,18 @@ static uint64_t menu_items_hash(const menu_items_t* items) {
   uint64_t h = hash_combine_int(0, items->size);
   for (int i = 0; i < items->size; ++i) {
     const menu_item_t* item = &items->items[i];
-    h = hash_combine_str(h, item->caption);
+    h = hash_combine_int(h, item->type);
+    h = hash_combine_str(h, item->caption != NULL ? item->caption : "");
     h = hash_combine_bool(h, item->enabled);
     h = hash_combine_int(h, item->symbol);
     h = hash_combine_bool(h, item->action != NULL);
+    if (item->type == MENU_ITEM_SLIDER) {
+      h = hash_combine_bool(h, item->slider_action != NULL);
+      h = hash_combine_int(h, item->value);
+      h = hash_combine_int(h, item->min_value);
+      h = hash_combine_int(h, item->max_value);
+      h = hash_combine_int(h, item->step);
+    }
   }
   return h;
 }
@@ -232,10 +320,18 @@ static void menu_refresh_items(menu_t* self) {
   self->items = items;
   self->items_hash = hash;
 
+  // A slider drag ends if the dragged item is gone.
+  if (self->drag_index >= items->size ||
+      (self->drag_index >= 0 && items->items[self->drag_index].type != MENU_ITEM_SLIDER)) {
+    self->drag_index = -1;
+  }
+
   // Keep a pointer selection in sync with the pointer, since the item under the pointer may have
   // changed (e.g. after the list was re-sorted). A keyboard selection is kept as long as it is
-  // still valid.
-  if (self->mouse_inside && !self->keyboard_selection) {
+  // still valid. A dragged slider stays selected.
+  if (self->drag_index >= 0) {
+    self->selected_index = self->drag_index;
+  } else if (self->mouse_inside && !self->keyboard_selection) {
     self->selected_index = menu_item_index_at_pos(self, self->mouse_y);
   } else if (self->selected_index >= items->size ||
              (self->selected_index >= 0 &&
@@ -272,8 +368,10 @@ static uint64_t menu_visual_hash(const menu_t* self) {
   h = hash_combine_int(h, self->height);
   h = hash_combine_int(h, self->selected_index);
 
-  // Menu items.
+  // Menu items, including the slider hover/drag state.
   h = hash_combine64(h, self->items_hash);
+  h = hash_combine_int(h, self->drag_index);
+  h = hash_combine_int(h, menu_slider_hovered_part(self, self->selected_index));
 
   // Custom content (if any), including its pointer hover state.
   const menu_content_t* content = self->widget->menu_content;
@@ -391,12 +489,54 @@ static void menu_render(menu_t* self) {
               buf->img, 0, y, self->width, layout.item_height, self->cfg->popup_color_focus);
         }
 
-        if (strcmp(item->caption, "-") != 0) {
-          // Disabled items are drawn dimmed.
-          uint32_t item_color =
-              item->enabled ? self->cfg->popup_color_fg
-                            : gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2);
+        if (item->type == MENU_ITEM_SEPARATOR) {
+          // Draw a separator line.
+          int sep_x = layout.pad_x;
+          int sep_y = y + ((layout.item_height + 1) / 2);
+          int sep_w = self->width - (sep_x * 2);
+          uint32_t sep_color =
+              gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2);
+          gfx_fill_rect(buf->img, sep_x, sep_y, sep_w, 1, sep_color);
+          continue;
+        }
 
+        // Disabled items are drawn dimmed.
+        const uint32_t dim_color =
+            gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2);
+        const uint32_t item_color = item->enabled ? self->cfg->popup_color_fg : dim_color;
+
+        if (item->type == MENU_ITEM_SLIDER) {
+          // Draw the caption (left-aligned), if any, and the slider to the right of it.
+          if (item->caption != NULL) {
+            text_renderer_draw_string(self->txt,
+                                      buf->img,
+                                      item->caption,
+                                      layout.pad_x,
+                                      text_y_base + y,
+                                      item_color,
+                                      TEXT_ANCHOR_LEFT,
+                                      NULL,
+                                      NULL);
+          }
+          const slider_layout_t slider = menu_slider_layout(self, i);
+          // On a highlighted row the hovered arrow needs a different shade to stand out.
+          const slider_colors_t colors = {
+              .fg = self->cfg->popup_color_fg,
+              .dim = dim_color,
+              .focus = selected
+                           ? gfx_mean_color(self->cfg->popup_color_focus, self->cfg->popup_color_fg)
+                           : self->cfg->popup_color_focus,
+          };
+          slider_draw(buf->img,
+                      self->txt,
+                      &slider,
+                      item->value,
+                      item->min_value,
+                      item->max_value,
+                      menu_slider_hovered_part(self, i),
+                      item->enabled,
+                      &colors);
+        } else {
           // Draw the symbol (right-aligned), if any.
           int content_right = self->width - layout.pad_x;
           const mask_t* symbol = menu_symbol_mask(item, self->symbol_masks);
@@ -420,14 +560,6 @@ static void menu_render(menu_t* self) {
                                     anchor,
                                     NULL,
                                     NULL);
-        } else {
-          // Draw a separator line.
-          int sep_x = layout.pad_x;
-          int sep_y = y + ((layout.item_height + 1) / 2);
-          int sep_w = self->width - (sep_x * 2);
-          uint32_t sep_color =
-              gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2);
-          gfx_fill_rect(buf->img, sep_x, sep_y, sep_w, 1, sep_color);
         }
       }
 
@@ -549,6 +681,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .content_height = content_height,
       .configured = false,
       .selected_index = -1,
+      .drag_index = -1,
   };
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
   if (surf == NULL) {
@@ -634,15 +767,34 @@ void menu_pointer_leave(menu_t* self) {
   if (self == NULL) {
     return;
   }
-  // Do not leave a hover highlight behind.
+  // Do not leave a hover highlight behind (a dragged slider stays selected until the button is
+  // released).
   self->mouse_inside = false;
-  self->selected_index = -1;
+  if (self->drag_index < 0) {
+    self->selected_index = -1;
+  }
 }
 
 void menu_pointer_move(menu_t* self, int x, int y) {
   if (self == NULL) {
     return;
   }
+
+  // While a slider is being dragged the pointer position sets its value (the pointer may leave
+  // the slider, or even the menu, without ending the drag).
+  if (self->drag_index >= 0) {
+    self->keyboard_selection = false;
+    self->mouse_x = x;
+    self->mouse_y = y;
+    self->mouse_inside = true;
+    self->selected_index = self->drag_index;
+    menu_item_t* item = &self->items->items[self->drag_index];
+    const slider_layout_t layout = menu_slider_layout(self, self->drag_index);
+    (void)menu_set_slider_value(
+        self, item, slider_value_at(&layout, x, item->min_value, item->max_value));
+    return;
+  }
+
   // Only an actual pointer movement takes the selection back from the keyboard.
   if (self->keyboard_selection && self->mouse_inside && x == self->mouse_x && y == self->mouse_y) {
     return;
@@ -656,8 +808,40 @@ void menu_pointer_move(menu_t* self, int x, int y) {
   self->selected_index = menu_item_index_at_pos(self, y);
 }
 
+// Handle a left button press on a slider item: the arrows step the value, and a press on the
+// track moves the knob to the pointer and starts a drag.
+static menu_activation_t menu_slider_click(menu_t* self, int index) {
+  menu_item_t* item = &self->items->items[index];
+  if (!menu_item_is_selectable(item)) {
+    return MENU_ACTIVATION_NONE;
+  }
+  const slider_layout_t layout = menu_slider_layout(self, index);
+  switch (slider_hit_test(&layout, self->mouse_x, self->mouse_y)) {
+    case SLIDER_PART_DEC:
+      (void)menu_set_slider_value(self, item, item->value - item->step);
+      break;
+    case SLIDER_PART_INC:
+      (void)menu_set_slider_value(self, item, item->value + item->step);
+      break;
+    case SLIDER_PART_TRACK:
+      self->drag_index = index;
+      (void)menu_set_slider_value(
+          self, item, slider_value_at(&layout, self->mouse_x, item->min_value, item->max_value));
+      break;
+    case SLIDER_PART_NONE:
+      break;
+  }
+  return MENU_ACTIVATION_STAY_OPEN;
+}
+
 menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
-  if (self == NULL || !press || button != MOUSE_BTN_LEFT) {
+  if (self == NULL || button != MOUSE_BTN_LEFT) {
+    return MENU_ACTIVATION_NONE;
+  }
+
+  // Releasing the button ends a slider drag.
+  if (!press) {
+    self->drag_index = -1;
     return MENU_ACTIVATION_NONE;
   }
 
@@ -672,11 +856,28 @@ menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, b
   int item_idx = menu_item_index_at_pos(self, self->mouse_y);
   if (item_idx >= 0) {
     menu_item_t* item = &self->items->items[item_idx];
+    if (item->type == MENU_ITEM_SLIDER) {
+      return menu_slider_click(self, item_idx);
+    }
     if (menu_item_is_selectable(item)) {
       return menu_activate_item(self, item);
     }
   }
   return MENU_ACTIVATION_NONE;
+}
+
+void menu_pointer_scroll(menu_t* self, int steps) {
+  if (self == NULL || !self->mouse_inside || steps == 0) {
+    return;
+  }
+  const int item_idx = menu_item_index_at_pos(self, self->mouse_y);
+  if (item_idx < 0) {
+    return;
+  }
+  menu_item_t* item = &self->items->items[item_idx];
+  if (item->type == MENU_ITEM_SLIDER) {
+    (void)menu_set_slider_value(self, item, item->value + (steps * item->step));
+  }
 }
 
 void menu_key_up(menu_t* self) {
@@ -717,12 +918,25 @@ menu_activation_t menu_key_activate(menu_t* self) {
     return MENU_ACTIVATION_NONE;
   }
 
+  // Sliders are operated with the left/right keys (see menu_key_adjust()); enter does nothing.
   menu_item_t* item = &self->items->items[self->selected_index];
-  if (!menu_item_is_selectable(item)) {
+  if (!menu_item_is_selectable(item) || item->type == MENU_ITEM_SLIDER) {
     return MENU_ACTIVATION_NONE;
   }
 
   return menu_activate_item(self, item);
+}
+
+bool menu_key_adjust(menu_t* self, int direction) {
+  if (self == NULL || self->selected_index < 0 || self->selected_index >= self->items->size) {
+    return false;
+  }
+  menu_item_t* item = &self->items->items[self->selected_index];
+  if (item->type != MENU_ITEM_SLIDER || !menu_item_is_selectable(item)) {
+    return false;
+  }
+  (void)menu_set_slider_value(self, item, item->value + (direction * item->step));
+  return true;
 }
 
 void menu_navigate(menu_t* self, enum menu_content_nav_t nav) {

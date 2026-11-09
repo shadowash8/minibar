@@ -229,6 +229,12 @@ void bar_menu_pointer_leave(bar_t* self);
 /// @returns The result of the activation (whether the menu should be closed or stay open).
 menu_activation_t bar_menu_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
 
+/// @brief Forward a scroll event to the active menu (e.g. to operate a slider item).
+/// @param self The bar instance.
+/// @param steps The number of scroll steps: positive when scrolling up (away from the user),
+/// negative when scrolling down.
+void bar_menu_pointer_scroll(bar_t* self, int steps);
+
 /// @brief Set or clear the menu-focused flag.
 /// @param self The bar instance.
 /// @param focused The new focus state.

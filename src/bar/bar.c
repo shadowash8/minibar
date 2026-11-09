@@ -664,6 +664,12 @@ menu_activation_t bar_menu_pointer_click(bar_t* self, enum mouse_button_t button
   return menu_pointer_click(self->menu, button, press);
 }
 
+void bar_menu_pointer_scroll(bar_t* self, int steps) {
+  if (self != NULL && self->menu != NULL) {
+    menu_pointer_scroll(self->menu, steps);
+  }
+}
+
 void bar_menu_set_focused(bar_t* self, bool focused) {
   if (self != NULL) {
     self->menu_focused = focused;
@@ -965,10 +971,15 @@ void bar_key(bar_t* self, const key_event_t* event) {
       bar_close_menu(self);
       break;
     case KEY_CODE_LEFT:
-      menu_navigate(self->menu, MENU_CONTENT_NAV_PREV);
+      // A selected slider item takes the key, otherwise the custom content (e.g. the calendar).
+      if (!menu_key_adjust(self->menu, -1)) {
+        menu_navigate(self->menu, MENU_CONTENT_NAV_PREV);
+      }
       break;
     case KEY_CODE_RIGHT:
-      menu_navigate(self->menu, MENU_CONTENT_NAV_NEXT);
+      if (!menu_key_adjust(self->menu, 1)) {
+        menu_navigate(self->menu, MENU_CONTENT_NAV_NEXT);
+      }
       break;
     case KEY_CODE_HOME:
       menu_navigate(self->menu, MENU_CONTENT_NAV_HOME);

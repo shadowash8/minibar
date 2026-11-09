@@ -110,6 +110,14 @@ void menu_pointer_move(menu_t* self, int x, int y);
 /// @returns The result of the activation (whether the menu should be closed or stay open).
 menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press);
 
+/// @brief Called when the mouse wheel is scrolled over the menu surface.
+///
+/// Scrolling over a slider item changes its value by its step per scroll step.
+/// @param self The menu instance.
+/// @param steps The number of scroll steps: positive when scrolling up (away from the user),
+/// negative when scrolling down.
+void menu_pointer_scroll(menu_t* self, int steps);
+
 /// @brief Called when the up-arrow key is pressed while the menu is open.
 ///
 /// Moves the keyboard selection to the previous selectable item, skipping separators. If no item
@@ -131,6 +139,15 @@ void menu_key_down(menu_t* self);
 /// @returns The result of the activation (whether the menu should be closed or stay open), or
 /// MENU_ACTIVATION_NONE if no selectable item was activated.
 menu_activation_t menu_key_activate(menu_t* self);
+
+/// @brief Called when the left or right arrow key is pressed while the menu is open.
+///
+/// Changes the value of the selected slider item (if any) by its step.
+/// @param self The menu instance.
+/// @param direction -1 for the left arrow key, +1 for the right arrow key.
+/// @returns true if a slider item handled the key, false if no slider item is selected (the key
+/// should then be forwarded to the custom content with menu_navigate()).
+bool menu_key_adjust(menu_t* self, int direction);
 
 /// @brief Forward a navigation request to the custom content of the menu (if any).
 ///

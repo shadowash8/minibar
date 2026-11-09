@@ -473,13 +473,17 @@ static void pointer_handle_frame(void* data, struct wl_pointer* pointer) {
     return;
   }
 
-  // Only the bar itself handles scrolling (not the popups or the cover).
+  // The bar and the menu handle scrolling (not the launcher, dialogs or the cover).
   bar_t* bar = get_active_bar();
   if (bar == NULL || s_pointer_on_cover || bar_launcher_is_focused(bar) ||
-      bar_menu_is_focused(bar) || bar_dialog_is_focused(bar)) {
+      bar_dialog_is_focused(bar)) {
     return;
   }
-  bar_pointer_scroll(bar, s_last_mouse_x, -steps);
+  if (bar_menu_is_focused(bar)) {
+    bar_menu_pointer_scroll(bar, -steps);
+  } else {
+    bar_pointer_scroll(bar, s_last_mouse_x, -steps);
+  }
 }
 
 static void pointer_handle_axis_source(void* data,
