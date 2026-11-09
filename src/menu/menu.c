@@ -757,6 +757,8 @@ void menu_pointer_enter(menu_t* self, int x, int y) {
   self->mouse_x = x;
   self->mouse_y = y;
   self->mouse_inside = true;
+  // A slider drag cannot survive the pointer leaving the menu (the button release went elsewhere).
+  self->drag_index = -1;
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
   self->selected_index = menu_item_index_at_pos(self, y);
