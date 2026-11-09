@@ -19,13 +19,9 @@ msgstr ""
 msgid "Audio Output"
 msgstr "دەرچووی دەنگ"
 
-#: src/widgets/audio_widget.c:340
-msgid "Volume Up"
-msgstr "دەنگ بەرزکردنەوە"
-
-#: src/widgets/audio_widget.c:347
-msgid "Volume Down"
-msgstr "دەنگ نزمکردنەوە"
+#: src/widgets/audio_widget.c:356
+msgid "Volume"
+msgstr "ئاستی دەنگ"
 
 #: src/widgets/audio_widget.c:355
 msgid "Sound Settings..."

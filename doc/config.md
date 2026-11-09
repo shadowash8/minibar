@@ -106,7 +106,7 @@ launcher.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `step` | integer | `5` | Volume change (in percent) of the "Volume Up" and "Volume Down" menu items, and of each mouse wheel step when scrolling over the widget. |
+| `step` | integer | `5` | Volume change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the volume slider in the widget menu (wheel, arrow buttons, left/right keys). |
 | `max_volume` | integer | `100` | Highest volume (in percent) that the widget sets. |
 | `show_percent` | boolean | `false` | Show the volume percentage next to the speaker icon. |
 | `color_muted` | color | `80a0b0ff` | Widget color when the audio output is muted. |

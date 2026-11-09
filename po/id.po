@@ -19,13 +19,9 @@ msgstr ""
 msgid "Audio Output"
 msgstr "Keluaran Audio"
 
-#: src/widgets/audio_widget.c:340
-msgid "Volume Up"
-msgstr "Perbesar Volume"
-
-#: src/widgets/audio_widget.c:347
-msgid "Volume Down"
-msgstr "Perkecil Volume"
+#: src/widgets/audio_widget.c:356
+msgid "Volume"
+msgstr "Volume"
 
 #: src/widgets/audio_widget.c:355
 msgid "Sound Settings..."

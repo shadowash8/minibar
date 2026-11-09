@@ -133,24 +133,14 @@ static void audio_widget_action_toggle_audio_output(widget_t* base, void* user_d
   audio_widget_refresh_state(self);
 }
 
-static void audio_widget_action_volume_up(widget_t* base, void* user_data) {
+static void audio_widget_action_set_volume(widget_t* base, void* user_data, int volume) {
   (void)user_data;
   audio_widget_t* self = (audio_widget_t*)base;
   if (self == NULL) {
     return;
   }
 
-  audio_widget_adjust_volume(self, self->base.cfg->audio_step);
-}
-
-static void audio_widget_action_volume_down(widget_t* base, void* user_data) {
-  (void)user_data;
-  audio_widget_t* self = (audio_widget_t*)base;
-  if (self == NULL) {
-    return;
-  }
-
-  audio_widget_adjust_volume(self, -self->base.cfg->audio_step);
+  audio_widget_adjust_volume(self, volume - self->state.volume);
 }
 
 static void audio_widget_action_open_settings(widget_t* base, void* user_data) {
@@ -347,7 +337,8 @@ static const menu_items_t* audio_widget_get_menu_items(widget_t* base) {
     return NULL;
   }
 
-  // (Re)build the menu items on each call so that the mute symbol reflects the current state.
+  // (Re)build the menu items on each call so that the mute symbol and the volume slider reflect
+  // the current state.
   if (self->menu_items == NULL) {
     self->menu_items = menu_items_create(5);
   } else {
@@ -361,18 +352,14 @@ static const menu_items_t* audio_widget_get_menu_items(widget_t* base) {
                     self->state.muted ? MENU_SYMBOL_OFF : MENU_SYMBOL_ON);
   menu_items_set_behavior(
       self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
-  menu_items_append(
-      self->menu_items, _("Volume Up"), audio_widget_action_volume_up, NULL, MENU_SYMBOL_NONE);
-  menu_items_set_enabled(self->menu_items,
-                         self->menu_items->size - 1,
-                         self->state.volume < audio_widget_max_volume(self));
-  menu_items_set_behavior(
-      self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
-  menu_items_append(
-      self->menu_items, _("Volume Down"), audio_widget_action_volume_down, NULL, MENU_SYMBOL_NONE);
-  menu_items_set_enabled(self->menu_items, self->menu_items->size - 1, self->state.volume > 0);
-  menu_items_set_behavior(
-      self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
+  menu_items_append_slider(self->menu_items,
+                           _("Volume"),
+                           audio_widget_action_set_volume,
+                           NULL,
+                           self->state.volume,
+                           0,
+                           audio_widget_max_volume(self),
+                           self->base.cfg->audio_step);
 
   if (self->click_tool != NULL) {
     menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);

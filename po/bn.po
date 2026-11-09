@@ -19,13 +19,9 @@ msgstr ""
 msgid "Audio Output"
 msgstr "অডিও আউটপুট"
 
-#: src/widgets/audio_widget.c:340
-msgid "Volume Up"
-msgstr "ভলিউম বাড়ান"
-
-#: src/widgets/audio_widget.c:347
-msgid "Volume Down"
-msgstr "ভলিউম কমান"
+#: src/widgets/audio_widget.c:356
+msgid "Volume"
+msgstr "ভলিউম"
 
 #: src/widgets/audio_widget.c:355
 msgid "Sound Settings..."

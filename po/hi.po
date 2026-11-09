@@ -19,13 +19,9 @@ msgstr ""
 msgid "Audio Output"
 msgstr "ऑडियो आउटपुट"
 
-#: src/widgets/audio_widget.c:340
-msgid "Volume Up"
-msgstr "आवाज़ बढ़ाएँ"
-
-#: src/widgets/audio_widget.c:347
-msgid "Volume Down"
-msgstr "आवाज़ घटाएँ"
+#: src/widgets/audio_widget.c:356
+msgid "Volume"
+msgstr "आवाज़"
 
 #: src/widgets/audio_widget.c:355
 msgid "Sound Settings..."

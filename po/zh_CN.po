@@ -19,13 +19,9 @@ msgstr ""
 msgid "Audio Output"
 msgstr "音频输出"
 
-#: src/widgets/audio_widget.c:340
-msgid "Volume Up"
-msgstr "增大音量"
-
-#: src/widgets/audio_widget.c:347
-msgid "Volume Down"
-msgstr "减小音量"
+#: src/widgets/audio_widget.c:356
+msgid "Volume"
+msgstr "音量"
 
 #: src/widgets/audio_widget.c:355
 msgid "Sound Settings..."

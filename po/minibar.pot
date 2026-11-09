@@ -21,12 +21,8 @@ msgstr ""
 msgid "Audio Output"
 msgstr ""
 
-#: src/widgets/audio_widget.c:340
-msgid "Volume Up"
-msgstr ""
-
-#: src/widgets/audio_widget.c:347
-msgid "Volume Down"
+#: src/widgets/audio_widget.c:356
+msgid "Volume"
 msgstr ""
 
 #: src/widgets/audio_widget.c:355
