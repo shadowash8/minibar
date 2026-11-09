@@ -26,6 +26,7 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include <base/throttle.h>
 #include <base/time_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
@@ -73,7 +74,7 @@ struct menu_s {
   bool resize_pending;
   bool contents_dirty;
 
-  uint64_t last_refresh_ms;
+  throttle_t refresh;  // Throttles the periodic re-query of the menu items.
 
   struct wl_callback* frame_callback;
 
@@ -126,7 +127,7 @@ static menu_activation_t menu_activate_item(menu_t* self, const menu_item_t* ite
   if (behavior == MENU_ITEM_BEHAVIOR_STAY_OPEN) {
     // Refresh the menu contents on the next frame, so that toggles and checked items reflect the
     // new state immediately.
-    self->last_refresh_ms = 0;
+    throttle_force(&self->refresh);
   }
 
   action(widget, user_data);
@@ -294,9 +295,7 @@ static void menu_render(menu_t* self) {
 
   // Periodically refresh the menu contents while the menu is open, so that widgets with dynamic
   // content (e.g. the network widget) can update their menu items.
-  uint64_t now = time_now_ms();
-  if (now - self->last_refresh_ms >= MENU_REFRESH_INTERVAL_MS) {
-    self->last_refresh_ms = now;
+  if (throttle_ready(&self->refresh, time_now_ms())) {
     menu_refresh_items(self);
   }
 
@@ -520,7 +519,8 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .configured = false,
       .selected_index = -1,
   };
-  self->last_refresh_ms = time_now_ms();
+  throttle_init(&self->refresh, MENU_REFRESH_INTERVAL_MS);
+  throttle_restart(&self->refresh, time_now_ms());  // The items were just fetched.
 
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
   if (surf == NULL) {

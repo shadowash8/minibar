@@ -28,6 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <base/throttle.h>
 #include <base/time_utils.h>
 #include <system/sys_utils.h>
 
@@ -55,7 +56,7 @@ enum audio_mixer_backend_t {
 
 struct audio_mixer_s {
   enum audio_mixer_backend_t backend;  // The active backend (NONE if none works).
-  uint64_t last_probe_ms;              // Time of the last automatic backend probe.
+  throttle_t probe;                    // Throttles the automatic backend probes.
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -261,7 +262,7 @@ static bool run_command(const char* cmd) {
 
 // Select the first working backend (automatic selection).
 static void probe_backends(audio_mixer_t* self) {
-  self->last_probe_ms = time_now_ms();
+  throttle_restart(&self->probe, time_now_ms());
   for (size_t i = 0; i < sizeof(s_auto_order) / sizeof(s_auto_order[0]); ++i) {
     enum audio_mixer_backend_t backend = s_auto_order[i];
     audio_mixer_state_t state;
@@ -276,11 +277,8 @@ static void probe_backends(audio_mixer_t* self) {
 
 // Make sure that a backend is selected (if possible). Returns true if a backend is available.
 static bool ensure_backend(audio_mixer_t* self) {
-  if (self->backend == AUDIO_MIXER_BACKEND_NONE) {
-    uint64_t now = time_now_ms();
-    if (self->last_probe_ms == 0 || (now - self->last_probe_ms) >= PROBE_INTERVAL_MS) {
-      probe_backends(self);
-    }
+  if (self->backend == AUDIO_MIXER_BACKEND_NONE && throttle_ready(&self->probe, time_now_ms())) {
+    probe_backends(self);
   }
   return self->backend != AUDIO_MIXER_BACKEND_NONE;
 }
@@ -301,6 +299,7 @@ audio_mixer_t* audio_mixer_create(void) {
   if (self == NULL) {
     return NULL;
   }
+  throttle_init(&self->probe, PROBE_INTERVAL_MS);
 
   return self;
 }

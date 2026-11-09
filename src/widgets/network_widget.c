@@ -71,6 +71,7 @@
 #endif  // HAS_DBUS
 
 #include <base/i18n.h>
+#include <base/throttle.h>
 #include <base/time_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
@@ -148,16 +149,17 @@ typedef struct {
   bool terminate_thread;
   atomic_int check_result;
 
-  uint64_t update_call_count;
-  uint64_t last_poll_time;
-  uint64_t last_internet_poll_time;
+  uint64_t created_ms;  // Creation time (for the initial fast polling period).
+  bool warmed_up;       // true once the initial fast polling period is over.
+  throttle_t poll;
+  throttle_t internet_poll;
 
   network_status_t status;
 
   wifi_network_t wifi_networks[MAX_WIFI_NETWORKS];
   wifi_network_t menu_entries[MAX_WIFI_NETWORKS];  // Stable per-slot menu data.
   int num_wifi_networks;
-  uint64_t last_wifi_scan_time;
+  throttle_t wifi_scan;
   char wifi_dev_path[256];
   char lan_dev_path[256];   // Object path of the wired (Ethernet) device.
   char lan_conn_path[256];  // Last active connection path on the wired device.
@@ -172,7 +174,8 @@ typedef struct {
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define NO_THROTTLE_CALL_COUNT 50        // Number of initial calls when no throttling happens.
+#define POLL_WARMUP_MS 10000             // Initial period with fast polling (ms).
+#define POLL_WARMUP_INTERVAL_MS 200      // Poll interval during the initial period (ms).
 #define POLL_INTERVAL_MS 2000            // Poll interval (ms).
 #define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
 #define MASK_HEIGHT_PERC 56              // Height of masks (% of bar height).
@@ -1052,9 +1055,7 @@ static void get_wifi_networks_dbus(network_widget_t* self) {
   snprintf(self->wifi_dev_path, sizeof(self->wifi_dev_path), "%s", wifi_dev_path);
 
   // Request an active scan now and then, but not more often than WIFI_SCAN_INTERVAL_MS.
-  uint64_t now = time_now_ms();
-  if (self->last_wifi_scan_time == 0 || now - self->last_wifi_scan_time >= WIFI_SCAN_INTERVAL_MS) {
-    self->last_wifi_scan_time = now;
+  if (throttle_ready(&self->wifi_scan, time_now_ms())) {
     request_wifi_scan(conn, wifi_dev_path);
   }
 
@@ -1819,24 +1820,20 @@ static bool network_widget_update(widget_t* base) {
   }
 
   // Throttle polling to reduce system load (network status does not change that often).
-  // Special case: Don't throttle during the first few calls (in order to quickly stabilize on the
-  // the network status when we are starting fresh).
+  // Special case: Poll quickly during the first few seconds (in order to quickly stabilize on the
+  // network status when we are starting fresh).
   uint64_t t = time_now_ms();
-  ++self->update_call_count;
-  if (self->update_call_count > NO_THROTTLE_CALL_COUNT) {
-    uint64_t time_since_last_poll = t - self->last_poll_time;
-    if (time_since_last_poll < POLL_INTERVAL_MS) {
-      return false;
-    }
+  if (!self->warmed_up && (t - self->created_ms) >= POLL_WARMUP_MS) {
+    self->warmed_up = true;
+    throttle_init(&self->poll, POLL_INTERVAL_MS);
+    throttle_restart(&self->poll, t);
   }
-  self->last_poll_time = t;
+  if (!throttle_ready(&self->poll, t)) {
+    return false;
+  }
 
   // Use a longer poll interval for the full internet connectivity check.
-  uint64_t time_since_last_internet_poll = t - self->last_internet_poll_time;
-  bool do_internet_poll = (time_since_last_internet_poll >= INTERNET_POLL_INTERVAL_MS);
-  if (do_internet_poll) {
-    self->last_internet_poll_time = t;
-  }
+  bool do_internet_poll = throttle_ready(&self->internet_poll, t);
 
   // Get the network status.
   network_status_t status = get_network_status(self, do_internet_poll);
@@ -2072,6 +2069,11 @@ widget_t* network_widget_create(const config_t* cfg,
                                  .txt = txt,
                                  .cluster = cluster,
                              }};
+
+  self->created_ms = time_now_ms();
+  throttle_init(&self->poll, POLL_WARMUP_INTERVAL_MS);
+  throttle_init(&self->internet_poll, INTERNET_POLL_INTERVAL_MS);
+  throttle_init(&self->wifi_scan, WIFI_SCAN_INTERVAL_MS);
 
   self->click_tool = resolve_click_tool(cfg);
 

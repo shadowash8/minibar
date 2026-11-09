@@ -26,6 +26,7 @@
 #include <stdlib.h>
 
 #include <base/i18n.h>
+#include <base/throttle.h>
 #include <base/time_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
@@ -56,7 +57,7 @@ typedef struct {
   audio_mixer_t* mixer;
   bool available;  // True if the audio state could be retrieved (the widget is shown).
   audio_mixer_state_t state;
-  uint64_t last_poll_time;
+  throttle_t poll;  // Throttles the state queries.
 
   mask_t* masks[NUM_MASKS];
 
@@ -104,7 +105,7 @@ static bool audio_widget_refresh_state(audio_widget_t* self) {
                  (state.muted != self->state.muted);
   self->available = available;
   self->state = state;
-  self->last_poll_time = time_now_ms();
+  throttle_restart(&self->poll, time_now_ms());
   return changed;
 }
 
@@ -244,8 +245,7 @@ static bool audio_widget_update(widget_t* base) {
   }
 
   // Throttle the (external tool based) state queries.
-  uint64_t now = time_now_ms();
-  if (self->last_poll_time != 0 && (now - self->last_poll_time) < POLL_INTERVAL_MS) {
+  if (!throttle_ready(&self->poll, time_now_ms())) {
     return false;
   }
 
@@ -322,7 +322,7 @@ static void audio_widget_reconfigure(widget_t* base) {
   // Re-create the mixer (the backend may have changed) and re-resolve the configured tool.
   audio_mixer_destroy(self->mixer);
   self->mixer = audio_mixer_create();
-  self->last_poll_time = 0;
+  throttle_force(&self->poll);
   free(self->click_tool);
   self->click_tool = resolve_click_tool(self->base.cfg);
   menu_items_destroy(self->menu_items);
@@ -385,6 +385,7 @@ widget_t* audio_widget_create(const config_t* cfg,
   if (self == NULL) {
     return NULL;
   }
+  throttle_init(&self->poll, POLL_INTERVAL_MS);
   self->base = (widget_t){
       .destroy = audio_widget_destroy,
       .update = audio_widget_update,

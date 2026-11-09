@@ -27,6 +27,7 @@
 
 #include <pulse/pulseaudio.h>
 
+#include <base/throttle.h>
 #include <base/time_utils.h>
 
 #define LOG_MODULE "audio_mixer"
@@ -47,7 +48,7 @@ struct audio_mixer_s {
   pa_context* ctx;
   bool ctx_ready;
   bool ctx_failed;
-  uint64_t last_connect_ms;
+  throttle_t retry;  // Throttles the connection attempts while the server is down.
 };
 
 typedef struct {
@@ -140,7 +141,7 @@ static void disconnect(audio_mixer_t* self) {
 }
 
 static void handle_failure(audio_mixer_t* self) {
-  self->last_connect_ms = time_now_ms();
+  throttle_restart(&self->retry, time_now_ms());
   disconnect(self);
 }
 
@@ -169,10 +170,9 @@ static bool ensure_connected(audio_mixer_t* self, uint64_t deadline) {
   }
 
   uint64_t now = time_now_ms();
-  if (self->last_connect_ms != 0 && (now - self->last_connect_ms) < RETRY_INTERVAL_MS) {
+  if (!throttle_ready(&self->retry, now)) {
     return false;
   }
-  self->last_connect_ms = now;
 
   self->mainloop = pa_mainloop_new();
   if (self->mainloop == NULL) {
@@ -269,7 +269,12 @@ static bool wait_success(audio_mixer_t* self,
 //-------------------------------------------------------------------------------------------------
 
 audio_mixer_t* audio_mixer_create(void) {
-  return (audio_mixer_t*)calloc(1, sizeof(audio_mixer_t));
+  audio_mixer_t* self = (audio_mixer_t*)calloc(1, sizeof(audio_mixer_t));
+  if (self == NULL) {
+    return NULL;
+  }
+  throttle_init(&self->retry, RETRY_INTERVAL_MS);
+  return self;
 }
 
 void audio_mixer_destroy(audio_mixer_t* self) {

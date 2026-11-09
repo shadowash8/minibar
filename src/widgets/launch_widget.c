@@ -27,6 +27,7 @@
 #include <string.h>
 
 #include <base/i18n.h>
+#include <base/throttle.h>
 #include <base/time_utils.h>
 #include <config/config.h>
 #include <desktop/desktop_database.h>
@@ -58,7 +59,7 @@ typedef struct {
   mask_t* mask;
   menu_items_t* menu_items;
   desktop_database_t* db;
-  uint64_t last_db_refresh_time;
+  throttle_t db_refresh;  // Throttles the desktop database refreshes.
   application_t apps[MAX_APPS];
   int app_count;
 } launch_widget_t;
@@ -152,7 +153,7 @@ static void launch_widget_refresh_db(launch_widget_t* self) {
     return;
   }
   desktop_database_refresh(self->db);
-  self->last_db_refresh_time = time_now_ms();
+  throttle_restart(&self->db_refresh, time_now_ms());
 }
 
 static void launch_widget_open_launcher(launch_widget_t* self, const char* initial_query) {
@@ -162,9 +163,7 @@ static void launch_widget_open_launcher(launch_widget_t* self, const char* initi
 
   // Make sure the borrowed database is populated before the launcher queries it. The launcher
   // itself never refreshes the database.
-  const uint64_t now = time_now_ms();
-  if (self->last_db_refresh_time == 0U ||
-      (now - self->last_db_refresh_time) >= DB_REFRESH_INTERVAL_MS) {
+  if (throttle_ready(&self->db_refresh, time_now_ms())) {
     launch_widget_refresh_db(self);
   }
 
@@ -290,9 +289,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   // desktop database and re-build the menu) at regular intervals in order to catch changes in
   // installed programs. Since this function is only called when the menu is visible, the menu will
   // typically be refreshed when the menu is opened.
-  const uint64_t now = time_now_ms();
-  if (self->menu_items != NULL && self->last_db_refresh_time > 0U &&
-      (now - self->last_db_refresh_time) < DB_REFRESH_INTERVAL_MS) {
+  if (self->menu_items != NULL && !throttle_ready(&self->db_refresh, time_now_ms())) {
     return self->menu_items;
   }
 
@@ -511,6 +508,7 @@ widget_t* launch_widget_create(const config_t* cfg,
       .db = desktop_database_create(),
       .app_count = 0,
   };
+  throttle_init(&self->db_refresh, DB_REFRESH_INTERVAL_MS);
   if (self->db == NULL) {
     free(self);
     return NULL;
