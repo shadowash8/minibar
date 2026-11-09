@@ -28,6 +28,7 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <base/string_utils.h>
 #include <config/config.h>
@@ -112,7 +113,8 @@ struct dialog_s {
 
   int mouse_x;
   int mouse_y;
-  bool got_input_event;
+  uint32_t edit_generation;  // Bumped whenever the text input changes.
+  uint64_t last_drawn_hash;  // Visual hash of the last drawn frame.
   int focused_button;
   bool responded;
 };
@@ -288,6 +290,7 @@ static void dialog_wipe_input(dialog_t* self) {
   explicit_bzero(&self->edit, sizeof(self->edit));
   text_edit_init(&self->edit);
   self->text_scroll = 0;
+  ++self->edit_generation;
 }
 
 // Invoke the dialog callback with the given response and mark the dialog as responded.
@@ -316,7 +319,6 @@ static void dialog_submit(dialog_t* self) {
   self->input_enabled = false;
   free(self->status);
   self->status = NULL;
-  self->got_input_event = true;
 
   dialog_password_callback_t callback = self->password_callback;
   void* user_data = self->user_data;
@@ -331,13 +333,11 @@ static void dialog_submit(dialog_t* self) {
 static bool dialog_activate_button(dialog_t* self, int button) {
   if (button == 0) {
     self->focused_button = 0;
-    self->got_input_event = true;
     dialog_respond(self, self->btn1_response);
     return true;
   }
   if (button == 1) {
     self->focused_button = 1;
-    self->got_input_event = true;
     if (self->type == DIALOG_TYPE_PASSWORD) {
       dialog_submit(self);
       return false;
@@ -388,7 +388,7 @@ static bool dialog_password_key(dialog_t* self, const key_event_t* event) {
   }
 
   if (changed) {
-    self->got_input_event = true;
+    ++self->edit_generation;
   }
   return false;
 }
@@ -618,7 +618,6 @@ void dialog_set_prompt(dialog_t* self, const char* prompt, bool echo) {
   self->echo = echo;
   self->input_enabled = true;
   dialog_wipe_input(self);
-  self->got_input_event = true;
 }
 
 void dialog_set_status(dialog_t* self, const char* text, bool is_error) {
@@ -628,7 +627,6 @@ void dialog_set_status(dialog_t* self, const char* text, bool is_error) {
   free(self->status);
   self->status = text != NULL && text[0] != 0 ? strdup(text) : NULL;
   self->status_is_error = is_error;
-  self->got_input_event = true;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -773,6 +771,21 @@ static void dialog_draw(dialog_t* self, image_t* img) {
   gfx_round_corners(img, radius, GFX_CORNERS_ALL);
 }
 
+// Compute a hash of everything that dialog_draw() depends on. The secret text itself is never
+// hashed; edit_generation tracks changes to it.
+static uint64_t dialog_visual_hash(const dialog_t* self) {
+  uint64_t h = hash_combine_int(0, self->width);
+  h = hash_combine_int(h, self->height);
+  h = hash_combine_int(h, self->focused_button);
+  h = hash_combine_str(h, self->prompt);
+  h = hash_combine_str(h, self->status);
+  h = hash_combine_bool(h, self->status_is_error);
+  h = hash_combine_bool(h, self->input_enabled);
+  h = hash_combine_bool(h, self->echo);
+  h = hash_combine_int(h, self->edit_generation);
+  return h;
+}
+
 static void dialog_render(dialog_t* self) {
   if (self == NULL || !self->configured) {
     return;
@@ -785,9 +798,9 @@ static void dialog_render(dialog_t* self) {
   self->frame_callback = wl_surface_frame(self->surf);
   wl_callback_add_listener(self->frame_callback, &dialog_frame_listener, self);
 
-  if ((self->shm_pool == NULL) || self->got_input_event) {
-    self->got_input_event = false;
-
+  // Only re-draw the dialog if its visual state differs from the last drawn frame.
+  const uint64_t hash = dialog_visual_hash(self);
+  if ((self->shm_pool == NULL) || (hash != self->last_drawn_hash)) {
     const int buf_width = self->width;
     const int buf_height = self->height;
 
@@ -804,6 +817,7 @@ static void dialog_render(dialog_t* self) {
       wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
       dialog_draw(self, buf->img);
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
+      self->last_drawn_hash = hash;
     }
   }
 
@@ -826,14 +840,14 @@ void dialog_pointer_enter(dialog_t* self, int x, int y) {
   self->mouse_x = x;
   self->mouse_y = y;
   self->focused_button = dialog_button_at_pos(self, x, y);
-  self->got_input_event = true;
 }
 
 void dialog_pointer_leave(dialog_t* self) {
   if (self == NULL) {
     return;
   }
-  self->got_input_event = true;
+  // Nothing to do: the focused button is kept until the pointer returns.
+  (void)self;
 }
 
 void dialog_pointer_move(dialog_t* self, int x, int y) {
@@ -843,7 +857,6 @@ void dialog_pointer_move(dialog_t* self, int x, int y) {
   self->mouse_x = x;
   self->mouse_y = y;
   self->focused_button = dialog_button_at_pos(self, x, y);
-  self->got_input_event = true;
 }
 
 bool dialog_pointer_click(dialog_t* self) {
@@ -870,11 +883,9 @@ bool dialog_key(dialog_t* self, const key_event_t* event) {
   switch (event->key) {
     case KEY_CODE_LEFT:
       self->focused_button = 0;
-      self->got_input_event = true;
       break;
     case KEY_CODE_RIGHT:
       self->focused_button = 1;
-      self->got_input_event = true;
       break;
     case KEY_CODE_ENTER:
       return dialog_activate_button(self, self->focused_button);
