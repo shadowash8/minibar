@@ -52,6 +52,7 @@
 #define RETRY_DELAY_MS 500       // Delay before a failed state query is retried (ms).
 #define MAX_QUERY_FAILURES 3     // Consecutive query failures before the backend is dropped.
 #define EVENT_SETTLE_MS 30       // Time to collect further events before querying (ms).
+#define EVENT_PROBE_MS 100       // Time to verify that a new event source stays alive (ms).
 #define OUTPUT_BUF_SIZE 1024     // Size of the tool output buffer.
 #define INSPECT_BUF_SIZE 8192    // Size of the input inspection buffer (wpctl inspect is verbose).
 #define CMD_BUF_SIZE 128         // Size of the command buffer.
@@ -169,7 +170,8 @@ static const backend_def_t s_backends[] = {
             .in_check_ok = "media.class = \"Audio/Source\"",
             .in_check_bad = NULL,
             .event_tool = "pw-mon",
-            .event_cmd = "pw-mon -N -o -a -p",
+            // Note: -p (--print-separator) is not supported by all pw-mon versions.
+            .event_cmd = "pw-mon -N -o -a",
             .event_keys = s_wpctl_event_keys,
         },
     [AUDIO_MIXER_BACKEND_PACTL] =
@@ -428,6 +430,21 @@ static bool start_event_source(audio_mixer_t* self, const backend_def_t* def) {
   return true;
 }
 
+// Check that a freshly started event source is still running. A tool that does not understand the
+// event command line exits immediately; such a backend is unusable even if its query tool works.
+static bool event_source_alive(audio_mixer_t* self) {
+  struct pollfd pfd = {.fd = self->event_fd, .events = POLLIN};
+  int ret;
+  do {
+    ret = poll(&pfd, 1, EVENT_PROBE_MS);
+  } while (ret < 0 && errno == EINTR);
+  if (ret < 0) {
+    return false;
+  }
+  // A timeout means that it is still running. Otherwise it must not have hung up.
+  return ret == 0 || (pfd.revents & (POLLHUP | POLLERR)) == 0;
+}
+
 // Select the first working backend (automatic selection). A backend is usable if both its tool
 // and its event source work.
 static void probe_backends(audio_mixer_t* self) {
@@ -435,12 +452,18 @@ static void probe_backends(audio_mixer_t* self) {
     enum audio_mixer_backend_t backend = s_auto_order[i];
     const backend_def_t* def = &s_backends[backend];
     audio_mixer_state_t state;
-    if (sys_find_on_path(def->name) && query_state(backend, &state) == QUERY_OK &&
-        sys_find_on_path(def->event_tool) && start_event_source(self, def)) {
-      LOG_INFO("using the %s backend", def->name);
-      self->backend = backend;
-      return;
+    if (!sys_find_on_path(def->name) || query_state(backend, &state) != QUERY_OK ||
+        !sys_find_on_path(def->event_tool) || !start_event_source(self, def)) {
+      continue;
     }
+    if (!event_source_alive(self)) {
+      LOG_WARN("\"%s\" exited immediately", def->event_cmd);
+      stop_event_source(self);
+      continue;
+    }
+    LOG_INFO("using the %s backend", def->name);
+    self->backend = backend;
+    return;
   }
   LOG_INFO("no working audio backend found");
 }
@@ -594,7 +617,10 @@ static void wait_for_refresh(audio_mixer_t* self, int timeout) {
       if (eof || (fds[1].revents & (POLLHUP | POLLERR)) != 0) {
         LOG_WARN("the event source ended");
         handle_failure(self);
-        return;
+        // Wait for the regular probe interval before trying again. The next event source may die
+        // just as quickly, and re-probing immediately would then spin.
+        timeout = PROBE_INTERVAL_MS;
+        continue;
       }
       if (relevant) {
         // Collect further events for a short while (e.g. while a volume slider is dragged) so
