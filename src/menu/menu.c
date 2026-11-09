@@ -26,6 +26,7 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include <base/hash_utils.h>
 #include <base/throttle.h>
 #include <base/time_utils.h>
 #include <config/config.h>
@@ -72,7 +73,6 @@ struct menu_s {
   struct zwlr_layer_surface_v1* layer;
   bool configured;
   bool resize_pending;
-  bool contents_dirty;
 
   throttle_t refresh;  // Throttles the periodic re-query of the menu items.
 
@@ -81,11 +81,11 @@ struct menu_s {
   shm_pool_t* shm_pool;
   int pool_width;
   int pool_height;
+  uint64_t last_drawn_hash;  // Visual hash of the last drawn frame.
 
   int mouse_x;
   int mouse_y;
   bool mouse_inside;
-  bool got_input_event;
   int selected_index;
   bool keyboard_selection;  // True if the selection was last moved with the keyboard.
 };
@@ -123,7 +123,6 @@ static menu_activation_t menu_activate_item(menu_t* self, const menu_item_t* ite
   void* user_data = item->user_data;
   widget_t* widget = self->widget;
 
-  self->got_input_event = true;
   if (behavior == MENU_ITEM_BEHAVIOR_STAY_OPEN) {
     // Refresh the menu contents on the next frame, so that toggles and checked items reflect the
     // new state immediately.
@@ -255,8 +254,42 @@ static void menu_refresh_items(menu_t* self) {
     zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, 0, menu_x);
     self->resize_pending = true;
   }
+}
 
-  self->contents_dirty = true;
+// Compute a hash of everything that the menu rendering depends on.
+static uint64_t menu_visual_hash(const menu_t* self) {
+  uint64_t h = hash_combine_int(0, self->width);
+  h = hash_combine_int(h, self->height);
+  h = hash_combine_int(h, self->selected_index);
+
+  // Menu items.
+  h = hash_combine_int(h, self->items->size);
+  for (int i = 0; i < self->items->size; ++i) {
+    const menu_item_t* item = &self->items->items[i];
+    h = hash_combine_str(h, item->caption);
+    h = hash_combine_bool(h, item->enabled);
+    h = hash_combine_int(h, item->symbol);
+    h = hash_combine_bool(h, item->action != NULL);
+  }
+
+  // Custom content (if any), including its pointer hover state.
+  const menu_content_t* content = self->widget->menu_content;
+  if (content != NULL) {
+    int content_mouse_x = -1;
+    int content_mouse_y = -1;
+    if (menu_pos_in_content(self, self->mouse_x, self->mouse_y)) {
+      content_mouse_x = self->mouse_x - self->pad_x;
+      content_mouse_y = self->mouse_y - self->pad_y;
+    }
+    if (content->visual_hash != NULL) {
+      h = hash_combine64(h, content->visual_hash(self->widget, content_mouse_x, content_mouse_y));
+    } else {
+      h = hash_combine_int(h, content_mouse_x);
+      h = hash_combine_int(h, content_mouse_y);
+    }
+  }
+
+  return h;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -299,13 +332,10 @@ static void menu_render(menu_t* self) {
     menu_refresh_items(self);
   }
 
-  // Only re-draw the menu if we need to (first time, after a mouse event, or refreshed contents).
-  // If a resize was requested, wait for the new configure before drawing.
-  if (!self->resize_pending &&
-      ((self->shm_pool == NULL) || self->got_input_event || self->contents_dirty)) {
-    self->got_input_event = false;
-    self->contents_dirty = false;
-
+  // Only re-draw the menu if its visual state differs from the last drawn frame. If a resize was
+  // requested, wait for the new configure before drawing.
+  const uint64_t hash = menu_visual_hash(self);
+  if (!self->resize_pending && ((self->shm_pool == NULL) || (hash != self->last_drawn_hash))) {
     const int buf_width = self->width;
     const int buf_height = self->height;
 
@@ -409,6 +439,7 @@ static void menu_render(menu_t* self) {
           self->cfg->bar_position == BAR_POSITION_BOTTOM ? GFX_CORNERS_TOP : GFX_CORNERS_BOTTOM);
 
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
+      self->last_drawn_hash = hash;
     }
   }
 
@@ -432,7 +463,6 @@ static void menu_layer_surface_configure(void* data,
   self->height = (int)h;
   self->configured = true;
   self->resize_pending = false;
-  self->contents_dirty = true;
 
   menu_render(self);
 }
@@ -600,7 +630,6 @@ void menu_pointer_enter(menu_t* self, int x, int y) {
   // the hovered position.
   self->selected_index = menu_item_index_at_pos(self, y);
   self->keyboard_selection = false;
-  self->got_input_event = true;
 }
 
 void menu_pointer_leave(menu_t* self) {
@@ -610,7 +639,6 @@ void menu_pointer_leave(menu_t* self) {
   // Do not leave a hover highlight behind.
   self->mouse_inside = false;
   self->selected_index = -1;
-  self->got_input_event = true;
 }
 
 void menu_pointer_move(menu_t* self, int x, int y) {
@@ -628,7 +656,6 @@ void menu_pointer_move(menu_t* self, int x, int y) {
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
   self->selected_index = menu_item_index_at_pos(self, y);
-  self->got_input_event = true;
 }
 
 menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, bool press) {
@@ -640,7 +667,6 @@ menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, b
   if (menu_pos_in_content(self, self->mouse_x, self->mouse_y)) {
     self->widget->menu_content->click(
         self->widget, self->mouse_x - self->pad_x, self->mouse_y - self->pad_y);
-    self->got_input_event = true;
     return MENU_ACTIVATION_NONE;
   }
 
@@ -652,7 +678,6 @@ menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, b
       return menu_activate_item(self, item);
     }
   }
-  self->got_input_event = true;
   return MENU_ACTIVATION_NONE;
 }
 
@@ -667,7 +692,6 @@ void menu_key_up(menu_t* self) {
     if (menu_item_is_selectable(&self->items->items[i])) {
       self->selected_index = i;
       self->keyboard_selection = true;
-      self->got_input_event = true;
       return;
     }
   }
@@ -685,7 +709,6 @@ void menu_key_down(menu_t* self) {
     if (menu_item_is_selectable(&self->items->items[i])) {
       self->selected_index = i;
       self->keyboard_selection = true;
-      self->got_input_event = true;
       return;
     }
   }
@@ -709,5 +732,4 @@ void menu_navigate(menu_t* self, enum menu_content_nav_t nav) {
     return;
   }
   self->widget->menu_content->navigate(self->widget, nav);
-  self->got_input_event = true;
 }

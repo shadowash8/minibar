@@ -202,6 +202,32 @@ static void calendar_measure(widget_t* base, text_renderer_t* txt, int* width, i
   *height = CAL_ROWS * self->row_h;
 }
 
+// Get the navigation arrow in the title row that the pointer is over: 0 (previous month),
+// 1 (next month) or -1 (none).
+static int calendar_hovered_arrow(const clock_widget_t* self, int mouse_x, int mouse_y) {
+  if (mouse_y < 0 || mouse_y >= self->row_h || self->cell_w <= 0) {
+    return -1;
+  }
+  const int mx = mouse_x - self->grid_x;
+  const int col = (mx >= 0) ? (mx / self->cell_w) : -1;
+  if (col == 0) {
+    return 0;
+  }
+  if (col == CAL_COLUMNS - 1) {
+    return 1;
+  }
+  return -1;
+}
+
+static uint64_t calendar_visual_hash(widget_t* base, int mouse_x, int mouse_y) {
+  clock_widget_t* self = (clock_widget_t*)base;
+  uint64_t h = hash_combine_int(0, self->month_offset);
+  h = hash_combine_int(h, self->today.tm_year);
+  h = hash_combine_int(h, self->today.tm_yday);
+  h = hash_combine_int(h, calendar_hovered_arrow(self, mouse_x, mouse_y));
+  return h;
+}
+
 static void calendar_draw(widget_t* base,
                           image_t* img,
                           text_renderer_t* txt,
@@ -223,7 +249,6 @@ static void calendar_draw(widget_t* base,
   // Center the grid in the content area.
   self->grid_x = (width - (CAL_COLUMNS * cell_w)) / 2;
   const int x0 = x + self->grid_x;
-  const int mx = mouse_x - self->grid_x;
 
   // Determine the displayed month.
   const struct tm today = self->today;
@@ -232,11 +257,10 @@ static void calendar_draw(widget_t* base,
   const int month = first.tm_mon + 1;
 
   // Title row: navigation arrows and the month title.
-  if (mouse_y >= 0 && mouse_y < row_h) {
-    const int col = (mx >= 0) ? (mx / cell_w) : -1;
-    if (col == 0 || col == CAL_COLUMNS - 1) {
-      gfx_fill_rect(img, x0 + (col * cell_w), y, cell_w, row_h, cfg->popup_color_focus);
-    }
+  const int hovered_arrow = calendar_hovered_arrow(self, mouse_x, mouse_y);
+  if (hovered_arrow >= 0) {
+    const int col = (hovered_arrow == 0) ? 0 : (CAL_COLUMNS - 1);
+    gfx_fill_rect(img, x0 + (col * cell_w), y, cell_w, row_h, cfg->popup_color_focus);
   }
   draw_cell_text(txt, img, "‹", x0, y, cell_w, row_h, color_fg);
   draw_cell_text(txt, img, "›", x0 + ((CAL_COLUMNS - 1) * cell_w), y, cell_w, row_h, color_fg);
@@ -324,6 +348,7 @@ static const menu_content_t s_calendar = {
     .reset = calendar_reset,
     .measure = calendar_measure,
     .draw = calendar_draw,
+    .visual_hash = calendar_visual_hash,
     .click = calendar_click,
     .navigate = calendar_navigate,
 };

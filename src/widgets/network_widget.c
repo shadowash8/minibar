@@ -93,6 +93,7 @@
 #define MAX_WIFI_NETWORKS 10         // Max number of WiFi networks shown in the menu.
 #define WIFI_MAX_APS 64              // Max number of access points collected from NetworkManager.
 #define WIFI_SCAN_INTERVAL_MS 10000  // Minimum time between WiFi scan requests (ms).
+#define WIFI_LIST_REFRESH_INTERVAL_MS 5000  // Minimum time between WiFi list refreshes (ms).
 
 enum internet_status_t {
   INET_STAT_NONE,
@@ -161,6 +162,7 @@ typedef struct {
   wifi_network_t menu_entries[MAX_WIFI_NETWORKS];  // Stable per-slot menu data.
   int num_wifi_networks;
   throttle_t wifi_scan;
+  throttle_t wifi_list;  // Throttles the WiFi network list refreshes (menu).
   char wifi_dev_path[256];
   char lan_dev_path[256];   // Object path of the wired (Ethernet) device.
   char lan_conn_path[256];  // Last active connection path on the wired device.
@@ -2001,7 +2003,9 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
   // Refresh the WiFi network list. This is only called while a menu is open, so we throttle the
   // (more expensive) NetworkManager queries to when the list is actually visible.
   if (have_wifi) {
-    network_widget_refresh_wifi(self);
+    if (throttle_ready(&self->wifi_list, time_now_ms())) {
+      network_widget_refresh_wifi(self);
+    }
   } else {
     self->num_wifi_networks = 0;
   }
@@ -2099,6 +2103,7 @@ widget_t* network_widget_create(const config_t* cfg,
   throttle_init(&self->poll, POLL_WARMUP_INTERVAL_MS);
   throttle_init(&self->internet_poll, INTERNET_POLL_INTERVAL_MS);
   throttle_init(&self->wifi_scan, WIFI_SCAN_INTERVAL_MS);
+  throttle_init(&self->wifi_list, WIFI_LIST_REFRESH_INTERVAL_MS);
 
   self->click_tool = resolve_click_tool(cfg);
 

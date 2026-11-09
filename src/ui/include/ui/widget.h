@@ -83,6 +83,17 @@ typedef struct menu_content_s {
                int mouse_x,
                int mouse_y);
 
+  /// @brief Compute a hash of everything that draw() depends on (optional, NULL if not
+  /// implemented).
+  ///
+  /// If NULL, the menu assumes that the content depends on the exact pointer position and redraws
+  /// on every pointer movement over the content.
+  /// @param self Widget instance.
+  /// @param mouse_x Pointer x-coordinate, or -1 if the pointer is not over the content.
+  /// @param mouse_y Pointer y-coordinate, or -1 if the pointer is not over the content.
+  /// @returns the visual hash (see base/hash_utils.h).
+  uint64_t (*visual_hash)(widget_t* self, int mouse_x, int mouse_y);
+
   /// @brief Handle a click on the content.
   /// @param self Widget instance.
   /// @param x Pointer x-coordinate.
