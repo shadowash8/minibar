@@ -91,3 +91,9 @@ ArabicShaping.txt from unicode.org, runs the tool, and formats the output with c
 ## Configuration
 
 minibar has a central configuration (`src/config/config.c`), with defaults that can be overridden by a user ini file (see `doc/config.md`). Installed themes (INI files loaded with `include`) are in `themes/`. The C implementation and config.md shall be kept in sync.
+
+## Porject issues
+
+Issues are found at https://codeberg.org/mbitsnbites/minibar/issues (read only), and are typically referred to by their numeric issue IDs.
+
+Commits that fix and issue should have "Closes #N" (N = issue ID) as the last paragraph in the commit message body.
