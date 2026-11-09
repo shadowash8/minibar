@@ -19,9 +19,9 @@ msgstr ""
 msgid "Audio Output"
 msgstr "د غږ وتل"
 
-#: src/widgets/audio_widget.c:356
-msgid "Volume"
-msgstr "د غږ کچه"
+#: src/widgets/audio_widget.c:403
+msgid "Audio Input"
+msgstr "د غږ ننوتل"
 
 #: src/widgets/audio_widget.c:355
 msgid "Sound Settings..."

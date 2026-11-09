@@ -19,9 +19,9 @@ msgstr ""
 msgid "Audio Output"
 msgstr "Ljudutgång"
 
-#: src/widgets/audio_widget.c:356
-msgid "Volume"
-msgstr "Volym"
+#: src/widgets/audio_widget.c:403
+msgid "Audio Input"
+msgstr "Ljudingång"
 
 #: src/widgets/audio_widget.c:355
 msgid "Sound Settings..."

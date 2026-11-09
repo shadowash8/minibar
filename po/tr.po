@@ -19,9 +19,9 @@ msgstr ""
 msgid "Audio Output"
 msgstr "Ses Çıkışı"
 
-#: src/widgets/audio_widget.c:356
-msgid "Volume"
-msgstr "Ses Düzeyi"
+#: src/widgets/audio_widget.c:403
+msgid "Audio Input"
+msgstr "Ses Girişi"
 
 #: src/widgets/audio_widget.c:355
 msgid "Sound Settings..."

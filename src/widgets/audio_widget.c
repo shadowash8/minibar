@@ -103,18 +103,35 @@ static int audio_widget_max_volume(const audio_widget_t* self) {
   return max_volume < 1 ? 1 : max_volume;
 }
 
-// Change the volume by delta percent (clamped to the allowed range).
-static void audio_widget_adjust_volume(audio_widget_t* self, int delta) {
-  int volume = self->state.out_volume + delta;
+static int audio_widget_device_volume(const audio_widget_t* self, audio_mixer_device_t device) {
+  return device == AUDIO_MIXER_OUTPUT ? self->state.out_volume : self->state.in_volume;
+}
+
+static bool audio_widget_device_muted(const audio_widget_t* self, audio_mixer_device_t device) {
+  return device == AUDIO_MIXER_OUTPUT ? self->state.out_muted : self->state.in_muted;
+}
+
+// Change the volume of a device by delta percent (clamped to the allowed range).
+static void audio_widget_adjust_volume(audio_widget_t* self,
+                                       audio_mixer_device_t device,
+                                       int delta) {
+  const int current = audio_widget_device_volume(self, device);
+  int volume = current + delta;
   int max_volume = audio_widget_max_volume(self);
   if (volume < 0) {
     volume = 0;
   } else if (volume > max_volume) {
     volume = max_volume;
   }
-  if (volume != self->state.out_volume) {
-    (void)audio_mixer_set_volume(self->mixer, AUDIO_MIXER_OUTPUT, volume);
+  if (volume != current) {
+    (void)audio_mixer_set_volume(self->mixer, device, volume);
   }
+  audio_widget_refresh_state(self);
+}
+
+// Toggle the mute state of a device.
+static void audio_widget_toggle_muted(audio_widget_t* self, audio_mixer_device_t device) {
+  (void)audio_mixer_set_muted(self->mixer, device, !audio_widget_device_muted(self, device));
   audio_widget_refresh_state(self);
 }
 
@@ -129,18 +146,37 @@ static void audio_widget_action_toggle_audio_output(widget_t* base, void* user_d
     return;
   }
 
-  (void)audio_mixer_set_muted(self->mixer, AUDIO_MIXER_OUTPUT, !self->state.out_muted);
-  audio_widget_refresh_state(self);
+  audio_widget_toggle_muted(self, AUDIO_MIXER_OUTPUT);
 }
 
-static void audio_widget_action_set_volume(widget_t* base, void* user_data, int volume) {
+static void audio_widget_action_set_output_volume(widget_t* base, void* user_data, int volume) {
   (void)user_data;
   audio_widget_t* self = (audio_widget_t*)base;
   if (self == NULL) {
     return;
   }
 
-  audio_widget_adjust_volume(self, volume - self->state.out_volume);
+  audio_widget_adjust_volume(self, AUDIO_MIXER_OUTPUT, volume - self->state.out_volume);
+}
+
+static void audio_widget_action_toggle_audio_input(widget_t* base, void* user_data) {
+  (void)user_data;
+  audio_widget_t* self = (audio_widget_t*)base;
+  if (self == NULL || !self->state.in_available) {
+    return;
+  }
+
+  audio_widget_toggle_muted(self, AUDIO_MIXER_INPUT);
+}
+
+static void audio_widget_action_set_input_volume(widget_t* base, void* user_data, int volume) {
+  (void)user_data;
+  audio_widget_t* self = (audio_widget_t*)base;
+  if (self == NULL || !self->state.in_available) {
+    return;
+  }
+
+  audio_widget_adjust_volume(self, AUDIO_MIXER_INPUT, volume - self->state.in_volume);
 }
 
 static void audio_widget_action_open_settings(widget_t* base, void* user_data) {
@@ -313,7 +349,7 @@ static void audio_widget_on_scroll(widget_t* base, int steps) {
     return;
   }
 
-  audio_widget_adjust_volume(self, steps * self->base.cfg->audio_step);
+  audio_widget_adjust_volume(self, AUDIO_MIXER_OUTPUT, steps * self->base.cfg->audio_step);
 }
 
 static void audio_widget_reconfigure(widget_t* base) {
@@ -337,10 +373,10 @@ static const menu_items_t* audio_widget_get_menu_items(widget_t* base) {
     return NULL;
   }
 
-  // (Re)build the menu items on each call so that the mute symbol and the volume slider reflect
-  // the current state.
+  // (Re)build the menu items on each call so that the mute symbols, the volume sliders and the
+  // presence of the input reflect the current state.
   if (self->menu_items == NULL) {
-    self->menu_items = menu_items_create(5);
+    self->menu_items = menu_items_create(7);
   } else {
     menu_items_clear(self->menu_items);
   }
@@ -353,13 +389,33 @@ static const menu_items_t* audio_widget_get_menu_items(widget_t* base) {
   menu_items_set_behavior(
       self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
   menu_items_append_slider(self->menu_items,
-                           _("Volume"),
-                           audio_widget_action_set_volume,
+                           NULL,
+                           audio_widget_action_set_output_volume,
                            NULL,
                            self->state.out_volume,
                            0,
                            audio_widget_max_volume(self),
                            self->base.cfg->audio_step);
+
+  // The input (e.g. a microphone) is only shown when there is one.
+  if (self->state.in_available) {
+    menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
+    menu_items_append(self->menu_items,
+                      _("Audio Input"),
+                      audio_widget_action_toggle_audio_input,
+                      NULL,
+                      self->state.in_muted ? MENU_SYMBOL_OFF : MENU_SYMBOL_ON);
+    menu_items_set_behavior(
+        self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
+    menu_items_append_slider(self->menu_items,
+                             NULL,
+                             audio_widget_action_set_input_volume,
+                             NULL,
+                             self->state.in_volume,
+                             0,
+                             audio_widget_max_volume(self),
+                             self->base.cfg->audio_step);
+  }
 
   if (self->click_tool != NULL) {
     menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
