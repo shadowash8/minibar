@@ -124,6 +124,13 @@ test_throttle = executable(
 )
 test('test throttle', test_throttle)
 
+test_slider = executable(
+  'test_slider',
+  'test_slider.c',
+  dependencies: [minitest_dep, minibar_ui_dep],
+)
+test('test slider', test_slider)
+
 test_notify_store = executable(
   'test_notify_store',
   'test_notify_store.c',

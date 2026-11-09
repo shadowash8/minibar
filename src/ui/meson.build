@@ -11,6 +11,7 @@ minibar_ui_lib = static_library(
   files(
     'menu_items.c',
     'slide.c',
+    'slider.c',
     'text_edit.c',
     'text_field.c',
     'widget.c',

@@ -17,10 +17,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
+#include <ui/menu_items.h>
+
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-
-#include <ui/menu_items.h>
 
 menu_items_t* menu_items_create(int capacity) {
   menu_items_t* self = (menu_items_t*)malloc(sizeof(menu_items_t));
@@ -70,4 +72,60 @@ void menu_items_set_behavior(menu_items_t* self, int index, menu_item_behavior_t
     return;
   }
   self->items[index].behavior = behavior;
+}
+
+void menu_items_append(menu_items_t* self,
+                       const char* caption,
+                       menu_action_t action,
+                       void* user_data,
+                       menu_symbol_t symbol) {
+  if (self == NULL || self->size >= self->capacity) {
+    return;
+  }
+  const bool separator = (caption != NULL && strcmp(caption, "-") == 0);
+  self->items[self->size] = (menu_item_t){
+      .type = separator ? MENU_ITEM_SEPARATOR : MENU_ITEM_TEXT,
+      .caption = caption,
+      .action = action,
+      .user_data = user_data,
+      .symbol = symbol,
+      .enabled = true,
+      .behavior = MENU_ITEM_BEHAVIOR_CLOSE,
+  };
+  self->size++;
+}
+
+void menu_items_append_slider(menu_items_t* self,
+                              const char* caption,
+                              menu_slider_action_t action,
+                              void* user_data,
+                              int value,
+                              int min_value,
+                              int max_value,
+                              int step) {
+  if (self == NULL || self->size >= self->capacity) {
+    return;
+  }
+  if (max_value <= min_value) {
+    max_value = min_value + 1;
+  }
+  if (value < min_value) {
+    value = min_value;
+  } else if (value > max_value) {
+    value = max_value;
+  }
+  self->items[self->size] = (menu_item_t){
+      .type = MENU_ITEM_SLIDER,
+      .caption = (caption != NULL && caption[0] != 0) ? caption : NULL,
+      .user_data = user_data,
+      .symbol = MENU_SYMBOL_NONE,
+      .enabled = true,
+      .behavior = MENU_ITEM_BEHAVIOR_STAY_OPEN,
+      .slider_action = action,
+      .value = value,
+      .min_value = min_value,
+      .max_value = max_value,
+      .step = step < 1 ? 1 : step,
+  };
+  self->size++;
 }

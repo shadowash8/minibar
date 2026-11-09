@@ -28,6 +28,19 @@ typedef struct widget_s widget_t;
 
 typedef void (*menu_action_t)(widget_t* self, void* user_data);
 
+/// @brief Callback invoked when a slider item changes its value.
+/// @param self The widget that owns the menu.
+/// @param user_data Opaque user data of the item.
+/// @param value The new slider value (within the item's min/max range).
+typedef void (*menu_slider_action_t)(widget_t* self, void* user_data, int value);
+
+/// @brief The kind of a menu item.
+typedef enum {
+  MENU_ITEM_TEXT = 0,   ///< A regular (clickable) text item.
+  MENU_ITEM_SEPARATOR,  ///< A separator line.
+  MENU_ITEM_SLIDER,     ///< A horizontal slider (see menu_items_append_slider()).
+} menu_item_type_t;
+
 typedef enum {
   MENU_SYMBOL_NONE = 0,
   MENU_SYMBOL_ON,
@@ -45,12 +58,20 @@ typedef enum {
 } menu_item_behavior_t;
 
 typedef struct {
-  const char* caption;            ///< Translatable item caption. NULL on the sentinel (last) item.
-  menu_action_t action;           ///< Callback invoked when the item is clicked.
-  void* user_data;                ///< Opaque user data passed to action callback.
+  menu_item_type_t type;          ///< The kind of item.
+  const char* caption;            ///< Translatable item caption (optional for sliders).
+  menu_action_t action;           ///< Callback invoked when a text item is clicked.
+  void* user_data;                ///< Opaque user data passed to the action callbacks.
   menu_symbol_t symbol;           ///< Optional graphical symbol (to the right of the caption).
   bool enabled;                   ///< Whether the item is selectable (and drawn non-dimmed).
   menu_item_behavior_t behavior;  ///< What to do with the menu after the action has run.
+
+  // Slider items only.
+  menu_slider_action_t slider_action;  ///< Callback invoked when the slider value changes.
+  int value;                           ///< The current slider value (shown by the menu).
+  int min_value;                       ///< The lowest slider value.
+  int max_value;                       ///< The highest slider value.
+  int step;                            ///< Value change per wheel step, arrow click or key press.
 } menu_item_t;
 
 typedef struct menu_items_s {
@@ -85,27 +106,41 @@ void menu_items_set_enabled(menu_items_t* self, int index, bool enabled);
 /// @param behavior The behavior (close the menu, or keep it open).
 void menu_items_set_behavior(menu_items_t* self, int index, menu_item_behavior_t behavior);
 
-/// @brief Append a menu item to a menu items instance.
+/// @brief Append a text menu item to a menu items instance.
+///
+/// The caption "-" appends a separator line instead.
 /// @param self The menu items instance.
 /// @param caption The menu item caption.
 /// @param action The menu item action.
-/// @param symbol The graphical symbol for the menu item (MENU_SYMBOL_NONE for no symbol).
 /// @param user_data Opaque user data passed to the action callback.
-static inline void menu_items_append(menu_items_t* self,
-                                     const char* caption,
-                                     menu_action_t action,
-                                     void* user_data,
-                                     menu_symbol_t symbol) {
-  if (self == NULL || self->size >= self->capacity) {
-    return;
-  }
-  self->items[self->size] = (menu_item_t){.caption = caption,
-                                          .action = action,
-                                          .user_data = user_data,
-                                          .symbol = symbol,
-                                          .enabled = true,
-                                          .behavior = MENU_ITEM_BEHAVIOR_CLOSE};
-  self->size++;
-}
+/// @param symbol The graphical symbol for the menu item (MENU_SYMBOL_NONE for no symbol).
+void menu_items_append(menu_items_t* self,
+                       const char* caption,
+                       menu_action_t action,
+                       void* user_data,
+                       menu_symbol_t symbol);
+
+/// @brief Append a slider menu item to a menu items instance.
+///
+/// The menu shows @p value as the slider position, so the widget must report its current value on
+/// every get_menu_items() call. Dragging the slider, scrolling over it, clicking its arrow
+/// buttons or pressing left/right while it is selected invokes @p action with the new value. The
+/// menu stays open after a slider action.
+/// @param self The menu items instance.
+/// @param caption The caption to the left of the slider (NULL or "" for no caption).
+/// @param action The callback invoked with the new value.
+/// @param user_data Opaque user data passed to the action callback.
+/// @param value The current value (clamped to the min/max range).
+/// @param min_value The lowest value.
+/// @param max_value The highest value (must be greater than @p min_value).
+/// @param step The value change per wheel step, arrow click or key press (at least 1).
+void menu_items_append_slider(menu_items_t* self,
+                              const char* caption,
+                              menu_slider_action_t action,
+                              void* user_data,
+                              int value,
+                              int min_value,
+                              int max_value,
+                              int step);
 
 #endif  // MINIBAR_MENU_ITEMS_H_
