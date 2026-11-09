@@ -9,6 +9,7 @@ minibar_widgets_deps = [
   minibar_gfx_dep,
   minibar_input_dep,
   minibar_notify_dep,
+  minibar_sound_dep,
   minibar_system_dep,
   minibar_text_dep,
   minibar_ui_dep,

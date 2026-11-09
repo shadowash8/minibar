@@ -27,11 +27,14 @@
 
 #include <base/hash_utils.h>
 #include <base/i18n.h>
+#include <base/throttle.h>
+#include <base/time_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
 #include <gfx/image.h>
 #include <gfx/mask.h>
+#include <sound/sound_makers.h>
 #include <system/audio_mixer.h>
 #include <system/sys_utils.h>
 #include <text/text_renderer.h>
@@ -57,6 +60,9 @@ typedef struct {
   bool available;  // True if the audio state is known (the widget is shown).
   audio_mixer_state_t state;
 
+  sound_t* cue;
+  throttle_t cue_throttle;
+
   mask_t* masks[NUM_MASKS];
 
   char* click_tool;
@@ -67,9 +73,11 @@ typedef struct {
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define MASK_HEIGHT_PERC 56   // Height of masks (% of bar height).
-#define MASK_WIDTH_PERC 65    // Width of masks (% of bar height).
-#define MASK_SPACING_PERC 10  // Spacing between mask and text (% of the image height).
+#define MASK_HEIGHT_PERC 56     // Height of masks (% of bar height).
+#define MASK_WIDTH_PERC 65      // Width of masks (% of bar height).
+#define MASK_SPACING_PERC 10    // Spacing between mask and text (% of the image height).
+#define CUE_SAMPLE_RATE 22050   // Sample rate of the volume cue (Hz).
+#define CUE_MIN_INTERVAL_MS 80  // Minimum time between volume cues (ms).
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -111,6 +119,16 @@ static bool audio_widget_device_muted(const audio_widget_t* self, audio_mixer_de
   return device == AUDIO_MIXER_OUTPUT ? self->state.out_muted : self->state.in_muted;
 }
 
+static void audio_widget_play_cue(audio_widget_t* self) {
+  if (self->cue == NULL || !self->base.cfg->audio_cue) {
+    return;
+  }
+  if (!throttle_ready(&self->cue_throttle, time_now_ms())) {
+    return;
+  }
+  (void)audio_mixer_play_sound(self->mixer, self->cue);
+}
+
 // Change the volume of a device by delta percent (clamped to the allowed range).
 static void audio_widget_adjust_volume(audio_widget_t* self,
                                        audio_mixer_device_t device,
@@ -124,7 +142,9 @@ static void audio_widget_adjust_volume(audio_widget_t* self,
     volume = max_volume;
   }
   if (volume != current) {
-    (void)audio_mixer_set_volume(self->mixer, device, volume);
+    if (audio_mixer_set_volume(self->mixer, device, volume) && device == AUDIO_MIXER_OUTPUT) {
+      audio_widget_play_cue(self);
+    }
   }
   audio_widget_refresh_state(self);
 }
@@ -275,6 +295,7 @@ static void audio_widget_destroy(widget_t* base) {
   }
   menu_items_destroy(self->menu_items);
   free(self->click_tool);
+  sound_destroy(self->cue);
   audio_mixer_destroy(self->mixer);
   free(self);
 
@@ -458,6 +479,11 @@ widget_t* audio_widget_create(const config_t* cfg,
     free(self);
     return NULL;
   }
+  self->cue = sound_make_volume_cue(CUE_SAMPLE_RATE);
+  if (self->cue == NULL) {
+    LOG_WARN("failed to create the volume cue");
+  }
+  throttle_init(&self->cue_throttle, CUE_MIN_INTERVAL_MS);
   self->click_tool = resolve_click_tool(cfg);
 
   LOG_INFO("audio widget created");
