@@ -241,6 +241,12 @@ static bool launch_widget_update(widget_t* base) {
   return false;
 }
 
+static uint64_t launch_widget_visual_hash(widget_t* base) {
+  // The launch widget has no state that affects how it is drawn.
+  (void)base;
+  return 0;
+}
+
 static bool launch_widget_draw(widget_t* base, image_t* img, int x_pos) {
   launch_widget_t* self = (launch_widget_t*)base;
 
@@ -496,6 +502,7 @@ widget_t* launch_widget_create(const config_t* cfg,
               .destroy = launch_widget_destroy,
               .update = launch_widget_update,
               .draw = launch_widget_draw,
+              .visual_hash = launch_widget_visual_hash,
               .get_menu_items = launch_widget_get_menu_items,
               .reconfigure = launch_widget_reconfigure,
               .on_text = launch_widget_on_text,

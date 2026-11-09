@@ -29,6 +29,7 @@
 #include <string.h>
 #endif  // __linux__
 
+#include <base/hash_utils.h>
 #include <base/time_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
@@ -241,6 +242,18 @@ static bool battery_widget_update(widget_t* base) {
   return false;
 }
 
+static uint64_t battery_widget_visual_hash(widget_t* base) {
+  battery_widget_t* self = (battery_widget_t*)base;
+  uint64_t h = hash_combine_bool(0, self->status.present);
+  if (!self->status.present) {
+    return h;
+  }
+  h = hash_combine_int(h, self->status.percent);
+  h = hash_combine_bool(h, self->status.charging);
+  h = hash_combine_bool(h, self->charge_blink_state);
+  return h;
+}
+
 static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
   battery_widget_t* self = (battery_widget_t*)base;
 
@@ -307,6 +320,7 @@ widget_t* battery_widget_create(const config_t* cfg,
                                  .destroy = battery_widget_destroy,
                                  .update = battery_widget_update,
                                  .draw = battery_widget_draw,
+                                 .visual_hash = battery_widget_visual_hash,
                                  .cfg = cfg,
                                  .txt = txt,
                                  .cluster = cluster,

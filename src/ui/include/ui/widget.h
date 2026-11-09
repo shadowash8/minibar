@@ -21,6 +21,7 @@
 #define MINIBAR_WIDGETS_WIDGET_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include <ui/dialog_factory.h>
 #include <ui/launcher_factory.h>
@@ -111,6 +112,17 @@ struct widget_s {
   /// @param x_pos The x coordinate where to paint the widget.
   /// @returns true if the widget was drawn (i.e. is visible).
   bool (*draw)(widget_t* self, image_t* img, int x_pos);
+
+  /// @brief Compute a hash of everything that draw() depends on.
+  ///
+  /// The bar only redraws when the combined hash of all widgets changes, so the hash must cover
+  /// every piece of widget state that affects the output of draw(): visible text, icon selection,
+  /// colors, visibility, and the inputs of x1/x2/clickable. Configuration-derived values that are
+  /// refreshed by reconfigure() need not be included (the bar invalidates on reconfiguration).
+  /// Must be cheap: it is called once per frame (see base/hash_utils.h).
+  /// @param self Widget instance.
+  /// @returns the visual hash.
+  uint64_t (*visual_hash)(widget_t* self);
 
   /// @brief Get menu items for this widget (optional, NULL if not implemented).
   /// @param self Widget instance.

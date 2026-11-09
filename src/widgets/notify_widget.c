@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <base/string_utils.h>
 #include <config/config.h>
@@ -153,6 +154,14 @@ static bool notify_widget_update(widget_t* base) {
   return true;
 }
 
+static uint64_t notify_widget_visual_hash(widget_t* base) {
+  notify_widget_t* self = (notify_widget_t*)base;
+  uint64_t h = hash_combine_bool(0, notify_store_count(self->store) > 0);
+  h = hash_combine_int(h, notify_store_unread(self->store));
+  h = hash_combine_bool(h, notify_store_unread_critical(self->store));
+  return h;
+}
+
 static bool notify_widget_draw(widget_t* base, image_t* img, int x_pos) {
   notify_widget_t* self = (notify_widget_t*)base;
   if (self == NULL || img == NULL) {
@@ -253,6 +262,7 @@ widget_t* notify_widget_create(const config_t* cfg,
       .destroy = notify_widget_destroy,
       .update = notify_widget_update,
       .draw = notify_widget_draw,
+      .visual_hash = notify_widget_visual_hash,
       .get_menu_items = notify_widget_get_menu_items,
       .cfg = cfg,
       .txt = txt,

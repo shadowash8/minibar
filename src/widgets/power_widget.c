@@ -381,6 +381,12 @@ static bool power_widget_update(widget_t* base) {
   return false;
 }
 
+static uint64_t power_widget_visual_hash(widget_t* base) {
+  // The power widget has no state that affects how it is drawn.
+  (void)base;
+  return 0;
+}
+
 static bool power_widget_draw(widget_t* base, image_t* img, int x_pos) {
   power_widget_t* self = (power_widget_t*)base;
 
@@ -469,6 +475,7 @@ widget_t* power_widget_create(const config_t* cfg,
               .destroy = power_widget_destroy,
               .update = power_widget_update,
               .draw = power_widget_draw,
+              .visual_hash = power_widget_visual_hash,
               .get_menu_items = power_widget_get_menu_items,
               .cfg = cfg,
               .txt = txt,

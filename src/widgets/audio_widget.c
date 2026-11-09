@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <base/throttle.h>
 #include <base/time_utils.h>
@@ -201,20 +202,48 @@ static void audio_widget_refresh_masks(audio_widget_t* self, int img_height) {
   }
 }
 
+// Map a volume to one of the four speaker icon levels (0-3).
+static int audio_widget_volume_level(int volume) {
+  if (volume <= 0) {
+    return 0;
+  }
+  if (volume <= 33) {
+    return 1;
+  }
+  if (volume <= 66) {
+    return 2;
+  }
+  return 3;
+}
+
 static const mask_t* audio_widget_pick_mask(const audio_widget_t* self) {
   if (self->state.muted) {
     return self->masks[MASK_MUTED];
   }
-  if (self->state.volume <= 0) {
-    return self->masks[MASK_WAVES_0];
+  switch (audio_widget_volume_level(self->state.volume)) {
+    case 0:
+      return self->masks[MASK_WAVES_0];
+    case 1:
+      return self->masks[MASK_WAVES_1];
+    case 2:
+      return self->masks[MASK_WAVES_2];
+    default:
+      return self->masks[MASK_WAVES_3];
   }
-  if (self->state.volume <= 33) {
-    return self->masks[MASK_WAVES_1];
+}
+
+static uint64_t audio_widget_visual_hash(widget_t* base) {
+  audio_widget_t* self = (audio_widget_t*)base;
+  uint64_t h = hash_combine_bool(0, self->available);
+  if (!self->available) {
+    return h;
   }
-  if (self->state.volume <= 66) {
-    return self->masks[MASK_WAVES_2];
+  h = hash_combine_bool(h, self->state.muted);
+  h = hash_combine_int(h, audio_widget_volume_level(self->state.volume));
+  if (self->base.cfg->audio_show_percent) {
+    h = hash_combine_int(h, self->state.volume);
   }
-  return self->masks[MASK_WAVES_3];
+  return h;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -390,6 +419,7 @@ widget_t* audio_widget_create(const config_t* cfg,
       .destroy = audio_widget_destroy,
       .update = audio_widget_update,
       .draw = audio_widget_draw,
+      .visual_hash = audio_widget_visual_hash,
       .get_menu_items = audio_widget_get_menu_items,
       .reconfigure = audio_widget_reconfigure,
       .on_scroll = audio_widget_on_scroll,

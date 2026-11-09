@@ -70,6 +70,7 @@
 #define NM_802_11_AP_FLAGS_PRIVACY 0x1
 #endif  // HAS_DBUS
 
+#include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <base/throttle.h>
 #include <base/time_utils.h>
@@ -1855,6 +1856,41 @@ static bool network_widget_update(widget_t* base) {
   return false;
 }
 
+// Map a WiFi signal strength to one of the four WiFi icon levels (0-3).
+static int network_widget_strength_level(int strength) {
+  if (strength <= 20) {
+    return 0;
+  }
+  if (strength <= 50) {
+    return 1;
+  }
+  if (strength <= 70) {
+    return 2;
+  }
+  return 3;
+}
+
+static uint64_t network_widget_visual_hash(widget_t* base) {
+  network_widget_t* self = (network_widget_t*)base;
+  const network_status_t* status = &self->status;
+
+  uint64_t h = hash_combine_int(0, status->internet_status);
+  h = hash_combine_bool(h, status->lan_conn);
+  h = hash_combine_bool(h, status->wifi_conn);
+  if (!status->lan_conn && status->wifi_conn) {
+    h = hash_combine_int(h, network_widget_strength_level(status->strength));
+    if (self->base.cfg->network_show_ssid) {
+      h = hash_combine_str(h, status->ssid);
+    }
+  }
+
+  // Inputs of the clickable state (set by draw()).
+  h = hash_combine_bool(h, self->click_tool != NULL);
+  h = hash_combine_bool(h, network_widget_wifi_available(self));
+  h = hash_combine_bool(h, network_widget_lan_available(self));
+  return h;
+}
+
 static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   network_widget_t* self = (network_widget_t*)base;
 
@@ -1905,14 +1941,19 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
     }
 
     // Pick the WiFi mask based on the signal strength.
-    if (self->status.strength <= 20) {
-      mask = self->masks[MASK_WIFI_STRENGTH_0];
-    } else if (self->status.strength <= 50) {
-      mask = self->masks[MASK_WIFI_STRENGTH_1];
-    } else if (self->status.strength <= 70) {
-      mask = self->masks[MASK_WIFI_STRENGTH_2];
-    } else {
-      mask = self->masks[MASK_WIFI_STRENGTH_3];
+    switch (network_widget_strength_level(self->status.strength)) {
+      case 0:
+        mask = self->masks[MASK_WIFI_STRENGTH_0];
+        break;
+      case 1:
+        mask = self->masks[MASK_WIFI_STRENGTH_1];
+        break;
+      case 2:
+        mask = self->masks[MASK_WIFI_STRENGTH_2];
+        break;
+      default:
+        mask = self->masks[MASK_WIFI_STRENGTH_3];
+        break;
     }
   } else {
     // Neither LAN nor WiFi connection, so no network.
@@ -2063,6 +2104,7 @@ widget_t* network_widget_create(const config_t* cfg,
                                  .destroy = network_widget_destroy,
                                  .update = network_widget_update,
                                  .draw = network_widget_draw,
+                                 .visual_hash = network_widget_visual_hash,
                                  .get_menu_items = network_widget_get_menu_items,
                                  .reconfigure = network_widget_reconfigure,
                                  .cfg = cfg,

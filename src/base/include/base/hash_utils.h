@@ -20,6 +20,8 @@
 #ifndef MINIBAR_HASH_UTILS_H_
 #define MINIBAR_HASH_UTILS_H_
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /// @brief Calculate the 64-bit hash of a string.
@@ -50,6 +52,30 @@ static inline uint64_t hash_mix64(uint64_t z) {
 static inline uint64_t hash_combine64(uint64_t h, uint64_t x) {
   const uint64_t C = UINT64_C(0x9e3779b97f4a7c15);
   return hash_mix64(h ^ hash_mix64(x + C));
+}
+
+/// @brief Combine a hash with a signed integer (e.g. an int, an enum or a bucket index).
+/// @param h The hash to combine into.
+/// @param x The integer value.
+/// @returns the combined hash.
+static inline uint64_t hash_combine_int(uint64_t h, int64_t x) {
+  return hash_combine64(h, (uint64_t)x);
+}
+
+/// @brief Combine a hash with a boolean.
+/// @param h The hash to combine into.
+/// @param b The boolean value.
+/// @returns the combined hash.
+static inline uint64_t hash_combine_bool(uint64_t h, bool b) {
+  return hash_combine64(h, b ? 1U : 0U);
+}
+
+/// @brief Combine a hash with a string (NULL-safe).
+/// @param h The hash to combine into.
+/// @param str The string, or NULL.
+/// @returns the combined hash.
+static inline uint64_t hash_combine_str(uint64_t h, const char* str) {
+  return hash_combine64(h, str != NULL ? hash_fnv1a64(str) : 0U);
 }
 
 #endif  // MINIBAR_HASH_UTILS_H_

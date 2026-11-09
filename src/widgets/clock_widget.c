@@ -27,6 +27,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
@@ -53,6 +54,7 @@
 typedef struct {
   widget_t base;
   char date_str[MAX_DATE_STR_LEN];
+  struct tm today;           // The current date (refreshed by update()).
   char* tool;                // Calendar tool command (NULL if none).
   menu_items_t* menu_items;  // Menu items below the calendar.
 
@@ -221,8 +223,7 @@ static void calendar_draw(widget_t* base,
   const int mx = mouse_x - self->grid_x;
 
   // Determine the displayed month.
-  const time_t now = time(NULL);
-  const struct tm today = *localtime(&now);
+  const struct tm today = self->today;
   const struct tm first = get_date(today.tm_year + 1900, today.tm_mon + 1 + self->month_offset, 1);
   const int year = first.tm_year + 1900;
   const int month = first.tm_mon + 1;
@@ -350,6 +351,7 @@ static bool clock_widget_update(widget_t* base) {
   // Get the current time and format as a string.
   time_t now = time(NULL);
   struct tm tm = *localtime(&now);
+  self->today = tm;
   char date_str[MAX_DATE_STR_LEN];
   if (strftime(date_str, sizeof(date_str), self->base.cfg->clock_date_fmt, &tm)) {
     // Check if the string has changed and update the instance state.
@@ -360,6 +362,11 @@ static bool clock_widget_update(widget_t* base) {
   }
 
   return false;
+}
+
+static uint64_t clock_widget_visual_hash(widget_t* base) {
+  clock_widget_t* self = (clock_widget_t*)base;
+  return hash_combine_str(0, self->date_str);
 }
 
 static bool clock_widget_draw(widget_t* base, image_t* img, int x_pos) {
@@ -430,6 +437,7 @@ widget_t* clock_widget_create(const config_t* cfg,
                                .destroy = clock_widget_destroy,
                                .update = clock_widget_update,
                                .draw = clock_widget_draw,
+                               .visual_hash = clock_widget_visual_hash,
                                .get_menu_items = clock_widget_get_menu_items,
                                .reconfigure = clock_widget_reconfigure,
                                .menu_content = &s_calendar,
@@ -440,6 +448,8 @@ widget_t* clock_widget_create(const config_t* cfg,
 
   self->menu_items = menu_items_create(MAX_MENU_ITEMS);
   self->tool = resolve_tool(cfg);
+  const time_t now = time(NULL);
+  self->today = *localtime(&now);
 
   LOG_INFO("clock widget created");
 
