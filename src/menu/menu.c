@@ -27,8 +27,6 @@
 #include <wlr-layer-shell-unstable-v1.h>
 
 #include <base/hash_utils.h>
-#include <base/throttle.h>
-#include <base/time_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <input/events.h>
@@ -41,9 +39,6 @@
 #define LOG_MODULE "menu"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
-
-// How often (ms) to re-query the widget for menu items while the menu is open.
-#define MENU_REFRESH_INTERVAL_MS 2000
 
 struct menu_s {
   struct wl_compositor* compositor;
@@ -61,6 +56,7 @@ struct menu_s {
   text_renderer_t* txt;
   const config_t* cfg;
   const menu_items_t* items;
+  uint64_t items_hash;  // Hash of the applied menu items (see menu_items_hash()).
   const mask_t* const* symbol_masks;
   widget_t* widget;
   int item_height;
@@ -73,8 +69,6 @@ struct menu_s {
   struct zwlr_layer_surface_v1* layer;
   bool configured;
   bool resize_pending;
-
-  throttle_t refresh;  // Throttles the periodic re-query of the menu items.
 
   struct wl_callback* frame_callback;
 
@@ -123,12 +117,8 @@ static menu_activation_t menu_activate_item(menu_t* self, const menu_item_t* ite
   void* user_data = item->user_data;
   widget_t* widget = self->widget;
 
-  if (behavior == MENU_ITEM_BEHAVIOR_STAY_OPEN) {
-    // Refresh the menu contents on the next frame, so that toggles and checked items reflect the
-    // new state immediately.
-    throttle_force(&self->refresh);
-  }
-
+  // Note: With MENU_ITEM_BEHAVIOR_STAY_OPEN the items are re-queried on the next frame (see
+  // menu_refresh_items()), so toggles and checked items reflect the new state immediately.
   action(widget, user_data);
 
   return (behavior == MENU_ITEM_BEHAVIOR_STAY_OPEN) ? MENU_ACTIVATION_STAY_OPEN
@@ -209,8 +199,23 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
   };
 }
 
-// Re-query the widget for menu items and re-layout the menu if they changed. Used to refresh
-// dynamic menu content (e.g. the network widget) while the menu is open.
+// Compute a hash of the menu items (everything that the layout and rendering depend on).
+static uint64_t menu_items_hash(const menu_items_t* items) {
+  uint64_t h = hash_combine_int(0, items->size);
+  for (int i = 0; i < items->size; ++i) {
+    const menu_item_t* item = &items->items[i];
+    h = hash_combine_str(h, item->caption);
+    h = hash_combine_bool(h, item->enabled);
+    h = hash_combine_int(h, item->symbol);
+    h = hash_combine_bool(h, item->action != NULL);
+  }
+  return h;
+}
+
+// Re-query the widget for menu items and re-layout the menu if they changed. Called once per
+// frame while the menu is open, so that the items follow the widget state (e.g. enabled flags,
+// toggles) without delay. Widgets build their items from cached state and throttle any expensive
+// refresh themselves, so this is cheap.
 static void menu_refresh_items(menu_t* self) {
   if (self->widget == NULL || self->widget->get_menu_items == NULL) {
     return;
@@ -220,7 +225,12 @@ static void menu_refresh_items(menu_t* self) {
   if (items == NULL) {
     return;
   }
+  const uint64_t hash = menu_items_hash(items);
+  if (items == self->items && hash == self->items_hash) {
+    return;
+  }
   self->items = items;
+  self->items_hash = hash;
 
   // Keep a pointer selection in sync with the pointer, since the item under the pointer may have
   // changed (e.g. after the list was re-sorted). A keyboard selection is kept as long as it is
@@ -263,14 +273,7 @@ static uint64_t menu_visual_hash(const menu_t* self) {
   h = hash_combine_int(h, self->selected_index);
 
   // Menu items.
-  h = hash_combine_int(h, self->items->size);
-  for (int i = 0; i < self->items->size; ++i) {
-    const menu_item_t* item = &self->items->items[i];
-    h = hash_combine_str(h, item->caption);
-    h = hash_combine_bool(h, item->enabled);
-    h = hash_combine_int(h, item->symbol);
-    h = hash_combine_bool(h, item->action != NULL);
-  }
+  h = hash_combine64(h, self->items_hash);
 
   // Custom content (if any), including its pointer hover state.
   const menu_content_t* content = self->widget->menu_content;
@@ -326,11 +329,8 @@ static void menu_render(menu_t* self) {
   self->frame_callback = wl_surface_frame(self->surf);
   wl_callback_add_listener(self->frame_callback, &menu_frame_listener, self);
 
-  // Periodically refresh the menu contents while the menu is open, so that widgets with dynamic
-  // content (e.g. the network widget) can update their menu items.
-  if (throttle_ready(&self->refresh, time_now_ms())) {
-    menu_refresh_items(self);
-  }
+  // Let the menu items follow the widget state (re-layouts and redraws only if they changed).
+  menu_refresh_items(self);
 
   // Only re-draw the menu if its visual state differs from the last drawn frame. If a resize was
   // requested, wait for the new configure before drawing.
@@ -539,6 +539,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .txt = txt,
       .cfg = cfg,
       .items = items,
+      .items_hash = menu_items_hash(items),
       .symbol_masks = symbol_masks,
       .widget = widget,
       .item_height = layout.item_height,
@@ -549,9 +550,6 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .configured = false,
       .selected_index = -1,
   };
-  throttle_init(&self->refresh, MENU_REFRESH_INTERVAL_MS);
-  throttle_restart(&self->refresh, time_now_ms());  // The items were just fetched.
-
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
   if (surf == NULL) {
     free(self);

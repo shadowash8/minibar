@@ -139,8 +139,13 @@ struct widget_s {
   uint64_t (*visual_hash)(widget_t* self);
 
   /// @brief Get menu items for this widget (optional, NULL if not implemented).
+  ///
+  /// Called when the menu is opened and then once per frame while it is open, so that the items
+  /// (captions, enabled flags, symbols) follow the widget state. The menu only re-lays out and
+  /// redraws when the items changed. The implementation must therefore be cheap: build the items
+  /// from cached state and throttle any expensive refresh (e.g. a network scan) internally.
   /// @param self Widget instance.
-  /// @returns a menu_items_t instance for this widget, or NULL if there are no menu iems. The
+  /// @returns a menu_items_t instance for this widget, or NULL if there are no menu items. The
   /// instance is owned by the widget and is valid until the next call to this method (or the widget
   /// is destroyed).
   const menu_items_t* (*get_menu_items)(widget_t* self);
