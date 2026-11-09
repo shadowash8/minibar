@@ -236,11 +236,6 @@ static void launch_widget_destroy(widget_t* base) {
   LOG_INFO("launch widget destroyed");
 }
 
-static bool launch_widget_update(widget_t* base) {
-  (void)base;
-  return false;
-}
-
 static uint64_t launch_widget_visual_hash(widget_t* base) {
   // The launch widget has no state that affects how it is drawn.
   (void)base;
@@ -500,7 +495,6 @@ widget_t* launch_widget_create(const config_t* cfg,
       .base =
           (widget_t){
               .destroy = launch_widget_destroy,
-              .update = launch_widget_update,
               .draw = launch_widget_draw,
               .visual_hash = launch_widget_visual_hash,
               .get_menu_items = launch_widget_get_menu_items,

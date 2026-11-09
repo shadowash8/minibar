@@ -101,10 +101,13 @@ struct widget_s {
   /// @param self Widget instance.
   void (*destroy)(widget_t* self);
 
-  /// @brief Update widget state.
+  /// @brief Update the widget state (optional, NULL if the widget has no polled state).
+  ///
+  /// Called once per frame. The widget is responsible for throttling expensive work (e.g. system
+  /// queries) itself, see base/throttle.h. Any visible change must be reflected by visual_hash().
   /// @param self Widget instance.
-  /// @returns true if the state has changed since the last call and a redraw is needed.
-  bool (*update)(widget_t* self);
+  /// @param now_ms The current monotonic time in milliseconds (see time_now_ms()).
+  void (*update)(widget_t* self, uint64_t now_ms);
 
   /// @brief Draw the widget into an image.
   /// @param self Widget instance.
@@ -154,8 +157,9 @@ struct widget_s {
   /// @param self Widget instance.
   /// @param steps The number of scroll steps: positive when scrolling up (away from the user),
   /// negative when scrolling down.
-  /// @returns true if the widget state changed and the bar needs to be redrawn.
-  bool (*on_scroll)(widget_t* self, int steps);
+  ///
+  /// Any resulting state change must be reflected by visual_hash().
+  void (*on_scroll)(widget_t* self, int steps);
 
   /// @brief Custom content at the top of the widget's menu (optional, NULL if none).
   const menu_content_t* menu_content;

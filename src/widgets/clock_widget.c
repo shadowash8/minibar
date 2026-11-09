@@ -29,6 +29,7 @@
 
 #include <base/hash_utils.h>
 #include <base/i18n.h>
+#include <base/throttle.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
@@ -42,6 +43,7 @@
 #include <base/log.h>
 
 #define MAX_DATE_STR_LEN 128
+#define CLOCK_POLL_INTERVAL_MS 250  // Time formatting interval (ms).
 
 // Calendar grid: a week number column and seven day columns, and a title row, a weekday header row
 // and six week rows (enough for any month).
@@ -55,6 +57,7 @@ typedef struct {
   widget_t base;
   char date_str[MAX_DATE_STR_LEN];
   struct tm today;           // The current date (refreshed by update()).
+  throttle_t poll;           // Throttles the time formatting.
   char* tool;                // Calendar tool command (NULL if none).
   menu_items_t* menu_items;  // Menu items below the calendar.
 
@@ -342,10 +345,15 @@ static void clock_widget_destroy(widget_t* base) {
   LOG_INFO("clock widget destroyed");
 }
 
-static bool clock_widget_update(widget_t* base) {
+static void clock_widget_update(widget_t* base, uint64_t now_ms) {
   clock_widget_t* self = (clock_widget_t*)base;
   if (self == NULL) {
-    return false;
+    return;
+  }
+
+  // Throttle the time formatting (the clock is accurate to within the poll interval).
+  if (!throttle_ready(&self->poll, now_ms)) {
+    return;
   }
 
   // Get the current time and format as a string.
@@ -354,14 +362,8 @@ static bool clock_widget_update(widget_t* base) {
   self->today = tm;
   char date_str[MAX_DATE_STR_LEN];
   if (strftime(date_str, sizeof(date_str), self->base.cfg->clock_date_fmt, &tm)) {
-    // Check if the string has changed and update the instance state.
-    if (strcmp(date_str, self->date_str) != 0) {
-      memcpy(self->date_str, date_str, MAX_DATE_STR_LEN);
-      return true;
-    }
+    memcpy(self->date_str, date_str, MAX_DATE_STR_LEN);
   }
-
-  return false;
 }
 
 static uint64_t clock_widget_visual_hash(widget_t* base) {
@@ -448,6 +450,7 @@ widget_t* clock_widget_create(const config_t* cfg,
 
   self->menu_items = menu_items_create(MAX_MENU_ITEMS);
   self->tool = resolve_tool(cfg);
+  throttle_init(&self->poll, CLOCK_POLL_INTERVAL_MS);
   const time_t now = time(NULL);
   self->today = *localtime(&now);
 

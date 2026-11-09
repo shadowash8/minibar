@@ -1814,46 +1814,29 @@ static void network_widget_destroy(widget_t* base) {
   LOG_INFO("network widget destroyed");
 }
 
-static bool network_widget_update(widget_t* base) {
+static void network_widget_update(widget_t* base, uint64_t now_ms) {
   network_widget_t* self = (network_widget_t*)base;
   if (self == NULL) {
-    return false;
+    return;
   }
 
   // Throttle polling to reduce system load (network status does not change that often).
   // Special case: Poll quickly during the first few seconds (in order to quickly stabilize on the
   // network status when we are starting fresh).
-  uint64_t t = time_now_ms();
-  if (!self->warmed_up && (t - self->created_ms) >= POLL_WARMUP_MS) {
+  if (!self->warmed_up && (now_ms - self->created_ms) >= POLL_WARMUP_MS) {
     self->warmed_up = true;
     throttle_init(&self->poll, POLL_INTERVAL_MS);
-    throttle_restart(&self->poll, t);
+    throttle_restart(&self->poll, now_ms);
   }
-  if (!throttle_ready(&self->poll, t)) {
-    return false;
+  if (!throttle_ready(&self->poll, now_ms)) {
+    return;
   }
 
   // Use a longer poll interval for the full internet connectivity check.
-  bool do_internet_poll = throttle_ready(&self->internet_poll, t);
+  bool do_internet_poll = throttle_ready(&self->internet_poll, now_ms);
 
   // Get the network status.
-  network_status_t status = get_network_status(self, do_internet_poll);
-
-  // Check if the network status has changed.
-  if (status.strength != self->status.strength ||
-      status.internet_status != self->status.internet_status ||
-      (strcmp(status.ssid, self->status.ssid) != 0) || status.lan_up != self->status.lan_up ||
-      status.wifi_up != self->status.wifi_up || status.lan_conn != self->status.lan_conn ||
-      status.wifi_conn != self->status.wifi_conn ||
-      status.wifi_present != self->status.wifi_present ||
-      status.lan_present != self->status.lan_present ||
-      status.wifi_enabled != self->status.wifi_enabled ||
-      status.lan_enabled != self->status.lan_enabled) {
-    self->status = status;
-    return true;
-  }
-
-  return false;
+  self->status = get_network_status(self, do_internet_poll);
 }
 
 // Map a WiFi signal strength to one of the four WiFi icon levels (0-3).

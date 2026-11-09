@@ -374,13 +374,6 @@ static void power_widget_destroy(widget_t* base) {
   LOG_INFO("power widget destroyed");
 }
 
-static bool power_widget_update(widget_t* base) {
-  // The power widget does not have any state and thus never needs to be updated.
-  // Note: The widget will still be drawn every time the bar is redrawn.
-  (void)base;
-  return false;
-}
-
 static uint64_t power_widget_visual_hash(widget_t* base) {
   // The power widget has no state that affects how it is drawn.
   (void)base;
@@ -473,7 +466,6 @@ widget_t* power_widget_create(const config_t* cfg,
       .base =
           (widget_t){
               .destroy = power_widget_destroy,
-              .update = power_widget_update,
               .draw = power_widget_draw,
               .visual_hash = power_widget_visual_hash,
               .get_menu_items = power_widget_get_menu_items,

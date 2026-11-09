@@ -94,20 +94,17 @@ static char* resolve_click_tool(const config_t* cfg) {
   return sys_find_tool(cfg->audio_tool, candidates);
 }
 
-// Query the audio state. Returns true if the state (or availability) changed.
-static bool audio_widget_refresh_state(audio_widget_t* self) {
+// Query the audio state.
+static void audio_widget_refresh_state(audio_widget_t* self) {
   audio_mixer_state_t state;
   bool available = audio_mixer_get_state(self->mixer, &state);
   if (!available) {
     state = (audio_mixer_state_t){.volume = 0, .muted = false};
   }
 
-  bool changed = (available != self->available) || (state.volume != self->state.volume) ||
-                 (state.muted != self->state.muted);
   self->available = available;
   self->state = state;
   throttle_restart(&self->poll, time_now_ms());
-  return changed;
 }
 
 static int audio_widget_max_volume(const audio_widget_t* self) {
@@ -127,7 +124,7 @@ static void audio_widget_adjust_volume(audio_widget_t* self, int delta) {
   if (volume != self->state.volume) {
     (void)audio_mixer_set_volume(self->mixer, volume);
   }
-  (void)audio_widget_refresh_state(self);
+  audio_widget_refresh_state(self);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -142,7 +139,7 @@ static void audio_widget_action_toggle_audio_output(widget_t* base, void* user_d
   }
 
   (void)audio_mixer_set_muted(self->mixer, !self->state.muted);
-  (void)audio_widget_refresh_state(self);
+  audio_widget_refresh_state(self);
 }
 
 static void audio_widget_action_volume_up(widget_t* base, void* user_data) {
@@ -267,18 +264,16 @@ static void audio_widget_destroy(widget_t* base) {
   LOG_INFO("audio widget destroyed");
 }
 
-static bool audio_widget_update(widget_t* base) {
+static void audio_widget_update(widget_t* base, uint64_t now_ms) {
   audio_widget_t* self = (audio_widget_t*)base;
   if (self == NULL) {
-    return false;
+    return;
   }
 
   // Throttle the (external tool based) state queries.
-  if (!throttle_ready(&self->poll, time_now_ms())) {
-    return false;
+  if (throttle_ready(&self->poll, now_ms)) {
+    audio_widget_refresh_state(self);
   }
-
-  return audio_widget_refresh_state(self);
 }
 
 static bool audio_widget_draw(widget_t* base, image_t* img, int x_pos) {
@@ -332,14 +327,13 @@ static bool audio_widget_draw(widget_t* base, image_t* img, int x_pos) {
   return true;
 }
 
-static bool audio_widget_on_scroll(widget_t* base, int steps) {
+static void audio_widget_on_scroll(widget_t* base, int steps) {
   audio_widget_t* self = (audio_widget_t*)base;
   if (self == NULL || !self->available) {
-    return false;
+    return;
   }
 
   audio_widget_adjust_volume(self, steps * self->base.cfg->audio_step);
-  return true;
 }
 
 static void audio_widget_reconfigure(widget_t* base) {

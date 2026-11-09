@@ -58,7 +58,6 @@
 typedef struct {
   widget_t base;
   notify_store_t* store;
-  uint32_t generation;  // Store generation when the widget was last updated.
   mask_t* mask;
   menu_items_t* menu_items;
   char captions[NOTIFY_STORE_CAPACITY][CAPTION_SIZE];
@@ -138,20 +137,6 @@ static void notify_widget_destroy(widget_t* base) {
   free(self);
 
   LOG_INFO("notify widget destroyed");
-}
-
-static bool notify_widget_update(widget_t* base) {
-  notify_widget_t* self = (notify_widget_t*)base;
-  if (self == NULL) {
-    return false;
-  }
-
-  const uint32_t generation = notify_store_generation(self->store);
-  if (generation == self->generation) {
-    return false;
-  }
-  self->generation = generation;
-  return true;
 }
 
 static uint64_t notify_widget_visual_hash(widget_t* base) {
@@ -260,7 +245,6 @@ widget_t* notify_widget_create(const config_t* cfg,
   }
   self->base = (widget_t){
       .destroy = notify_widget_destroy,
-      .update = notify_widget_update,
       .draw = notify_widget_draw,
       .visual_hash = notify_widget_visual_hash,
       .get_menu_items = notify_widget_get_menu_items,
@@ -269,7 +253,6 @@ widget_t* notify_widget_create(const config_t* cfg,
       .cluster = cluster,
   };
   self->store = store;
-  self->generation = notify_store_generation(store);
   self->menu_items = menu_items_create(MAX_MENU_ITEMS);
 
   LOG_INFO("notify widget created");

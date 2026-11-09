@@ -30,7 +30,7 @@
 #endif  // __linux__
 
 #include <base/hash_utils.h>
-#include <base/time_utils.h>
+#include <base/throttle.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
@@ -58,7 +58,7 @@ typedef struct {
   char path[SYSFS_PATH_MAX];  // sysfs directory for the battery, or "" if none found
 #endif
   battery_status_t status;
-  uint64_t last_charge_blink_time;
+  throttle_t poll;  // Throttles the battery status reads.
   bool charge_blink_state;
 } battery_widget_t;
 
@@ -71,6 +71,7 @@ typedef struct {
 #define ICON_HEIGHT_PERC 40            // Height of the icon (% of the image height).
 #define ICON_WIDTH_PERC 200            // Width of the icon (% of the icon height).
 #define CHARGE_BLINK_INTERVAL_MS 2500  // Icon blink period when charging (ms).
+#define BATTERY_POLL_INTERVAL_MS 2000  // Battery status poll interval (ms).
 
 enum blink_kind_t {
   BLINK_NONE = 0,
@@ -213,33 +214,22 @@ static void battery_widget_destroy(widget_t* base) {
   LOG_INFO("battery widget destroyed");
 }
 
-static bool battery_widget_update(widget_t* base) {
+static void battery_widget_update(widget_t* base, uint64_t now_ms) {
   battery_widget_t* self = (battery_widget_t*)base;
   if (self == NULL) {
-    return false;
+    return;
   }
 
-  battery_status_t status = get_battery_status(self);
-
-  // Get current charge blink state.
-  uint64_t t = time_now_ms();
-  uint64_t dt = t - self->last_charge_blink_time;
-  if (dt >= CHARGE_BLINK_INTERVAL_MS) {
-    self->last_charge_blink_time = t;
-  }
-  const bool should_blink =
-      ((status.charging && (status.percent < 100)) || (self->status.percent < PERCENT_LOW));
-  bool charge_blink_state = should_blink && (dt >= (CHARGE_BLINK_INTERVAL_MS / 2));
-
-  // Check if the battery status has changed.
-  if (status.present != self->status.present || status.charging != self->status.charging ||
-      status.percent != self->status.percent || charge_blink_state != self->charge_blink_state) {
-    self->status = status;
-    self->charge_blink_state = charge_blink_state;
-    return true;
+  // Throttle the battery status reads (sysfs).
+  if (throttle_ready(&self->poll, now_ms)) {
+    self->status = get_battery_status(self);
   }
 
-  return false;
+  // Blink the icon while charging (until full) or when the battery is low.
+  const bool should_blink = (self->status.charging && (self->status.percent < 100)) ||
+                            (self->status.percent < PERCENT_LOW);
+  self->charge_blink_state =
+      should_blink && (((now_ms / (CHARGE_BLINK_INTERVAL_MS / 2)) & 1U) != 0U);
 }
 
 static uint64_t battery_widget_visual_hash(widget_t* base) {
@@ -354,6 +344,8 @@ widget_t* battery_widget_create(const config_t* cfg,
     LOG_WARN("no battery found in " POWER_SUPPLY_DIR);
   }
 #endif  // __linux__
+
+  throttle_init(&self->poll, BATTERY_POLL_INTERVAL_MS);
 
   LOG_INFO("battery widget created");
 

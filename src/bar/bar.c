@@ -28,6 +28,7 @@
 
 #include <base/hash_utils.h>
 #include <base/string_utils.h>
+#include <base/time_utils.h>
 #include <config/config.h>
 #include <dialog/dialog.h>
 #include <gfx/gfx.h>
@@ -488,10 +489,11 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
   }
 
   // Update the widget state (each widget throttles its own polling).
+  const uint64_t now = time_now_ms();
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     widget_t* widget = self->widgets[k];
-    if (widget != NULL) {
-      (void)widget->update(widget);
+    if (widget != NULL && widget->update != NULL) {
+      widget->update(widget, now);
     }
   }
 
@@ -919,7 +921,7 @@ void bar_pointer_scroll(bar_t* self, int x, int steps) {
   if (widget == NULL || widget->on_scroll == NULL) {
     return;
   }
-  (void)widget->on_scroll(widget, steps);
+  widget->on_scroll(widget, steps);
 }
 
 void bar_key(bar_t* self, const key_event_t* event) {
