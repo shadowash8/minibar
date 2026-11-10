@@ -28,6 +28,7 @@
 #include <sys/stat.h>
 
 #include <base/ini.h>
+#include <base/str_list.h>
 #include <base/string_utils.h>
 
 #define LOG_MODULE "icon_theme"
@@ -39,12 +40,6 @@
 //-------------------------------------------------------------------------------------------------
 // Private types.
 //-------------------------------------------------------------------------------------------------
-
-typedef struct {
-  char** items;
-  int count;
-  int capacity;
-} str_list_t;
 
 typedef struct {
   char* path;
@@ -65,68 +60,6 @@ struct icon_theme_s {
   int capacity;
   str_list_t pixmap_dirs;
 };
-
-//-------------------------------------------------------------------------------------------------
-// String list helpers.
-//-------------------------------------------------------------------------------------------------
-
-static void str_list_init(str_list_t* list) {
-  *list = (str_list_t){.items = NULL, .count = 0, .capacity = 0};
-}
-
-static void str_list_free(str_list_t* list) {
-  if (list == NULL) {
-    return;
-  }
-  for (int i = 0; i < list->count; ++i) {
-    free(list->items[i]);
-  }
-  free((void*)list->items);
-  str_list_init(list);
-}
-
-static bool str_list_contains(const str_list_t* list, const char* value) {
-  for (int i = 0; i < list->count; ++i) {
-    if (strcmp(list->items[i], value) == 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
-static bool str_list_add(str_list_t* list, const char* value) {
-  if (value == NULL || value[0] == 0) {
-    return true;
-  }
-
-  if (str_list_contains(list, value)) {
-    return true;
-  }
-
-  if (list->count >= list->capacity) {
-    const int new_capacity = list->capacity > 0 ? list->capacity * 2 : 16;
-    char** new_items = (char**)realloc((void*)list->items, (size_t)new_capacity * sizeof(char*));
-    if (new_items == NULL) {
-      return false;
-    }
-    list->items = new_items;
-    list->capacity = new_capacity;
-  }
-
-  char* copy = strdup(value);
-  if (copy == NULL) {
-    return false;
-  }
-  list->items[list->count] = copy;
-  ++list->count;
-  return true;
-}
-
-static int compare_strings(const void* a, const void* b) {
-  const char* const* lhs = (const char* const*)a;
-  const char* const* rhs = (const char* const*)b;
-  return strcmp(*lhs, *rhs);
-}
 
 //-------------------------------------------------------------------------------------------------
 // Path helpers.
@@ -358,6 +291,12 @@ static icon_theme_entry_t* add_theme(icon_theme_t* self, const char* name) {
   };
   ++self->count;
   return entry;
+}
+
+static int compare_strings(const void* a, const void* b) {
+  const char* const* lhs = (const char* const*)a;
+  const char* const* rhs = (const char* const*)b;
+  return strcmp(*lhs, *rhs);
 }
 
 static void collect_theme_names(const str_list_t* roots, str_list_t* names) {
