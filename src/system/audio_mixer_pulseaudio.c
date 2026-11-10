@@ -44,9 +44,17 @@
 #define DEVICE_NAME_SIZE 256     // Size of the device name buffers.
 #define MAX_ITERATIONS 64        // Max mainloop iterations per update (bounds the per-frame work).
 #define NUM_DEVICES 2            // Output and input.
-#define PLAY_STREAM_NAME "minibar"  // Name of the sound playback stream.
-#define PLAY_SAFETY_MS 1000         // Give up on a stream that never becomes ready (ms).
-#define PLAY_EXTRA_MS 250           // Keep the stream alive after playback (ms).
+
+// Low-latency playback of short sounds.
+#define PLAY_STREAM_NAME "minibar"
+#define PLAY_BUFFER_MS 100            // Target size of the playback buffer (ms).
+#define PLAY_CONNECT_TIMEOUT_MS 1000  // Give up on a stream that never becomes ready (ms).
+
+// Keep the stream running (and thus the sink awake) for a while after the last sound. An idle sink
+// is suspended after ~5 seconds by the session manager (module-suspend-on-idle/WirePlumber), and
+// resuming it adds a noticeable delay to the first sound. Keeping the stream running avoids that
+// delay for as long as the user is interacting with the bar (ms).
+#define PLAY_WARM_MS 30000
 
 // The server events that the mixer subscribes to.
 #define SUBSCRIBE_MASK \
@@ -80,12 +88,14 @@ struct audio_mixer_s {
   uint32_t generation;       // Bumped on every change of available/state.
   uint32_t seen_generation;  // The generation last reported by audio_mixer_update().
 
-  // Sound playback.
+  // Sound playback. The stream is created on the first sound and kept for low-latency playback of
+  // subsequent sounds. It stays running for PLAY_WARM_MS after the last sound, then it is corked.
   pa_stream* play_stream;
-  int16_t* play_pending;      // Data waiting for the stream to become ready.
-  size_t play_pending_bytes;  // Size of play_pending (bytes).
-  uint64_t play_deadline_ms;  // When to tear down the stream (0 = no stream).
-  int play_rate;              // Sample rate of the current stream.
+  int play_rate;                      // Sample rate of play_stream (Hz).
+  int16_t* play_pending;              // Sound waiting for the stream to become ready.
+  size_t play_pending_bytes;          // Size of play_pending (bytes).
+  uint64_t play_connect_deadline_ms;  // Give up if the stream is not ready by then (0 = none).
+  uint64_t play_cork_ms;              // Cork the stream when the warm period is over (0 = none).
 };
 
 static void request_server_info(audio_mixer_t* self);
@@ -231,6 +241,10 @@ static void update_device_name(audio_mixer_t* self, audio_mixer_device_t device,
     dev->index = PA_INVALID_INDEX;
     dev->channels = 0;
     LOG_DBG("default %s: %s", device_kind(device), name);
+    if (device == AUDIO_MIXER_OUTPUT && self->play_stream != NULL) {
+      // The playback stream is bound to the sink it was connected to; reconnect on the next play.
+      stop_playback(self);
+    }
   }
 }
 
@@ -326,31 +340,41 @@ static void stop_playback(audio_mixer_t* self) {
   free(self->play_pending);
   self->play_pending = NULL;
   self->play_pending_bytes = 0;
-  self->play_deadline_ms = 0;
+  self->play_rate = 0;
+  self->play_connect_deadline_ms = 0;
+  self->play_cork_ms = 0;
 }
 
-static uint64_t play_deadline(int sample_rate, size_t num_samples) {
-  const uint64_t duration_ms = ((uint64_t)num_samples * 1000ULL) / (uint64_t)(unsigned)sample_rate;
-  return time_now_ms() + duration_ms + PLAY_EXTRA_MS;
-}
-
-static void write_play_data(audio_mixer_t* self, const int16_t* samples, size_t num_samples) {
-  if (self->play_stream == NULL || pa_stream_get_state(self->play_stream) != PA_STREAM_READY) {
+static void set_play_corked(audio_mixer_t* self, bool corked) {
+  if (self->play_stream == NULL) {
     return;
+  }
+  pa_operation* op = pa_stream_cork(self->play_stream, corked ? 1 : 0, NULL, NULL);
+  if (op != NULL) {
+    pa_operation_unref(op);
+  }
+}
+
+static uint64_t play_duration_ms(int sample_rate, size_t num_samples) {
+  return ((uint64_t)num_samples * 1000ULL) / (uint64_t)(unsigned)sample_rate;
+}
+
+static bool write_play_data(audio_mixer_t* self, const int16_t* samples, size_t num_samples) {
+  if (self->play_stream == NULL || pa_stream_get_state(self->play_stream) != PA_STREAM_READY) {
+    return false;
   }
   if (pa_stream_write(
           self->play_stream, samples, num_samples * sizeof(int16_t), NULL, 0, PA_SEEK_RELATIVE) <
       0) {
     LOG_WARN("failed to write the sound data");
     stop_playback(self);
-    return;
+    return false;
   }
-  self->play_deadline_ms = play_deadline(self->play_rate, num_samples);
 
-  pa_operation* op = pa_stream_trigger(self->play_stream, NULL, NULL);
-  if (op != NULL) {
-    pa_operation_unref(op);
-  }
+  self->play_cork_ms =
+      time_now_ms() + play_duration_ms(self->play_rate, num_samples) + PLAY_WARM_MS;
+  set_play_corked(self, false);
+  return true;
 }
 
 static void play_stream_state_cb(pa_stream* stream, void* userdata) {
@@ -358,15 +382,19 @@ static void play_stream_state_cb(pa_stream* stream, void* userdata) {
   switch (pa_stream_get_state(stream)) {
     case PA_STREAM_READY:
       if (self->play_pending != NULL) {
+        int16_t* pending = self->play_pending;
         const size_t num_samples = self->play_pending_bytes / sizeof(int16_t);
-        write_play_data(self, self->play_pending, num_samples);
-        free(self->play_pending);
         self->play_pending = NULL;
         self->play_pending_bytes = 0;
+        self->play_connect_deadline_ms = 0;
+        (void)write_play_data(self, pending, num_samples);
+        // pa_stream_write() copies the data into an internal buffer.
+        free(pending);
       }
       break;
     case PA_STREAM_FAILED:
     case PA_STREAM_TERMINATED:
+      LOG_WARN("the sound stream failed");
       stop_playback(self);
       break;
     default:
@@ -380,6 +408,23 @@ static bool start_play_stream(audio_mixer_t* self, int sample_rate) {
       .rate = (uint32_t)sample_rate,
       .channels = 1,
   };
+  if (!pa_sample_spec_valid(&spec)) {
+    LOG_WARN("invalid sound sample rate: %d Hz", sample_rate);
+    return false;
+  }
+
+  // prebuf = 0 disables automatic start/stop, so playback starts as soon as the stream is
+  // uncorked with data queued.
+  const pa_buffer_attr attr = {
+      .maxlength = (uint32_t)-1,
+      .tlength =
+          (uint32_t)(((uint64_t)(unsigned)sample_rate * PLAY_BUFFER_MS / 1000ULL) *
+                     sizeof(int16_t)),
+      .prebuf = 0,
+      .minreq = (uint32_t)-1,
+      .fragsize = (uint32_t)-1,
+  };
+
   self->play_stream = pa_stream_new(self->ctx, PLAY_STREAM_NAME, &spec, NULL);
   if (self->play_stream == NULL) {
     LOG_WARN("failed to create the sound stream");
@@ -387,8 +432,8 @@ static bool start_play_stream(audio_mixer_t* self, int sample_rate) {
   }
   self->play_rate = sample_rate;
   pa_stream_set_state_callback(self->play_stream, play_stream_state_cb, self);
-  if (pa_stream_connect_playback(self->play_stream, NULL, NULL, PA_STREAM_NOFLAGS, NULL, NULL) <
-      0) {
+  if (pa_stream_connect_playback(
+          self->play_stream, NULL, &attr, PA_STREAM_START_CORKED, NULL, NULL) < 0) {
     LOG_WARN("failed to connect the sound stream");
     stop_playback(self);
     return false;
@@ -541,8 +586,16 @@ bool audio_mixer_update(audio_mixer_t* self, uint64_t now_ms) {
     handle_failure(self, now_ms);
   }
 
-  if (self->play_deadline_ms != 0 && now_ms >= self->play_deadline_ms) {
-    stop_playback(self);
+  if (self->ctx != NULL) {
+    if (self->play_pending != NULL && self->play_connect_deadline_ms != 0 &&
+        now_ms >= self->play_connect_deadline_ms) {
+      LOG_WARN("the sound stream did not become ready");
+      stop_playback(self);
+    } else if (self->play_stream != NULL && self->play_cork_ms != 0 &&
+               now_ms >= self->play_cork_ms) {
+      set_play_corked(self, true);
+      self->play_cork_ms = 0;
+    }
   }
 
   bool changed = (self->generation != self->seen_generation);
@@ -614,7 +667,8 @@ bool audio_mixer_set_muted(audio_mixer_t* self, audio_mixer_device_t device, boo
 }
 
 bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
-  if (self == NULL || self->ctx == NULL || !self->available || sound == NULL ||
+  if (self == NULL || self->ctx == NULL || !self->available ||
+      pa_context_get_state(self->ctx) != PA_CONTEXT_READY || sound == NULL ||
       sound->samples == NULL || sound->num_samples == 0 || sound->sample_rate <= 0 ||
       sound->num_samples > (SIZE_MAX / sizeof(int16_t))) {
     return false;
@@ -622,9 +676,15 @@ bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
 
   const size_t num_bytes = sound->num_samples * sizeof(int16_t);
 
-  if (self->play_stream != NULL && self->play_rate == sound->sample_rate) {
+  // A stream cannot change its sample rate, so reconnect if necessary.
+  if (self->play_stream != NULL && self->play_rate != sound->sample_rate) {
+    stop_playback(self);
+  }
+
+  if (self->play_stream != NULL) {
     const pa_stream_state_t state = pa_stream_get_state(self->play_stream);
     if (state == PA_STREAM_READY) {
+      // Replace a sound that is still playing.
       pa_operation* op = pa_stream_flush(self->play_stream, NULL, NULL);
       if (op != NULL) {
         pa_operation_unref(op);
@@ -632,8 +692,8 @@ bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
       free(self->play_pending);
       self->play_pending = NULL;
       self->play_pending_bytes = 0;
-      write_play_data(self, sound->samples, sound->num_samples);
-      return self->play_stream != NULL;
+      self->play_connect_deadline_ms = 0;
+      return write_play_data(self, sound->samples, sound->num_samples);
     }
     if (state == PA_STREAM_CREATING || state == PA_STREAM_UNCONNECTED) {
       int16_t* pending = (int16_t*)malloc(num_bytes);
@@ -644,26 +704,23 @@ bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
       free(self->play_pending);
       self->play_pending = pending;
       self->play_pending_bytes = num_bytes;
-      self->play_deadline_ms = time_now_ms() + PLAY_SAFETY_MS;
       return true;
     }
     stop_playback(self);
-  } else {
-    stop_playback(self);
   }
 
-  if (!start_play_stream(self, sound->sample_rate)) {
-    return false;
-  }
-
+  // No usable stream: create one and queue the sound for when it becomes ready.
   int16_t* pending = (int16_t*)malloc(num_bytes);
   if (pending == NULL) {
-    stop_playback(self);
     return false;
   }
   memcpy(pending, sound->samples, num_bytes);
   self->play_pending = pending;
   self->play_pending_bytes = num_bytes;
-  self->play_deadline_ms = time_now_ms() + PLAY_SAFETY_MS;
+  self->play_connect_deadline_ms = time_now_ms() + PLAY_CONNECT_TIMEOUT_MS;
+  if (!start_play_stream(self, sound->sample_rate)) {
+    stop_playback(self);
+    return false;
+  }
   return true;
 }
