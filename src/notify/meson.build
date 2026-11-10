@@ -21,7 +21,7 @@ minibar_notify_lib = static_library(
   minibar_notify_src,
   include_directories: minibar_notify_inc,
   dependencies: minibar_notify_deps,
-  c_args: extra_warnings + size_optimize_flags +
+  c_args: extra_warnings +
           ['-DNOTIFY_SERVER_VERSION="@0@"'.format(meson.project_version())],
 )
 

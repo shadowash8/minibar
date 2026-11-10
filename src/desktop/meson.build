@@ -15,7 +15,7 @@ minibar_desktop_lib = static_library(
   ),
   include_directories: minibar_desktop_inc,
   dependencies: minibar_desktop_deps,
-  c_args: extra_warnings + size_optimize_flags,
+  c_args: extra_warnings,
 )
 
 minibar_desktop_dep = declare_dependency(

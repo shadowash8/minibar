@@ -17,7 +17,7 @@ minibar_wayland_lib = static_library(
   ),
   include_directories: minibar_wayland_inc,
   dependencies: minibar_wayland_deps,
-  c_args: extra_warnings + size_optimize_flags,
+  c_args: extra_warnings,
 )
 
 minibar_wayland_dep = declare_dependency(

@@ -14,7 +14,7 @@ minibar_sound_lib = static_library(
   ),
   include_directories: minibar_sound_inc,
   dependencies: minibar_sound_deps,
-  c_args: extra_warnings + size_optimize_flags,
+  c_args: extra_warnings,
 )
 
 minibar_sound_dep = declare_dependency(

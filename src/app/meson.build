@@ -32,6 +32,6 @@ executable(
   ),
   include_directories: minibar_app_inc,
   dependencies: minibar_app_deps,
-  c_args: extra_warnings + size_optimize_flags,
+  c_args: extra_warnings,
   install: true,
 )

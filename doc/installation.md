@@ -21,7 +21,10 @@
 ## Building
 
 ```sh
-meson setup --buildtype=release build
+meson setup -Dbuildtype=minsize -Ddebug=false build
 ninja -C build
 sudo ninja -C build install
 ```
+
+Leave out `-Ddebug=false` to build a binary with debug info (`ninja install` strips the
+installed binary anyway).

@@ -42,6 +42,23 @@ if not is_debug_build
 endif
 
 #------------------------------------------------------------------------------
+# Release builds use --buildtype=minsize (optimize for size). Files with hot
+# code paths (drawing, resampling, text rendering) opt in to speed with
+# override_options: speed_override_options, in a separate *_speed_lib target of
+# their module.
+#------------------------------------------------------------------------------
+
+speed_override_options = []
+if get_option('optimization') == 's'
+  speed_override_options = ['optimization=3']
+endif
+
+# b_ndebug=if-release only covers the release and plain build types.
+if get_option('buildtype') == 'minsize' and get_option('b_ndebug') == 'if-release'
+  add_project_arguments('-DNDEBUG', language: 'c')
+endif
+
+#------------------------------------------------------------------------------
 # Reduce binary size with function/data sections and garbage collection.
 #------------------------------------------------------------------------------
 
@@ -173,18 +190,6 @@ version_h = custom_target(
             meson.project_version(), '@CURRENT_SOURCE_DIR@', '@OUTPUT@'])
 
 version_dep = declare_dependency(sources: version_h)
-
-#------------------------------------------------------------------------------
-# Optimize code that is not performance critical for size. Modules with hot
-# code paths (drawing, text rendering, image loading, hashing) use the
-# optimization level of the build type, while the others add
-# size_optimize_flags.
-#------------------------------------------------------------------------------
-
-size_optimize_flags = []
-if get_option('optimization') in ['2', '3']
-  size_optimize_flags = cc.get_supported_arguments(['-Os'])
-endif
 
 #------------------------------------------------------------------------------
 # Extra warnings for src/ only (not test targets).
