@@ -41,6 +41,7 @@
 
 #include <app/output.h>
 #include <bar/bar.h>
+#include <base/deferred.h>
 #include <base/i18n.h>
 #include <config/config.h>
 #include <input/events.h>
@@ -92,6 +93,15 @@ static struct wl_surface* s_keyboard_surface;
 
 // Surface that had keyboard focus when the currently repeating key was pressed.
 static struct wl_surface* s_repeat_surface;
+
+// Let the compositor process pending UI changes before deferred work with external side effects
+// (e.g. launching a program) is run.
+static void deferred_barrier(void* context) {
+  struct wl_display* display = context;
+  if (wl_display_roundtrip(display) < 0) {
+    LOG_ERRNO("failed to process pending Wayland requests");
+  }
+}
 
 //-------------------------------------------------------------------------------------------------
 // Polkit authentication agent.
@@ -1285,6 +1295,13 @@ int main(int argc, char* const* argv) {
     if (s_ipc_reconfigure_pending && !polkit_dialog_active()) {
       s_ipc_reconfigure_pending = false;
       reload_config("postponed IPC command");
+    }
+
+    // Run deferred work after the compositor has processed the UI changes made while handling this
+    // batch of events. This prevents e.g. a newly launched window from appearing before the
+    // launcher has been closed.
+    while (deferred_has_pending()) {
+      deferred_run(&deferred_barrier, s_display);
     }
   }
 

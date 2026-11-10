@@ -9,6 +9,7 @@ minibar_base_inc = include_directories('include')
 minibar_base_lib = static_library(
   'minibar_base',
   files(
+    'deferred.c',
     'ini.c',
     'log.c',
     'string_utils.c',

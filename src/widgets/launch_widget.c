@@ -188,7 +188,7 @@ static void launch_widget_action_launch(widget_t* base, void* user_data) {
   (void)base;
   application_t* app = (application_t*)user_data;
   if (app != NULL && app->exec != NULL) {
-    sys_launch_program(app->exec, app->path, true);
+    sys_launch_program_deferred(app->exec, app->path, true);
   }
 }
 

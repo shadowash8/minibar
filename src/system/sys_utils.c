@@ -32,13 +32,46 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#include <base/deferred.h>
 #include <base/time_utils.h>
 
 #define LOG_MODULE "sys_utils"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
 
+//-------------------------------------------------------------------------------------------------
+// Private.
+//-------------------------------------------------------------------------------------------------
+
 #define MAX_SYS_ARGS 8
+
+typedef struct {
+  char* cmd;
+  char* work_dir;
+  bool quiet;
+} deferred_launch_t;
+
+static void deferred_launch_run(void* data) {
+  deferred_launch_t* launch = data;
+  sys_launch_program(launch->cmd, launch->work_dir, launch->quiet);
+  free(launch->cmd);
+  free(launch->work_dir);
+  free(launch);
+}
+
+// Change to the working directory of a launched program (called in the child process).
+static void change_to_work_dir(const char* work_dir) {
+  if (work_dir != NULL && work_dir[0] != 0 && chdir(work_dir) == 0) {
+    return;
+  }
+  const char* home = getenv("HOME");
+  if (home != NULL && home[0] != 0 && chdir(home) == 0) {
+    return;
+  }
+  if (chdir("/") != 0) {
+    _exit(1);
+  }
+}
 
 //-------------------------------------------------------------------------------------------------
 // Public API.
@@ -147,20 +180,6 @@ int sys_parse_command(char* cmd, char** argv, int max_args) {
   return argc;
 }
 
-// Change to the working directory of a launched program (called in the child process).
-static void change_to_work_dir(const char* work_dir) {
-  if (work_dir != NULL && work_dir[0] != 0 && chdir(work_dir) == 0) {
-    return;
-  }
-  const char* home = getenv("HOME");
-  if (home != NULL && home[0] != 0 && chdir(home) == 0) {
-    return;
-  }
-  if (chdir("/") != 0) {
-    _exit(1);
-  }
-}
-
 void sys_launch_program(const char* cmd, const char* work_dir, bool quiet) {
   if (cmd == NULL || cmd[0] == 0) {
     return;
@@ -196,11 +215,42 @@ void sys_launch_program(const char* cmd, const char* work_dir, bool quiet) {
       execvp(argv[0], argv);
     }
     _exit(1);
-  } else if (pid < 0) {
+  }
+
+  if (pid < 0) {
     LOG_ERRNO("fork");
   }
+
   // Parent: nothing to do — SIGCHLD is ignored so children are auto-reaped.
   LOG_INFO("launched \"%s\"", cmd);
+}
+
+void sys_launch_program_deferred(const char* cmd, const char* work_dir, bool quiet) {
+  if (cmd == NULL || cmd[0] == 0) {
+    return;
+  }
+
+  deferred_launch_t* launch = malloc(sizeof(*launch));
+  if (launch == NULL) {
+    sys_launch_program(cmd, work_dir, quiet);
+    return;
+  }
+
+  *launch = (deferred_launch_t){
+      .cmd = strdup(cmd),
+      .work_dir = work_dir != NULL ? strdup(work_dir) : NULL,
+      .quiet = quiet,
+  };
+
+  if (launch->cmd == NULL || (work_dir != NULL && launch->work_dir == NULL) ||
+      !deferred_post(&deferred_launch_run, launch)) {
+    free(launch->cmd);
+    free(launch->work_dir);
+    free(launch);
+    // Out of memory: launch directly rather than dropping the request.
+    LOG_WARN("failed to defer launch; launching immediately");
+    sys_launch_program(cmd, work_dir, quiet);
+  }
 }
 
 int sys_spawn_capture(const char* cmd, pid_t* pid) {

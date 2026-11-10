@@ -70,6 +70,18 @@ int sys_parse_command(char* cmd, char** argv, int max_args);
 /// @param quiet If true, suppress stdout/stderr from the child process.
 void sys_launch_program(const char* cmd, const char* work_dir, bool quiet);
 
+/// @brief Queue a program launch to be run from the main loop.
+///
+/// The command and working directory are copied, and the launch is deferred until the main loop
+/// runs deferred work (see base/deferred.h). This lets pending UI changes (e.g. closing a menu or
+/// the launcher) reach the compositor before the program is started. If the launch cannot be
+/// queued, the program is launched immediately instead.
+///
+/// @param cmd The command string (e.g. "firefox" or "foot -T Terminal").
+/// @param work_dir The working directory of the program (may be NULL).
+/// @param quiet If true, suppress stdout/stderr from the child process.
+void sys_launch_program_deferred(const char* cmd, const char* work_dir, bool quiet);
+
 /// @brief Start a program with its standard output connected to a pipe (fork+exec).
 ///
 /// The child runs with LC_ALL=C (so that its output is not localized), with its standard error
