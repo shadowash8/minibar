@@ -326,9 +326,16 @@ static void audio_widget_update(widget_t* base, uint64_t now_ms) {
     return;
   }
 
+  const int old_volume = self->state.out_volume;
+
   // Let the mixer process backend events, and pick up the (possibly changed) state.
   (void)audio_mixer_update(self->mixer, now_ms);
   audio_widget_refresh_state(self);
+
+  // If the volume changed, play a sound.
+  if (self->state.out_volume != old_volume && old_volume > 0) {
+    audio_widget_play_cue(self);
+  }
 }
 
 static void audio_widget_on_selected(widget_t* base, bool selected) {
