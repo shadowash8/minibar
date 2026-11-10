@@ -42,6 +42,17 @@ if not is_debug_build
 endif
 
 #------------------------------------------------------------------------------
+# Link time optimization (optimized non-debug builds only).
+#------------------------------------------------------------------------------
+
+lto_args = ['-flto=auto']
+use_lto = not is_debug_build and get_option('optimization') in ['2', '3', 's']
+if use_lto and cc.has_multi_arguments(lto_args) and cc.has_multi_link_arguments(lto_args)
+  add_project_arguments(lto_args, language: 'c')
+  add_project_link_arguments(lto_args, language: 'c')
+endif
+
+#------------------------------------------------------------------------------
 # Release builds use --buildtype=minsize (optimize for size). Files with hot
 # code paths (drawing, resampling, text rendering) opt in to speed with
 # override_options: speed_override_options, in a separate *_speed_lib target of
