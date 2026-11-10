@@ -3,13 +3,13 @@
 ## Build
 
 ```sh
-meson setup --buildtype=release build
+meson setup -Dbuildtype=minsize -Ddebug=false build
 ninja -C build
 sudo ninja -C build install
 ```
 
 - **Build system**: Meson (≥0.58) + Ninja. C11, `werror=true`.
-- **Binary size**: release builds omit unwind tables and `meson install` strips the binary. Modules without hot code paths add `size_optimize_flags` (`-Os`) to their `c_args`; only `base`, `gfx`, `text` and `icons` use the build type's optimization level. The vendored `stb_image` (PNG decoding of icons) is also built with `size_optimize_flags`. New modules should use `c_args: extra_warnings + size_optimize_flags` unless they are performance critical.
+- **Binary size**: release builds use `-Dbuildtype=minsize`, so all code is optimized for size (`-Os`), unwind tables are omitted and `meson install` strips the binary. minsize implies `debug=true`, so pass `-Ddebug=false` after the build type (meson applies options in order, so a later `--buildtype` resets `debug`), or leave it out to get debug info. `meson.build` defines `NDEBUG` for minsize, since `b_ndebug=if-release` only covers the release and plain build types. Files with hot code paths opt in to `-O3` by moving them to a separate `minibar_<module>_speed` static library with `override_options: speed_override_options`, whose objects are folded into the module library with `objects: ....extract_all_objects(recursive: false)` (see `src/gfx/meson.build`). Currently only `gfx.c`, `image_resample.c` and `text_renderer.c` do so. Only opt in when a benchmark shows a measurable gain. Don't add `-O` flags with `add_project_arguments()` or `c_args`. Optimized non-debug builds also use link time optimization (`-flto=auto`); the per-file optimization levels still apply under LTO. Target `c_args` and `override_options` affect only the target's own `.o` files, not its dependents or inline functions in headers. New modules should use `c_args: extra_warnings`. `--buildtype=release` builds everything with `-O3`.
 - **Generated code at build time**: `wayland-scanner` generates client headers + private-code from `external/wlr-layer-shell-unstable-v1.xml`, `external/wlr-output-management-unstable-v1.xml`, and `viewporter.xml` + `xdg-shell.xml` from `wayland-protocols`. A `version.h` is regenerated on every build (`build_always_stale: true`) by `generate-version.sh`.
 - **Optional dependencies** (`meson_options.txt`, feature options `auto`/`enabled`/`disabled`): `-Ddbus=...` — if `dbus-1` is used, `HAS_DBUS` is defined, the `polkit` module is linked in and the `notify` module includes the notification server. `-Dpulseaudio=...` — if `libpulse` is used, the audio widget talks to the sound server directly (`audio_mixer_pulseaudio.c`), otherwise it uses command-line tools (`audio_mixer_cmd.c`). To test the command-line backend on a machine with libpulse: `meson setup -Dpulseaudio=disabled build-cmd` (or `meson configure build -Dpulseaudio=disabled` for an existing build dir).
 - **Reconfigure** after new source files: just `ninja -C build` — Meson's `build.ninja` handles it. Add new `.c`/`.h` to `meson.build` first.
