@@ -20,6 +20,7 @@
 #include <desktop/launch_history.h>
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -220,7 +221,7 @@ static bool write_items(const launch_history_t* self, FILE* f) {
       return false;
     }
   }
-  return fflush(f) == 0 && fsync(fileno(f)) == 0;
+  return true;
 }
 
 // Write the history to a temporary file and atomically replace the history file with it.
@@ -229,16 +230,24 @@ static bool write_history(const launch_history_t* self, const char* path) {
     return false;
   }
 
-  // The PID keeps temporary files of concurrent minibar sessions apart.
-  const size_t tmp_size = strlen(path) + 32;
+  // A unique temporary file keeps concurrent minibar sessions apart, even when they run on
+  // different machines (or in different PID namespaces) that share the file.
+  const size_t tmp_size = strlen(path) + 8;
   char* tmp_path = (char*)malloc(tmp_size);
   if (tmp_path == NULL) {
     return false;
   }
-  snprintf(tmp_path, tmp_size, "%s.%ld.tmp", path, (long)getpid());
+  snprintf(tmp_path, tmp_size, "%s.XXXXXX", path);
 
-  FILE* f = fopen(tmp_path, "we");
+  const int fd = mkostemp(tmp_path, O_CLOEXEC);
+  if (fd < 0) {
+    free(tmp_path);
+    return false;
+  }
+  FILE* f = fdopen(fd, "w");
   if (f == NULL) {
+    close(fd);
+    unlink(tmp_path);
     free(tmp_path);
     return false;
   }
