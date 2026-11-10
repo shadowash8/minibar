@@ -19,6 +19,13 @@ benchmark_gfx = executable(
 )
 test('benchmark gfx', benchmark_gfx)
 
+benchmark_sound_makers = executable(
+  'benchmark_sound_makers',
+  'benchmark_sound_makers.c',
+  dependencies: [minitest_dep, minibar_sound_dep],
+)
+test('benchmark sound makers', benchmark_sound_makers)
+
 benchmark_text_renderer = executable(
   'benchmark_text_renderer',
   'benchmark_text_renderer.c',
