@@ -60,8 +60,8 @@ typedef struct {
   bool available;  // True if the audio state is known (the widget is shown).
   audio_mixer_state_t state;
 
-  sound_t* cue;
-  throttle_t cue_throttle;
+  sound_t* cue_sound;
+  throttle_t sound_throttle;
 
   mask_t* masks[NUM_MASKS];
 
@@ -73,11 +73,11 @@ typedef struct {
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define MASK_HEIGHT_PERC 56     // Height of masks (% of bar height).
-#define MASK_WIDTH_PERC 65      // Width of masks (% of bar height).
-#define MASK_SPACING_PERC 10    // Spacing between mask and text (% of the image height).
-#define CUE_SAMPLE_RATE 22050   // Sample rate of the volume cue (Hz).
-#define CUE_MIN_INTERVAL_MS 80  // Minimum time between volume cues (ms).
+#define MASK_HEIGHT_PERC 56       // Height of masks (% of bar height).
+#define MASK_WIDTH_PERC 65        // Width of masks (% of bar height).
+#define MASK_SPACING_PERC 10      // Spacing between mask and text (% of the image height).
+#define SOUND_SAMPLE_RATE 22050   // Sample rate of sounds (Hz).
+#define SOUND_MIN_INTERVAL_MS 80  // Minimum time between sound plays (ms).
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -120,13 +120,13 @@ static bool audio_widget_device_muted(const audio_widget_t* self, audio_mixer_de
 }
 
 static void audio_widget_play_cue(audio_widget_t* self) {
-  if (self->cue == NULL || !self->base.cfg->audio_cue) {
+  if (self->cue_sound == NULL || !self->base.cfg->audio_cue) {
     return;
   }
-  if (!throttle_ready(&self->cue_throttle, time_now_ms())) {
+  if (!throttle_ready(&self->sound_throttle, time_now_ms())) {
     return;
   }
-  (void)audio_mixer_play_sound(self->mixer, self->cue);
+  (void)audio_mixer_play_sound(self->mixer, self->cue_sound);
 }
 
 // Change the volume of a device by delta percent (clamped to the allowed range).
@@ -295,7 +295,7 @@ static void audio_widget_destroy(widget_t* base) {
   }
   menu_items_destroy(self->menu_items);
   free(self->click_tool);
-  sound_destroy(self->cue);
+  sound_destroy(self->cue_sound);
   audio_mixer_destroy(self->mixer);
   free(self);
 
@@ -479,11 +479,11 @@ widget_t* audio_widget_create(const config_t* cfg,
     free(self);
     return NULL;
   }
-  self->cue = sound_make_volume_cue(CUE_SAMPLE_RATE);
-  if (self->cue == NULL) {
-    LOG_WARN("failed to create the volume cue");
+  self->cue_sound = sound_make_volume_cue(SOUND_SAMPLE_RATE);
+  if (self->cue_sound == NULL) {
+    LOG_WARN("failed to create the volume cue sound");
   }
-  throttle_init(&self->cue_throttle, CUE_MIN_INTERVAL_MS);
+  throttle_init(&self->sound_throttle, SOUND_MIN_INTERVAL_MS);
   self->click_tool = resolve_click_tool(cfg);
 
   LOG_INFO("audio widget created");
