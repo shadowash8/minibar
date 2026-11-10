@@ -30,8 +30,21 @@ typedef struct {
   int sample_rate;     ///< Sample rate in Hz.
 } sound_t;
 
-/// @brief Free a sound buffer.
-/// @param sound The sound (may be NULL).
-void sound_destroy(sound_t* sound);
+/// @brief Create a sound object.
+/// @param sample_rate The sample rate of the sound (in Hz).
+/// @param duration_ms The duration of the sound (in ms).
+sound_t* sound_create(int sample_rate, int duration_ms);
+
+/// @brief Free a sound object.
+/// @param self The sound (may be NULL).
+void sound_destroy(sound_t* self);
+
+/// @brief Calculate the number of samples for a given time period (in ms).
+/// @param sample_rate The sample rate (in Hz).
+/// @param ms The duration (in ms).
+/// @returns the duration as number of samples.
+static inline size_t ms_to_samples(int sample_rate, int ms) {
+  return (((size_t)sample_rate * (size_t)ms) + 500U) / 1000U;
+}
 
 #endif  // MINIBAR_SOUND_SOUND_H_

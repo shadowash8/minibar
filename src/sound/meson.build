@@ -8,7 +8,10 @@ minibar_sound_inc = include_directories('include')
 
 minibar_sound_lib = static_library(
   'minibar_sound',
-  files('sound_makers.c'),
+  files(
+    'sound.c',
+    'sound_makers.c',
+  ),
   include_directories: minibar_sound_inc,
   dependencies: minibar_sound_deps,
   c_args: extra_warnings + size_optimize_flags,

@@ -24,8 +24,7 @@
 
 /// @brief Make a short audible cue for a volume change.
 ///
-/// The cue is a brief decaying ping with a smooth attack and release so that it does not click. The
-/// result is a mono, signed 16-bit PCM sound.
+/// The cue is a brief decaying ping with a smooth attack and release so that it does not click.
 ///
 /// @param sample_rate The sample rate in Hz (must be positive).
 /// @returns a new sound that must be freed with sound_destroy(), or NULL on failure.
