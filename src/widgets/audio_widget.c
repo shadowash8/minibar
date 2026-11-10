@@ -129,6 +129,14 @@ static void audio_widget_play_cue(audio_widget_t* self) {
   (void)audio_mixer_play_sound(self->mixer, self->cue_sound);
 }
 
+// Prepare the playback path so that the next cue starts with minimal delay.
+static void audio_widget_prewarm(audio_widget_t* self) {
+  if (self->cue_sound == NULL || !self->base.cfg->audio_cue) {
+    return;
+  }
+  (void)audio_mixer_prewarm(self->mixer, SOUND_SAMPLE_RATE);
+}
+
 // Change the volume of a device by delta percent (clamped to the allowed range).
 static void audio_widget_adjust_volume(audio_widget_t* self,
                                        audio_mixer_device_t device,
@@ -177,6 +185,16 @@ static void audio_widget_action_set_output_volume(widget_t* base, void* user_dat
   }
 
   audio_widget_adjust_volume(self, AUDIO_MIXER_OUTPUT, volume - self->state.out_volume);
+}
+
+static void audio_widget_action_select_output_volume(widget_t* base, void* user_data) {
+  (void)user_data;
+  audio_widget_t* self = (audio_widget_t*)base;
+  if (self == NULL) {
+    return;
+  }
+
+  audio_widget_prewarm(self);
 }
 
 static void audio_widget_action_toggle_audio_input(widget_t* base, void* user_data) {
@@ -313,6 +331,15 @@ static void audio_widget_update(widget_t* base, uint64_t now_ms) {
   audio_widget_refresh_state(self);
 }
 
+static void audio_widget_on_selected(widget_t* base, bool selected) {
+  audio_widget_t* self = (audio_widget_t*)base;
+  if (self == NULL || !selected) {
+    return;
+  }
+
+  audio_widget_prewarm(self);
+}
+
 static bool audio_widget_draw(widget_t* base, image_t* img, int x_pos) {
   audio_widget_t* self = (audio_widget_t*)base;
 
@@ -417,6 +444,8 @@ static const menu_items_t* audio_widget_get_menu_items(widget_t* base) {
                            0,
                            audio_widget_max_volume(self),
                            self->base.cfg->audio_step);
+  menu_items_set_select_action(
+      self->menu_items, self->menu_items->size - 1, audio_widget_action_select_output_volume);
 
   // The input (e.g. a microphone) is only shown when there is one.
   if (self->state.in_available) {
@@ -468,6 +497,7 @@ widget_t* audio_widget_create(const config_t* cfg,
       .visual_hash = audio_widget_visual_hash,
       .get_menu_items = audio_widget_get_menu_items,
       .reconfigure = audio_widget_reconfigure,
+      .on_selected = audio_widget_on_selected,
       .on_scroll = audio_widget_on_scroll,
       .cfg = cfg,
       .txt = txt,

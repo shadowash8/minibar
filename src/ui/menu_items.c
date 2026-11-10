@@ -74,6 +74,13 @@ void menu_items_set_behavior(menu_items_t* self, int index, menu_item_behavior_t
   self->items[index].behavior = behavior;
 }
 
+void menu_items_set_select_action(menu_items_t* self, int index, menu_action_t action) {
+  if (self == NULL || index < 0 || index >= self->size) {
+    return;
+  }
+  self->items[index].select_action = action;
+}
+
 void menu_items_append(menu_items_t* self,
                        const char* caption,
                        menu_action_t action,

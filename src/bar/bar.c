@@ -97,6 +97,7 @@ struct bar_s {
   int output_height;    // Output height in logical pixels.
   int mouse_x;
   int mouse_y;
+  int selected_widget;  // Index of the selected (hovered) widget, or -1 if none.
 
   uint32_t theme_generation;  // Bumped when configuration-derived visuals may have changed.
   uint64_t pending_hash;      // Visual hash computed by the last bar_check_dirty().
@@ -263,6 +264,7 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   ++self->theme_generation;
 
   // Recreate the widgets (they need the correct text renderer instance).
+  self->selected_widget = -1;
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     widget_t* widget = self->widgets[k];
     if (widget != NULL) {
@@ -396,6 +398,7 @@ bar_t* bar_create(const config_t* cfg,
       .height = -1,
       .font_size = -1,
       .font_name = NULL,
+      .selected_widget = -1,
   };
 
   // Create the widget focus masks (rounded edges).
@@ -475,6 +478,26 @@ static int bar_hovered_widget_index(const bar_t* self, int x) {
   return -1;
 }
 
+// Track which widget is selected (hovered) and notify widgets about selection changes, so that
+// they can prepare for an interaction (e.g. warm up an audio stream).
+static void bar_update_selected_widget(bar_t* self) {
+  const int selected = self->focused ? bar_hovered_widget_index(self, self->mouse_x) : -1;
+  if (selected == self->selected_widget) {
+    return;
+  }
+
+  const int previous = self->selected_widget;
+  self->selected_widget = selected;
+  if (previous >= 0 && self->widgets[previous] != NULL &&
+      self->widgets[previous]->on_selected != NULL) {
+    self->widgets[previous]->on_selected(self->widgets[previous], false);
+  }
+  if (selected >= 0 && self->widgets[selected] != NULL &&
+      self->widgets[selected]->on_selected != NULL) {
+    self->widgets[selected]->on_selected(self->widgets[selected], true);
+  }
+}
+
 bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
   if (self == NULL) {
     return false;
@@ -496,6 +519,9 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
       widget->update(widget, now);
     }
   }
+
+  // Notify widgets when the selected (hovered) widget changes.
+  bar_update_selected_widget(self);
 
   // Compute the visual hash of the bar: everything that bar_draw() depends on.
   uint64_t h = hash_combine_int(0, self->width);

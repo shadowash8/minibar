@@ -843,3 +843,10 @@ bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
   (void)sound;
   return false;
 }
+
+bool audio_mixer_prewarm(audio_mixer_t* self, int sample_rate) {
+  // TODO(m): Implement playback support.
+  (void)self;
+  (void)sample_rate;
+  return false;
+}

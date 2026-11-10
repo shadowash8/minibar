@@ -105,4 +105,15 @@ bool audio_mixer_set_muted(audio_mixer_t* self, audio_mixer_device_t device, boo
 /// @returns true if playback was started (false e.g. if there is no audio output).
 bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound);
 
+/// @brief Prepare the audio output for low-latency playback.
+///
+/// Hints that a sound is likely to be played soon, so that the backend can set up the playback
+/// path in advance (e.g. by starting the stream with silence). This is a hint: a backend may
+/// ignore it. It never interrupts or replaces a sound that is being played. Calling it repeatedly
+/// is cheap.
+/// @param self The audio mixer instance.
+/// @param sample_rate The sample rate of the sound that will be played (Hz).
+/// @returns true if the playback path is ready or is being prepared.
+bool audio_mixer_prewarm(audio_mixer_t* self, int sample_rate);
+
 #endif  // MINIBAR_AUDIO_MIXER_H_

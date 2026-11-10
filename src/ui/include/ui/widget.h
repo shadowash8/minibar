@@ -158,6 +158,14 @@ struct widget_s {
   /// @param self Widget instance.
   void (*reconfigure)(widget_t* self);
 
+  /// @brief Handle a change of the widget's selection state (optional, NULL if not implemented).
+  ///
+  /// A widget is selected while the pointer hovers it. Widgets can use this to prepare for an
+  /// interaction (e.g. to warm up an audio stream before the first cue).
+  /// @param self Widget instance.
+  /// @param selected True when the widget becomes selected, false when it is deselected.
+  void (*on_selected)(widget_t* self, bool selected);
+
   /// @brief Handle a click on the widget (optional, NULL if not implemented).
   /// @param self Widget instance.
   void (*on_click)(widget_t* self);

@@ -124,6 +124,21 @@ static bool menu_item_is_selectable(const menu_item_t* item) {
   return false;
 }
 
+// Change the selected item and notify the new item. The callback must not destroy the menu.
+static void menu_set_selected_index(menu_t* self, int index) {
+  if (self->selected_index == index) {
+    return;
+  }
+  self->selected_index = index;
+  if (index < 0 || self->items == NULL || index >= self->items->size) {
+    return;
+  }
+  const menu_item_t* item = &self->items->items[index];
+  if (item->select_action != NULL && menu_item_is_selectable(item)) {
+    item->select_action(self->widget, item->user_data);
+  }
+}
+
 // Invoke the action of a menu item and report what the menu should do afterwards.
 //
 // Note: The action may destroy the menu (e.g. by opening a dialog), so do not touch `self` after
@@ -330,13 +345,13 @@ static void menu_refresh_items(menu_t* self) {
   // changed (e.g. after the list was re-sorted). A keyboard selection is kept as long as it is
   // still valid. A dragged slider stays selected.
   if (self->drag_index >= 0) {
-    self->selected_index = self->drag_index;
+    menu_set_selected_index(self, self->drag_index);
   } else if (self->mouse_inside && !self->keyboard_selection) {
-    self->selected_index = menu_item_index_at_pos(self, self->mouse_y);
+    menu_set_selected_index(self, menu_item_index_at_pos(self, self->mouse_y));
   } else if (self->selected_index >= items->size ||
              (self->selected_index >= 0 &&
               !menu_item_is_selectable(&items->items[self->selected_index]))) {
-    self->selected_index = -1;
+    menu_set_selected_index(self, -1);
   }
 
   menu_layout_t layout = menu_compute_layout(
@@ -761,7 +776,7 @@ void menu_pointer_enter(menu_t* self, int x, int y) {
   self->drag_index = -1;
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
-  self->selected_index = menu_item_index_at_pos(self, y);
+  menu_set_selected_index(self, menu_item_index_at_pos(self, y));
   self->keyboard_selection = false;
 }
 
@@ -773,7 +788,7 @@ void menu_pointer_leave(menu_t* self) {
   // released).
   self->mouse_inside = false;
   if (self->drag_index < 0) {
-    self->selected_index = -1;
+    menu_set_selected_index(self, -1);
   }
 }
 
@@ -789,7 +804,7 @@ void menu_pointer_move(menu_t* self, int x, int y) {
     self->mouse_x = x;
     self->mouse_y = y;
     self->mouse_inside = true;
-    self->selected_index = self->drag_index;
+    menu_set_selected_index(self, self->drag_index);
     menu_item_t* item = &self->items->items[self->drag_index];
     const slider_layout_t layout = menu_slider_layout(self, self->drag_index);
     (void)menu_set_slider_value(
@@ -807,7 +822,7 @@ void menu_pointer_move(menu_t* self, int x, int y) {
   self->mouse_inside = true;
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
-  self->selected_index = menu_item_index_at_pos(self, y);
+  menu_set_selected_index(self, menu_item_index_at_pos(self, y));
 }
 
 // Handle a left button press on a slider item: the arrows step the value, and a press on the
@@ -891,7 +906,7 @@ void menu_key_up(menu_t* self) {
   int start = self->selected_index < 0 ? self->items->size : self->selected_index;
   for (int i = start - 1; i >= 0; --i) {
     if (menu_item_is_selectable(&self->items->items[i])) {
-      self->selected_index = i;
+      menu_set_selected_index(self, i);
       self->keyboard_selection = true;
       return;
     }
@@ -908,7 +923,7 @@ void menu_key_down(menu_t* self) {
   int start = self->selected_index < 0 ? -1 : self->selected_index;
   for (int i = start + 1; i < self->items->size; ++i) {
     if (menu_item_is_selectable(&self->items->items[i])) {
-      self->selected_index = i;
+      menu_set_selected_index(self, i);
       self->keyboard_selection = true;
       return;
     }

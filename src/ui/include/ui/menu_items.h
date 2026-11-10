@@ -61,6 +61,7 @@ typedef struct {
   menu_item_type_t type;          ///< The kind of item.
   const char* caption;            ///< Translatable item caption (optional for sliders).
   menu_action_t action;           ///< Callback invoked when a text item is clicked.
+  menu_action_t select_action;    ///< Callback invoked when the item becomes selected.
   void* user_data;                ///< Opaque user data passed to the action callbacks.
   menu_symbol_t symbol;           ///< Optional graphical symbol (to the right of the caption).
   bool enabled;                   ///< Whether the item is selectable (and drawn non-dimmed).
@@ -105,6 +106,16 @@ void menu_items_set_enabled(menu_items_t* self, int index, bool enabled);
 /// @param index The index of the menu item.
 /// @param behavior The behavior (close the menu, or keep it open).
 void menu_items_set_behavior(menu_items_t* self, int index, menu_item_behavior_t behavior);
+
+/// @brief Set the callback invoked when a menu item becomes selected.
+///
+/// The selection follows the pointer and can also be moved with the keyboard. This can be used to
+/// prepare for an interaction (e.g. to warm up an audio stream). The callback must not destroy the
+/// menu.
+/// @param self The menu items instance.
+/// @param index The index of the menu item.
+/// @param action The callback (may be NULL).
+void menu_items_set_select_action(menu_items_t* self, int index, menu_action_t action);
 
 /// @brief Append a text menu item to a menu items instance.
 ///

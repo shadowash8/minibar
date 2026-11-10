@@ -56,6 +56,9 @@
 // delay for as long as the user is interacting with the bar (ms).
 #define PLAY_WARM_MS 30000
 
+// Silence written to a corked stream to start it when the stream is prewarmed (samples).
+#define PLAY_PREWARM_SAMPLES 128
+
 // The server events that the mixer subscribes to.
 #define SUBSCRIBE_MASK \
   (PA_SUBSCRIPTION_MASK_SINK | PA_SUBSCRIPTION_MASK_SOURCE | PA_SUBSCRIPTION_MASK_SERVER)
@@ -377,6 +380,21 @@ static bool write_play_data(audio_mixer_t* self, const int16_t* samples, size_t 
   return true;
 }
 
+// Copy sound data into the pending buffer, to be written when the stream becomes ready.
+static bool queue_play_data(audio_mixer_t* self, const int16_t* samples, size_t num_samples) {
+  const size_t num_bytes = num_samples * sizeof(int16_t);
+  int16_t* pending = (int16_t*)malloc(num_bytes);
+  if (pending == NULL) {
+    return false;
+  }
+  memcpy(pending, samples, num_bytes);
+  free(self->play_pending);
+  self->play_pending = pending;
+  self->play_pending_bytes = num_bytes;
+  self->play_connect_deadline_ms = time_now_ms() + PLAY_CONNECT_TIMEOUT_MS;
+  return true;
+}
+
 static void play_stream_state_cb(pa_stream* stream, void* userdata) {
   audio_mixer_t* self = (audio_mixer_t*)userdata;
   switch (pa_stream_get_state(stream)) {
@@ -674,8 +692,6 @@ bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
     return false;
   }
 
-  const size_t num_bytes = sound->num_samples * sizeof(int16_t);
-
   // A stream cannot change its sample rate, so reconnect if necessary.
   if (self->play_stream != NULL && self->play_rate != sound->sample_rate) {
     stop_playback(self);
@@ -696,29 +712,57 @@ bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
       return write_play_data(self, sound->samples, sound->num_samples);
     }
     if (state == PA_STREAM_CREATING || state == PA_STREAM_UNCONNECTED) {
-      int16_t* pending = (int16_t*)malloc(num_bytes);
-      if (pending == NULL) {
-        return false;
-      }
-      memcpy(pending, sound->samples, num_bytes);
-      free(self->play_pending);
-      self->play_pending = pending;
-      self->play_pending_bytes = num_bytes;
-      return true;
+      return queue_play_data(self, sound->samples, sound->num_samples);
     }
     stop_playback(self);
   }
 
   // No usable stream: create one and queue the sound for when it becomes ready.
-  int16_t* pending = (int16_t*)malloc(num_bytes);
-  if (pending == NULL) {
+  if (!queue_play_data(self, sound->samples, sound->num_samples)) {
     return false;
   }
-  memcpy(pending, sound->samples, num_bytes);
-  self->play_pending = pending;
-  self->play_pending_bytes = num_bytes;
-  self->play_connect_deadline_ms = time_now_ms() + PLAY_CONNECT_TIMEOUT_MS;
   if (!start_play_stream(self, sound->sample_rate)) {
+    stop_playback(self);
+    return false;
+  }
+  return true;
+}
+
+bool audio_mixer_prewarm(audio_mixer_t* self, int sample_rate) {
+  if (self == NULL || self->ctx == NULL || !self->available ||
+      pa_context_get_state(self->ctx) != PA_CONTEXT_READY || sample_rate <= 0) {
+    return false;
+  }
+
+  // Never disturb a sound that is queued or still playing.
+  if (self->play_pending != NULL || self->play_cork_ms != 0) {
+    return true;
+  }
+
+  // A stream cannot change its sample rate, so reconnect if necessary.
+  if (self->play_stream != NULL && self->play_rate != sample_rate) {
+    stop_playback(self);
+  }
+
+  static const int16_t silence[PLAY_PREWARM_SAMPLES] = {0};
+
+  if (self->play_stream != NULL) {
+    const pa_stream_state_t state = pa_stream_get_state(self->play_stream);
+    if (state == PA_STREAM_READY) {
+      // Start the (corked) stream with silence, so that the sink is kept awake.
+      return write_play_data(self, silence, PLAY_PREWARM_SAMPLES);
+    }
+    if (state == PA_STREAM_CREATING || state == PA_STREAM_UNCONNECTED) {
+      return queue_play_data(self, silence, PLAY_PREWARM_SAMPLES);
+    }
+    stop_playback(self);
+  }
+
+  // No usable stream: create one and start it with silence when it becomes ready.
+  if (!queue_play_data(self, silence, PLAY_PREWARM_SAMPLES)) {
+    return false;
+  }
+  if (!start_play_stream(self, sample_rate)) {
     stop_playback(self);
     return false;
   }
