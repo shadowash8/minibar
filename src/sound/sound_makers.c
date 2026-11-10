@@ -25,6 +25,14 @@
 #include <stdlib.h>
 
 //-------------------------------------------------------------------------------------------------
+// Private.
+//-------------------------------------------------------------------------------------------------
+
+static inline float decay(float x) {
+  return expf(-x);
+}
+
+//-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
@@ -33,12 +41,15 @@ sound_t* sound_make_volume_cue(int sample_rate) {
   static const int CUE_DURATION_MS = 60;
   static const int CUE_ATTACK_MS = 2;
   static const int CUE_RELEASE_MS = 6;
-  static const double CUE_DECAY_MS = 15.0;
-  static const double CUE_FREQ_HZ = 783.99;         // G5
-  static const double CUE_SECOND_FREQ_HZ = 1046.5;  // C6
-  static const double CUE_SECOND_GAIN = 0.35;
-  static const double CUE_AMPLITUDE = 0.22;
-  static const double CUE_MAX = 32767.0;
+  static const float CUE_DECAY_MS = 15.0F;
+  static const float CUE_FREQ_HZ = 783.99F;         // G5
+  static const float CUE_SECOND_FREQ_HZ = 1046.5F;  // C6
+  static const float CUE_SECOND_GAIN = 0.35F;
+  static const float CUE_AMPLITUDE = 0.22F;
+  static const float CUE_MAX = 32767.0F;
+
+  static const float DECAY_S_INV = 1000.0F / CUE_DECAY_MS;
+  static const float TWO_PI = 2.0F * (float)M_PI;
 
   // Create the sound object.
   sound_t* sound = sound_create(sample_rate, CUE_DURATION_MS);
@@ -48,31 +59,35 @@ sound_t* sound_make_volume_cue(int sample_rate) {
 
   const size_t attack_samples = ms_to_samples(sample_rate, CUE_ATTACK_MS);
   const size_t release_samples = ms_to_samples(sample_rate, CUE_RELEASE_MS);
-  const double decay_s = CUE_DECAY_MS / 1000.0;
-  const double two_pi = 2.0 * M_PI;
 
-  for (size_t n = 0; n < sound->num_samples; ++n) {
-    const double t = (double)n / (double)sample_rate;
+  const float sample_period = 1.0F / (float)sample_rate;
+  const float attack_samples_inv = 1.0F / (float)attack_samples;
+  const float release_samples_inv = 1.0F / (float)release_samples;
 
-    double envelope = exp(-t / decay_s);
-    if (attack_samples > 0 && n < attack_samples) {
-      envelope *= (double)n / (double)attack_samples;
+  for (size_t n = 0U; n < sound->num_samples; ++n) {
+    const float t = (float)n * sample_period;
+
+    // Envelope.
+    float envelope = decay(t * DECAY_S_INV);
+    if (n < attack_samples) {  // Note: Can only be true if attack_samples > 0.
+      envelope *= (float)n * attack_samples_inv;
     }
-    if (release_samples > 0 && n + release_samples >= sound->num_samples) {
-      double release = (double)(sound->num_samples - 1 - n) / (double)release_samples;
-      if (release < 0.0) {
-        release = 0.0;
-      }
-      envelope *= release;
+    if (release_samples > 0U && (n + release_samples) >= sound->num_samples) {
+      envelope *= (float)(sound->num_samples - 1U - n) * release_samples_inv;
     }
 
-    const double signal =
-        sin(two_pi * CUE_FREQ_HZ * t) + (CUE_SECOND_GAIN * sin(two_pi * CUE_SECOND_FREQ_HZ * t));
-    double value = (CUE_AMPLITUDE * envelope * signal) / (1.0 + CUE_SECOND_GAIN);
-    if (value > 1.0) {
-      value = 1.0;
-    } else if (value < -1.0) {
-      value = -1.0;
+    // The unmodulated signal.
+    const float signal = sinf((TWO_PI * CUE_FREQ_HZ) * t) +
+                         (CUE_SECOND_GAIN * sinf((TWO_PI * CUE_SECOND_FREQ_HZ) * t));
+
+    // Apply amplitude and envelope.
+    float value = (envelope * signal) * (CUE_AMPLITUDE / (1.0F + CUE_SECOND_GAIN));
+
+    // Convert to 16-bit integer sample.
+    if (value > 1.0F) {
+      value = 1.0F;
+    } else if (value < -1.0F) {
+      value = -1.0F;
     }
     sound->samples[n] = (int16_t)(value * CUE_MAX);
   }
