@@ -79,6 +79,10 @@ msgstr "Configuración de red..."
 msgid "Launch..."
 msgstr "Iniciar..."
 
+#: src/widgets/launch_widget.c:492
+msgid "About..."
+msgstr "Acerca de..."
+
 #: src/widgets/notify_widget.c:234
 msgid "Clear all"
 msgstr "Borrar todo"
@@ -90,6 +94,38 @@ msgstr "Cancelar"
 #: src/dialog/dialog.c:489
 msgid "OK"
 msgstr "Aceptar"
+
+#: src/dialog/dialog.c:722
+msgid "Close"
+msgstr "Cerrar"
+
+#: src/dialog/dialog.c:405
+msgid "Computer"
+msgstr "Equipo"
+
+#: src/dialog/dialog.c:406
+msgid "Operating system"
+msgstr "Sistema operativo"
+
+#: src/dialog/dialog.c:407
+msgid "Kernel"
+msgstr "Núcleo"
+
+#: src/dialog/dialog.c:408
+msgid "Processor"
+msgstr "Procesador"
+
+#: src/dialog/dialog.c:409
+msgid "Memory"
+msgstr "Memoria"
+
+#: src/dialog/dialog.c:410
+msgid "Disk"
+msgstr "Disco"
+
+#: src/dialog/dialog.c:411
+msgid "Graphics"
+msgstr "Gráficos"
 
 #: src/dialog/dialog.c:525
 #, c-format

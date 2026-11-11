@@ -740,12 +740,13 @@ dialog_t* dialog_create_about(struct wl_compositor* compositor,
     const int icon_w = init.icon != NULL ? icon_size + dialog_line_height(txt) : 0;
     init.content_w = icon_w + text_w;
 
-    // The header is followed by half a row of spacing, and the content by a full row.
+    // The header is followed by half a row of spacing. The content has half a row of spacing above
+    // it and a full row below it.
     int text_h = ((INFO_HEADER_ROWS + init.info_row_count) * row_h) + (row_h / 2);
     if (init.icon != NULL && icon_size > text_h) {
       text_h = icon_size;
     }
-    init.content_h = text_h + row_h;
+    init.content_h = text_h + row_h + (row_h / 2);
 
     self = dialog_create_common(
         compositor, layer_shell, output, shm, center_x, center_y, txt, cfg, &init);

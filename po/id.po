@@ -79,6 +79,10 @@ msgstr "Pengaturan Jaringan..."
 msgid "Launch..."
 msgstr "Jalankan..."
 
+#: src/widgets/launch_widget.c:492
+msgid "About..."
+msgstr "Tentang..."
+
 #: src/widgets/notify_widget.c:234
 msgid "Clear all"
 msgstr "Hapus semua"
@@ -90,6 +94,38 @@ msgstr "Batal"
 #: src/dialog/dialog.c:489
 msgid "OK"
 msgstr "OK"
+
+#: src/dialog/dialog.c:722
+msgid "Close"
+msgstr "Tutup"
+
+#: src/dialog/dialog.c:405
+msgid "Computer"
+msgstr "Komputer"
+
+#: src/dialog/dialog.c:406
+msgid "Operating system"
+msgstr "Sistem operasi"
+
+#: src/dialog/dialog.c:407
+msgid "Kernel"
+msgstr "Kernel"
+
+#: src/dialog/dialog.c:408
+msgid "Processor"
+msgstr "Prosesor"
+
+#: src/dialog/dialog.c:409
+msgid "Memory"
+msgstr "Memori"
+
+#: src/dialog/dialog.c:410
+msgid "Disk"
+msgstr "Disk"
+
+#: src/dialog/dialog.c:411
+msgid "Graphics"
+msgstr "Grafis"
 
 #: src/dialog/dialog.c:525
 #, c-format

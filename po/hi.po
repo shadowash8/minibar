@@ -79,6 +79,10 @@ msgstr "नेटवर्क सेटिंग्स..."
 msgid "Launch..."
 msgstr "लॉन्च करें..."
 
+#: src/widgets/launch_widget.c:492
+msgid "About..."
+msgstr "परिचय..."
+
 #: src/widgets/notify_widget.c:234
 msgid "Clear all"
 msgstr "सभी साफ़ करें"
@@ -90,6 +94,38 @@ msgstr "रद्द करें"
 #: src/dialog/dialog.c:489
 msgid "OK"
 msgstr "ठीक"
+
+#: src/dialog/dialog.c:722
+msgid "Close"
+msgstr "बंद करें"
+
+#: src/dialog/dialog.c:405
+msgid "Computer"
+msgstr "कंप्यूटर"
+
+#: src/dialog/dialog.c:406
+msgid "Operating system"
+msgstr "ऑपरेटिंग सिस्टम"
+
+#: src/dialog/dialog.c:407
+msgid "Kernel"
+msgstr "कर्नेल"
+
+#: src/dialog/dialog.c:408
+msgid "Processor"
+msgstr "प्रोसेसर"
+
+#: src/dialog/dialog.c:409
+msgid "Memory"
+msgstr "मेमोरी"
+
+#: src/dialog/dialog.c:410
+msgid "Disk"
+msgstr "डिस्क"
+
+#: src/dialog/dialog.c:411
+msgid "Graphics"
+msgstr "ग्राफ़िक्स"
 
 #: src/dialog/dialog.c:525
 #, c-format

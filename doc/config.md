@@ -190,6 +190,9 @@ Specifying `-` as an entry inserts a visual separator.
 
 If none of the alternatives for an entry are available, that entry is omitted from the menu.
 
+The menu always starts with a "Launch..." item (the quick-launch search) and ends with an
+"About..." item, which shows the minibar version and information about the computer.
+
 The default value is a curated set covering common desktop categories: web browser, terminal,
 text editor, file manager, calculator, office applications and graphics applications.
 

@@ -79,6 +79,10 @@ msgstr "Cài đặt mạng..."
 msgid "Launch..."
 msgstr "Khởi chạy..."
 
+#: src/widgets/launch_widget.c:492
+msgid "About..."
+msgstr "Giới thiệu..."
+
 #: src/widgets/notify_widget.c:234
 msgid "Clear all"
 msgstr "Xóa tất cả"
@@ -90,6 +94,38 @@ msgstr "Thôi"
 #: src/dialog/dialog.c:489
 msgid "OK"
 msgstr "OK"
+
+#: src/dialog/dialog.c:722
+msgid "Close"
+msgstr "Đóng"
+
+#: src/dialog/dialog.c:405
+msgid "Computer"
+msgstr "Máy tính"
+
+#: src/dialog/dialog.c:406
+msgid "Operating system"
+msgstr "Hệ điều hành"
+
+#: src/dialog/dialog.c:407
+msgid "Kernel"
+msgstr "Nhân"
+
+#: src/dialog/dialog.c:408
+msgid "Processor"
+msgstr "Bộ xử lý"
+
+#: src/dialog/dialog.c:409
+msgid "Memory"
+msgstr "Bộ nhớ"
+
+#: src/dialog/dialog.c:410
+msgid "Disk"
+msgstr "Ổ đĩa"
+
+#: src/dialog/dialog.c:411
+msgid "Graphics"
+msgstr "Đồ họa"
 
 #: src/dialog/dialog.c:525
 #, c-format

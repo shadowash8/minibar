@@ -79,6 +79,10 @@ msgstr "ڕێکخستنەکانی تۆڕ..."
 msgid "Launch..."
 msgstr "دەستپێکردن..."
 
+#: src/widgets/launch_widget.c:492
+msgid "About..."
+msgstr "دەربارە..."
+
 #: src/widgets/notify_widget.c:234
 msgid "Clear all"
 msgstr "هەمووی بسڕەوە"
@@ -90,6 +94,38 @@ msgstr "پاشگەزبوونەوە"
 #: src/dialog/dialog.c:489
 msgid "OK"
 msgstr "باشە"
+
+#: src/dialog/dialog.c:722
+msgid "Close"
+msgstr "داخستن"
+
+#: src/dialog/dialog.c:405
+msgid "Computer"
+msgstr "کۆمپیوتەر"
+
+#: src/dialog/dialog.c:406
+msgid "Operating system"
+msgstr "سیستەمی کارپێکردن"
+
+#: src/dialog/dialog.c:407
+msgid "Kernel"
+msgstr "کێرنێل"
+
+#: src/dialog/dialog.c:408
+msgid "Processor"
+msgstr "پرۆسێسەر"
+
+#: src/dialog/dialog.c:409
+msgid "Memory"
+msgstr "بیرگە"
+
+#: src/dialog/dialog.c:410
+msgid "Disk"
+msgstr "دیسک"
+
+#: src/dialog/dialog.c:411
+msgid "Graphics"
+msgstr "گرافیک"
 
 #: src/dialog/dialog.c:525
 #, c-format

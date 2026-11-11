@@ -79,6 +79,10 @@ msgstr "הגדרות רשת..."
 msgid "Launch..."
 msgstr "הפעלה..."
 
+#: src/widgets/launch_widget.c:492
+msgid "About..."
+msgstr "אודות..."
+
 #: src/widgets/notify_widget.c:234
 msgid "Clear all"
 msgstr "נקה הכל"
@@ -90,6 +94,38 @@ msgstr "ביטול"
 #: src/dialog/dialog.c:489
 msgid "OK"
 msgstr "אישור"
+
+#: src/dialog/dialog.c:722
+msgid "Close"
+msgstr "סגירה"
+
+#: src/dialog/dialog.c:405
+msgid "Computer"
+msgstr "מחשב"
+
+#: src/dialog/dialog.c:406
+msgid "Operating system"
+msgstr "מערכת הפעלה"
+
+#: src/dialog/dialog.c:407
+msgid "Kernel"
+msgstr "ליבה"
+
+#: src/dialog/dialog.c:408
+msgid "Processor"
+msgstr "מעבד"
+
+#: src/dialog/dialog.c:409
+msgid "Memory"
+msgstr "זיכרון"
+
+#: src/dialog/dialog.c:410
+msgid "Disk"
+msgstr "דיסק"
+
+#: src/dialog/dialog.c:411
+msgid "Graphics"
+msgstr "גרפיקה"
 
 #: src/dialog/dialog.c:525
 #, c-format

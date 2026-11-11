@@ -79,6 +79,10 @@ msgstr "নেটওয়ার্ক সেটিংস..."
 msgid "Launch..."
 msgstr "চালু করুন..."
 
+#: src/widgets/launch_widget.c:492
+msgid "About..."
+msgstr "পরিচিতি..."
+
 #: src/widgets/notify_widget.c:234
 msgid "Clear all"
 msgstr "সব মুছুন"
@@ -90,6 +94,38 @@ msgstr "বাতিল করুন"
 #: src/dialog/dialog.c:489
 msgid "OK"
 msgstr "ঠিক আছে"
+
+#: src/dialog/dialog.c:722
+msgid "Close"
+msgstr "বন্ধ করুন"
+
+#: src/dialog/dialog.c:405
+msgid "Computer"
+msgstr "কম্পিউটার"
+
+#: src/dialog/dialog.c:406
+msgid "Operating system"
+msgstr "অপারেটিং সিস্টেম"
+
+#: src/dialog/dialog.c:407
+msgid "Kernel"
+msgstr "কার্নেল"
+
+#: src/dialog/dialog.c:408
+msgid "Processor"
+msgstr "প্রসেসর"
+
+#: src/dialog/dialog.c:409
+msgid "Memory"
+msgstr "মেমোরি"
+
+#: src/dialog/dialog.c:410
+msgid "Disk"
+msgstr "ডিস্ক"
+
+#: src/dialog/dialog.c:411
+msgid "Graphics"
+msgstr "গ্রাফিক্স"
 
 #: src/dialog/dialog.c:525
 #, c-format

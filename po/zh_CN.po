@@ -79,6 +79,10 @@ msgstr "网络设置..."
 msgid "Launch..."
 msgstr "启动..."
 
+#: src/widgets/launch_widget.c:492
+msgid "About..."
+msgstr "关于..."
+
 #: src/widgets/notify_widget.c:234
 msgid "Clear all"
 msgstr "全部清除"
@@ -90,6 +94,38 @@ msgstr "取消"
 #: src/dialog/dialog.c:489
 msgid "OK"
 msgstr "确定"
+
+#: src/dialog/dialog.c:722
+msgid "Close"
+msgstr "关闭"
+
+#: src/dialog/dialog.c:405
+msgid "Computer"
+msgstr "计算机"
+
+#: src/dialog/dialog.c:406
+msgid "Operating system"
+msgstr "操作系统"
+
+#: src/dialog/dialog.c:407
+msgid "Kernel"
+msgstr "内核"
+
+#: src/dialog/dialog.c:408
+msgid "Processor"
+msgstr "处理器"
+
+#: src/dialog/dialog.c:409
+msgid "Memory"
+msgstr "内存"
+
+#: src/dialog/dialog.c:410
+msgid "Disk"
+msgstr "磁盘"
+
+#: src/dialog/dialog.c:411
+msgid "Graphics"
+msgstr "显卡"
 
 #: src/dialog/dialog.c:525
 #, c-format

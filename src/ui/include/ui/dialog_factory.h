@@ -21,7 +21,8 @@
 #define MINIBAR_DIALOG_FACTORY_H_
 
 enum dialog_kind_t {
-  DIALOG_KIND_OK_CANCEL = 0,
+  DIALOG_KIND_OK_CANCEL = 0,  // A question with "OK" and "Cancel" buttons.
+  DIALOG_KIND_ABOUT = 1,      // The "About" dialog (the question and the callback are not used).
 };
 
 enum dialog_response_t {

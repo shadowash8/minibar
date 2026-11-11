@@ -38,6 +38,7 @@
 #include <gfx/mask.h>
 #include <system/sys_utils.h>
 #include <text/text_renderer.h>
+#include <ui/dialog_factory.h>
 #include <ui/menu_items.h>
 #include <ui/widget.h>
 
@@ -189,6 +190,13 @@ static void launch_widget_action_launch(widget_t* base, void* user_data) {
   application_t* app = (application_t*)user_data;
   if (app != NULL && app->exec != NULL) {
     sys_launch_program_deferred(app->exec, app->path, true);
+  }
+}
+
+static void launch_widget_action_about(widget_t* base, void* user_data) {
+  (void)user_data;
+  if (base != NULL && base->dialog_factory.open != NULL) {
+    base->dialog_factory.open(&base->dialog_factory, DIALOG_KIND_ABOUT, NULL, NULL, NULL);
   }
 }
 
@@ -462,7 +470,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   }
 
   // Create the menu.
-  self->menu_items = menu_items_create(2 + self->app_count);
+  self->menu_items = menu_items_create(4 + self->app_count);
   if (self->menu_items != NULL) {
     // Add the quick-search menu item at the top.
     menu_items_append(
@@ -475,6 +483,13 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
       menu_action_t action = (app->exec != NULL) ? launch_widget_action_launch : NULL;
       menu_items_append(self->menu_items, app->caption, action, app, MENU_SYMBOL_NONE);
     }
+
+    // Add the about menu item at the bottom.
+    if (self->app_count > 0) {
+      menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
+    }
+    menu_items_append(
+        self->menu_items, _("About..."), launch_widget_action_about, NULL, MENU_SYMBOL_NONE);
   }
 
   return self->menu_items;

@@ -156,6 +156,20 @@ static void bar_end_popup(bar_t* self) {
 // Dialog factory (called by widgets through dialog_factory_t).
 //-------------------------------------------------------------------------------------------------
 
+// Open the "About" dialog, which shows the minibar version and information about the system.
+static void bar_open_about_dialog(bar_t* self) {
+  bar_begin_popup(self, BAR_COVER_DIM);
+  self->dialog = dialog_create_about(self->compositor,
+                                     self->layer_shell,
+                                     self->output,
+                                     self->shm,
+                                     self->output_width / 2,
+                                     self->output_height / 2,
+                                     self->menu_txt,
+                                     self->cfg);
+  bar_end_popup(self);
+}
+
 static void bar_open_dialog_via_factory(dialog_factory_t* factory,
                                         enum dialog_kind_t kind,
                                         const char* question,
@@ -166,7 +180,14 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
   }
   bar_t* self = (bar_t*)factory->context;
 
-  if (self == NULL || question == NULL) {
+  if (self == NULL) {
+    return;
+  }
+  if (kind == DIALOG_KIND_ABOUT) {
+    bar_open_about_dialog(self);
+    return;
+  }
+  if (question == NULL) {
     return;
   }
 
