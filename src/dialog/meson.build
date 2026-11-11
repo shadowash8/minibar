@@ -7,9 +7,11 @@ minibar_dialog_deps = [
   minibar_config_dep,
   minibar_gfx_dep,
   minibar_input_dep,
+  minibar_system_dep,
   minibar_text_dep,
   minibar_ui_dep,
   minibar_wayland_dep,
+  version_dep,
   wayland_client_dep,
   wayland_proto_dep]
 

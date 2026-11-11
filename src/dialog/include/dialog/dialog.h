@@ -110,6 +110,30 @@ dialog_t* dialog_create_password(struct wl_compositor* compositor,
                                  dialog_password_callback_t callback,
                                  void* user_data);
 
+/// @brief Create a new about dialog.
+///
+/// The dialog shows the minibar icon, name and version, information about the computer (name,
+/// operating system, kernel, processor, memory, disk and graphics card) and a "Close" button. All
+/// text uses the same font; the labels and the version are dimmed.
+///
+/// @param compositor The Wayland compositor.
+/// @param layer_shell The wlr-layer-shell protocol object.
+/// @param output The output to show the dialog on.
+/// @param shm The Wayland SHM object.
+/// @param center_x X-coordinate for the center of the dialog.
+/// @param center_y Y-coordinate for the center of the dialog.
+/// @param txt Text renderer for drawing the text and the button.
+/// @param cfg Configuration object.
+/// @returns A new dialog, or NULL on failure.
+dialog_t* dialog_create_about(struct wl_compositor* compositor,
+                              struct zwlr_layer_shell_v1* layer_shell,
+                              struct wl_output* output,
+                              struct wl_shm* shm,
+                              int center_x,
+                              int center_y,
+                              text_renderer_t* txt,
+                              const config_t* cfg);
+
 /// @brief Destroy a dialog.
 /// @param self The dialog to destroy (may be NULL).
 void dialog_destroy(dialog_t* self);
@@ -170,7 +194,8 @@ bool dialog_pointer_click(dialog_t* self);
 ///
 /// For question dialogs, the left/right arrow keys move the button focus and enter activates
 /// the focused button (invoking the callback). For password dialogs, keys edit the input and enter
-/// submits it. Escape requests the dialog to be closed in both cases.
+/// submits it. For about dialogs, enter requests the dialog to be closed. Escape requests
+/// the dialog to be closed in all cases.
 ///
 /// @param self The dialog instance.
 /// @param event The key event.

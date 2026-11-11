@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <version.h>
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
@@ -33,8 +34,11 @@
 #include <base/string_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
+#include <gfx/icon_makers.h>
 #include <gfx/image.h>
+#include <gfx/mask.h>
 #include <input/events.h>
+#include <system/sys_info.h>
 #include <text/text_renderer.h>
 #include <ui/dialog_factory.h>
 #include <ui/slide.h>
@@ -53,13 +57,33 @@
 // Minimum width of the password entry field (in multiples of the font size).
 #define ENTRY_MIN_WIDTH_FONT_SIZES 14
 
+// About dialog metrics (in percent of the font size).
+#define INFO_ROW_HEIGHT_PERC 160        // Height of a text row.
+#define INFO_VALUE_MAX_WIDTH_PERC 3200  // Maximum width of a value.
+#define INFO_ICON_ROWS 4                // Height (and width) of the icon, in text rows.
+#define INFO_HEADER_ROWS 2              // The title and the version.
+#define INFO_MAX_ROWS 7                 // Maximum number of information rows.
+#define INFO_VALUE_SIZE 128             // Size of an information value (bytes).
+
+static const char ABOUT_TITLE[] = "minibar";
+
+// UTF-8 encoded horizontal ellipsis (U+2026), used for marking truncated text.
+static const char ELLIPSIS[] = "\xe2\x80\xa6";
+
 // UTF-8 encoded bullet (U+2022), used for masking secret input.
 static const char BULLET[] = "\xe2\x80\xa2";
 
 enum dialog_type_t {
   DIALOG_TYPE_QUESTION,
   DIALOG_TYPE_PASSWORD,
+  DIALOG_TYPE_ABOUT,
 };
+
+// A row of system information in the about dialog.
+typedef struct {
+  const char* label;
+  char value[INFO_VALUE_SIZE];
+} info_row_t;
 
 // Number of content rows (above the buttons) for each dialog type.
 static const int QUESTION_ROWS = 1;
@@ -82,7 +106,8 @@ struct dialog_s {
   char* question;
   int content_w;
   int content_rows;
-  const char* btn1_text;
+  int content_h;          // Height of the content, if it is not made up of content rows.
+  const char* btn1_text;  // NULL for dialogs that only have one button.
   const char* btn2_text;
   enum dialog_response_t btn1_response;
   enum dialog_response_t btn2_response;
@@ -99,6 +124,12 @@ struct dialog_s {
   bool echo;
   text_edit_t edit;
   int text_scroll;
+
+  // About dialog state.
+  mask_t* icon;
+  info_row_t* info_rows;
+  int info_row_count;
+  int info_label_w;
 
   struct wl_surface* surf;
   struct zwlr_layer_surface_v1* layer;
@@ -206,9 +237,11 @@ static int dialog_line_height(text_renderer_t* txt) {
   return text_renderer_font_size(txt) * 5 / 2;
 }
 
+// The content is either content_rows rows or, if content_rows is zero, content_h pixels high.
 static dialog_layout_t dialog_compute_layout(text_renderer_t* txt,
                                              int content_w,
                                              int content_rows,
+                                             int content_h,
                                              const char* btn1_text,
                                              const char* btn2_text) {
   int font_size = text_renderer_font_size(txt);
@@ -217,9 +250,14 @@ static dialog_layout_t dialog_compute_layout(text_renderer_t* txt,
   int pad_y = line_height / 3;
   int button_pad = line_height * 3 / 4;
 
-  int txt1_w = text_renderer_measure_string(txt, btn1_text);
+  const bool has_btn1 = btn1_text != NULL;
+  int txt1_w = has_btn1 ? text_renderer_measure_string(txt, btn1_text) : 0;
   int txt2_w = text_renderer_measure_string(txt, btn2_text);
-  int buttons_w = txt1_w + txt2_w + (2 * button_pad * 2);
+  int btn_spacing = has_btn1 ? pad_x : 0;
+  int btn1_w = has_btn1 ? txt1_w + (2 * button_pad) : 0;
+  int btn2_w = txt2_w + (2 * button_pad);
+  int buttons_total_w = btn1_w + btn_spacing + btn2_w;
+  int buttons_w = buttons_total_w - btn_spacing;
   int tot_w = content_w;
   if (buttons_w > tot_w) {
     tot_w = buttons_w;
@@ -228,14 +266,13 @@ static dialog_layout_t dialog_compute_layout(text_renderer_t* txt,
 
   int row_h = line_height;
   int button_h = line_height;
-  int button_y = pad_y + (content_rows * (row_h + pad_y));
+  if (content_rows > 0) {
+    content_h = content_rows * (row_h + pad_y);
+  }
+  int button_y = pad_y + content_h;
   int tot_h = button_y + button_h + pad_y;
 
   int btn_area_w = tot_w - (2 * pad_x);
-  int btn_spacing = pad_x;
-  int btn1_w = txt1_w + (2 * button_pad);
-  int btn2_w = txt2_w + (2 * button_pad);
-  int buttons_total_w = btn1_w + btn_spacing + btn2_w;
   int btn1_x = pad_x + ((btn_area_w - buttons_total_w) / 2);
   int btn2_x = btn1_x + btn1_w + btn_spacing;
 
@@ -257,8 +294,12 @@ static dialog_layout_t dialog_compute_layout(text_renderer_t* txt,
 }
 
 static dialog_layout_t dialog_layout(const dialog_t* self) {
-  return dialog_compute_layout(
-      self->txt, self->content_w, self->content_rows, self->btn1_text, self->btn2_text);
+  return dialog_compute_layout(self->txt,
+                               self->content_w,
+                               self->content_rows,
+                               self->content_h,
+                               self->btn1_text,
+                               self->btn2_text);
 }
 
 static int dialog_row_y(const dialog_layout_t* layout, int row) {
@@ -284,6 +325,99 @@ static int dialog_button_at_pos(const dialog_t* self, int x, int y) {
     return 1;
   }
   return -1;
+}
+
+static int info_row_height(int font_size) {
+  return ((font_size * INFO_ROW_HEIGHT_PERC) + 50) / 100;
+}
+
+static int info_icon_size(int font_size) {
+  return INFO_ICON_ROWS * info_row_height(font_size);
+}
+
+// Shorten a string (in place) until it is at most max_w pixels wide, marking the cut with an
+// ellipsis. The string buffer must have room for the ellipsis.
+static void info_fit_string(text_renderer_t* txt, char* str, int max_w) {
+  size_t len = strlen(str);
+  while (len > 0 && text_renderer_measure_string(txt, str) > max_w) {
+    // Drop the last codepoint (skip UTF-8 continuation bytes).
+    do {
+      --len;
+    } while (len > 0 && ((unsigned char)str[len] & 0xc0U) == 0x80U);
+    memcpy(&str[len], ELLIPSIS, sizeof(ELLIPSIS));
+  }
+}
+
+// Append a row to the about dialog, unless the value is missing. Returns the width of the value.
+static int info_add_row(dialog_t* self,
+                        text_renderer_t* txt,
+                        const char* label,
+                        const char* value) {
+  if (value == NULL || value[0] == 0 || self->info_row_count >= INFO_MAX_ROWS) {
+    return 0;
+  }
+  const int font_size = text_renderer_font_size(txt);
+  info_row_t* row = &self->info_rows[self->info_row_count++];
+  row->label = label;
+  snprintf(row->value, sizeof(row->value) - sizeof(ELLIPSIS), "%s", value);
+  info_fit_string(txt, row->value, (font_size * INFO_VALUE_MAX_WIDTH_PERC) / 100);
+
+  const int label_w = text_renderer_measure_string(txt, label);
+  if (label_w > self->info_label_w) {
+    self->info_label_w = label_w;
+  }
+  return text_renderer_measure_string(txt, row->value);
+}
+
+// Fill the about dialog with information about the system. Returns the width of the widest value.
+static int info_add_system_rows(dialog_t* self, text_renderer_t* txt, const sys_info_t* sys) {
+  // Processor: model, number of logical processors and architecture.
+  char cpu_count[32] = "";
+  if (sys->cpu_count > 1) {
+    snprintf(cpu_count, sizeof(cpu_count), " \xc3\x97 %d", sys->cpu_count);
+  }
+  char cpu[INFO_VALUE_SIZE] = "";
+  if (sys->cpu_model != NULL && sys->arch != NULL) {
+    snprintf(cpu, sizeof(cpu), "%s%s (%s)", sys->cpu_model, cpu_count, sys->arch);
+  } else if (sys->cpu_model != NULL || sys->arch != NULL) {
+    const char* name = sys->cpu_model != NULL ? sys->cpu_model : sys->arch;
+    snprintf(cpu, sizeof(cpu), "%s%s", name, cpu_count);
+  }
+
+  // Memory is given in binary units and disk capacity in decimal units, as is customary.
+  char ram[32] = "";
+  if (sys->ram_bytes > 0) {
+    const double gib = (double)sys->ram_bytes / (double)(1ULL << 30U);
+    const bool is_whole = (sys->ram_bytes & ((1ULL << 30U) - 1U)) == 0;
+    snprintf(ram, sizeof(ram), is_whole ? "%.0f GiB" : "%.1f GiB", gib);
+  }
+  char disk[32] = "";
+  if (sys->disk_bytes >= 1000000000000ULL) {
+    snprintf(disk, sizeof(disk), "%.1f TB", (double)sys->disk_bytes / 1e12);
+  } else if (sys->disk_bytes > 0) {
+    snprintf(disk, sizeof(disk), "%.0f GB", (double)sys->disk_bytes / 1e9);
+  }
+
+  const struct {
+    const char* label;
+    const char* value;
+  } rows[INFO_MAX_ROWS] = {
+      {_("Computer"), sys->hostname},
+      {_("Operating system"), sys->os_name},
+      {_("Kernel"), sys->kernel},
+      {_("Processor"), cpu},
+      {_("Memory"), ram},
+      {_("Disk"), disk},
+      {_("Graphics"), sys->gpu},
+  };
+  int value_w = 0;
+  for (int i = 0; i < INFO_MAX_ROWS; ++i) {
+    const int row_value_w = info_add_row(self, txt, rows[i].label, rows[i].value);
+    if (row_value_w > value_w) {
+      value_w = row_value_w;
+    }
+  }
+  return value_w;
 }
 
 static void dialog_wipe_input(dialog_t* self) {
@@ -565,6 +699,65 @@ dialog_t* dialog_create_password(struct wl_compositor* compositor,
   return self;
 }
 
+dialog_t* dialog_create_about(struct wl_compositor* compositor,
+                              struct zwlr_layer_shell_v1* layer_shell,
+                              struct wl_output* output,
+                              struct wl_shm* shm,
+                              int center_x,
+                              int center_y,
+                              text_renderer_t* txt,
+                              const config_t* cfg) {
+  if (compositor == NULL || layer_shell == NULL || txt == NULL || cfg == NULL) {
+    return NULL;
+  }
+
+  const int font_size = text_renderer_font_size(txt);
+  const int row_h = info_row_height(font_size);
+  const int icon_size = info_icon_size(font_size);
+
+  dialog_t init = {
+      .type = DIALOG_TYPE_ABOUT,
+      .icon = make_m_icon(icon_size, icon_size),
+      .info_rows = (info_row_t*)calloc(INFO_MAX_ROWS, sizeof(info_row_t)),
+      .btn2_text = _("Close"),
+      .btn2_response = DIALOG_RESPONSE_OK,
+  };
+
+  dialog_t* self = NULL;
+  sys_info_t* sys = sys_info_query();
+  if (init.info_rows != NULL && sys != NULL) {
+    // The text column must fit the title, the version and the table.
+    const int value_w = info_add_system_rows(&init, txt, sys);
+    int text_w = init.info_label_w + font_size + value_w;
+    const int title_w = text_renderer_measure_string(txt, ABOUT_TITLE);
+    if (title_w > text_w) {
+      text_w = title_w;
+    }
+    const int version_w = text_renderer_measure_string(txt, MINIBAR_VERSION);
+    if (version_w > text_w) {
+      text_w = version_w;
+    }
+    const int icon_w = init.icon != NULL ? icon_size + dialog_line_height(txt) : 0;
+    init.content_w = icon_w + text_w;
+
+    // The header is followed by half a row of spacing, and the content by a full row.
+    int text_h = ((INFO_HEADER_ROWS + init.info_row_count) * row_h) + (row_h / 2);
+    if (init.icon != NULL && icon_size > text_h) {
+      text_h = icon_size;
+    }
+    init.content_h = text_h + row_h;
+
+    self = dialog_create_common(
+        compositor, layer_shell, output, shm, center_x, center_y, txt, cfg, &init);
+  }
+  sys_info_destroy(sys);
+  if (self == NULL) {
+    mask_destroy(init.icon);
+    free(init.info_rows);
+  }
+  return self;
+}
+
 void dialog_destroy(dialog_t* self) {
   if (self == NULL) {
     return;
@@ -598,6 +791,8 @@ void dialog_destroy(dialog_t* self) {
   free(self->identity);
   free(self->prompt);
   free(self->status);
+  mask_destroy(self->icon);
+  free(self->info_rows);
   free(self);
 }
 
@@ -724,6 +919,39 @@ static void dialog_draw_entry(dialog_t* self,
   explicit_bzero(shown, sizeof(shown));
 }
 
+static void dialog_draw_about(dialog_t* self, image_t* img, const dialog_layout_t* layout) {
+  const uint32_t fg = self->cfg->popup_color_fg;
+  const uint32_t dimmed = gfx_mean_color(fg, self->cfg->popup_color_bg1);
+  const int row_h = info_row_height(layout->font_size);
+  const int baseline = dialog_baseline(layout, row_h);
+
+  int x = layout->pad_x;
+  int y = layout->pad_y + (row_h / 2);
+  if (self->icon != NULL) {
+    gfx_draw_mask(img, x, y, self->icon, fg);
+    x += self->icon->width + layout->pad_x;
+  }
+
+  // Header.
+  text_renderer_draw_string(
+      self->txt, img, ABOUT_TITLE, x, y + baseline, fg, TEXT_ANCHOR_LEFT, NULL, NULL);
+  y += row_h;
+  text_renderer_draw_string(
+      self->txt, img, MINIBAR_VERSION, x, y + baseline, dimmed, TEXT_ANCHOR_LEFT, NULL, NULL);
+  y += row_h + (row_h / 2);
+
+  // Information table.
+  const int value_x = x + self->info_label_w + layout->font_size;
+  for (int i = 0; i < self->info_row_count; ++i) {
+    const info_row_t* row = &self->info_rows[i];
+    text_renderer_draw_string(
+        self->txt, img, row->label, x, y + baseline, dimmed, TEXT_ANCHOR_LEFT, NULL, NULL);
+    text_renderer_draw_string(
+        self->txt, img, row->value, value_x, y + baseline, fg, TEXT_ANCHOR_LEFT, NULL, NULL);
+    y += row_h;
+  }
+}
+
 static void dialog_draw_button(dialog_t* self,
                                image_t* img,
                                const dialog_layout_t* layout,
@@ -751,8 +979,12 @@ static void dialog_draw(dialog_t* self, image_t* img) {
   const dialog_layout_t layout = dialog_layout(self);
   const uint32_t fg = self->cfg->popup_color_fg;
 
-  // The question / message text (centered).
-  dialog_draw_centered(self, img, &layout, 0, self->question, fg);
+  if (self->type == DIALOG_TYPE_ABOUT) {
+    dialog_draw_about(self, img, &layout);
+  } else {
+    // The question / message text (centered).
+    dialog_draw_centered(self, img, &layout, 0, self->question, fg);
+  }
 
   if (self->type == DIALOG_TYPE_PASSWORD) {
     dialog_draw_centered(
@@ -764,7 +996,9 @@ static void dialog_draw(dialog_t* self, image_t* img) {
     }
   }
 
-  dialog_draw_button(self, img, &layout, 0, layout.btn1_x, layout.btn1_w, self->btn1_text);
+  if (self->btn1_text != NULL) {
+    dialog_draw_button(self, img, &layout, 0, layout.btn1_x, layout.btn1_w, self->btn1_text);
+  }
   dialog_draw_button(self, img, &layout, 1, layout.btn2_x, layout.btn2_w, self->btn2_text);
 
   const int radius = ((layout.font_size * self->cfg->popup_corner_radius) + 50) / 100;
@@ -882,12 +1116,17 @@ bool dialog_key(dialog_t* self, const key_event_t* event) {
 
   switch (event->key) {
     case KEY_CODE_LEFT:
-      self->focused_button = 0;
+      if (self->btn1_text != NULL) {
+        self->focused_button = 0;
+      }
       break;
     case KEY_CODE_RIGHT:
       self->focused_button = 1;
       break;
     case KEY_CODE_ENTER:
+      if (self->type == DIALOG_TYPE_ABOUT) {
+        return true;
+      }
       return dialog_activate_button(self, self->focused_button);
     default:
       break;
