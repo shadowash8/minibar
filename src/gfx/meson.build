@@ -3,6 +3,9 @@
 #------------------------------------------------------------------------------
 
 minibar_gfx_deps = [minibar_base_dep, math_dep, stb_image_dep]
+if has_svg
+  minibar_gfx_deps += nanosvg_dep
+endif
 
 minibar_gfx_inc = include_directories('include')
 

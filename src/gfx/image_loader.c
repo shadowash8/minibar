@@ -31,6 +31,11 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#ifdef HAS_SVG
+#include <nanosvg.h>
+#include <nanosvgrast.h>
+#endif
+
 #if defined(__SSE2__)
 #include <emmintrin.h>
 #elif defined(__ARM_NEON)
@@ -50,6 +55,9 @@
 #define MAX_SOURCE_DIMENSION 1024
 #define MAX_SOURCE_PIXELS ((int64_t)1024 * 1024)
 #define MAX_TARGET_DIMENSION 4096
+
+// SVG lengths are converted to pixels with the CSS reference resolution.
+#define SVG_DPI 96.0F
 
 //-------------------------------------------------------------------------------------------------
 // Private helpers.
@@ -241,19 +249,10 @@ static unsigned char* read_file(const char* path, size_t* out_size) {
   return data;
 }
 
-static image_t* load_memory(const unsigned char* data,
-                            size_t size,
-                            int target_width,
-                            int target_height) {
-  if (data == NULL || size == 0 || size > MAX_FILE_BYTES || target_width < 1 || target_height < 1 ||
-      target_width > MAX_TARGET_DIMENSION || target_height > MAX_TARGET_DIMENSION) {
-    return NULL;
-  }
-
-  if (!is_png(data, size)) {
-    return NULL;
-  }
-
+static image_t* load_png(const unsigned char* data,
+                         size_t size,
+                         int target_width,
+                         int target_height) {
   int width = 0;
   int height = 0;
   int components = 0;
@@ -289,6 +288,87 @@ static image_t* load_memory(const unsigned char* data,
   stbi_image_free(pixels);
 
   return img;
+}
+
+#ifdef HAS_SVG
+static bool is_svg(const unsigned char* data, size_t size) {
+  // The root element may be preceded by an XML declaration, a doctype and comments.
+  return memmem(data, size, "<svg", 4) != NULL;
+}
+
+static image_t* load_svg(const unsigned char* data,
+                         size_t size,
+                         int target_width,
+                         int target_height) {
+  // The parser needs a NUL terminated string, which it modifies.
+  char* text = (char*)malloc(size + 1);
+  if (text == NULL) {
+    return NULL;
+  }
+  memcpy(text, data, size);
+  text[size] = 0;
+
+  NSVGimage* svg = nsvgParse(text, "px", SVG_DPI);
+  free(text);
+  if (svg == NULL) {
+    return NULL;
+  }
+
+  image_t* img = NULL;
+  NSVGrasterizer* rasterizer = NULL;
+  if (svg->width > 0.0F && svg->height > 0.0F) {
+    rasterizer = nsvgCreateRasterizer();
+  }
+  if (rasterizer != NULL) {
+    img = image_create(target_width, target_height, NULL, target_width * 4);
+  }
+  if (img != NULL) {
+    // Render at the target size, centered in the target box.
+    const float scale_x = (float)target_width / svg->width;
+    const float scale_y = (float)target_height / svg->height;
+    const float scale = scale_x < scale_y ? scale_x : scale_y;
+    const float offset_x = ((float)target_width - svg->width * scale) * 0.5F;
+    const float offset_y = ((float)target_height - svg->height * scale) * 0.5F;
+    nsvgRasterize(rasterizer,
+                  svg,
+                  offset_x,
+                  offset_y,
+                  scale,
+                  img->pixels,
+                  img->width,
+                  img->height,
+                  img->byte_stride);
+
+    // Convert from nanosvg's RGBA to premultiplied BGRA.
+    convert_rgba_to_premul_bgra(img->pixels, img->width, img->height, img->byte_stride);
+  }
+
+  nsvgDeleteRasterizer(rasterizer);
+  nsvgDelete(svg);
+  return img;
+}
+#endif  // HAS_SVG
+
+static image_t* load_memory(const unsigned char* data,
+                            size_t size,
+                            int target_width,
+                            int target_height) {
+  if (data == NULL || size == 0 || size > MAX_FILE_BYTES || target_width < 1 || target_height < 1 ||
+      target_width > MAX_TARGET_DIMENSION || target_height > MAX_TARGET_DIMENSION) {
+    return NULL;
+  }
+
+  if (is_png(data, size)) {
+    return load_png(data, size, target_width, target_height);
+  }
+
+#ifdef HAS_SVG
+  if (is_svg(data, size)) {
+    return load_svg(data, size, target_width, target_height);
+  }
+#endif
+
+  return NULL;
 }
 
 //-------------------------------------------------------------------------------------------------

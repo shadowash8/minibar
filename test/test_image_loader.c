@@ -260,12 +260,65 @@ TEST_MAIN("image loader") {
     CHECK(image_load_file(path, 16, 16) == NULL);
   }
 
-  TEST_CASE("non-PNG data is rejected") {
+  TEST_CASE("unsupported data is rejected") {
     char path[512];
     data_path(path, sizeof(path), "not_png.txt");
 
     CHECK(image_load_file(path, 16, 16) == NULL);
   }
+
+#ifdef HAS_SVG
+  TEST_CASE("SVG is rendered at the target size") {
+    char path[512];
+    data_path(path, sizeof(path), "rect_4x2.svg");
+
+    image_t* img = image_load_file(path, 8, 8);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    // The 4x2 rectangle is scaled by two and centered vertically.
+    CHECK_EQ_INT(img->width, 8);
+    CHECK_EQ_INT(img->height, 8);
+    check_pixel(img, 1, 3, 0, 0, 255, 255);
+    check_pixel(img, 6, 4, 0, 0, 255, 255);
+    check_pixel(img, 4, 0, 0, 0, 0, 0);
+    check_pixel(img, 4, 7, 0, 0, 0, 0);
+
+    image_destroy(img);
+  }
+
+  TEST_CASE("SVG clip path and mask definitions are not rendered") {
+    char path[512];
+    data_path(path, sizeof(path), "clip_4x4.svg");
+
+    image_t* img = image_load_file(path, 4, 4);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    check_pixel(img, 0, 1, 0, 255, 0, 255);
+    check_pixel(img, 3, 1, 0, 0, 0, 0);
+
+    image_destroy(img);
+  }
+
+  TEST_CASE("SVG without a size is rejected") {
+    char path[512];
+    data_path(path, sizeof(path), "empty.svg");
+
+    CHECK(image_load_file(path, 16, 16) == NULL);
+  }
+#else
+  TEST_CASE("SVG is rejected without SVG support") {
+    char path[512];
+    data_path(path, sizeof(path), "rect_4x2.svg");
+
+    CHECK(image_load_file(path, 8, 8) == NULL);
+  }
+#endif
 
   TEST_CASE("invalid arguments are rejected") {
     char path[512];

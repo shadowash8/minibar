@@ -24,19 +24,24 @@
 
 #include <gfx/image.h>
 
-/// @brief Load a PNG file and scale it to fit a target box.
+/// @brief Load an image file and scale it to fit a target box.
 ///
-/// The file is decoded with stb_image (PNG only), converted to premultiplied B8G8R8A8, and scaled
-/// once to fit inside @p target_width by @p target_height while preserving the aspect ratio. The
-/// result is centered in the target box and padded with transparent pixels.
+/// PNG files are decoded with stb_image, converted to premultiplied B8G8R8A8, and scaled once to
+/// fit inside @p target_width by @p target_height while preserving the aspect ratio. The result is
+/// centered in the target box and padded with transparent pixels.
 ///
-/// Images larger than the loader's safety limits are rejected before decoding.
+/// SVG files are supported when minibar is built with SVG support (meson option `svg`). They are
+/// rendered directly at the target size with nanosvg, which handles shapes, paths, gradients and
+/// strokes, but ignores filters, masks, clip paths, text and embedded images.
 ///
-/// @param path Path to a PNG file.
+/// Files larger than the loader's safety limits are rejected before decoding.
+///
+/// @param path Path to a PNG or SVG file.
 /// @param target_width Width of the returned image in pixels.
 /// @param target_height Height of the returned image in pixels.
 /// @returns A newly created image that the caller must destroy with image_destroy(), or NULL if
-/// the file cannot be read, is not a valid PNG, or exceeds the safety limits.
+/// the file cannot be read, is not a valid image in a supported format, or exceeds the safety
+/// limits.
 image_t* image_load_file(const char* path, int target_width, int target_height);
 
 #endif  // MINIBAR_GFX_IMAGE_LOADER_H_
