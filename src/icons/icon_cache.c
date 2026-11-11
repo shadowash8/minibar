@@ -148,7 +148,7 @@ static const image_t* get_generic_icon(icon_cache_t* self) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-icon_cache_t* icon_cache_create(int pixel_size) {
+icon_cache_t* icon_cache_create(int pixel_size, const char* themes) {
   if (pixel_size < 1) {
     return NULL;
   }
@@ -159,7 +159,7 @@ icon_cache_t* icon_cache_create(int pixel_size) {
   }
 
   self->pixel_size = pixel_size;
-  self->theme = icon_theme_create();
+  self->theme = icon_theme_create(themes);
   if (self->theme == NULL) {
     free(self);
     return NULL;

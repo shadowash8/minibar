@@ -74,6 +74,45 @@ static void write_file(const char* path, const char* contents) {
   fclose(file);
 }
 
+// Write a PNG file that only consists of the signature and the start of the IHDR chunk.
+static void write_png_header(const char* path, unsigned size) {
+  const unsigned char header[24] = {
+      0x89,
+      'P',
+      'N',
+      'G',
+      '\r',
+      '\n',
+      0x1a,
+      '\n',
+      0,
+      0,
+      0,
+      13,
+      'I',
+      'H',
+      'D',
+      'R',
+      0,
+      0,
+      (unsigned char)(size >> 8),
+      (unsigned char)size,
+      0,
+      0,
+      (unsigned char)(size >> 8),
+      (unsigned char)size,
+  };
+  FILE* file = fopen(path, "wb");
+  if (file == NULL) {
+    abort();
+  }
+  if (fwrite(header, 1, sizeof(header), file) != sizeof(header)) {
+    fclose(file);
+    abort();
+  }
+  fclose(file);
+}
+
 static void write_index(const char* path, const char* directories) {
   char contents[512];
   snprintf(
@@ -126,8 +165,14 @@ static void remove_tree(const char* path) {
   rmdir(path);
 }
 
+static icon_theme_t* create_context_with_themes(const char* themes) {
+  icon_theme_t* context = icon_theme_create(themes);
+  CHECK(context != NULL);
+  return context;
+}
+
 static icon_theme_t* create_context(void) {
-  icon_theme_t* context = icon_theme_create();
+  icon_theme_t* context = icon_theme_create(NULL);
   CHECK(context != NULL);
   return context;
 }
@@ -206,10 +251,50 @@ static void populate_icon_themes(void) {
   snprintf(index_path, sizeof(index_path), "%s/system/icons/other/index.theme", s_root);
   write_index(index_path, "16x16/apps,32x32/apps,64x64/apps,scalable/apps");
 
+  touch_icon("system/icons", "other", "32x32/apps", "inherit-test");
+  touch_icon("system/icons", "other", "16x16/apps", "pixmap-size");
+
+  // A theme that declares its directory sizes in index.theme sections, and inherits another theme.
+  touch_icon("system/icons", "alpha", "small/apps", "sized");
+  touch_icon("system/icons", "alpha", "small@2/apps", "sized");
+  touch_icon("system/icons", "alpha", "big/apps", "sized");
+  touch_icon("system/icons", "alpha", "vector/apps", "vector");
+  snprintf(index_path, sizeof(index_path), "%s/system/icons/alpha/index.theme", s_root);
+  write_file(index_path,
+             "[Icon Theme]\n"
+             "Name=Alpha\n"
+             "Inherits=beta,hicolor\n"
+             "Directories=small/apps,big/apps,vector/apps\n"
+             "ScaledDirectories=small@2/apps\n"
+             "\n"
+             "[small/apps]\n"
+             "Context=Applications\n"
+             "Size=16\n"
+             "Type=Fixed\n"
+             "\n"
+             "[big/apps]\n"
+             "Size=64\n"
+             "Type=Threshold\n"
+             "\n"
+             "[vector/apps]\n"
+             "Size=64\n"
+             "Type=Scalable\n"
+             "\n"
+             "[small@2/apps]\n"
+             "Size=24\n"
+             "Scale=2\n"
+             "Type=Fixed\n");
+
+  touch_icon("system/icons", "beta", "48x48/apps", "inherit-test");
+  snprintf(index_path, sizeof(index_path), "%s/system/icons/beta/index.theme", s_root);
+  write_index(index_path, "48x48/apps");
+
   // Legacy pixmaps directory.
   make_path(path, sizeof(path), "system/pixmaps");
   snprintf(path, sizeof(path), "%s/system/pixmaps/pixmap-only.png", s_root);
   write_file(path, "");
+  snprintf(path, sizeof(path), "%s/system/pixmaps/pixmap-size.png", s_root);
+  write_png_header(path, 64);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -228,6 +313,93 @@ TEST_MAIN("icon theme lookup") {
 
     // hicolor has a 64x64 priority icon, while "other" has an exact 16x16 match.
     expect_found(context, "priority", 16, "/hicolor/");
+
+    icon_theme_destroy(context);
+  }
+
+  TEST_CASE("selected themes are searched before hicolor") {
+    icon_theme_t* context = create_context_with_themes("other");
+    if (context == NULL) {
+      return;
+    }
+
+    expect_found(context, "priority", 16, "/other/16x16/apps/priority.png");
+
+    // 16x16 is too small for these sizes, so the search continues to hicolor.
+    expect_found(context, "priority", 64, "/hicolor/64x64/apps/priority.png");
+    expect_found(context, "priority", 22, "/hicolor/64x64/apps/priority.png");
+
+    // ...but 16x16 is good enough for a slightly larger size.
+    expect_found(context, "priority", 21, "/other/16x16/apps/priority.png");
+
+    icon_theme_destroy(context);
+  }
+
+  TEST_CASE("selected themes are searched in priority order") {
+    icon_theme_t* context = create_context_with_themes("beta | other");
+    if (context != NULL) {
+      expect_found(context, "inherit-test", 40, "/beta/48x48/apps/inherit-test.png");
+      icon_theme_destroy(context);
+    }
+
+    context = create_context_with_themes("  no-such-theme|other |beta");
+    if (context != NULL) {
+      expect_found(context, "inherit-test", 40, "/other/32x32/apps/inherit-test.png");
+      icon_theme_destroy(context);
+    }
+  }
+
+  TEST_CASE("inherited themes are searched") {
+    icon_theme_t* context = create_context();
+    if (context == NULL) {
+      return;
+    }
+
+    // Without a selected theme, the best size of all the installed themes is used.
+    expect_found(context, "inherit-test", 32, "/other/32x32/apps/inherit-test.png");
+    icon_theme_destroy(context);
+
+    // The alpha theme inherits the beta theme, which has an adequate size.
+    context = create_context_with_themes("alpha");
+    if (context == NULL) {
+      return;
+    }
+    expect_found(context, "inherit-test", 32, "/beta/48x48/apps/inherit-test.png");
+
+    icon_theme_destroy(context);
+  }
+
+  TEST_CASE("directory sizes are read from index.theme") {
+    icon_theme_t* context = create_context_with_themes("alpha");
+    if (context == NULL) {
+      return;
+    }
+
+    expect_found(context, "sized", 16, "/alpha/small/apps/sized.png");
+    expect_found(context, "sized", 48, "/alpha/small@2/apps/sized.png");
+    expect_found(context, "sized", 60, "/alpha/big/apps/sized.png");
+
+    icon_theme_destroy(context);
+  }
+
+  TEST_CASE("the size of unthemed icons is taken into account") {
+    icon_theme_t* context = create_context();
+    if (context == NULL) {
+      return;
+    }
+
+    expect_found(context, "pixmap-size", 64, "/system/pixmaps/pixmap-size.png");
+
+    // The pixmap is too small, and the other theme does not have a better size.
+    expect_found(context, "pixmap-size", 200, "/system/pixmaps/pixmap-size.png");
+    icon_theme_destroy(context);
+
+    // An exact match in a selected theme wins.
+    context = create_context_with_themes("other");
+    if (context == NULL) {
+      return;
+    }
+    expect_found(context, "pixmap-size", 16, "/other/16x16/apps/pixmap-size.png");
 
     icon_theme_destroy(context);
   }
@@ -272,12 +444,15 @@ TEST_MAIN("icon theme lookup") {
     icon_theme_destroy(context);
   }
 
-  TEST_CASE("scalable directories are ignored") {
-    icon_theme_t* context = create_context();
+  TEST_CASE("raster icons in scalable directories use the directory size") {
+    icon_theme_t* context = create_context_with_themes("alpha");
     if (context == NULL) {
       return;
     }
 
+    expect_found(context, "vector", 64, "/alpha/vector/apps/vector.png");
+
+    // A directory without a known size is ignored.
     expect_not_found(context, "scalable", 32);
 
     icon_theme_destroy(context);

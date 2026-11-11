@@ -21,6 +21,7 @@
 
 #include <dirent.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,6 +37,9 @@
 #include <base/log.h>
 
 #define NO_SIZE_PENALTY 100000
+#define MAX_INHERIT_DEPTH 8
+#define MAX_ICON_SIZE 4096
+#define MAX_ICON_SCALE 16
 
 //-------------------------------------------------------------------------------------------------
 // Private types.
@@ -43,7 +47,7 @@
 
 typedef struct {
   char* path;
-  int size;
+  int size;  // Pixel size of the icons in the directory (nominal size times scale).
   int root_index;
 } icon_dir_t;
 
@@ -52,14 +56,40 @@ typedef struct {
   icon_dir_t* dirs;
   int count;
   int capacity;
+  str_list_t inherits;
+  bool in_chain;
 } icon_theme_entry_t;
 
 struct icon_theme_s {
-  icon_theme_entry_t* themes;
+  icon_theme_entry_t* themes;  // themes[0] is always hicolor.
   int count;
   int capacity;
-  str_list_t pixmap_dirs;
+  int* chain;  // Indices of the themes to search first, in priority order.
+  int chain_count;
+  str_list_t unthemed_dirs;
 };
+
+// A directory that is declared by an index.theme file.
+typedef struct {
+  char* name;
+  int size;
+  int scale;
+} index_dir_t;
+
+typedef struct {
+  index_dir_t* dirs;
+  int count;
+  int capacity;
+  int last;  // The most recently matched directory (sections usually come in list order).
+} index_t;
+
+// The best icon file found so far during a lookup.
+typedef struct {
+  char* path;
+  int size;
+  int score;
+  int root_index;
+} candidate_t;
 
 //-------------------------------------------------------------------------------------------------
 // Path helpers.
@@ -142,31 +172,6 @@ static char* make_png_file_name(const char* icon) {
 // Theme loading.
 //-------------------------------------------------------------------------------------------------
 
-static int parse_directory_size(const char* dir) {
-  const char* x = strchr(dir, 'x');
-  if (x == NULL) {
-    return 0;
-  }
-
-  char* end = NULL;
-  const long width = strtol(dir, &end, 10);
-  if (end != x || width < 1 || width > 4096) {
-    return 0;
-  }
-
-  const long height = strtol(x + 1, &end, 10);
-  if (end == x + 1 || height < 1 || height > 4096) {
-    return 0;
-  }
-
-  // Scaled directories are for higher output scales than minibar currently renders at.
-  if (*end == '@') {
-    return 0;
-  }
-
-  return (int)width;
-}
-
 // Owns the path handed to it, so the parameter is intentionally non-const.
 // NOLINTNEXTLINE(readability-non-const-parameter)
 static bool theme_add_dir(icon_theme_entry_t* entry, char* path, int size, int root_index) {
@@ -190,6 +195,178 @@ static bool theme_add_dir(icon_theme_entry_t* entry, char* path, int size, int r
   return true;
 }
 
+// Derive the icon size from a directory name such as "48x48/apps" or "48x48@2x/apps". This is the
+// fallback for themes that do not declare the size of a directory in its index.theme section.
+static void parse_directory_name(const char* dir, int* size, int* scale) {
+  *size = 0;
+  *scale = 1;
+
+  const char* x = strchr(dir, 'x');
+  if (x == NULL) {
+    return;
+  }
+
+  char* end = NULL;
+  const long width = strtol(dir, &end, 10);
+  if (end != x || width < 1 || width > MAX_ICON_SIZE) {
+    return;
+  }
+
+  const long height = strtol(x + 1, &end, 10);
+  if (end == x + 1 || height < 1 || height > MAX_ICON_SIZE) {
+    return;
+  }
+
+  if (*end == '@') {
+    const char* scale_str = end + 1;
+    const long value = strtol(scale_str, &end, 10);
+    if (end == scale_str || value < 1 || value > MAX_ICON_SCALE) {
+      return;
+    }
+    *scale = (int)value;
+  }
+
+  *size = (int)width;
+}
+
+// Get the next item of a comma separated list, with surrounding whitespace removed. The list is
+// modified in place.
+static char* next_list_item(char** cursor, char separator) {
+  char* item = *cursor;
+  if (item == NULL) {
+    return NULL;
+  }
+
+  char* end = strchr(item, separator);
+  if (end != NULL) {
+    *cursor = end + 1;
+  } else {
+    *cursor = NULL;
+    end = item + strlen(item);
+  }
+
+  while (is_whitespace(*item)) {
+    ++item;
+  }
+  while (end > item && is_whitespace(end[-1])) {
+    --end;
+  }
+  *end = 0;
+  return item;
+}
+
+static index_dir_t* index_add_dir(index_t* index, const char* name, size_t name_len) {
+  if (index->count >= index->capacity) {
+    const int new_capacity = index->capacity > 0 ? index->capacity * 2 : 64;
+    index_dir_t* new_dirs =
+        (index_dir_t*)realloc(index->dirs, (size_t)new_capacity * sizeof(index_dir_t));
+    if (new_dirs == NULL) {
+      return NULL;
+    }
+    index->dirs = new_dirs;
+    index->capacity = new_capacity;
+  }
+
+  char* name_copy = strndup(name, name_len);
+  if (name_copy == NULL) {
+    return NULL;
+  }
+
+  index_dir_t* dir = &index->dirs[index->count];
+  *dir = (index_dir_t){.name = name_copy, .size = 0, .scale = 1};
+  parse_directory_name(name_copy, &dir->size, &dir->scale);
+  index->last = index->count;
+  ++index->count;
+  return dir;
+}
+
+// Find the directory for an index.theme section, or add it if it is not listed.
+static index_dir_t* index_get_dir(index_t* index, const char* name, size_t name_len) {
+  for (int i = 0; i < index->count; ++i) {
+    const int k = (index->last + i) % index->count;
+    index_dir_t* dir = &index->dirs[k];
+    if (strncmp(dir->name, name, name_len) == 0 && dir->name[name_len] == 0) {
+      index->last = k;
+      return dir;
+    }
+  }
+  return index_add_dir(index, name, name_len);
+}
+
+static void index_add_dir_list(index_t* index, const char* list) {
+  char* copy = strdup(list);
+  if (copy == NULL) {
+    return;
+  }
+
+  char* cursor = copy;
+  for (char* item = next_list_item(&cursor, ','); item != NULL;
+       item = next_list_item(&cursor, ',')) {
+    if (item[0] != 0) {
+      index_add_dir(index, item, strlen(item));
+    }
+  }
+  index->last = 0;
+
+  free(copy);
+}
+
+static void add_inherits(icon_theme_entry_t* entry, const char* list) {
+  char* copy = strdup(list);
+  if (copy == NULL) {
+    return;
+  }
+
+  char* cursor = copy;
+  for (char* item = next_list_item(&cursor, ','); item != NULL;
+       item = next_list_item(&cursor, ',')) {
+    str_list_add(&entry->inherits, item);
+  }
+
+  free(copy);
+}
+
+static void parse_index_line(const ini_t* ini, index_t* index, icon_theme_entry_t* entry) {
+  static const char THEME_SECTION[] = "Icon Theme";
+
+  // Keys are on the form "section.name", where the section is a directory or "Icon Theme".
+  const char* key = ini_get_key(ini);
+  const char* value = ini_as_str(ini);
+  const char* dot = key != NULL ? strrchr(key, '.') : NULL;
+  if (dot == NULL || value == NULL) {
+    return;
+  }
+  const size_t section_len = (size_t)(dot - key);
+  const char* name = dot + 1;
+
+  if (section_len == sizeof(THEME_SECTION) - 1 && memcmp(key, THEME_SECTION, section_len) == 0) {
+    if (strcmp(name, "Directories") == 0 || strcmp(name, "ScaledDirectories") == 0) {
+      index_add_dir_list(index, value);
+    } else if (strcmp(name, "Inherits") == 0) {
+      add_inherits(entry, value);
+    }
+    return;
+  }
+
+  const bool is_size = strcmp(name, "Size") == 0;
+  const bool is_scale = strcmp(name, "Scale") == 0;
+  if (!is_size && !is_scale) {
+    return;
+  }
+
+  index_dir_t* dir = index_get_dir(index, key, section_len);
+  if (dir == NULL) {
+    return;
+  }
+
+  const int number = ini_as_int(ini);
+  if (is_size && number >= 1 && number <= MAX_ICON_SIZE) {
+    dir->size = number;
+  } else if (is_scale && number >= 1 && number <= MAX_ICON_SCALE) {
+    dir->scale = number;
+  }
+}
+
 static bool parse_theme_index(const char* index_path,
                               icon_theme_entry_t* entry,
                               const char* theme_root,
@@ -199,71 +376,49 @@ static bool parse_theme_index(const char* index_path,
     return false;
   }
 
-  bool found_directories = false;
+  index_t index = {.dirs = NULL, .count = 0, .capacity = 0, .last = 0};
   while (ini_next(ini)) {
-    if (!ini_is_key(ini, "Icon Theme.Directories")) {
-      continue;
+    if (ini_has_key_value(ini)) {
+      parse_index_line(ini, &index, entry);
     }
-
-    const char* value = ini_as_str(ini);
-    if (value == NULL) {
-      continue;
-    }
-
-    char* copy = strdup(value);
-    if (copy == NULL) {
-      continue;
-    }
-
-    char* save_ptr = NULL;
-    for (char* token = strtok_r(copy, ",", &save_ptr); token != NULL;
-         token = strtok_r(NULL, ",", &save_ptr)) {
-      while (is_whitespace(*token)) {
-        ++token;
-      }
-      char* end = token + strlen(token);
-      while (end > token && is_whitespace(end[-1])) {
-        --end;
-      }
-      *end = 0;
-
-      const int size = parse_directory_size(token);
-      if (size <= 0) {
-        continue;
-      }
-
-      char* dir_path = join_path(theme_root, entry->name, token);
-      if (dir_path == NULL) {
-        continue;
-      }
-
-      if (theme_add_dir(entry, dir_path, size, root_index)) {
-        found_directories = true;
-      } else {
-        free(dir_path);
-      }
-    }
-
-    free(copy);
   }
-
   ini_close(ini);
+
+  bool found_directories = false;
+  for (int i = 0; i < index.count; ++i) {
+    index_dir_t* dir = &index.dirs[i];
+    // Directories of all types are used: a scalable directory may hold raster icons that are
+    // drawn for the nominal size of the directory.
+    if (dir->size > 0) {
+      char* dir_path = join_path(theme_root, entry->name, dir->name);
+      if (dir_path != NULL) {
+        if (theme_add_dir(entry, dir_path, dir->size * dir->scale, root_index)) {
+          found_directories = true;
+        } else {
+          free(dir_path);
+        }
+      }
+    }
+    free(dir->name);
+  }
+  free(index.dirs);
+
   return found_directories;
 }
 
-static icon_theme_entry_t* find_theme(icon_theme_t* self, const char* name) {
+static int find_theme(const icon_theme_t* self, const char* name) {
   for (int i = 0; i < self->count; ++i) {
     if (strcmp(self->themes[i].name, name) == 0) {
-      return &self->themes[i];
+      return i;
     }
   }
-  return NULL;
+  return -1;
 }
 
 static icon_theme_entry_t* add_theme(icon_theme_t* self, const char* name) {
-  icon_theme_entry_t* existing = find_theme(self, name);
-  if (existing != NULL) {
-    return existing;
+  const int existing = find_theme(self, name);
+  if (existing >= 0) {
+    return &self->themes[existing];
   }
 
   if (self->count >= self->capacity) {
@@ -288,7 +443,9 @@ static icon_theme_entry_t* add_theme(icon_theme_t* self, const char* name) {
       .dirs = NULL,
       .count = 0,
       .capacity = 0,
+      .in_chain = false,
   };
+  str_list_init(&entry->inherits);
   ++self->count;
   return entry;
 }
@@ -331,7 +488,7 @@ static void collect_theme_names(const str_list_t* roots, str_list_t* names) {
 }
 
 static bool build_theme_list(icon_theme_t* self, const str_list_t* roots) {
-  // hicolor is always searched first.
+  // hicolor is always the first theme in the list.
   icon_theme_entry_t* hicolor = add_theme(self, "hicolor");
   if (hicolor == NULL) {
     return false;
@@ -393,6 +550,7 @@ static void split_paths(const char* value, str_list_t* out) {
   free(copy);
 }
 
+// Collect the directories that can hold icon themes, and the legacy pixmaps directories.
 static void build_search_roots(str_list_t* theme_roots, str_list_t* pixmap_dirs) {
   const char* home = getenv("HOME");
 
@@ -451,10 +609,61 @@ static void build_search_roots(str_list_t* theme_roots, str_list_t* pixmap_dirs)
   str_list_free(&data_dirs);
 }
 
+// Add a theme and the themes that it inherits from (depth first) to the search chain.
+static void chain_add(icon_theme_t* self, const char* name, int depth) {
+  const int index = find_theme(self, name);
+  if (index < 0) {
+    LOG_DBG("icon theme \"%s\" is not installed", name);
+    return;
+  }
+
+  // hicolor is always added last.
+  icon_theme_entry_t* entry = &self->themes[index];
+  if (index == 0 || entry->in_chain) {
+    return;
+  }
+  entry->in_chain = true;
+  self->chain[self->chain_count] = index;
+  ++self->chain_count;
+
+  if (depth >= MAX_INHERIT_DEPTH) {
+    return;
+  }
+  for (int i = 0; i < entry->inherits.count; ++i) {
+    chain_add(self, entry->inherits.items[i], depth + 1);
+  }
+}
+
+static bool build_chain(icon_theme_t* self, const char* themes) {
+  self->chain = (int*)malloc((size_t)self->count * sizeof(int));
+  if (self->chain == NULL) {
+    return false;
+  }
+
+  char* copy = strdup(themes != NULL ? themes : "");
+  if (copy == NULL) {
+    return false;
+  }
+  char* cursor = copy;
+  for (char* item = next_list_item(&cursor, '|'); item != NULL;
+       item = next_list_item(&cursor, '|')) {
+    if (item[0] != 0) {
+      chain_add(self, item, 0);
+    }
+  }
+  free(copy);
+
+  self->themes[0].in_chain = true;
+  self->chain[self->chain_count] = 0;
+  ++self->chain_count;
+  return true;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Lookup.
 //-------------------------------------------------------------------------------------------------
 
+// Lower is better: an exact match, then the smallest larger size, then the largest smaller size.
 static int size_score(int size, int target) {
   if (size == target) {
     return 0;
@@ -465,62 +674,113 @@ static int size_score(int size, int target) {
   return NO_SIZE_PENALTY + (target - size);
 }
 
-static char* find_in_theme(const icon_theme_entry_t* theme, const char* file_name, int pixel_size) {
-  char* best_path = NULL;
-  int best_score = 0;
-  int best_root = 0;
+// An icon is good enough if it does not have to be magnified by more than 4/3.
+static bool is_adequate(const candidate_t* candidate, int target) {
+  return candidate->path != NULL && (candidate->size * 4) >= (target * 3);
+}
+
+// Get the pixel size of a PNG file, or zero if it can not be determined.
+static int png_file_size(const char* path) {
+  static const uint8_t SIGNATURE[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+
+  FILE* file = fopen(path, "rb");
+  if (file == NULL) {
+    return 0;
+  }
+  uint8_t header[24];
+  const size_t num_read = fread(header, 1, sizeof(header), file);
+  fclose(file);
+
+  if (num_read != sizeof(header) || memcmp(header, SIGNATURE, sizeof(SIGNATURE)) != 0 ||
+      memcmp(&header[12], "IHDR", 4) != 0) {
+    return 0;
+  }
+
+  // The width and height are big endian. Ignore sizes that do not fit in 16 bits.
+  if (header[16] != 0 || header[17] != 0 || header[20] != 0 || header[21] != 0) {
+    return 0;
+  }
+  const int width = (header[18] << 8) | header[19];
+  const int height = (header[22] << 8) | header[23];
+  return width < height ? width : height;
+}
+
+// Update the candidate if the theme has a better size variant of the icon. Equal size variants
+// prefer the earlier search root within the theme, but never replace an icon from another theme.
+static void search_theme(const icon_theme_entry_t* theme,
+                         const char* file_name,
+                         int pixel_size,
+                         candidate_t* best) {
+  if (best->path != NULL) {
+    best->root_index = -1;
+  }
 
   for (int i = 0; i < theme->count; ++i) {
     const icon_dir_t* dir = &theme->dirs[i];
+
+    // Only look for the file if it would be an improvement.
+    const int score = size_score(dir->size, pixel_size);
+    if (best->path != NULL &&
+        (score > best->score || (score == best->score && dir->root_index >= best->root_index))) {
+      continue;
+    }
+
     char* path = join_path(dir->path, file_name, "");
     if (path == NULL) {
       continue;
     }
-
     if (!is_regular_file(path)) {
       free(path);
       continue;
     }
 
-    const int score = size_score(dir->size, pixel_size);
-    if (best_path == NULL || score < best_score ||
-        (score == best_score && dir->root_index < best_root)) {
-      free(best_path);
-      best_path = path;
-      best_score = score;
-      best_root = dir->root_index;
-    } else {
-      free(path);
-    }
+    free(best->path);
+    *best = (candidate_t){
+        .path = path,
+        .size = dir->size,
+        .score = score,
+        .root_index = dir->root_index,
+    };
   }
-
-  return best_path;
 }
 
-static char* find_in_pixmaps(const str_list_t* pixmap_dirs, const char* file_name) {
-  for (int i = 0; i < pixmap_dirs->count; ++i) {
-    char* path = join_path(pixmap_dirs->items[i], file_name, "");
+// Update the candidate if there is a better icon that is not part of a theme.
+static void search_unthemed(const str_list_t* dirs,
+                            const char* file_name,
+                            int pixel_size,
+                            candidate_t* best) {
+  for (int i = 0; i < dirs->count && !is_adequate(best, pixel_size); ++i) {
+    char* path = join_path(dirs->items[i], file_name, "");
     if (path == NULL) {
       continue;
     }
-    if (is_regular_file(path)) {
-      return path;
+    if (!is_regular_file(path)) {
+      free(path);
+      continue;
     }
-    free(path);
+
+    const int size = png_file_size(path);
+    const int score = size_score(size, pixel_size);
+    if (best->path != NULL && score >= best->score) {
+      free(path);
+      continue;
+    }
+
+    free(best->path);
+    *best = (candidate_t){.path = path, .size = size, .score = score, .root_index = -1};
   }
-  return NULL;
 }
 
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-icon_theme_t* icon_theme_create(void) {
+icon_theme_t* icon_theme_create(const char* themes) {
   icon_theme_t* self = (icon_theme_t*)calloc(1, sizeof(icon_theme_t));
   if (self == NULL) {
     return NULL;
   }
-  str_list_init(&self->pixmap_dirs);
+  str_list_init(&self->unthemed_dirs);
 
   str_list_t theme_roots;
   str_list_t pixmap_dirs;
@@ -528,11 +788,17 @@ icon_theme_t* icon_theme_create(void) {
   str_list_init(&pixmap_dirs);
   build_search_roots(&theme_roots, &pixmap_dirs);
 
-  const bool ok = build_theme_list(self, &theme_roots);
+  const bool ok = build_theme_list(self, &theme_roots) && build_chain(self, themes);
 
-  // Transfer the pixmap list to the context.
-  self->pixmap_dirs = pixmap_dirs;
+  // Unthemed icons can be found directly in the theme roots and in the pixmaps directories.
+  for (int i = 0; i < theme_roots.count; ++i) {
+    str_list_add(&self->unthemed_dirs, theme_roots.items[i]);
+  }
+  for (int i = 0; i < pixmap_dirs.count; ++i) {
+    str_list_add(&self->unthemed_dirs, pixmap_dirs.items[i]);
+  }
   str_list_free(&theme_roots);
+  str_list_free(&pixmap_dirs);
 
   if (!ok) {
     icon_theme_destroy(self);
@@ -554,9 +820,11 @@ void icon_theme_destroy(icon_theme_t* self) {
     }
     free(theme->dirs);
     free(theme->name);
+    str_list_free(&theme->inherits);
   }
   free(self->themes);
-  str_list_free(&self->pixmap_dirs);
+  free(self->chain);
+  str_list_free(&self->unthemed_dirs);
   free(self);
 }
 
@@ -579,15 +847,27 @@ char* icon_theme_find(icon_theme_t* self, const char* icon, int pixel_size) {
     return NULL;
   }
 
-  char* found = NULL;
-  for (int i = 0; i < self->count && found == NULL; ++i) {
-    found = find_in_theme(&self->themes[i], file_name, pixel_size);
+  candidate_t best = {.path = NULL, .size = 0, .score = 0, .root_index = -1};
+
+  // 1) The selected themes, the themes that they inherit from and hicolor, in priority order. The
+  // first theme that has the icon in an adequate size wins.
+  for (int i = 0; i < self->chain_count && !is_adequate(&best, pixel_size); ++i) {
+    search_theme(&self->themes[self->chain[i]], file_name, pixel_size, &best);
   }
 
-  if (found == NULL) {
-    found = find_in_pixmaps(&self->pixmap_dirs, file_name);
+  // 2) Icons that are not part of a theme.
+  search_unthemed(&self->unthemed_dirs, file_name, pixel_size, &best);
+
+  // 3) The best size from any other installed theme. If there is no adequate size anywhere, the
+  // result is the best of the inadequate sizes (preferring 1, 2 and 3 in that order).
+  if (!is_adequate(&best, pixel_size)) {
+    for (int i = 0; i < self->count; ++i) {
+      if (!self->themes[i].in_chain) {
+        search_theme(&self->themes[i], file_name, pixel_size, &best);
+      }
+    }
   }
 
   free(file_name);
-  return found;
+  return best.path;
 }

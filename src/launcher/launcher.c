@@ -727,7 +727,7 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
   self->result_capacity = result_capacity;
 
   text_edit_init(&self->edit);
-  self->icons = icon_cache_create(layout.icon_size);
+  self->icons = icon_cache_create(layout.icon_size, cfg->icon_theme);
   if (initial_query != NULL && text_edit_insert(&self->edit, initial_query)) {
     launcher_refresh_results(self);
   }

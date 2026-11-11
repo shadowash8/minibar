@@ -31,8 +31,10 @@ typedef struct icon_cache_s icon_cache_t;
 /// entries are evicted with a least-recently-used policy.
 ///
 /// @param pixel_size The icon size in pixels.
+/// @param themes Icon theme names in priority order, separated by `|` (see icon_theme_create()).
+/// May be NULL.
 /// @returns A new icon cache, or NULL on failure.
-icon_cache_t* icon_cache_create(int pixel_size);
+icon_cache_t* icon_cache_create(int pixel_size, const char* themes);
 
 /// @brief Destroy an icon cache and every image it owns.
 /// @param self The icon cache (may be NULL).

@@ -51,6 +51,20 @@ is treated as **false**.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `include` | string | *(none)* | Load a theme or another INI file at this point (see [Themes and includes](#themes-and-includes)). May be given several times. |
+| `icon_theme` | string | `hicolor` | Icon themes to use for application icons, in priority order, separated by `\|` (e.g. `Yaru \| gnome`). See [Icon themes](#icon-themes). |
+
+#### Icon themes
+
+Application icons are searched for in the following order:
+
+1. The themes given by `icon_theme`, each followed by the themes that it inherits from.
+2. The `hicolor` theme (where applications install their icons).
+3. Icons that are not part of a theme (e.g. in `/usr/share/pixmaps`).
+4. All other installed icon themes.
+
+Only PNG icons are supported. If a theme only has an icon in a size that would have to be magnified
+by more than a third, the search continues, and the small icon is only used if there is no better
+size anywhere else. Themes that are not installed are ignored.
 
 ### `[bar]`
 

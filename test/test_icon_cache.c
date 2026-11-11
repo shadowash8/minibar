@@ -198,12 +198,12 @@ TEST_MAIN("icon cache") {
   setup_test_environment();
 
   TEST_CASE("invalid pixel sizes are rejected") {
-    CHECK(icon_cache_create(0) == NULL);
-    CHECK(icon_cache_create(-1) == NULL);
+    CHECK(icon_cache_create(0, NULL) == NULL);
+    CHECK(icon_cache_create(-1, NULL) == NULL);
   }
 
   TEST_CASE("icons are loaded lazily and cached") {
-    icon_cache_t* cache = icon_cache_create(2);
+    icon_cache_t* cache = icon_cache_create(2, NULL);
     CHECK(cache != NULL);
     if (cache == NULL) {
       return;
@@ -225,7 +225,7 @@ TEST_MAIN("icon cache") {
   }
 
   TEST_CASE("absolute icon paths are supported") {
-    icon_cache_t* cache = icon_cache_create(2);
+    icon_cache_t* cache = icon_cache_create(2, NULL);
     CHECK(cache != NULL);
     if (cache == NULL) {
       return;
@@ -244,7 +244,7 @@ TEST_MAIN("icon cache") {
   }
 
   TEST_CASE("missing icons fall back to the generic icon") {
-    icon_cache_t* cache = icon_cache_create(2);
+    icon_cache_t* cache = icon_cache_create(2, NULL);
     CHECK(cache != NULL);
     if (cache == NULL) {
       return;
@@ -263,7 +263,7 @@ TEST_MAIN("icon cache") {
   }
 
   TEST_CASE("misses are negatively cached") {
-    icon_cache_t* cache = icon_cache_create(2);
+    icon_cache_t* cache = icon_cache_create(2, NULL);
     CHECK(cache != NULL);
     if (cache == NULL) {
       return;
@@ -283,7 +283,7 @@ TEST_MAIN("icon cache") {
   }
 
   TEST_CASE("least-recently-used entries are evicted") {
-    icon_cache_t* cache = icon_cache_create(2);
+    icon_cache_t* cache = icon_cache_create(2, NULL);
     CHECK(cache != NULL);
     if (cache == NULL) {
       return;
@@ -342,7 +342,7 @@ TEST_MAIN("icon cache") {
     setenv("XDG_DATA_HOME", empty_data_home, 1);
     setenv("XDG_DATA_DIRS", empty_data_dirs, 1);
 
-    icon_cache_t* cache = icon_cache_create(2);
+    icon_cache_t* cache = icon_cache_create(2, NULL);
     CHECK(cache != NULL);
     if (cache != NULL) {
       CHECK(icon_cache_get(cache, "does-not-exist") == NULL);

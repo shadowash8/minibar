@@ -25,12 +25,21 @@ typedef struct icon_theme_s icon_theme_t;
 
 /// @brief Create an icon theme lookup context.
 ///
-/// The search order is: the `hicolor` theme, then every other installed theme, and finally the
-/// `pixmaps` directories. XDG data directories are read from the environment when the context is
-/// created.
+/// Icons are searched for in the following order:
+///   1. The selected themes, each followed by the themes that it inherits from.
+///   2. The `hicolor` theme.
+///   3. Icons that are not part of a theme (the icon base directories and `pixmaps`).
+///   4. Every other installed theme.
 ///
+/// Only PNG icons are supported, so a theme may only have an icon in a size that is too small
+/// for the requested size. Such an icon is only used if no later step has a better size.
+///
+/// XDG data directories are read from the environment when the context is created.
+///
+/// @param themes Icon theme names in priority order, separated by `|` (e.g. "Yaru | gnome"). May
+/// be NULL or empty. Themes that are not installed are ignored.
 /// @returns A new icon theme context, or NULL on failure.
-icon_theme_t* icon_theme_create(void);
+icon_theme_t* icon_theme_create(const char* themes);
 
 /// @brief Destroy an icon theme lookup context.
 /// @param self The icon theme context (may be NULL).
