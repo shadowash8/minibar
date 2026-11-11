@@ -2833,11 +2833,25 @@ static void nsvg__parseGradientStop(NSVGparser* p, const char** attr)
 	stop->offset = curAttr->stopOffset;
 }
 
+// minibar: Elements whose children are definitions that must not be rendered directly. Upstream
+// only handles "defs", which renders the contents of clip paths and masks as black shapes.
+static int nsvg__isDefsElement(const char* el)
+{
+	return strcmp(el, "defs") == 0 || strcmp(el, "clipPath") == 0 || strcmp(el, "mask") == 0 ||
+		strcmp(el, "symbol") == 0 || strcmp(el, "marker") == 0 || strcmp(el, "pattern") == 0;
+}
+
 static void nsvg__startElement(void* ud, const char* el, const char** attr)
 {
 	NSVGparser* p = (NSVGparser*)ud;
 
 	if (p->defsFlag) {
+		// minibar: defsFlag is a nesting depth (definition elements can be nested).
+		if (nsvg__isDefsElement(el)) {
+			if (p->defsFlag < 100)
+				p->defsFlag++;
+			return;
+		}
 		// Skip everything but gradients and styles in defs
 		if (strcmp(el, "linearGradient") == 0) {
 			nsvg__parseGradient(p, attr, NSVG_PAINT_LINEAR_GRADIENT);
@@ -2890,7 +2904,7 @@ static void nsvg__startElement(void* ud, const char* el, const char** attr)
 		nsvg__parseGradient(p, attr, NSVG_PAINT_RADIAL_GRADIENT);
 	} else if (strcmp(el, "stop") == 0) {
 		nsvg__parseGradientStop(p, attr);
-	} else if (strcmp(el, "defs") == 0) {
+	} else if (nsvg__isDefsElement(el)) {
 		p->defsFlag = 1;
 	} else if (strcmp(el, "svg") == 0) {
 		nsvg__parseSVG(p, attr);
@@ -2907,8 +2921,9 @@ static void nsvg__endElement(void* ud, const char* el)
 		nsvg__popAttr(p);
 	} else if (strcmp(el, "path") == 0) {
 		p->pathFlag = 0;
-	} else if (strcmp(el, "defs") == 0) {
-		p->defsFlag = 0;
+	} else if (nsvg__isDefsElement(el)) {
+		if (p->defsFlag > 0)
+			p->defsFlag--;
 	} else if (strcmp(el, "style") == 0) {
 		p->styleFlag = 0;
 	}
