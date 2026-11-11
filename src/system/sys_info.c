@@ -112,7 +112,7 @@ static bool find_value(const char* path, const char* key, char sep, char* buf, s
     if (*pos != sep) {
       continue;
     }
-    snprintf(buf, size, "%s", pos + 1);
+    (void)str_copy(buf, pos + 1, size);
     str_trim(buf);
     const size_t len = strlen(buf);
     if (len >= 2 && (buf[0] == '"' || buf[0] == '\'') && buf[len - 1] == buf[0]) {
@@ -174,6 +174,134 @@ static void clean_cpu_name(char* name) {
   }
 }
 
+// Display names of device tree vendor prefixes that are not formatted correctly by the default
+// rule (see format_dt_vendor()).
+static const struct {
+  const char* prefix;
+  const char* name;
+} DT_VENDORS[] = {
+    {"andestech", "Andes"},
+    {"apple", "Apple"},
+    {"brcm", "Broadcom"},
+    {"csky", "C-SKY"},
+    {"mips", "MIPS"},
+    {"mti", "MIPS"},
+    {"nvidia", "NVIDIA"},
+    {"qcom", "Qualcomm"},
+    {"sifive", "SiFive"},
+    {"spacemit", "SpacemiT"},
+    {"thead", "T-Head"},
+};
+
+// Format a device tree vendor prefix (in place). Short prefixes are taken to be acronyms (e.g.
+// "arm" -> "ARM"), and longer ones to be names (e.g. "intel" -> "Intel").
+static void format_dt_vendor(char* vendor, size_t size) {
+  for (size_t i = 0; i < sizeof(DT_VENDORS) / sizeof(DT_VENDORS[0]); ++i) {
+    if (strcmp(vendor, DT_VENDORS[i].prefix) == 0) {
+      (void)str_copy(vendor, DT_VENDORS[i].name, size);
+      return;
+    }
+  }
+  if (strlen(vendor) <= 3) {
+    str_to_upper(vendor);
+  } else {
+    vendor[0] = to_upper(vendor[0]);
+  }
+}
+
+// Format a word of a device tree model name (in place), given its length and the formatted vendor.
+// Returns true if the word starts with the vendor name (e.g. "arm926ej" for "ARM").
+static bool format_dt_model_word(char* word, size_t len, const char* vendor) {
+  bool has_upper = false;
+  for (size_t i = 0; i < len; ++i) {
+    has_upper = has_upper || (word[i] >= 'A' && word[i] <= 'Z');
+  }
+  size_t letters = 0;
+  while (letters < len && is_alpha(word[letters])) {
+    ++letters;
+  }
+  const bool is_part_number = letters < len && is_digit(word[letters]);
+  const bool repeats_vendor =
+      is_part_number && letters == strlen(vendor) && str_starts_with_ignore_case(word, vendor);
+
+  // By default only the first letter is upper cased. Words that already have upper case letters
+  // (e.g. "mips24KEc") are kept, except for the vendor name.
+  size_t upper_len = len > 0 ? 1 : 0;
+  if (repeats_vendor) {
+    // E.g. "arm926ej" -> "ARM926EJ" and "mips24KEc" -> "MIPS24KEc".
+    upper_len = has_upper ? letters : len;
+  } else if (!has_upper && ((is_part_number && letters <= 3) || (letters == len && len <= 2))) {
+    // Short part numbers (e.g. "a78ae" -> "A78AE" and "sa1100" -> "SA1100") and abbreviations (e.g.
+    // "mc" -> "MC").
+    upper_len = len;
+  }
+  for (size_t i = 0; i < upper_len; ++i) {
+    word[i] = to_upper(word[i]);
+  }
+  return repeats_vendor;
+}
+
+// Turn a device tree "vendor,model" compatible string into a CPU name, e.g. "arm,cortex-a78ae" into
+// "ARM Cortex-A78AE", "qcom,kryo485" into "Qualcomm Kryo485" and "arm,arm926ej-s" into
+// "ARM926EJ-S". Returns false for generic strings without a vendor (e.g. "riscv").
+static bool format_dt_cpu_name(const char* compatible, char* name, size_t size) {
+  const char* comma = strchr(compatible, ',');
+  if (comma == NULL) {
+    return false;
+  }
+
+  // The vendor and the model are sized so that "<vendor> <model>" always fits in NAME_SIZE.
+  char vendor[32];
+  (void)str_copy(vendor, compatible, sizeof(vendor));
+  vendor[strcspn(vendor, ",")] = 0;
+  format_dt_vendor(vendor, sizeof(vendor));
+
+  char model[NAME_SIZE - sizeof(vendor)];
+  (void)str_copy(model, comma + 1, sizeof(model));
+  str_replace_char(model, '_', ' ');
+  bool repeats_vendor = false;
+  for (char* word = model; *word != 0;) {
+    const size_t len = strcspn(word, " -");
+    const bool word_repeats_vendor = format_dt_model_word(word, len, vendor);
+    repeats_vendor = repeats_vendor || (word == model && word_repeats_vendor);
+    word += len;
+    if (*word != 0) {
+      ++word;
+    }
+  }
+
+  // Don't repeat the vendor name if the model starts with it.
+  if (repeats_vendor) {
+    (void)str_copy(name, model, size);
+  } else {
+    snprintf(name, size, "%s %s", vendor, model);
+  }
+  return true;
+}
+
+static char* query_cpu_model_from_dt(void) {
+  // On device-tree systems the CPU core is identified by a "vendor,model" compatible string such as
+  // "arm,cortex-a76". This avoids embedding a MIDR-to-name table in the binary.
+  static const char* const PATHS[] = {
+      "/sys/devices/system/cpu/cpu0/of_node/compatible",
+      "/sys/firmware/devicetree/base/cpus/cpu@0/compatible",
+  };
+  char compatible[NAME_SIZE];
+  char name[NAME_SIZE];
+  for (size_t i = 0; i < sizeof(PATHS) / sizeof(PATHS[0]); ++i) {
+    // The property is a list of NUL-terminated strings, so this reads the first (most specific).
+    if (!read_line(PATHS[i], compatible, sizeof(compatible)) ||
+        !format_dt_cpu_name(compatible, name, sizeof(name))) {
+      continue;
+    }
+    clean_cpu_name(name);
+    if (name[0] != 0) {
+      return strdup(name);
+    }
+  }
+  return NULL;
+}
+
 static char* query_cpu_model(void) {
   // The key that holds the processor name depends on the architecture.
   static const char* const KEYS[] = {"model name", "Hardware", "cpu model", "uarch", "cpu"};
@@ -186,7 +314,7 @@ static char* query_cpu_model(void) {
       }
     }
   }
-  return NULL;
+  return query_cpu_model_from_dt();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -329,7 +457,7 @@ static bool pci_lookup_device(const char* path,
     if (!is_device) {
       in_vendor = id == vendor;
     } else if (in_vendor && id == device) {
-      snprintf(name, size, "%s", end);
+      (void)str_copy(name, end, size);
       str_trim(name);
       found = name[0] != 0;
       break;
@@ -363,7 +491,7 @@ static bool amdgpu_lookup_device(const char* path,
     if (strtoul(revision_str, &end, 16) != revision || end == revision_str || *end != ',') {
       continue;
     }
-    snprintf(name, size, "%s", end + 1);
+    (void)str_copy(name, end + 1, size);
     str_trim(name);
     found = name[0] != 0;
   }
@@ -397,7 +525,7 @@ static bool find_gpu_card(char* card, size_t size) {
     const bool is_boot = read_u64(path, 10, &boot_vga) && boot_vga != 0;
     if (is_boot || best_index < 0 || index < best_index) {
       best_index = index;
-      snprintf(card, size, "%s", entry->d_name);
+      (void)str_copy(card, entry->d_name, size);
       if (is_boot) {
         break;
       }
