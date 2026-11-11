@@ -147,15 +147,19 @@ static launcher_layout_t compute_layout(int font_size,
                                         int width,
                                         const config_t* cfg,
                                         int recent_count) {
-  int row_height = font_size * 3 / 2;
+  int row_height = (font_size * 3) / 2;
   if (row_height < 1) {
     row_height = 1;
   }
-  int pad_x = row_height * 2 / 3;
+  int pad_x = (row_height * 2) / 3;
   if (pad_x < 1) {
     pad_x = 1;
   }
   const int pad_y = row_height / 3;
+
+  // Edit field geometry.
+  const int field_x = pad_x;
+  const int field_y = pad_x;
   const int field_h = text_field_height(font_size);
   int field_w = width - (2 * pad_x);
   if (field_w < 1) {
@@ -166,6 +170,7 @@ static launcher_layout_t compute_layout(int font_size,
   if (text_pad < 1) {
     text_pad = 1;
   }
+
   // The icon size is relative to the default icon size (3/4 of the row height). Larger icons grow
   // the result rows, keeping the default spacing around the icon.
   const int default_icon_size = row_height * 3 / 4;
@@ -185,7 +190,7 @@ static launcher_layout_t compute_layout(int font_size,
   // Below the results is a row that shows the name of the selected app. Space is always reserved
   // for it, so that the launcher does not change size when the selection changes. The recent apps
   // row (if any) goes below that, separated by a horizontal line.
-  const int list_y = pad_y + field_h + pad_y;
+  const int list_y = field_y + field_h + pad_y;
   const int list_bottom = list_y + (cfg->launcher_visible_rows * item_height);
   const int recent_cell = icon_size + (2 * text_pad);
   const int max_recent = (width - (2 * pad_x)) / recent_cell;
@@ -201,8 +206,8 @@ static launcher_layout_t compute_layout(int font_size,
       .item_height = item_height,
       .pad_x = pad_x,
       .pad_y = pad_y,
-      .field_x = pad_x,
-      .field_y = pad_y,
+      .field_x = field_x,
+      .field_y = field_y,
       .field_w = field_w,
       .field_h = field_h,
       .list_y = list_y,
