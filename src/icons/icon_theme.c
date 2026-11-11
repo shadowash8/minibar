@@ -41,6 +41,17 @@
 #define MAX_ICON_SIZE 4096
 #define MAX_ICON_SCALE 16
 
+// A vector icon is preferred over magnifying a smaller raster icon, but not over a raster icon that
+// is at least as large as the requested size.
+#define VECTOR_SCORE (NO_SIZE_PENALTY - 1)
+
+// Vector icons (SVG) are only looked for when they can be loaded.
+#ifdef HAS_SVG
+static const bool HAS_VECTOR_ICONS = true;
+#else
+static const bool HAS_VECTOR_ICONS = false;
+#endif
+
 //-------------------------------------------------------------------------------------------------
 // Private types.
 //-------------------------------------------------------------------------------------------------
@@ -49,6 +60,7 @@ typedef struct {
   char* path;
   int size;  // Pixel size of the icons in the directory (nominal size times scale).
   int root_index;
+  bool scalable;  // The directory may hold vector icons, which can be rendered at any size.
 } icon_dir_t;
 
 typedef struct {
@@ -74,6 +86,7 @@ typedef struct {
   char* name;
   int size;
   int scale;
+  bool scalable;
 } index_dir_t;
 
 typedef struct {
@@ -82,6 +95,12 @@ typedef struct {
   int capacity;
   int last;  // The most recently matched directory (sections usually come in list order).
 } index_t;
+
+// The file names to look for during a lookup.
+typedef struct {
+  char* png;
+  char* svg;  // NULL if vector icons are not supported.
+} icon_names_t;
 
 // The best icon file found so far during a lookup.
 typedef struct {
@@ -134,12 +153,13 @@ static bool has_suffix_ignore_case(const char* str, const char* suffix) {
   return strcasecmp(str + str_len - suffix_len, suffix) == 0;
 }
 
-// Build a "<name>.png" file name. If the icon value already has a supported image extension, that
+// Build a "<name><extension>" file name. If the icon value already has an image extension, that
 // extension is replaced. This also handles desktop files that (incorrectly) include an extension.
-static char* make_png_file_name(const char* icon) {
+static char* make_file_name(const char* icon, const char* extension) {
   size_t base_len = strlen(icon);
 
   static const char* const REPLACE_SUFFIXES[] = {
+      ".png",
       ".svg",
       ".xpm",
       ".jpg",
@@ -156,16 +176,26 @@ static char* make_png_file_name(const char* icon) {
     }
   }
 
-  if (base_len >= 4 && strncasecmp(icon + base_len - 4, ".png", 4) == 0) {
-    return strdup(icon);
-  }
-
-  char* name = (char*)malloc(base_len + 5);
+  const size_t len = base_len + strlen(extension) + 1;
+  char* name = (char*)malloc(len);
   if (name == NULL) {
     return NULL;
   }
-  snprintf(name, base_len + 5, "%.*s.png", (int)base_len, icon);
+  snprintf(name, len, "%.*s%s", (int)base_len, icon, extension);
   return name;
+}
+
+// Get the path of a file in a directory, or NULL if there is no such file.
+static char* find_file(const char* dir, const char* file_name) {
+  if (file_name == NULL) {
+    return NULL;
+  }
+  char* path = join_path(dir, file_name, "");
+  if (path != NULL && !is_regular_file(path)) {
+    free(path);
+    path = NULL;
+  }
+  return path;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -173,8 +203,11 @@ static char* make_png_file_name(const char* icon) {
 //-------------------------------------------------------------------------------------------------
 
 // Owns the path handed to it, so the parameter is intentionally non-const.
-// NOLINTNEXTLINE(readability-non-const-parameter)
-static bool theme_add_dir(icon_theme_entry_t* entry, char* path, int size, int root_index) {
+static bool theme_add_dir(icon_theme_entry_t* entry,
+                          char* path,  // NOLINT(readability-non-const-parameter)
+                          int size,
+                          int root_index,
+                          bool scalable) {
   if (entry->count >= entry->capacity) {
     const int new_capacity = entry->capacity > 0 ? entry->capacity * 2 : 32;
     icon_dir_t* new_dirs =
@@ -190,6 +223,7 @@ static bool theme_add_dir(icon_theme_entry_t* entry, char* path, int size, int r
       .path = path,
       .size = size,
       .root_index = root_index,
+      .scalable = scalable,
   };
   ++entry->count;
   return true;
@@ -273,7 +307,7 @@ static index_dir_t* index_add_dir(index_t* index, const char* name, size_t name_
   }
 
   index_dir_t* dir = &index->dirs[index->count];
-  *dir = (index_dir_t){.name = name_copy, .size = 0, .scale = 1};
+  *dir = (index_dir_t){.name = name_copy, .size = 0, .scale = 1, .scalable = false};
   parse_directory_name(name_copy, &dir->size, &dir->scale);
   index->last = index->count;
   ++index->count;
@@ -350,12 +384,19 @@ static void parse_index_line(const ini_t* ini, index_t* index, icon_theme_entry_
 
   const bool is_size = strcmp(name, "Size") == 0;
   const bool is_scale = strcmp(name, "Scale") == 0;
-  if (!is_size && !is_scale) {
+  const bool is_type = strcmp(name, "Type") == 0;
+  if (!is_size && !is_scale && !is_type) {
     return;
   }
 
   index_dir_t* dir = index_get_dir(index, key, section_len);
   if (dir == NULL) {
+    return;
+  }
+
+  if (is_type) {
+    // Scalable directories may hold vector icons.
+    dir->scalable = str_equal_ignore_case(value, "Scalable");
     return;
   }
 
@@ -389,10 +430,10 @@ static bool parse_theme_index(const char* index_path,
     index_dir_t* dir = &index.dirs[i];
     // Directories of all types are used: a scalable directory may hold raster icons that are
     // drawn for the nominal size of the directory.
-    if (dir->size > 0) {
+    if (dir->size > 0 || (dir->scalable && HAS_VECTOR_ICONS)) {
       char* dir_path = join_path(theme_root, entry->name, dir->name);
       if (dir_path != NULL) {
-        if (theme_add_dir(entry, dir_path, dir->size * dir->scale, root_index)) {
+        if (theme_add_dir(entry, dir_path, dir->size * dir->scale, root_index, dir->scalable)) {
           found_directories = true;
         } else {
           free(dir_path);
@@ -705,10 +746,37 @@ static int png_file_size(const char* path) {
   return width < height ? width : height;
 }
 
-// Update the candidate if the theme has a better size variant of the icon. Equal size variants
-// prefer the earlier search root within the theme, but never replace an icon from another theme.
+// Replace the candidate with a file in a theme directory, if the file exists and is better. Equal
+// variants prefer the earlier search root within the theme.
+static void consider_themed(candidate_t* best,
+                            const icon_dir_t* dir,
+                            const char* file_name,
+                            int size,
+                            int score) {
+  // Only look for the file if it would be an improvement.
+  if (best->path != NULL &&
+      (score > best->score || (score == best->score && dir->root_index >= best->root_index))) {
+    return;
+  }
+
+  char* path = find_file(dir->path, file_name);
+  if (path == NULL) {
+    return;
+  }
+
+  free(best->path);
+  *best = (candidate_t){
+      .path = path,
+      .size = size,
+      .score = score,
+      .root_index = dir->root_index,
+  };
+}
+
+// Update the candidate if the theme has a better variant of the icon, but never replace an equally
+// good icon from another theme.
 static void search_theme(const icon_theme_entry_t* theme,
-                         const char* file_name,
+                         const icon_names_t* names,
                          int pixel_size,
                          candidate_t* best) {
   if (best->path != NULL) {
@@ -718,56 +786,48 @@ static void search_theme(const icon_theme_entry_t* theme,
   for (int i = 0; i < theme->count; ++i) {
     const icon_dir_t* dir = &theme->dirs[i];
 
-    // Only look for the file if it would be an improvement.
-    const int score = size_score(dir->size, pixel_size);
-    if (best->path != NULL &&
-        (score > best->score || (score == best->score && dir->root_index >= best->root_index))) {
-      continue;
+    // Raster icons are drawn for the size of the directory.
+    if (dir->size > 0) {
+      consider_themed(best, dir, names->png, dir->size, size_score(dir->size, pixel_size));
     }
 
-    char* path = join_path(dir->path, file_name, "");
-    if (path == NULL) {
-      continue;
+    // Vector icons fit any size. They are only looked for in scalable directories, which is where
+    // themes keep them, to avoid a second file lookup in every other directory.
+    if (dir->scalable) {
+      consider_themed(best, dir, names->svg, pixel_size, VECTOR_SCORE);
     }
-    if (!is_regular_file(path)) {
-      free(path);
-      continue;
-    }
-
-    free(best->path);
-    *best = (candidate_t){
-        .path = path,
-        .size = dir->size,
-        .score = score,
-        .root_index = dir->root_index,
-    };
   }
+}
+
+// Replace the candidate with an icon that is not part of a theme, if it is better. Takes ownership
+// of the path, so the parameter is intentionally non-const.
+// NOLINTNEXTLINE(readability-non-const-parameter)
+static void consider_unthemed(candidate_t* best, char* path, int size, int score) {
+  if (path == NULL) {
+    return;
+  }
+  if (best->path != NULL && score >= best->score) {
+    free(path);
+    return;
+  }
+
+  free(best->path);
+  *best = (candidate_t){.path = path, .size = size, .score = score, .root_index = -1};
 }
 
 // Update the candidate if there is a better icon that is not part of a theme.
 static void search_unthemed(const str_list_t* dirs,
-                            const char* file_name,
+                            const icon_names_t* names,
                             int pixel_size,
                             candidate_t* best) {
   for (int i = 0; i < dirs->count && !is_adequate(best, pixel_size); ++i) {
-    char* path = join_path(dirs->items[i], file_name, "");
-    if (path == NULL) {
-      continue;
-    }
-    if (!is_regular_file(path)) {
-      free(path);
-      continue;
+    char* png_path = find_file(dirs->items[i], names->png);
+    if (png_path != NULL) {
+      const int size = png_file_size(png_path);
+      consider_unthemed(best, png_path, size, size_score(size, pixel_size));
     }
 
-    const int size = png_file_size(path);
-    const int score = size_score(size, pixel_size);
-    if (best->path != NULL && score >= best->score) {
-      free(path);
-      continue;
-    }
-
-    free(best->path);
-    *best = (candidate_t){.path = path, .size = size, .score = score, .root_index = -1};
+    consider_unthemed(best, find_file(dirs->items[i], names->svg), pixel_size, VECTOR_SCORE);
   }
 }
 
@@ -833,7 +893,7 @@ char* icon_theme_find(icon_theme_t* self, const char* icon, int pixel_size) {
     return NULL;
   }
 
-  // Absolute paths are used directly. The loader verifies that the file is a PNG.
+  // Absolute paths are used directly. The loader verifies that the file format is supported.
   if (icon[0] == '/') {
     return is_regular_file(icon) ? strdup(icon) : NULL;
   }
@@ -842,8 +902,12 @@ char* icon_theme_find(icon_theme_t* self, const char* icon, int pixel_size) {
     return NULL;
   }
 
-  char* file_name = make_png_file_name(icon);
-  if (file_name == NULL) {
+  icon_names_t names = {
+      .png = make_file_name(icon, ".png"),
+      .svg = HAS_VECTOR_ICONS ? make_file_name(icon, ".svg") : NULL,
+  };
+  if (names.png == NULL) {
+    free(names.svg);
     return NULL;
   }
 
@@ -852,22 +916,23 @@ char* icon_theme_find(icon_theme_t* self, const char* icon, int pixel_size) {
   // 1) The selected themes, the themes that they inherit from and hicolor, in priority order. The
   // first theme that has the icon in an adequate size wins.
   for (int i = 0; i < self->chain_count && !is_adequate(&best, pixel_size); ++i) {
-    search_theme(&self->themes[self->chain[i]], file_name, pixel_size, &best);
+    search_theme(&self->themes[self->chain[i]], &names, pixel_size, &best);
   }
 
   // 2) Icons that are not part of a theme.
-  search_unthemed(&self->unthemed_dirs, file_name, pixel_size, &best);
+  search_unthemed(&self->unthemed_dirs, &names, pixel_size, &best);
 
   // 3) The best size from any other installed theme. If there is no adequate size anywhere, the
   // result is the best of the inadequate sizes (preferring 1, 2 and 3 in that order).
   if (!is_adequate(&best, pixel_size)) {
     for (int i = 0; i < self->count; ++i) {
       if (!self->themes[i].in_chain) {
-        search_theme(&self->themes[i], file_name, pixel_size, &best);
+        search_theme(&self->themes[i], &names, pixel_size, &best);
       }
     }
   }
 
-  free(file_name);
+  free(names.png);
+  free(names.svg);
   return best.path;
 }

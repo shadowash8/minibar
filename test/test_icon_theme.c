@@ -120,21 +120,36 @@ static void write_index(const char* path, const char* directories) {
   write_file(path, contents);
 }
 
-static void touch_icon(const char* theme_root,
-                       const char* theme,
-                       const char* directory,
-                       const char* name) {
+static void touch_icon_file(const char* theme_root,
+                            const char* theme,
+                            const char* directory,
+                            const char* name,
+                            const char* extension) {
   char relative_dir[512];
   snprintf(relative_dir, sizeof(relative_dir), "%s/%s/%s", theme_root, theme, directory);
   char dir_path[1024];
   make_path(dir_path, sizeof(dir_path), relative_dir);
 
   char* file_path = NULL;
-  if (asprintf(&file_path, "%s/%s.png", dir_path, name) < 0) {
+  if (asprintf(&file_path, "%s/%s.%s", dir_path, name, extension) < 0) {
     abort();
   }
   write_file(file_path, "");
   free(file_path);
+}
+
+static void touch_icon(const char* theme_root,
+                       const char* theme,
+                       const char* directory,
+                       const char* name) {
+  touch_icon_file(theme_root, theme, directory, name, "png");
+}
+
+static void touch_svg(const char* theme_root,
+                      const char* theme,
+                      const char* directory,
+                      const char* name) {
+  touch_icon_file(theme_root, theme, directory, name, "svg");
 }
 
 static void remove_tree(const char* path) {
@@ -235,6 +250,7 @@ static void populate_icon_themes(void) {
   touch_icon("system/icons", "hicolor", "48x48/apps", "shared");
   touch_icon("system/icons", "hicolor", "48x48/apps", "tie");
   touch_icon("system/icons", "hicolor", "48x48/apps", "hicolor-only");
+  touch_icon("system/icons", "hicolor", "48x48/apps", "vector-first");
   snprintf(index_path, sizeof(index_path), "%s/system/icons/hicolor/index.theme", s_root);
   write_index(index_path, "48x48/apps");
 
@@ -259,6 +275,13 @@ static void populate_icon_themes(void) {
   touch_icon("system/icons", "alpha", "small@2/apps", "sized");
   touch_icon("system/icons", "alpha", "big/apps", "sized");
   touch_icon("system/icons", "alpha", "vector/apps", "vector");
+  touch_svg("system/icons", "alpha", "vector/apps", "svg-only");
+  touch_svg("system/icons", "alpha", "vector/apps", "vector-first");
+  touch_svg("system/icons", "alpha", "vector/apps", "both");
+  touch_icon("system/icons", "alpha", "big/apps", "both");
+  touch_svg("system/icons", "alpha", "small/apps", "fixed-svg");
+  touch_icon("system/icons", "alpha", "vector/apps", "scalable-png");
+  touch_svg("system/icons", "alpha", "vector/apps", "scalable-png");
   snprintf(index_path, sizeof(index_path), "%s/system/icons/alpha/index.theme", s_root);
   write_file(index_path,
              "[Icon Theme]\n"
@@ -295,6 +318,8 @@ static void populate_icon_themes(void) {
   write_file(path, "");
   snprintf(path, sizeof(path), "%s/system/pixmaps/pixmap-size.png", s_root);
   write_png_header(path, 64);
+  snprintf(path, sizeof(path), "%s/system/pixmaps/pixmap-vector.svg", s_root);
+  write_file(path, "");
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -457,6 +482,98 @@ TEST_MAIN("icon theme lookup") {
 
     icon_theme_destroy(context);
   }
+
+#ifdef HAS_SVG
+  TEST_CASE("SVG icons are found in scalable directories") {
+    icon_theme_t* context = create_context_with_themes("alpha");
+    if (context == NULL) {
+      return;
+    }
+
+    expect_found(context, "svg-only", 32, "/alpha/vector/apps/svg-only.svg");
+    expect_found(context, "svg-only", 512, "/alpha/vector/apps/svg-only.svg");
+    expect_found(context, "svg-only.svg", 32, "/alpha/vector/apps/svg-only.svg");
+    expect_found(context, "svg-only.png", 32, "/alpha/vector/apps/svg-only.svg");
+
+    icon_theme_destroy(context);
+  }
+
+  TEST_CASE("SVG icons are found in themes that are not selected") {
+    icon_theme_t* context = create_context();
+    if (context == NULL) {
+      return;
+    }
+
+    expect_found(context, "svg-only", 32, "/alpha/vector/apps/svg-only.svg");
+
+    icon_theme_destroy(context);
+  }
+
+  TEST_CASE("a PNG that is large enough is preferred over an SVG") {
+    icon_theme_t* context = create_context_with_themes("alpha");
+    if (context == NULL) {
+      return;
+    }
+
+    expect_found(context, "both", 48, "/alpha/big/apps/both.png");
+    expect_found(context, "both", 64, "/alpha/big/apps/both.png");
+    expect_found(context, "both", 65, "/alpha/vector/apps/both.svg");
+    expect_found(context, "both", 256, "/alpha/vector/apps/both.svg");
+
+    icon_theme_destroy(context);
+  }
+
+  TEST_CASE("an SVG in a selected theme is used before hicolor") {
+    icon_theme_t* context = create_context_with_themes("alpha");
+    if (context == NULL) {
+      return;
+    }
+
+    expect_found(context, "vector-first", 48, "/alpha/vector/apps/vector-first.svg");
+
+    icon_theme_destroy(context);
+  }
+
+  TEST_CASE("SVG icons are only used from scalable directories") {
+    icon_theme_t* context = create_context_with_themes("alpha");
+    if (context == NULL) {
+      return;
+    }
+
+    expect_not_found(context, "fixed-svg", 16);
+
+    // A scalable directory can hold both formats (the directory size is 64).
+    expect_found(context, "scalable-png", 64, "/alpha/vector/apps/scalable-png.png");
+    expect_found(context, "scalable-png", 128, "/alpha/vector/apps/scalable-png.svg");
+
+    icon_theme_destroy(context);
+  }
+
+  TEST_CASE("unthemed SVG icons are found") {
+    icon_theme_t* context = create_context();
+    if (context == NULL) {
+      return;
+    }
+
+    expect_found(context, "pixmap-vector", 32, "/system/pixmaps/pixmap-vector.svg");
+
+    icon_theme_destroy(context);
+  }
+#else
+  TEST_CASE("SVG icons are ignored without SVG support") {
+    icon_theme_t* context = create_context_with_themes("alpha");
+    if (context == NULL) {
+      return;
+    }
+
+    expect_not_found(context, "svg-only", 32);
+    expect_not_found(context, "pixmap-vector", 32);
+    expect_found(context, "both", 256, "/alpha/big/apps/both.png");
+    expect_found(context, "vector-first", 48, "/hicolor/48x48/apps/vector-first.png");
+
+    icon_theme_destroy(context);
+  }
+#endif
 
   TEST_CASE("pixmaps directories are used as a final fallback") {
     icon_theme_t* context = create_context();

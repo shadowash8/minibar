@@ -28,3 +28,6 @@ sudo ninja -C build install
 
 Leave out `-Ddebug=false` to build a binary with debug info (`ninja install` strips the
 installed binary anyway).
+
+SVG icon support is built in by default. Add `-Dsvg=false` to leave it out, which makes the binary
+about 38 KB smaller (only PNG icons are then shown).

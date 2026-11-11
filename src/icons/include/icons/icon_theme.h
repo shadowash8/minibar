@@ -31,8 +31,13 @@ typedef struct icon_theme_s icon_theme_t;
 ///   3. Icons that are not part of a theme (the icon base directories and `pixmaps`).
 ///   4. Every other installed theme.
 ///
-/// Only PNG icons are supported, so a theme may only have an icon in a size that is too small
-/// for the requested size. Such an icon is only used if no later step has a better size.
+/// PNG icons are always supported, and SVG icons are supported when minibar is built with SVG
+/// support (meson option `svg`). Within a theme, a PNG that is at least as large as the requested
+/// size is preferred, then an SVG (looked for in the scalable directories of the theme), then a
+/// smaller PNG.
+///
+/// A theme may only have an icon in a PNG size that is too small for the requested size. Such an
+/// icon is only used if no later step has a better icon.
 ///
 /// XDG data directories are read from the environment when the context is created.
 ///
@@ -45,11 +50,11 @@ icon_theme_t* icon_theme_create(const char* themes);
 /// @param self The icon theme context (may be NULL).
 void icon_theme_destroy(icon_theme_t* self);
 
-/// @brief Find a PNG icon by desktop-entry icon value.
+/// @brief Find an icon file by desktop-entry icon value.
 ///
 /// If @p icon is an absolute path, it is returned as-is when it refers to a regular file.
-/// Otherwise @p icon is treated as a theme icon name and resolved to the best size variant for
-/// @p pixel_size.
+/// Otherwise @p icon is treated as a theme icon name and resolved to the best variant for
+/// @p pixel_size. A file extension in the name is ignored.
 ///
 /// @param self The icon theme context.
 /// @param icon The desktop entry's Icon value.

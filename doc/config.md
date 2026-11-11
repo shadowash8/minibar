@@ -62,9 +62,17 @@ Application icons are searched for in the following order:
 3. Icons that are not part of a theme (e.g. in `/usr/share/pixmaps`).
 4. All other installed icon themes.
 
-Only PNG icons are supported. If a theme only has an icon in a size that would have to be magnified
-by more than a third, the search continues, and the small icon is only used if there is no better
-size anywhere else. Themes that are not installed are ignored.
+PNG and SVG icons are supported (SVG only if minibar was built with SVG support, which is the
+default). Within a theme, a PNG icon that is at least as large as the requested size is preferred,
+followed by an SVG icon, followed by a smaller PNG icon.
+
+If a theme only has a PNG icon in a size that would have to be magnified by more than a third, the
+search continues, and the small icon is only used if there is no better icon anywhere else. Themes
+that are not installed are ignored.
+
+SVG icons are rendered with a small built-in renderer that does not support all of SVG (e.g.
+filters, masks, clip paths and text are ignored), so some icons may differ slightly from how they
+look in other applications.
 
 ### `[bar]`
 
