@@ -20,6 +20,7 @@ minibar_system_lib = static_library(
   audio_mixer_sources,
   files(
     'ipc.c',
+    'sys_info.c',
     'sys_utils.c',
     'wayland_peer.c',
   ),
