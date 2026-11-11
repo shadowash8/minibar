@@ -173,6 +173,49 @@ static bool take_application_type(bool* is_application,
   return true;
 }
 
+// Sets |*source| if the current key is |key|. Returns true if the key matched.
+static bool take_source(enum desktop_entry_source_t* source,
+                        enum desktop_entry_source_t value,
+                        const ini_t* ini,
+                        const char* key) {
+  if (!ini_is_key(ini, key)) {
+    return false;
+  }
+  *source = value;
+  return true;
+}
+
+// Returns the end of the Exec token that starts at |s|. Whitespace inside double quotes does not
+// end the token.
+static const char* exec_token_end(const char* s) {
+  bool quoted = false;
+  for (; *s != 0 && (quoted || (*s != ' ' && *s != '\t')); ++s) {
+    if (*s == '"') {
+      quoted = !quoted;
+    }
+  }
+  return s;
+}
+
+// Copies the file name part of the token [start, end) to |buffer|, without quotes. Returns true if
+// the result is non-empty.
+static bool copy_token_basename(const char* start, const char* end, char* buffer, size_t size) {
+  const char* base = start;
+  for (const char* c = start; c < end; ++c) {
+    if (*c == '/') {
+      base = c + 1;
+    }
+  }
+  size_t len = 0;
+  for (const char* c = base; c < end && len + 1 < size; ++c) {
+    if (*c != '"') {
+      buffer[len++] = *c;
+    }
+  }
+  buffer[len] = 0;
+  return len > 0;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -238,7 +281,10 @@ desktop_entry_t* load_desktop_file(const char* path) {
         take_string(&entry->only_show_in, ini, ENTRY_KEY("OnlyShowIn"), &stored) ||
         take_string(&entry->not_show_in, ini, ENTRY_KEY("NotShowIn"), &stored) ||
         take_bool(&entry->hidden, &saw_hidden, ini, ENTRY_KEY("Hidden")) ||
-        take_bool(&entry->nodisplay, &saw_nodisplay, ini, ENTRY_KEY("NoDisplay"))) {
+        take_bool(&entry->nodisplay, &saw_nodisplay, ini, ENTRY_KEY("NoDisplay")) ||
+        take_source(&entry->source, DESKTOP_ENTRY_SOURCE_FLATPAK, ini, ENTRY_KEY("X-Flatpak")) ||
+        take_source(
+            &entry->source, DESKTOP_ENTRY_SOURCE_SNAP, ini, ENTRY_KEY("X-SnapInstanceName"))) {
       if (!stored) {
         break;  // Out of memory while copying a value.
       }
@@ -310,6 +356,53 @@ char* desktop_entry_strip_field_codes(const char* exec) {
   *dst = 0;
 
   return result;
+}
+
+bool desktop_entry_command_name(const desktop_entry_t* self, char* buffer, size_t size) {
+  if (buffer == NULL || size == 0) {
+    return false;
+  }
+  buffer[0] = 0;
+  if (self == NULL || self->exec == NULL) {
+    return false;
+  }
+
+  static const char flatpak_command_arg[] = "--command=";
+  const size_t flatpak_command_arg_len = sizeof(flatpak_command_arg) - 1;
+
+  bool after_env = false;
+  bool is_flatpak = false;
+  const char* s = self->exec;
+  for (;;) {
+    s += strspn(s, " \t");
+    if (*s == 0) {
+      break;
+    }
+    const char* end = exec_token_end(s);
+    const size_t len = (size_t)(end - s);
+
+    if (is_flatpak) {
+      // The program that runs inside the Flatpak sandbox.
+      if (len > flatpak_command_arg_len &&
+          strncmp(s, flatpak_command_arg, flatpak_command_arg_len) == 0) {
+        return copy_token_basename(s + flatpak_command_arg_len, end, buffer, size);
+      }
+    } else if (after_env && (*s == '-' || memchr(s, '=', len) != NULL)) {
+      // Skip the options and variable assignments of "env".
+    } else if (!copy_token_basename(s, end, buffer, size)) {
+      break;
+    } else if (strcmp(buffer, "env") == 0) {
+      after_env = true;
+    } else if (strcmp(buffer, "flatpak") == 0) {
+      is_flatpak = true;
+    } else {
+      return true;
+    }
+    s = end;
+  }
+
+  buffer[0] = 0;
+  return false;
 }
 
 char* desktop_entry_build_exec(const desktop_entry_t* self) {

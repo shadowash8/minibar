@@ -21,11 +21,13 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
 #include <base/i18n.h>
+#include <base/string_utils.h>
 #include <config/config.h>
 #include <desktop/desktop_database.h>
 #include <desktop/desktop_entry.h>
@@ -78,6 +80,7 @@ typedef struct {
   int recent_x;      // X coordinate of the first recent app cell.
   int sep_y;         // Y coordinate of the separator above the recent apps row.
   int recent_y;      // Y coordinate of the recent apps row.
+  int name_y;        // Y coordinate of the row showing the name of the selected app.
   int height;        // Total launcher height.
 } launcher_layout_t;
 
@@ -179,15 +182,18 @@ static launcher_layout_t compute_layout(int font_size,
     icon_gap = 1;
   }
 
-  // The recent apps row (if any) goes below the results, separated by a horizontal line.
+  // Below the results is a row that shows the name of the selected app. Space is always reserved
+  // for it, so that the launcher does not change size when the selection changes. The recent apps
+  // row (if any) goes below that, separated by a horizontal line.
   const int list_y = pad_y + field_h + pad_y;
   const int list_bottom = list_y + (cfg->launcher_visible_rows * item_height);
   const int recent_cell = icon_size + (2 * text_pad);
   const int max_recent = (width - (2 * pad_x)) / recent_cell;
   const int visible_recent = recent_count < max_recent ? recent_count : max_recent;
-  const int sep_y = list_bottom + pad_y;
+  const int name_y = list_bottom;
+  const int sep_y = name_y + row_height + (pad_y / 2);
   const int recent_y = sep_y + 1 + pad_y;
-  const int height = visible_recent > 0 ? recent_y + recent_cell + pad_y : list_bottom + pad_y;
+  const int height = visible_recent > 0 ? recent_y + recent_cell + pad_y : sep_y;
 
   return (launcher_layout_t){
       .font_size = font_size,
@@ -210,6 +216,7 @@ static launcher_layout_t compute_layout(int font_size,
       .recent_x = (width - (visible_recent * recent_cell)) / 2,
       .sep_y = sep_y,
       .recent_y = recent_y,
+      .name_y = name_y,
       .height = height,
   };
 }
@@ -361,26 +368,63 @@ static const char* result_display_name(const desktop_entry_t* entry, char* buffe
     return entry->name;
   }
 
-  if (entry->exec != NULL && entry->exec[0] != 0 && size > 1) {
-    const char* start = entry->exec;
-    for (const char* c = entry->exec; *c != 0; ++c) {
-      if (*c == '/') {
-        start = c + 1;
-      }
-    }
-
-    size_t len = strcspn(start, " \t");
-    if (len >= size) {
-      len = size - 1;
-    }
-    memcpy(buffer, start, len);
-    buffer[len] = 0;
-    if (len > 0) {
-      return buffer;
-    }
+  if (desktop_entry_command_name(entry, buffer, size)) {
+    return buffer;
   }
 
   return "?";
+}
+
+static bool is_word_separator(const char c) {
+  return is_whitespace(c) || c == '-' || c == '_';
+}
+
+// Check if a command line command is similar to the corresponding application name. E.g. "File
+// Roller" is similar to "file-roller" and "fileroller".
+static bool is_command_similar_to_name(const char* a, const char* b) {
+  while (*a != 0 && *b != 0) {
+    while (is_word_separator(*a)) {
+      ++a;
+    }
+    while (is_word_separator(*b)) {
+      ++b;
+    }
+    if (to_lower(*a++) != to_lower(*b++)) {
+      return false;
+    }
+  }
+  return (*a == 0) && (*b == 0);
+}
+
+// Formats the name of an app together with what identifies it among apps with the same name: the
+// command that it runs and how it is packaged, e.g. "Terminal (ptyxis)" or "Firefox (firefox,
+// Snap)".
+static void launcher_format_label(const desktop_entry_t* entry, char* buffer, size_t size) {
+  char name_buffer[128];
+  const char* name = result_display_name(entry, name_buffer, sizeof(name_buffer));
+
+  // Get the command name. Ignore the command if it is similar to the name.
+  char command[128];
+  const bool has_command = desktop_entry_command_name(entry, command, sizeof(command)) &&
+                           !is_command_similar_to_name(command, name);
+
+  // These are product names, and are not translated.
+  const char* source = NULL;
+  if (entry->source == DESKTOP_ENTRY_SOURCE_FLATPAK) {
+    source = "Flatpak";
+  } else if (entry->source == DESKTOP_ENTRY_SOURCE_SNAP) {
+    source = "Snap";
+  }
+
+  if (has_command && source != NULL) {
+    snprintf(buffer, size, "%s - %s (%s)", name, command, source);
+  } else if (has_command) {
+    snprintf(buffer, size, "%s - %s", name, command);
+  } else if (source != NULL) {
+    snprintf(buffer, size, "%s (%s)", name, source);
+  } else {
+    snprintf(buffer, size, "%s", name);
+  }
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -511,6 +555,27 @@ static void launcher_draw(launcher_t* self, image_t* img) {
                   empty ? _("Search...") : query,
                   empty ? 0 : text_edit_cursor(&self->edit),
                   &self->text_scroll);
+
+  // Name of the selected recent app or search result, with identifying details, in a dimmed color.
+  const desktop_entry_t* selected = NULL;
+  if (self->recent_selected >= 0 && self->recent_selected < layout.recent_count) {
+    selected = self->recent[self->recent_selected];
+  } else if (self->selected_index >= 0 && self->selected_index < self->result_count) {
+    selected = self->results[self->selected_index];
+  }
+  if (selected != NULL) {
+    char label[512];
+    launcher_format_label(selected, label, sizeof(label));
+    text_renderer_draw_string(self->txt,
+                              img,
+                              label,
+                              self->width / 2,
+                              layout.name_y + ((layout.row_height * 4 + font_size * 3) / 8),
+                              gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2),
+                              TEXT_ANCHOR_CENTER,
+                              NULL,
+                              NULL);
+  }
 
   // Results, or the "No matches" message.
   if (query[0] != 0 && self->result_count == 0) {

@@ -124,6 +124,13 @@ test_launch_history = executable(
 )
 test('test launch history', test_launch_history)
 
+test_desktop_entry = executable(
+  'test_desktop_entry',
+  'test_desktop_entry.c',
+  dependencies: [minitest_dep, minibar_desktop_dep],
+)
+test('test desktop entry', test_desktop_entry)
+
 test_throttle = executable(
   'test_throttle',
   'test_throttle.c',

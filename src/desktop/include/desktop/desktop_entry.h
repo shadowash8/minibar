@@ -21,12 +21,20 @@
 #define MINIBAR_DESKTOP_ENTRY_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 
 /// @brief A loaded .desktop file.
 /// @note All strings are owned by the struct and NULL when the key was absent.
 /// @note The Name, GenericName, Comment and Keywords fields contain the best localized value for
 /// the current locale (LC_MESSAGES), falling back to the unlocalized value when no localized
 /// variant exists.
+/// @brief How the application of a desktop entry is packaged.
+enum desktop_entry_source_t {
+  DESKTOP_ENTRY_SOURCE_NATIVE,   ///< Regular (distribution or user) installation.
+  DESKTOP_ENTRY_SOURCE_FLATPAK,  ///< Flatpak application ("X-Flatpak" key).
+  DESKTOP_ENTRY_SOURCE_SNAP,     ///< Snap application ("X-SnapInstanceName" key).
+};
+
 typedef struct desktop_entry_s {
   char* id;  ///< Desktop file ID (set by the desktop database, NULL for entries loaded directly).
   char* name;
@@ -42,6 +50,7 @@ typedef struct desktop_entry_s {
   bool is_application;  ///< True if Type=Application.
   bool hidden;
   bool nodisplay;
+  enum desktop_entry_source_t source;  ///< How the application is packaged.
 } desktop_entry_t;
 
 /// @brief Load a desktop entry from file.
@@ -67,6 +76,19 @@ void desktop_entry_destroy(desktop_entry_t* self);
 /// @returns a newly allocated command string that the caller must free, or NULL if the entry has
 /// no Exec field or on allocation failure.
 char* desktop_entry_build_exec(const desktop_entry_t* self);
+
+/// @brief Get the name of the command that a desktop entry runs.
+///
+/// This is the file name (without directories) of the program in the Exec field, e.g. "firefox"
+/// for "/usr/bin/firefox %u". A leading "env" with its options and variable assignments is
+/// skipped (options that take a separate argument are not recognized), and for programs that are
+/// run with "flatpak run" the name is taken from the
+/// "--command=" argument.
+/// @param self The desktop entry object (may be NULL).
+/// @param[out] buffer Receives the zero terminated command name (empty on failure).
+/// @param size Size of @p buffer in bytes. Longer names are truncated.
+/// @returns true if a command name was found.
+bool desktop_entry_command_name(const desktop_entry_t* self, char* buffer, size_t size);
 
 /// @brief Remove desktop-entry field codes from an Exec string.
 /// @param exec The raw Exec string (may be NULL).

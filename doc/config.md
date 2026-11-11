@@ -156,6 +156,8 @@ launcher.
 | `icon_size` | int | 300 | Icon size in percent of the icon caption text height. |
 | `recent_apps` | int | 8 | Number of icons for the most frequently and recently launched applications (`0` hides the row). |
 
+Below the search results, the launcher shows the name of the selected search result or recent application, followed by the command that it runs and how it is packaged (if it is a Flatpak or Snap application), for example `Terminal (ptyxis)` or `Firefox (firefox, Snap)`. This helps telling applications with the same name apart.
+
 The program launch history keeping track of recently lauched apps is kept in `$XDG_STATE_HOME/minibar/launch_history` (default `~/.local/state/minibar/launch_history`)
 
 ### `[polkit]`
