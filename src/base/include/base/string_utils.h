@@ -21,6 +21,7 @@
 #define MINIBAR_STRING_UTILS_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /// @brief Unicode Replacement Character "�" code point (U+FFFD), used for bad UTF-8 sequences.
@@ -44,6 +45,13 @@ static inline bool is_digit(const char c) {
   return (c >= '0') && (c <= '9');
 }
 
+/// @brief Check if a character is an ASCII letter (a-z or A-Z).
+/// @param c The character to check.
+/// @returns true if @p c is in the range 'a'-'z' or 'A'-'Z', otherwise false.
+static inline bool is_alpha(const char c) {
+  return ((c >= 'a') && (c <= 'z')) || ((c >= 'A') && (c <= 'Z'));
+}
+
 /// @brief Convert an ASCII character to lower case.
 /// @param c The character to convert.
 /// @returns the lower case version of @p c if it is in the range A-Z, otherwise @p c unchanged.
@@ -51,6 +59,17 @@ static inline char to_lower(const char c) {
   int ci = (unsigned char)c;
   if ((ci >= 'A') && (ci <= 'Z')) {
     return (char)(ci - 'A' + 'a');
+  }
+  return c;
+}
+
+/// @brief Convert an ASCII character to upper case.
+/// @param c The character to convert.
+/// @returns the upper case version of @p c if it is in the range a-z, otherwise @p c unchanged.
+static inline char to_upper(const char c) {
+  int ci = (unsigned char)c;
+  if ((ci >= 'a') && (ci <= 'z')) {
+    return (char)(ci - 'a' + 'A');
   }
   return c;
 }
@@ -68,6 +87,73 @@ static inline bool str_equal_ignore_case(const char* a, const char* b) {
   }
   return b[k] == 0;
 }
+
+/// @brief Check if a string starts with a prefix.
+/// @param str The string (must not be NULL).
+/// @param prefix The prefix (must not be NULL).
+/// @returns true if @p str starts with @p prefix, otherwise false.
+static inline bool str_starts_with(const char* str, const char* prefix) {
+  for (; *prefix != 0; ++str, ++prefix) {
+    if (*str != *prefix) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// @brief Check if a string starts with a prefix, ignoring ASCII case.
+/// @param str The string (must not be NULL).
+/// @param prefix The prefix (must not be NULL).
+/// @returns true if @p str starts with @p prefix (ignoring case for A-Z), otherwise false.
+static inline bool str_starts_with_ignore_case(const char* str, const char* prefix) {
+  for (; *prefix != 0; ++str, ++prefix) {
+    if (to_lower(*str) != to_lower(*prefix)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// @brief Copy a string, truncating it if it does not fit.
+///
+/// Unlike strncpy(), the destination is always NUL-terminated (if @p size > 0).
+/// @param dst The destination buffer (must not be NULL).
+/// @param src The string to copy (must not be NULL).
+/// @param size The size of the destination buffer (in bytes, including the NUL terminator).
+/// @returns true if the whole string was copied, false if it was truncated.
+bool str_copy(char* dst, const char* src, size_t size);
+
+/// @brief Remove leading and trailing whitespace from a string (in place).
+/// @param str The string to modify (must not be NULL).
+void str_trim(char* str);
+
+/// @brief Collapse whitespace in a string (in place).
+///
+/// Leading and trailing whitespace is removed, and each run of whitespace between words is replaced
+/// by a single space.
+/// @param str The string to modify (must not be NULL).
+void str_collapse_whitespace(char* str);
+
+/// @brief Remove a suffix from a string (in place).
+/// @param str The string to modify (must not be NULL).
+/// @param suffix The suffix to remove (must not be NULL).
+/// @returns true if @p str ended with @p suffix and it was removed, otherwise false.
+bool str_strip_suffix(char* str, const char* suffix);
+
+/// @brief Remove all occurrences of a substring from a string (in place).
+/// @param str The string to modify (must not be NULL).
+/// @param sub The non-empty substring to remove (must not be NULL).
+void str_remove_all(char* str, const char* sub);
+
+/// @brief Replace all occurrences of a character in a string (in place).
+/// @param str The string to modify (must not be NULL).
+/// @param from The character to replace.
+/// @param to The replacement character.
+void str_replace_char(char* str, char from, char to);
+
+/// @brief Convert all ASCII characters of a string to upper case (in place).
+/// @param str The string to modify (must not be NULL).
+void str_to_upper(char* str);
 
 /// @brief Check if a Unicode codepoint is a control character.
 ///

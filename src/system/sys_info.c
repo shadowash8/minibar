@@ -62,43 +62,6 @@ static const struct {
 static const char* const VIRTUAL_DISK_PREFIXES[] =
     {"loop", "ram", "zram", "dm-", "md", "sr", "fd", "nbd"};
 
-// Strip leading and trailing whitespace (in place).
-static void trim(char* str) {
-  size_t len = strlen(str);
-  while (len > 0 && is_whitespace(str[len - 1])) {
-    str[--len] = 0;
-  }
-  size_t start = 0;
-  while (is_whitespace(str[start])) {
-    ++start;
-  }
-  memmove(str, &str[start], len - start + 1);
-}
-
-static bool starts_with(const char* str, const char* prefix) {
-  return strncmp(str, prefix, strlen(prefix)) == 0;
-}
-
-// Remove a suffix from a string (in place). Returns true if the suffix was removed.
-static bool strip_suffix(char* str, const char* suffix) {
-  const size_t len = strlen(str);
-  const size_t suffix_len = strlen(suffix);
-  if (len < suffix_len || strcmp(&str[len - suffix_len], suffix) != 0) {
-    return false;
-  }
-  str[len - suffix_len] = 0;
-  return true;
-}
-
-// Remove all occurrences of a substring (in place).
-static void remove_all(char* str, const char* sub) {
-  const size_t sub_len = strlen(sub);
-  char* pos = str;
-  while ((pos = strstr(pos, sub)) != NULL) {
-    memmove(pos, pos + sub_len, strlen(pos + sub_len) + 1);
-  }
-}
-
 // Read the first line of a file, without surrounding whitespace.
 static bool read_line(const char* path, char* buf, size_t size) {
   FILE* file = fopen(path, "re");
@@ -108,7 +71,7 @@ static bool read_line(const char* path, char* buf, size_t size) {
   const bool ok = fgets(buf, (int)size, file) != NULL;
   fclose(file);
   if (ok) {
-    trim(buf);
+    str_trim(buf);
   }
   return ok;
 }
@@ -139,7 +102,7 @@ static bool find_value(const char* path, const char* key, char sep, char* buf, s
     // Long lines are read in several chunks. Only the first chunk can hold the key.
     const bool is_line_start = at_line_start;
     at_line_start = strchr(line, '\n') != NULL;
-    if (!is_line_start || !starts_with(line, key)) {
+    if (!is_line_start || !str_starts_with(line, key)) {
       continue;
     }
     const char* pos = &line[key_len];
@@ -150,7 +113,7 @@ static bool find_value(const char* path, const char* key, char sep, char* buf, s
       continue;
     }
     snprintf(buf, size, "%s", pos + 1);
-    trim(buf);
+    str_trim(buf);
     const size_t len = strlen(buf);
     if (len >= 2 && (buf[0] == '"' || buf[0] == '\'') && buf[len - 1] == buf[0]) {
       buf[len - 1] = 0;
@@ -190,7 +153,7 @@ static char* query_os_name(const struct utsname* uts) {
 static void clean_cpu_name(char* name) {
   static const char* const NOISE[] = {"(R)", "(r)", "(TM)", "(tm)"};
   for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); ++i) {
-    remove_all(name, NOISE[i]);
+    str_remove_all(name, NOISE[i]);
   }
 
   // Drop the clock frequency.
@@ -199,28 +162,14 @@ static void clean_cpu_name(char* name) {
     *at = 0;
   }
 
-  // Collapse consecutive whitespace.
-  size_t len = 0;
-  for (size_t i = 0; name[i] != 0; ++i) {
-    const bool is_space = is_whitespace(name[i]);
-    if (is_space && (len == 0 || name[len - 1] == ' ')) {
-      continue;
-    }
-    if (is_space) {
-      name[len++] = ' ';
-    } else {
-      name[len++] = name[i];
-    }
-  }
-  name[len] = 0;
-  trim(name);
+  str_collapse_whitespace(name);
 
-  strip_suffix(name, " CPU");
-  strip_suffix(name, " Processor");
+  str_strip_suffix(name, " CPU");
+  str_strip_suffix(name, " Processor");
 
   // Drop a trailing core count (e.g. "16-Core" or "Eight-Core").
   char* last_word = strrchr(name, ' ');
-  if (last_word != NULL && strip_suffix(last_word, "-Core")) {
+  if (last_word != NULL && str_strip_suffix(last_word, "-Core")) {
     *last_word = 0;
   }
 }
@@ -258,7 +207,7 @@ static uint64_t query_ram_bytes(void) {
       const struct dirent* entry;
       while ((entry = readdir(dir)) != NULL) {
         uint64_t online = 0;
-        if (!starts_with(entry->d_name, "memory") || !is_digit(entry->d_name[6])) {
+        if (!str_starts_with(entry->d_name, "memory") || !is_digit(entry->d_name[6])) {
           continue;
         }
         snprintf(path, sizeof(path), "%s/%s/online", MEMORY_DIR, entry->d_name);
@@ -286,7 +235,7 @@ static uint64_t query_ram_bytes(void) {
 
 static bool is_virtual_disk(const char* name) {
   for (size_t i = 0; i < sizeof(VIRTUAL_DISK_PREFIXES) / sizeof(VIRTUAL_DISK_PREFIXES[0]); ++i) {
-    if (starts_with(name, VIRTUAL_DISK_PREFIXES[i])) {
+    if (str_starts_with(name, VIRTUAL_DISK_PREFIXES[i])) {
       return true;
     }
   }
@@ -381,7 +330,7 @@ static bool pci_lookup_device(const char* path,
       in_vendor = id == vendor;
     } else if (in_vendor && id == device) {
       snprintf(name, size, "%s", end);
-      trim(name);
+      str_trim(name);
       found = name[0] != 0;
       break;
     }
@@ -415,7 +364,7 @@ static bool amdgpu_lookup_device(const char* path,
       continue;
     }
     snprintf(name, size, "%s", end + 1);
-    trim(name);
+    str_trim(name);
     found = name[0] != 0;
   }
   fclose(file);
@@ -433,7 +382,7 @@ static bool find_gpu_card(char* card, size_t size) {
   const struct dirent* entry;
   while ((entry = readdir(dir)) != NULL) {
     // Cards are named "card<N>" (connectors are named "card<N>-<connector>").
-    if (!starts_with(entry->d_name, "card") || !is_digit(entry->d_name[4])) {
+    if (!str_starts_with(entry->d_name, "card") || !is_digit(entry->d_name[4])) {
       continue;
     }
     char* end = NULL;
@@ -516,7 +465,7 @@ static char* query_gpu(void) {
 
   char result[(2 * NAME_SIZE) + 8];
   if (found) {
-    if (vendor_name != NULL && !starts_with(name, vendor_name)) {
+    if (vendor_name != NULL && !str_starts_with(name, vendor_name)) {
       snprintf(result, sizeof(result), "%s %s", vendor_name, name);
       return strdup(result);
     }
@@ -548,7 +497,7 @@ sys_info_t* sys_info_query(void) {
 
   char kernel[sizeof(uts.sysname) + sizeof(uts.release) + 1];
   snprintf(kernel, sizeof(kernel), "%s %s", uts.sysname, uts.release);
-  trim(kernel);
+  str_trim(kernel);
 
   info->hostname = strdup_non_empty(uts.nodename);
   info->os_name = query_os_name(&uts);

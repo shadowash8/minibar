@@ -30,7 +30,92 @@ static int decode_len(const char* str, uint32_t* cp) {
   return (int)(ptr - str);
 }
 
+static void test_string_editing(void) {
+  TEST_CASE("is_alpha") {
+    CHECK_EQ_BOOL(is_alpha('a'), true);
+    CHECK_EQ_BOOL(is_alpha('Z'), true);
+    CHECK_EQ_BOOL(is_alpha('1'), false);
+    CHECK_EQ_BOOL(is_alpha('-'), false);
+    CHECK_EQ_BOOL(is_alpha('\xe3'), false);
+  }
+
+  TEST_CASE("str_starts_with_ignore_case") {
+    CHECK_EQ_BOOL(str_starts_with_ignore_case("arm926", "ARM"), true);
+    CHECK_EQ_BOOL(str_starts_with_ignore_case("Hello", ""), true);
+    CHECK_EQ_BOOL(str_starts_with_ignore_case("ar", "ARM"), false);
+    CHECK_EQ_BOOL(str_starts_with_ignore_case("amd", "ARM"), false);
+  }
+
+  TEST_CASE("str_starts_with") {
+    CHECK_EQ_BOOL(str_starts_with("hello", "he"), true);
+    CHECK_EQ_BOOL(str_starts_with("hello", ""), true);
+    CHECK_EQ_BOOL(str_starts_with("hello", "hello"), true);
+    CHECK_EQ_BOOL(str_starts_with("he", "hello"), false);
+    CHECK_EQ_BOOL(str_starts_with("hello", "ha"), false);
+  }
+
+  TEST_CASE("str_copy") {
+    char buf[6] = "xxxxx";
+    CHECK_EQ_BOOL(str_copy(buf, "hello", sizeof(buf)), true);
+    CHECK_EQ_STR(buf, "hello");
+    CHECK_EQ_BOOL(str_copy(buf, "hello world", sizeof(buf)), false);
+    CHECK_EQ_STR(buf, "hello");
+    CHECK_EQ_BOOL(str_copy(buf, "", sizeof(buf)), true);
+    CHECK_EQ_STR(buf, "");
+    CHECK_EQ_BOOL(str_copy(buf, "ab", 1), false);
+    CHECK_EQ_STR(buf, "");
+    CHECK_EQ_BOOL(str_copy(buf, "", 0), true);
+  }
+
+  TEST_CASE("str_trim") {
+    char str[32] = " \t hello world \n";
+    str_trim(str);
+    CHECK_EQ_STR(str, "hello world");
+    char empty[8] = "  \t ";
+    str_trim(empty);
+    CHECK_EQ_STR(empty, "");
+  }
+
+  TEST_CASE("str_collapse_whitespace") {
+    char str[32] = "  a \t b\n\nc  ";
+    str_collapse_whitespace(str);
+    CHECK_EQ_STR(str, "a b c");
+    char empty[8] = " \t ";
+    str_collapse_whitespace(empty);
+    CHECK_EQ_STR(empty, "");
+  }
+
+  TEST_CASE("str_strip_suffix") {
+    char str[32] = "Ryzen Processor";
+    CHECK_EQ_BOOL(str_strip_suffix(str, " CPU"), false);
+    CHECK_EQ_STR(str, "Ryzen Processor");
+    CHECK_EQ_BOOL(str_strip_suffix(str, " Processor"), true);
+    CHECK_EQ_STR(str, "Ryzen");
+    CHECK_EQ_BOOL(str_strip_suffix(str, "Long Ryzen"), false);
+  }
+
+  TEST_CASE("str_remove_all") {
+    char str[32] = "Intel(R) Core(R)(R) x";
+    str_remove_all(str, "(R)");
+    CHECK_EQ_STR(str, "Intel Core x");
+  }
+
+  TEST_CASE("str_replace_char") {
+    char str[32] = "a_b__c";
+    str_replace_char(str, '_', ' ');
+    CHECK_EQ_STR(str, "a b  c");
+  }
+
+  TEST_CASE("str_to_upper") {
+    char str[32] = "arm-v8 x";
+    str_to_upper(str);
+    CHECK_EQ_STR(str, "ARM-V8 X");
+  }
+}
+
 TEST_MAIN("string utils") {
+  test_string_editing();
+
   TEST_CASE("is_whitespace") {
     CHECK_EQ_BOOL(is_whitespace(' '), true);
     CHECK_EQ_BOOL(is_whitespace('\t'), true);
@@ -54,6 +139,14 @@ TEST_MAIN("string utils") {
     CHECK_EQ_BOOL(str_equal_ignore_case("abc", "abd"), false);
     CHECK_EQ_BOOL(str_equal_ignore_case("abc", "ab"), false);
     CHECK_EQ_BOOL(str_equal_ignore_case("ab", "abc"), false);
+  }
+
+  TEST_CASE("to_upper") {
+    CHECK_EQ_INT(to_upper('a'), 'A');
+    CHECK_EQ_INT(to_upper('z'), 'Z');
+    CHECK_EQ_INT(to_upper('A'), 'A');
+    CHECK_EQ_INT(to_upper('1'), '1');
+    CHECK_EQ_INT(to_upper('\xe3'), '\xe3');
   }
 
   TEST_CASE("is_control_codepoint") {

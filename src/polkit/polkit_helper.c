@@ -29,6 +29,8 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include <base/string_utils.h>
+
 #define LOG_MODULE "polkit_helper"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
@@ -58,10 +60,6 @@ struct polkit_helper_s {
 //-------------------------------------------------------------------------------------------------
 // Private.
 //-------------------------------------------------------------------------------------------------
-
-static bool starts_with(const char* str, const char* prefix) {
-  return strncmp(str, prefix, strlen(prefix)) == 0;
-}
 
 // Unescape a string in place, using the same rules as g_strcompress().
 static void unescape(char* str) {
@@ -209,7 +207,7 @@ void polkit_helper_parse_line(char* line, polkit_helper_event_t* event) {
   };
 
   for (size_t i = 0; i < sizeof(PREFIXES) / sizeof(PREFIXES[0]); ++i) {
-    if (starts_with(line, PREFIXES[i].prefix)) {
+    if (str_starts_with(line, PREFIXES[i].prefix)) {
       char* text = line + strlen(PREFIXES[i].prefix);
       unescape(text);
       event->kind = PREFIXES[i].kind;
@@ -219,10 +217,10 @@ void polkit_helper_parse_line(char* line, polkit_helper_event_t* event) {
   }
 
   event->text = "";
-  if (starts_with(line, "SUCCESS")) {
+  if (str_starts_with(line, "SUCCESS")) {
     event->kind = POLKIT_HELPER_EVENT_SUCCESS;
   } else {
-    if (!starts_with(line, "FAILURE")) {
+    if (!str_starts_with(line, "FAILURE")) {
       LOG_WARN("unknown line from helper: %s", line);
     }
     event->kind = POLKIT_HELPER_EVENT_FAILURE;

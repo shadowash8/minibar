@@ -22,6 +22,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 // Maximum number of significant digits accumulated in a uint64_t mantissa (10^19 < 2^64).
 #define MAX_MANTISSA_DIGITS 19
@@ -40,6 +41,80 @@ static const double s_pow10[MAX_POW10 + 1] = {
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
+
+bool str_copy(char* dst, const char* src, const size_t size) {
+  if (size == 0) {
+    return src[0] == 0;
+  }
+  const size_t len = strnlen(src, size);
+  const size_t copy_len = len < size ? len : size - 1;
+  memcpy(dst, src, copy_len);
+  dst[copy_len] = 0;
+  return copy_len == len;
+}
+
+void str_trim(char* str) {
+  size_t len = strlen(str);
+  while (len > 0 && is_whitespace(str[len - 1])) {
+    --len;
+  }
+  size_t start = 0;
+  while (start < len && is_whitespace(str[start])) {
+    ++start;
+  }
+  memmove(str, &str[start], len - start);
+  str[len - start] = 0;
+}
+
+void str_collapse_whitespace(char* str) {
+  char* dst = str;
+  for (const char* src = str; *src != 0; ++src) {
+    if (!is_whitespace(*src)) {
+      *dst++ = *src;
+    } else if (dst != str && dst[-1] != ' ') {
+      *dst++ = ' ';
+    }
+  }
+  if (dst != str && dst[-1] == ' ') {
+    --dst;
+  }
+  *dst = 0;
+}
+
+bool str_strip_suffix(char* str, const char* suffix) {
+  const size_t len = strlen(str);
+  const size_t suffix_len = strlen(suffix);
+  if (len < suffix_len || strcmp(&str[len - suffix_len], suffix) != 0) {
+    return false;
+  }
+  str[len - suffix_len] = 0;
+  return true;
+}
+
+void str_remove_all(char* str, const char* sub) {
+  const size_t sub_len = strlen(sub);
+  if (sub_len == 0) {
+    return;
+  }
+  char* pos = str;
+  while ((pos = strstr(pos, sub)) != NULL) {
+    memmove(pos, pos + sub_len, strlen(pos + sub_len) + 1);
+  }
+}
+
+void str_replace_char(char* str, const char from, const char to) {
+  for (; *str != 0; ++str) {
+    if (*str == from) {
+      *str = to;
+    }
+  }
+}
+
+void str_to_upper(char* str) {
+  for (; *str != 0; ++str) {
+    *str = to_upper(*str);
+  }
+}
 
 uint32_t utf8_decode(const char** s) {
   if (s == NULL || *s == NULL) {
