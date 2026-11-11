@@ -130,49 +130,8 @@ static char* strdup_non_empty(const char* str) {
 }
 
 //-------------------------------------------------------------------------------------------------
-// Operating system.
+// Device tree (DT) vendor,model string conversion.
 //-------------------------------------------------------------------------------------------------
-
-static char* query_os_name(const struct utsname* uts) {
-  char name[NAME_SIZE];
-  if (find_value("/etc/os-release", "PRETTY_NAME", '=', name, sizeof(name)) ||
-      find_value("/usr/lib/os-release", "PRETTY_NAME", '=', name, sizeof(name))) {
-    if (name[0] != 0) {
-      return strdup(name);
-    }
-  }
-  return strdup_non_empty(uts->sysname);
-}
-
-//-------------------------------------------------------------------------------------------------
-// Processor.
-//-------------------------------------------------------------------------------------------------
-
-// Turn a raw processor name into a compact one, e.g. "Intel(R) Core(TM) i7-8559U CPU @ 2.70GHz"
-// into "Intel Core i7-8559U" and "AMD Ryzen 9 3950X 16-Core Processor" into "AMD Ryzen 9 3950X".
-static void clean_cpu_name(char* name) {
-  static const char* const NOISE[] = {"(R)", "(r)", "(TM)", "(tm)"};
-  for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); ++i) {
-    str_remove_all(name, NOISE[i]);
-  }
-
-  // Drop the clock frequency.
-  char* at = strstr(name, " @ ");
-  if (at != NULL) {
-    *at = 0;
-  }
-
-  str_collapse_whitespace(name);
-
-  str_strip_suffix(name, " CPU");
-  str_strip_suffix(name, " Processor");
-
-  // Drop a trailing core count (e.g. "16-Core" or "Eight-Core").
-  char* last_word = strrchr(name, ' ');
-  if (last_word != NULL && str_strip_suffix(last_word, "-Core")) {
-    *last_word = 0;
-  }
-}
 
 // Display names of device tree vendor prefixes that are not formatted correctly by the default
 // rule (see format_dt_vendor()).
@@ -241,10 +200,10 @@ static bool format_dt_model_word(char* word, size_t len, const char* vendor) {
   return repeats_vendor;
 }
 
-// Turn a device tree "vendor,model" compatible string into a CPU name, e.g. "arm,cortex-a78ae" into
-// "ARM Cortex-A78AE", "qcom,kryo485" into "Qualcomm Kryo485" and "arm,arm926ej-s" into
+// Turn a device tree "vendor,model" compatible string into a CPU/GPU name, e.g. "arm,cortex-a78ae"
+// into "ARM Cortex-A78AE", "qcom,kryo485" into "Qualcomm Kryo485" and "arm,arm926ej-s" into
 // "ARM926EJ-S". Returns false for generic strings without a vendor (e.g. "riscv").
-static bool format_dt_cpu_name(const char* compatible, char* name, size_t size) {
+static bool format_dt_vendor_model(const char* compatible, char* name, size_t size) {
   const char* comma = strchr(compatible, ',');
   if (comma == NULL) {
     return false;
@@ -279,6 +238,51 @@ static bool format_dt_cpu_name(const char* compatible, char* name, size_t size) 
   return true;
 }
 
+//-------------------------------------------------------------------------------------------------
+// Operating system.
+//-------------------------------------------------------------------------------------------------
+
+static char* query_os_name(const struct utsname* uts) {
+  char name[NAME_SIZE];
+  if (find_value("/etc/os-release", "PRETTY_NAME", '=', name, sizeof(name)) ||
+      find_value("/usr/lib/os-release", "PRETTY_NAME", '=', name, sizeof(name))) {
+    if (name[0] != 0) {
+      return strdup(name);
+    }
+  }
+  return strdup_non_empty(uts->sysname);
+}
+
+//-------------------------------------------------------------------------------------------------
+// Processor.
+//-------------------------------------------------------------------------------------------------
+
+// Turn a raw processor name into a compact one, e.g. "Intel(R) Core(TM) i7-8559U CPU @ 2.70GHz"
+// into "Intel Core i7-8559U" and "AMD Ryzen 9 3950X 16-Core Processor" into "AMD Ryzen 9 3950X".
+static void clean_cpu_name(char* name) {
+  static const char* const NOISE[] = {"(R)", "(r)", "(TM)", "(tm)"};
+  for (size_t i = 0; i < sizeof(NOISE) / sizeof(NOISE[0]); ++i) {
+    str_remove_all(name, NOISE[i]);
+  }
+
+  // Drop the clock frequency.
+  char* at = strstr(name, " @ ");
+  if (at != NULL) {
+    *at = 0;
+  }
+
+  str_collapse_whitespace(name);
+
+  str_strip_suffix(name, " CPU");
+  str_strip_suffix(name, " Processor");
+
+  // Drop a trailing core count (e.g. "16-Core" or "Eight-Core").
+  char* last_word = strrchr(name, ' ');
+  if (last_word != NULL && str_strip_suffix(last_word, "-Core")) {
+    *last_word = 0;
+  }
+}
+
 static char* query_cpu_model_from_dt(void) {
   // On device-tree systems the CPU core is identified by a "vendor,model" compatible string such as
   // "arm,cortex-a76". This avoids embedding a MIDR-to-name table in the binary.
@@ -291,7 +295,7 @@ static char* query_cpu_model_from_dt(void) {
   for (size_t i = 0; i < sizeof(PATHS) / sizeof(PATHS[0]); ++i) {
     // The property is a list of NUL-terminated strings, so this reads the first (most specific).
     if (!read_line(PATHS[i], compatible, sizeof(compatible)) ||
-        !format_dt_cpu_name(compatible, name, sizeof(name))) {
+        !format_dt_vendor_model(compatible, name, sizeof(name))) {
       continue;
     }
     clean_cpu_name(name);
@@ -535,6 +539,18 @@ static bool find_gpu_card(char* card, size_t size) {
   return best_index >= 0;
 }
 
+// Look up the name of a graphics card from the device tree of its device node, e.g. "brcm,2712-v3d"
+// for a Broadcom V3D GPU (Raspberry Pi). Returns false if the card has no device tree information.
+static bool gpu_lookup_from_dt(const char* card, char* name, size_t size) {
+  char path[PATH_SIZE];
+  snprintf(path, sizeof(path), "/sys/class/drm/%s/device/of_node/compatible", card);
+  char compatible[NAME_SIZE];
+  if (!read_line(path, compatible, sizeof(compatible))) {
+    return false;
+  }
+  return format_dt_vendor_model(compatible, name, size);
+}
+
 static char* query_gpu(void) {
   static const char* const PCI_ID_FILES[] = {"/usr/share/hwdata/pci.ids",
                                              "/usr/share/misc/pci.ids"};
@@ -548,13 +564,21 @@ static char* query_gpu(void) {
   snprintf(path, sizeof(path), "/sys/class/drm/%s/device/uevent", card);
   (void)find_value(path, "DRIVER", '=', driver, sizeof(driver));
 
-  // Graphics cards that are not PCI devices (e.g. in a SoC) are only known by their driver.
+  // Graphics cards that are not PCI devices (e.g. in a SoC) are only known by their driver, but
+  // the device tree usually identifies the vendor and the model as well (e.g. "brcm,2712-v3d" for a
+  // Broadcom V3D GPU).
   uint64_t vendor = 0;
   uint64_t device = 0;
   snprintf(path, sizeof(path), "/sys/class/drm/%s/device/vendor", card);
   const bool has_vendor = read_u64(path, 16, &vendor);
   snprintf(path, sizeof(path), "/sys/class/drm/%s/device/device", card);
   if (!has_vendor || !read_u64(path, 16, &device)) {
+    // The device tree gives the vendor and the model of the GPU, e.g. "brcm,2712-v3d" for a
+    // Broadcom V3D.
+    char dt_name[NAME_SIZE] = "";
+    if (gpu_lookup_from_dt(card, dt_name, sizeof(dt_name))) {
+      return strdup(dt_name);
+    }
     return strdup_non_empty(driver);
   }
 
