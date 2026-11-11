@@ -81,6 +81,14 @@ if cc.has_multi_arguments(section_args) and cc.has_link_argument(gc_sections_arg
   add_project_link_arguments(gc_sections_arg, language: 'c')
 endif
 
+# Store relative relocations in the compact RELR format. A PIE binary has one relative relocation
+# per pointer in initialized data (e.g. string tables), and RELR shrinks them from 24 bytes each to
+# a few bits. The linker only accepts the flag if the C library supports RELR (glibc >= 2.36).
+relr_arg = '-Wl,-z,pack-relative-relocs'
+if cc.has_link_argument(relr_arg)
+  add_project_link_arguments(relr_arg, language: 'c')
+endif
+
 #------------------------------------------------------------------------------
 # Compute the relative path used by compiler invocations.
 #------------------------------------------------------------------------------
