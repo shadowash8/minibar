@@ -2,3 +2,5 @@ option('pulseaudio', type: 'feature', value: 'auto',
        description: 'Use libpulse for the audio widget (otherwise command-line tools are used)')
 option('dbus', type: 'feature', value: 'auto',
        description: 'D-Bus support (notification server, polkit agent, NetworkManager)')
+option('svg', type: 'boolean', value: true,
+       description: 'SVG icon support (adds the vendored nanosvg parser and rasterizer)')

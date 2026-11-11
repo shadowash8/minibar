@@ -131,6 +131,12 @@ endif
 
 pulseaudio_dep = dependency('libpulse', required: get_option('pulseaudio'))
 
+# Optional features.
+has_svg = get_option('svg')
+if has_svg
+  add_project_arguments('-DHAS_SVG', language: 'c')
+endif
+
 #------------------------------------------------------------------------------
 # i18n / gettext.
 #------------------------------------------------------------------------------
