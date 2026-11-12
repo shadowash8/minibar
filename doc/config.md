@@ -78,13 +78,60 @@ look in other applications.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `font` | string | `Noto Sans` | Font family name or path to a font file used for all text in the bar. |
+| `font` | string | `Noto Sans` | Font specification used for all text in the bar (see [Font specification](#font-specification)). |
 | `height` | integer | `32` | Bar height in pixels. |
 | `position` | string | `top` | Screen edge to place the bar at: `top` or `bottom`. Menus and the launcher open next to the bar. |
 | `color_bg1` | color | `181818ff` | Top color of the vertical background gradient. |
 | `color_bg2` | color | `101010ff` | Bottom color of the vertical background gradient. |
 | `color_fg` | color | `eeeeeeff` | Foreground color used for all text in the bar. |
 | `color_focus` | color | `443328ff` | Highlight color drawn behind a clickable widget when hovered by the mouse. |
+
+#### Font specification
+
+The `font` value is a prioritized list of font items separated by `|`. Each item is a source
+followed by optional, `:`-separated attributes:
+
+```text
+font   = item ( "|" item )*
+item   = source ( ":" attribute )*
+source = family-name | font-file-path | generic-alias
+attr   = bold | italic | oblique | <weight-name> | <integer> "%"
+```
+
+Whitespace around `|` and `:` is trimmed, so family names may contain spaces. Attributes are
+case-insensitive and may be given in any order.
+
+| Attribute | Meaning |
+|-----------|---------|
+| `italic`, `oblique` | Request an italic/oblique face. |
+| `<weight-name>` | Request a weight: `thin` (100), `extralight`/`ultralight` (200), `light` (300), `regular`/`normal` (400), `medium` (500), `semibold`/`demibold` (600), `bold` (700), `extrabold`/`ultrabold` (800) or `black`/`heavy` (900). |
+| `<integer>%` | Scale the nominal bar font size (e.g. `120%`). Default `100%`. |
+
+The style and scale are opt-in per item. If the selected family has no face with the requested
+style, minibar synthesizes bold and/or italic with FreeType.
+
+The following generic font family aliases are supported, and are automatically mapped to a
+suitable font as found on the system:
+
+* `sans`, `sans-serif` - e.g. Noto Sans, DejaVu Sans.
+* `serif` - e.g. Noto Serif, DejaVu Serif.
+* `monospace`, `mono` - e.g. Noto Sans Mono, Liberation Mono.
+
+A source that contains a `/` is treated as a font file path. A literal font whose family is named
+`sans`, `serif`, etc. can be selected by file path.
+
+The first item that can be loaded is used. If a family is missing, the next item is tried, and
+if the whole list fails, minibar falls back to the `sans` list so the bar always gets a font.
+
+Examples:
+
+```ini
+[bar]
+font = DejaVu Sans:bold:italic:120% | Clear Sans | Nimbus Sans | sans
+font = Fira Code:110% | monospace
+font = Noto Serif:italic | serif
+font = /usr/share/fonts/TTF/MyFont.ttf:bold:115% | sans
+```
 
 ### `[popup]`
 

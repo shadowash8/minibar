@@ -33,7 +33,7 @@ enum bar_position_t {
 /// @note Colors are in RGBA8888 format.
 typedef struct config_s {
   const char* icon_theme;              ///< Icon themes in priority order ("main.icon_theme").
-  const char* bar_font;                ///< Font name or path ("bar.font").
+  const char* bar_font;                ///< Font specification, see "bar.font".
   int bar_height;                      ///< Bar height in pixels ("bar.height").
   enum bar_position_t bar_position;    ///< Bar placement ("bar.position").
   uint32_t bar_color_bg1;              ///< Background gradient top color ("bar.color_bg1").

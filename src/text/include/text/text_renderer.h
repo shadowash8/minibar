@@ -37,8 +37,15 @@ enum text_anchor_t {
 void text_renderer_deinit(void);
 
 /// @brief Create a text renderer for the given font.
-/// @param font_name Font name or file path.
-/// @param font_size Font size in points.
+///
+/// The font is specified as a prioritized list of items separated by '|', for example
+/// "DejaVu Sans:bold:italic:120% | sans". Each item is a family name, a font file path or a
+/// generic alias ("sans", "serif" or "monospace"), followed by optional ':' separated attributes:
+/// "bold"/"italic"/"oblique", a weight name, or an integer percentage scale. Attributes are
+/// case-insensitive and may be given in any order. An empty or NULL specification is equivalent to
+/// "sans". See doc/config.md for the full syntax.
+/// @param font_name Font specification, or NULL for the default font.
+/// @param font_size Nominal font size in pixels, before per-item scaling.
 /// @returns A pointer to the new text renderer, or NULL on failure.
 text_renderer_t* text_renderer_create(const char* font_name, int font_size);
 
@@ -75,7 +82,7 @@ int text_renderer_measure_string(text_renderer_t* self, const char* str);
 
 /// @brief Return the font size of the text renderer.
 /// @param self The text renderer.
-/// @returns The font size in points.
+/// @returns The effective (scaled) font size in pixels.
 int text_renderer_font_size(text_renderer_t* self);
 
 #endif  // MINIBAR_GFX_TEXT_RENDERER_H_
