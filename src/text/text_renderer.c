@@ -132,6 +132,173 @@ static glyph_cache_entry_t* glyph_cache_get(text_renderer_t* txt, uint32_t cp) {
 }
 
 //-------------------------------------------------------------------------------------------------
+// Font specification.
+//
+// A font specification is a list of font items, separated by '|'. Each item is a source (a family
+// name, a font file path or a generic alias) followed by optional ':' separated attributes, for
+// example "DejaVu Sans:bold:italic:120% | sans".
+//-------------------------------------------------------------------------------------------------
+
+#define FONT_WEIGHT_REGULAR 400
+
+typedef struct {
+  char* source;  // Family name, font file path or generic alias.
+  int weight;    // Desired weight (100-900, 400 is regular).
+  bool italic;   // Desired italic/oblique style.
+  int scale;     // Scale in percent, applied to the nominal font size.
+} font_spec_item_t;
+
+typedef struct {
+  font_spec_item_t* items;
+  int count;
+  int capacity;
+} font_spec_t;
+
+static int font_weight_from_name(const char* name) {
+  static const struct {
+    const char* name;
+    int weight;
+  } WEIGHTS[] = {
+      {"thin", 100},
+      {"extralight", 200},
+      {"ultralight", 200},
+      {"light", 300},
+      {"regular", 400},
+      {"normal", 400},
+      {"medium", 500},
+      {"semibold", 600},
+      {"demibold", 600},
+      {"bold", 700},
+      {"extrabold", 800},
+      {"ultrabold", 800},
+      {"black", 900},
+      {"heavy", 900},
+  };
+
+  for (size_t i = 0; i < sizeof(WEIGHTS) / sizeof(WEIGHTS[0]); ++i) {
+    if (str_equal_ignore_case(name, WEIGHTS[i].name)) {
+      return WEIGHTS[i].weight;
+    }
+  }
+  return -1;
+}
+
+// Parse an "NNN%" scale. Returns false if the string is not a scale.
+static bool font_scale_from_string(const char* str, int* scale) {
+  int32_t value;
+  char* p;
+  if (!string_to_int32(str, &value, &p)) {
+    return false;
+  }
+  if (*p != '%' || p[1] != 0) {
+    return false;
+  }
+
+  *scale = (int)value;
+  return true;
+}
+
+static font_spec_item_t* font_spec_add_item(font_spec_t* spec) {
+  if (spec->count >= spec->capacity) {
+    const int new_capacity = spec->capacity > 0 ? spec->capacity * 2 : 4;
+    font_spec_item_t* new_items =
+        (font_spec_item_t*)realloc(spec->items, (size_t)new_capacity * sizeof(font_spec_item_t));
+    if (new_items == NULL) {
+      return NULL;
+    }
+    spec->items = new_items;
+    spec->capacity = new_capacity;
+  }
+
+  font_spec_item_t* item = &spec->items[spec->count];
+  *item = (font_spec_item_t){
+      .source = NULL,
+      .weight = FONT_WEIGHT_REGULAR,
+      .italic = false,
+      .scale = 100,
+  };
+  ++spec->count;
+  return item;
+}
+
+static void font_spec_remove_last_item(font_spec_t* spec) {
+  if (spec->count > 0) {
+    --spec->count;
+  }
+}
+
+static void font_spec_free(font_spec_t* spec) {
+  for (int i = 0; i < spec->count; ++i) {
+    free(spec->items[i].source);
+  }
+  free(spec->items);
+  *spec = (font_spec_t){.items = NULL, .count = 0, .capacity = 0};
+}
+
+// Parse a font specification into a list of items. An empty or NULL specification is equivalent to
+// "sans".
+static void font_spec_parse(const char* str, font_spec_t* spec) {
+  *spec = (font_spec_t){.items = NULL, .count = 0, .capacity = 0};
+
+  char* copy = strdup(str != NULL ? str : "");
+  if (copy == NULL) {
+    return;
+  }
+
+  char* cursor = copy;
+  for (char* item_str = str_next_list_item(&cursor, '|'); item_str != NULL;
+       item_str = str_next_list_item(&cursor, '|')) {
+    // Empty items are ignored.
+    if (item_str[0] == 0) {
+      continue;
+    }
+
+    char* attr_cursor = item_str;
+    char* source = str_next_list_item(&attr_cursor, ':');
+    if (source[0] == 0) {
+      LOG_WARN("ignoring font item without a family or path");
+      continue;
+    }
+
+    font_spec_item_t* item = font_spec_add_item(spec);
+    if (item == NULL) {
+      break;
+    }
+    item->source = strdup(source);
+    if (item->source == NULL) {
+      font_spec_remove_last_item(spec);
+      break;
+    }
+
+    for (char* attr = str_next_list_item(&attr_cursor, ':'); attr != NULL;
+         attr = str_next_list_item(&attr_cursor, ':')) {
+      if (attr[0] == 0) {
+        continue;
+      }
+
+      const int weight = font_weight_from_name(attr);
+      if (weight > 0) {
+        item->weight = weight;
+      } else if (str_equal_ignore_case(attr, "italic") || str_equal_ignore_case(attr, "oblique")) {
+        item->italic = true;
+      } else if (!font_scale_from_string(attr, &item->scale)) {
+        LOG_WARN("ignoring unknown font attribute: \"%s\"", attr);
+      }
+    }
+  }
+
+  free(copy);
+
+  // An empty specification behaves like "sans".
+  if (spec->count == 0) {
+    font_spec_item_t* item = font_spec_add_item(spec);
+    if (item != NULL) {
+      item->source = strdup("sans");
+    }
+  }
+}
+
+//-------------------------------------------------------------------------------------------------
 // Font path cache.
 // This reduces the number of times we need to traverse the file system looking for fonts.
 //-------------------------------------------------------------------------------------------------
@@ -338,11 +505,16 @@ text_renderer_t* text_renderer_create(const char* font_name, int font_size) {
     return NULL;
   }
 
-  // Use a default font name if none was given.
-  if (font_name == NULL) {
-    font_name = FALLBACK_FONTS[0];
+  font_spec_t spec;
+  font_spec_parse(font_name, &spec);
+  if (spec.count == 0 || spec.items[0].source == NULL) {
+    LOG_ERR("failed to parse font specification");
+    font_spec_free(&spec);
+    return NULL;
   }
 
+  // TODO: Use the style and scale of the selected item.
+  const char* source = spec.items[0].source;
   char* resolved_path = NULL;
 
   text_renderer_t* self = (text_renderer_t*)malloc(sizeof(text_renderer_t));
@@ -359,17 +531,17 @@ text_renderer_t* text_renderer_create(const char* font_name, int font_size) {
   }
 
   // Resolve font name to a file path.
-  if (strchr(font_name, '/') != NULL) {
-    resolved_path = strdup(font_name);
+  if (strchr(source, '/') != NULL) {
+    resolved_path = strdup(source);
   } else {
-    resolved_path = find_font(font_name, self->library);
+    resolved_path = find_font(source, self->library);
 
     // Fallback: Try known sans-serif fonts.
     if (resolved_path == NULL) {
       for (int i = 0; FALLBACK_FONTS[i] != NULL; ++i) {
         resolved_path = find_font(FALLBACK_FONTS[i], self->library);
         if (resolved_path != NULL) {
-          LOG_WARN("font \"%s\" not found, falling back to \"%s\"", font_name, FALLBACK_FONTS[i]);
+          LOG_WARN("font \"%s\" not found, falling back to \"%s\"", source, FALLBACK_FONTS[i]);
           break;
         }
       }
@@ -377,27 +549,29 @@ text_renderer_t* text_renderer_create(const char* font_name, int font_size) {
   }
 
   if (resolved_path == NULL) {
-    LOG_ERR("failed to find font: %s", font_name);
+    LOG_ERR("failed to find font: %s", source);
     goto err;
   }
 
-  LOG_INFO("loading font: %s (%s)", font_name, resolved_path);
+  LOG_INFO("loading font: %s (%s)", source, resolved_path);
   if (FT_New_Face(self->library, resolved_path, 0, &self->face)) {
-    LOG_ERR("failed to load font: %s (%s)", font_name, resolved_path);
+    LOG_ERR("failed to load font: %s (%s)", source, resolved_path);
     goto err;
   }
 
   if (FT_Set_Pixel_Sizes(self->face, 0, (FT_UInt)font_size)) {
-    LOG_ERR("failed to set pixel size %d for font: %s", font_size, font_name);
+    LOG_ERR("failed to set pixel size %d for font: %s", font_size, source);
     goto err;
   }
 
   free(resolved_path);
+  font_spec_free(&spec);
 
   return self;
 
 err:
   free(resolved_path);
+  font_spec_free(&spec);
   if (self != NULL) {
     if (self->face != NULL) {
       FT_Done_Face(self->face);
