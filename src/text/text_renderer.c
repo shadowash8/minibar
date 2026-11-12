@@ -305,24 +305,33 @@ static void font_spec_parse(const char* str, font_spec_t* spec) {
 
 typedef struct {
   char* name;
+  int weight;
+  bool italic;
   char* path;
+  int face_index;
 } font_path_cache_entry_t;
 
-#define FONT_PATH_CACHE_SIZE 4
+#define FONT_PATH_CACHE_SIZE 8
 
 static font_path_cache_entry_t s_font_path_cache[FONT_PATH_CACHE_SIZE];
 
-static char* font_path_cache_lookup(const char* name) {
+static char* font_path_cache_lookup(const char* name, int weight, bool italic, int* face_index) {
   for (int i = 0; i < FONT_PATH_CACHE_SIZE; ++i) {
     font_path_cache_entry_t* e = &s_font_path_cache[i];
-    if ((e->name != NULL) && (strcmp(e->name, name) == 0)) {
+    if ((e->name != NULL) && (e->weight == weight) && (e->italic == italic) &&
+        (strcmp(e->name, name) == 0)) {
+      *face_index = e->face_index;
       return strdup(e->path);
     }
   }
   return NULL;
 }
 
-static void font_path_cache_add(const char* name, char* path) {
+static void font_path_cache_add(const char* name,
+                                int weight,
+                                bool italic,
+                                const char* path,
+                                int face_index) {
   free(s_font_path_cache[FONT_PATH_CACHE_SIZE - 1].name);
   free(s_font_path_cache[FONT_PATH_CACHE_SIZE - 1].path);
 
@@ -331,7 +340,10 @@ static void font_path_cache_add(const char* name, char* path) {
   }
 
   s_font_path_cache[0].name = strdup(name);
+  s_font_path_cache[0].weight = weight;
+  s_font_path_cache[0].italic = italic;
   s_font_path_cache[0].path = strdup(path);
+  s_font_path_cache[0].face_index = face_index;
 }
 
 static void font_path_cache_clear(void) {
@@ -353,7 +365,7 @@ static const char* const FONT_DIRS[] = {
     NULL,
 };
 
-static const char* const FALLBACK_FONTS[] = {
+static const char* const SANS_FONTS[] = {
     "Noto Sans",
     "DejaVu Sans",
     "Liberation Sans",
@@ -363,10 +375,53 @@ static const char* const FALLBACK_FONTS[] = {
     NULL,
 };
 
+static const char* const SERIF_FONTS[] = {
+    "Noto Serif",
+    "DejaVu Serif",
+    "Liberation Serif",
+    "FreeSerif",
+    NULL,
+};
+
+static const char* const MONO_FONTS[] = {
+    "Noto Sans Mono",
+    "Noto Mono",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Ubuntu Mono",
+    "FreeMono",
+    NULL,
+};
+
+// Expand a generic alias to its concrete family list, or return NULL if the name is not an alias.
+static const char* const* font_alias_families(const char* name) {
+  if (str_equal_ignore_case(name, "sans") || str_equal_ignore_case(name, "sans-serif")) {
+    return SANS_FONTS;
+  }
+  if (str_equal_ignore_case(name, "serif")) {
+    return SERIF_FONTS;
+  }
+  if (str_equal_ignore_case(name, "monospace") || str_equal_ignore_case(name, "mono")) {
+    return MONO_FONTS;
+  }
+  return NULL;
+}
+
 typedef struct {
   char* path;
   int score;
+  int face_index;
 } found_font_t;
+
+typedef struct {
+  char* path;
+  int face_index;
+} resolved_font_t;
+
+typedef struct {
+  int weight;
+  bool italic;
+} face_style_t;
 
 static bool has_font_ext(const char* path) {
   const char* dot = strrchr(path, '.');
@@ -377,41 +432,64 @@ static bool has_font_ext(const char* path) {
   return strcasecmp(ext, "ttf") == 0 || strcasecmp(ext, "otf") == 0 || strcasecmp(ext, "ttc") == 0;
 }
 
-static int calculate_face_score(FT_Face face) {
-  // Heavy penalty for bold/italic — strongly prefer the regular variant.
-  if (face->style_flags & (FT_STYLE_FLAG_ITALIC | FT_STYLE_FLAG_BOLD)) {
-    return 100000;
-  }
+// A face with an italic mismatch is worse than a face with any weight mismatch.
+#define ITALIC_MISMATCH_PENALTY 100000
 
-  int score = 0;
+static face_style_t get_face_style(FT_Face face) {
+  int weight = FONT_WEIGHT_REGULAR;
+  bool italic = (face->style_flags & FT_STYLE_FLAG_ITALIC) != 0;
 
   TT_OS2* os2 = (TT_OS2*)FT_Get_Sfnt_Table(face, FT_SFNT_OS2);
   if (os2 != NULL) {
-    // Penalty for non-normal weight (400 = Normal/Regular).
-    int weight = (int)os2->usWeightClass;
-    if (weight < 400) {
-      score += (400 - weight) * 10;  // Thin (100) → +3000
-    } else if (weight > 500) {
-      score += (weight - 500) * 10;  // Bold (700) → +2000
+    if (os2->usWeightClass >= 100 && os2->usWeightClass <= 900) {
+      weight = (int)os2->usWeightClass;
     }
+    // fsSelection bit 0 is the ITALIC bit.
+    if ((os2->fsSelection & 0x01) != 0) {
+      italic = true;
+    }
+  } else if ((face->style_flags & FT_STYLE_FLAG_BOLD) != 0) {
+    weight = 700;
+  }
 
+  return (face_style_t){.weight = weight, .italic = italic};
+}
+
+static int calculate_face_score(FT_Face face, int weight, bool italic) {
+  const face_style_t style = get_face_style(face);
+
+  int score = 0;
+  if (style.italic != italic) {
+    score += ITALIC_MISMATCH_PENALTY;
+  }
+  score += abs(style.weight - weight) * 10;
+
+  TT_OS2* os2 = (TT_OS2*)FT_Get_Sfnt_Table(face, FT_SFNT_OS2);
+  if (os2 != NULL) {
     // Penalty for non-normal width (5 = Normal/Medium).
-    int width = (int)os2->usWidthClass;
+    const int width = (int)os2->usWidthClass;
     if (width != 5) {
       score += abs(width - 5) * 100;  // SemiCondensed (4) → +100
     }
   } else {
-    // No OS/2 table — moderate penalty (better than bold, worse than a non-ideal weight).
+    // No OS/2 table — moderate penalty (better than a style mismatch, worse than a
+    // non-ideal weight).
     score += 50000;
   }
 
   return score;
 }
 
-static found_font_t find_font_in_dir(const char* dir, const char* name, FT_Library lib, int depth) {
+static found_font_t find_font_in_dir(const char* dir,
+                                     const char* name,
+                                     int weight,
+                                     bool italic,
+                                     FT_Library lib,
+                                     int depth) {
   found_font_t result = (found_font_t){
       .path = NULL,
       .score = INT_MAX,
+      .face_index = 0,
   };
 
   if (depth > 8) {
@@ -444,20 +522,27 @@ static found_font_t find_font_in_dir(const char* dir, const char* name, FT_Libra
     }
 
     if (S_ISDIR(st.st_mode)) {
-      found_font_t sub_result = find_font_in_dir(path, name, lib, depth + 1);
+      found_font_t sub_result = find_font_in_dir(path, name, weight, italic, lib, depth + 1);
       if (sub_result.path != NULL && sub_result.score < result.score) {
         free(result.path);
         result = sub_result;
+      } else {
+        free(sub_result.path);
       }
     } else if (S_ISREG(st.st_mode) && has_font_ext(path)) {
-      FT_Face face;
-      if (FT_New_Face(lib, path, 0, &face) == 0) {
-        if (strcmp(face->family_name, name) == 0) {
-          int score = calculate_face_score(face);
+      // Iterate all faces, so that faces in a .ttc collection are considered too.
+      for (int face_index = 0;; ++face_index) {
+        FT_Face face = NULL;
+        if (FT_New_Face(lib, path, face_index, &face) != 0) {
+          break;
+        }
+        if (face->family_name != NULL && strcmp(face->family_name, name) == 0) {
+          const int score = calculate_face_score(face, weight, italic);
           if (score < result.score) {
             free(result.path);
             result.path = strdup(path);
             result.score = score;
+            result.face_index = face_index;
           }
         }
         FT_Done_Face(face);
@@ -471,24 +556,90 @@ static found_font_t find_font_in_dir(const char* dir, const char* name, FT_Libra
   return result;
 }
 
-static char* find_font(const char* name, FT_Library lib) {
-  char* path = font_path_cache_lookup(name);
-  if (path != NULL) {
-    return path;
+static resolved_font_t find_font(const char* name, int weight, bool italic, FT_Library lib) {
+  resolved_font_t result = (resolved_font_t){
+      .path = NULL,
+      .face_index = 0,
+  };
+
+  int face_index = 0;
+  char* cached = font_path_cache_lookup(name, weight, italic, &face_index);
+  if (cached != NULL) {
+    result.path = cached;
+    result.face_index = face_index;
+    return result;
   }
 
+  found_font_t best = (found_font_t){
+      .path = NULL,
+      .score = INT_MAX,
+      .face_index = 0,
+  };
   for (int i = 0; FONT_DIRS[i] != NULL; ++i) {
-    found_font_t found_font = find_font_in_dir(FONT_DIRS[i], name, lib, 0);
-    if (found_font.path != NULL) {
-      path = found_font.path;
+    found_font_t found = find_font_in_dir(FONT_DIRS[i], name, weight, italic, lib, 0);
+    if (found.path != NULL && found.score < best.score) {
+      free(best.path);
+      best = found;
+    } else {
+      free(found.path);
     }
   }
 
-  if (path != NULL) {
-    font_path_cache_add(name, path);
+  if (best.path != NULL) {
+    font_path_cache_add(name, weight, italic, best.path, best.face_index);
+    result.path = best.path;
+    result.face_index = best.face_index;
   }
 
-  return path;
+  return result;
+}
+
+// Try to open a face for a source (family name, generic alias or font file path).
+static bool load_font_source(text_renderer_t* self, const char* source, int weight, bool italic) {
+  if (strchr(source, '/') != NULL) {
+    self->face = NULL;
+    if (FT_New_Face(self->library, source, 0, &self->face) == 0) {
+      LOG_INFO("loading font file: %s", source);
+      return true;
+    }
+    LOG_WARN("failed to load font file: %s", source);
+    return false;
+  }
+
+  const char* const* families = font_alias_families(source);
+  if (families != NULL) {
+    for (int i = 0; families[i] != NULL; ++i) {
+      resolved_font_t font = find_font(families[i], weight, italic, self->library);
+      if (font.path == NULL) {
+        continue;
+      }
+
+      self->face = NULL;
+      if (FT_New_Face(self->library, font.path, font.face_index, &self->face) == 0) {
+        LOG_INFO("loading font: %s (%s, face %d)", families[i], font.path, font.face_index);
+        free(font.path);
+        return true;
+      }
+      LOG_WARN("failed to load font: %s (%s, face %d)", families[i], font.path, font.face_index);
+      free(font.path);
+    }
+    return false;
+  }
+
+  resolved_font_t font = find_font(source, weight, italic, self->library);
+  if (font.path == NULL) {
+    return false;
+  }
+
+  self->face = NULL;
+  if (FT_New_Face(self->library, font.path, font.face_index, &self->face) == 0) {
+    LOG_INFO("loading font: %s (%s, face %d)", source, font.path, font.face_index);
+    free(font.path);
+    return true;
+  }
+  LOG_WARN("failed to load font: %s (%s, face %d)", source, font.path, font.face_index);
+  free(font.path);
+  return false;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -513,10 +664,6 @@ text_renderer_t* text_renderer_create(const char* font_name, int font_size) {
     return NULL;
   }
 
-  // TODO: Use the style and scale of the selected item.
-  const char* source = spec.items[0].source;
-  char* resolved_path = NULL;
-
   text_renderer_t* self = (text_renderer_t*)malloc(sizeof(text_renderer_t));
   if (self == NULL) {
     goto err;
@@ -530,47 +677,34 @@ text_renderer_t* text_renderer_create(const char* font_name, int font_size) {
     goto err;
   }
 
-  // Resolve font name to a file path.
-  if (strchr(source, '/') != NULL) {
-    resolved_path = strdup(source);
-  } else {
-    resolved_path = find_font(source, self->library);
-
-    // Fallback: Try known sans-serif fonts.
-    if (resolved_path == NULL) {
-      for (int i = 0; FALLBACK_FONTS[i] != NULL; ++i) {
-        resolved_path = find_font(FALLBACK_FONTS[i], self->library);
-        if (resolved_path != NULL) {
-          LOG_WARN("font \"%s\" not found, falling back to \"%s\"", source, FALLBACK_FONTS[i]);
-          break;
-        }
-      }
-    }
+  // Resolve the items in priority order.
+  bool loaded = false;
+  for (int i = 0; i < spec.count && !loaded; ++i) {
+    const font_spec_item_t* item = &spec.items[i];
+    loaded = load_font_source(self, item->source, item->weight, item->italic);
   }
 
-  if (resolved_path == NULL) {
-    LOG_ERR("failed to find font: %s", source);
+  // Last resort: try the sans list, so the bar always gets a font.
+  for (int i = 0; SANS_FONTS[i] != NULL && !loaded; ++i) {
+    loaded = load_font_source(self, SANS_FONTS[i], FONT_WEIGHT_REGULAR, false);
+  }
+
+  if (!loaded) {
+    LOG_ERR("failed to find a font");
     goto err;
   }
 
-  LOG_INFO("loading font: %s (%s)", source, resolved_path);
-  if (FT_New_Face(self->library, resolved_path, 0, &self->face)) {
-    LOG_ERR("failed to load font: %s (%s)", source, resolved_path);
-    goto err;
-  }
-
+  // TODO: Use the style and scale of the selected item.
   if (FT_Set_Pixel_Sizes(self->face, 0, (FT_UInt)font_size)) {
-    LOG_ERR("failed to set pixel size %d for font: %s", font_size, source);
+    LOG_ERR("failed to set pixel size %d", font_size);
     goto err;
   }
 
-  free(resolved_path);
   font_spec_free(&spec);
 
   return self;
 
 err:
-  free(resolved_path);
   font_spec_free(&spec);
   if (self != NULL) {
     if (self->face != NULL) {
