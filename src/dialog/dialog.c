@@ -307,7 +307,7 @@ static int dialog_row_y(const dialog_layout_t* layout, int row) {
 }
 
 static int dialog_baseline(const dialog_layout_t* layout, int h) {
-  return (h * 4 + layout->font_size * 3) / 8;
+  return ((h * 4) + (layout->font_size * 3)) / 8;
 }
 
 // Return the index of the button at the given position (0 = left/Cancel, 1 = right/OK), or -1 if
@@ -369,6 +369,56 @@ static int info_add_row(dialog_t* self,
   return text_renderer_measure_string(txt, row->value);
 }
 
+typedef struct {
+  uint64_t scale;
+  const char* unit;
+} size_unit_t;
+
+static void human_size(const uint64_t x,
+                       const size_unit_t* levels,
+                       const size_t num_levels,
+                       char* buf,
+                       const size_t buf_size) {
+  if (num_levels == 0U) {
+    // Should never happen.
+    return;
+  }
+
+  size_unit_t size_unit = levels[num_levels - 1];
+  for (size_t k = 0U; (k + 1U) < num_levels; ++k) {
+    // The displayed value is rounded to at most one decimal. Also promote to a larger unit when the
+    // value would round up to it from the next smaller unit (half of a 0.1 display step), rather
+    // than showing e.g. "1000 MB" or "1024 GiB".
+    const uint64_t round_up = levels[k + 1].scale / 20U;
+    if ((x + round_up) >= levels[k].scale) {
+      size_unit = levels[k];
+      break;
+    }
+  }
+
+  const double display_value = (double)x / (double)size_unit.scale;
+  const bool is_whole = ((int)((display_value * 10.0) + 0.5) % 10) == 0;
+  snprintf(buf, buf_size, is_whole ? "%.0f %s" : "%.1f %s", display_value, size_unit.unit);
+}
+
+static void human_size_bin(const uint64_t x, char* buf, const size_t buf_size) {
+  static const size_unit_t levels[] = {
+      {UINT64_C(1) << 40, "TiB"},
+      {UINT64_C(1) << 30, "GiB"},
+      {UINT64_C(1) << 20, "MiB"},
+  };
+  human_size(x, levels, sizeof(levels) / sizeof(levels[0]), buf, buf_size);
+}
+
+static void human_size_dec(const uint64_t x, char* buf, const size_t buf_size) {
+  static const size_unit_t levels[] = {
+      {UINT64_C(1000000000000), "TB"},
+      {UINT64_C(1000000000), "GB"},
+      {UINT64_C(1000000), "MB"},
+  };
+  human_size(x, levels, sizeof(levels) / sizeof(levels[0]), buf, buf_size);
+}
+
 // Fill the about dialog with information about the system. Returns the width of the widest value.
 static int info_add_system_rows(dialog_t* self, text_renderer_t* txt, const sys_info_t* sys) {
   // Processor: model, number of logical processors and architecture.
@@ -386,16 +436,22 @@ static int info_add_system_rows(dialog_t* self, text_renderer_t* txt, const sys_
 
   // Memory is given in binary units and disk capacity in decimal units, as is customary.
   char ram[32] = "";
-  if (sys->ram_bytes > 0) {
-    const double gib = (double)sys->ram_bytes / (double)(1ULL << 30U);
-    const bool is_whole = (sys->ram_bytes & ((1ULL << 30U) - 1U)) == 0;
-    snprintf(ram, sizeof(ram), is_whole ? "%.0f GiB" : "%.1f GiB", gib);
+  if (sys->ram_bytes > 0U) {
+    human_size_bin(sys->ram_bytes, ram, sizeof(ram));
   }
   char disk[32] = "";
-  if (sys->disk_bytes >= 1000000000000ULL) {
-    snprintf(disk, sizeof(disk), "%.1f TB", (double)sys->disk_bytes / 1e12);
-  } else if (sys->disk_bytes > 0) {
-    snprintf(disk, sizeof(disk), "%.0f GB", (double)sys->disk_bytes / 1e9);
+  if (sys->disk_bytes > 0) {
+    human_size_dec(sys->disk_bytes, disk, sizeof(disk));
+  }
+
+  // GPU, optionally with VRAM size.
+  char gpu[INFO_VALUE_SIZE] = "";
+  if (sys->gpu != NULL && sys->gpu_vram_bytes > 0U) {
+    char vram[32] = "";
+    human_size_bin(sys->gpu_vram_bytes, vram, sizeof(vram));
+    snprintf(gpu, sizeof(gpu), "%s (%s)", sys->gpu, vram);
+  } else if (sys->gpu != NULL) {
+    snprintf(gpu, sizeof(gpu), "%s", sys->gpu);
   }
 
   const struct {
@@ -408,7 +464,7 @@ static int info_add_system_rows(dialog_t* self, text_renderer_t* txt, const sys_
       {_("Processor"), cpu},
       {_("Memory"), ram},
       {_("Disk"), disk},
-      {_("Graphics"), sys->gpu},
+      {_("Graphics"), gpu},
   };
   int value_w = 0;
   for (int i = 0; i < INFO_MAX_ROWS; ++i) {

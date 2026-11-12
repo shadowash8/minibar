@@ -26,15 +26,16 @@
 ///
 /// Any string may be NULL, and any number may be zero, if the information is not available.
 typedef struct {
-  char* hostname;       ///< The computer (host) name.
-  char* os_name;        ///< The OS/distribution name and version (e.g. "Ubuntu 26.04 LTS").
-  char* kernel;         ///< The kernel name and version (e.g. "Linux 6.8.0-31-generic").
-  char* arch;           ///< The machine architecture (e.g. "x86_64").
-  char* cpu_model;      ///< The processor model (e.g. "AMD Ryzen 9 3950X").
-  int cpu_count;        ///< The number of online logical processors.
-  uint64_t ram_bytes;   ///< The amount of installed memory (bytes).
-  uint64_t disk_bytes;  ///< The total capacity of all fixed disks (bytes).
-  char* gpu;            ///< The graphics card (e.g. "AMD Radeon RX 7600").
+  char* hostname;           ///< The computer (host) name.
+  char* os_name;            ///< The OS/distribution name and version (e.g. "Ubuntu 26.04 LTS").
+  char* kernel;             ///< The kernel name and version (e.g. "Linux 6.8.0-31-generic").
+  char* arch;               ///< The machine architecture (e.g. "x86_64").
+  char* cpu_model;          ///< The processor model (e.g. "AMD Ryzen 9 3950X").
+  int cpu_count;            ///< The number of online logical processors.
+  uint64_t ram_bytes;       ///< The amount of installed memory (bytes).
+  uint64_t disk_bytes;      ///< The total capacity of all fixed disks (bytes).
+  char* gpu;                ///< The graphics card (e.g. "AMD Radeon RX 7600").
+  uint64_t gpu_vram_bytes;  ///< Amount of installed VRAM (zero if not detected).
 } sys_info_t;
 
 /// @brief Query information about the system.

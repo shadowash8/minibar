@@ -20,6 +20,7 @@
 #include <system/sys_info.h>
 
 #include <dirent.h>
+#include <dlfcn.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -76,7 +77,7 @@ static bool read_line(const char* path, char* buf, size_t size) {
   return ok;
 }
 
-static bool read_u64(const char* path, int base, uint64_t* value) {
+static bool read_u64_str(const char* path, int base, uint64_t* value) {
   char buf[64];
   if (!read_line(path, buf, sizeof(buf))) {
     return false;
@@ -84,6 +85,19 @@ static bool read_u64(const char* path, int base, uint64_t* value) {
   char* end = NULL;
   *value = strtoull(buf, &end, base);
   return end != buf;
+}
+
+static bool read_uint64_bin(const char* path, uint64_t* value) {
+  FILE* f = fopen(path, "rb");
+  if (!f) {
+    *value = 0U;
+    return false;
+  }
+  unsigned long long n;
+  int ok = fscanf(f, "%llu", &n);
+  fclose(f);
+  *value = (uint64_t)n;
+  return (ok == 1);
 }
 
 // Find the first "key<sep>value" line of a file and get its value, without surrounding whitespace
@@ -332,7 +346,7 @@ static uint64_t query_ram_bytes(void) {
   char path[PATH_SIZE];
   uint64_t block_size = 0;
   snprintf(path, sizeof(path), "%s/block_size_bytes", MEMORY_DIR);
-  if (read_u64(path, 16, &block_size)) {
+  if (read_u64_str(path, 16, &block_size)) {
     uint64_t num_blocks = 0;
     DIR* dir = opendir(MEMORY_DIR);
     if (dir != NULL) {
@@ -343,7 +357,7 @@ static uint64_t query_ram_bytes(void) {
           continue;
         }
         snprintf(path, sizeof(path), "%s/%s/online", MEMORY_DIR, entry->d_name);
-        if (read_u64(path, 10, &online) && online != 0) {
+        if (read_u64_str(path, 10, &online) && online != 0) {
           ++num_blocks;
         }
       }
@@ -388,11 +402,11 @@ static uint64_t query_disk_bytes(void) {
       uint64_t removable = 0;
       uint64_t sectors = 0;
       snprintf(path, sizeof(path), "/sys/block/%s/removable", entry->d_name);
-      if (read_u64(path, 10, &removable) && removable != 0) {
+      if (read_u64_str(path, 10, &removable) && removable != 0) {
         continue;
       }
       snprintf(path, sizeof(path), "/sys/block/%s/size", entry->d_name);
-      if (read_u64(path, 10, &sectors)) {
+      if (read_u64_str(path, 10, &sectors)) {
         // The size is always given in 512-byte sectors.
         total += sectors * 512U;
       }
@@ -526,7 +540,7 @@ static bool find_gpu_card(char* card, size_t size) {
     char path[PATH_SIZE];
     uint64_t boot_vga = 0;
     snprintf(path, sizeof(path), "/sys/class/drm/%s/device/boot_vga", entry->d_name);
-    const bool is_boot = read_u64(path, 10, &boot_vga) && boot_vga != 0;
+    const bool is_boot = read_u64_str(path, 10, &boot_vga) && boot_vga != 0;
     if (is_boot || best_index < 0 || index < best_index) {
       best_index = index;
       (void)str_copy(card, entry->d_name, size);
@@ -570,9 +584,9 @@ static char* query_gpu(void) {
   uint64_t vendor = 0;
   uint64_t device = 0;
   snprintf(path, sizeof(path), "/sys/class/drm/%s/device/vendor", card);
-  const bool has_vendor = read_u64(path, 16, &vendor);
+  const bool has_vendor = read_u64_str(path, 16, &vendor);
   snprintf(path, sizeof(path), "/sys/class/drm/%s/device/device", card);
-  if (!has_vendor || !read_u64(path, 16, &device)) {
+  if (!has_vendor || !read_u64_str(path, 16, &device)) {
     // The device tree gives the vendor and the model of the GPU, e.g. "brcm,2712-v3d" for a
     // Broadcom V3D.
     char dt_name[NAME_SIZE] = "";
@@ -601,7 +615,7 @@ static char* query_gpu(void) {
     found = find_value(path, "Model", ':', name, sizeof(name)) && name[0] != 0;
   }
   snprintf(path, sizeof(path), "/sys/class/drm/%s/device/revision", card);
-  if (!found && vendor == AMD_VENDOR_ID && read_u64(path, 16, &revision)) {
+  if (!found && vendor == AMD_VENDOR_ID && read_u64_str(path, 16, &revision)) {
     found = amdgpu_lookup_device(
         "/usr/share/libdrm/amdgpu.ids", (unsigned)device, (unsigned)revision, name, sizeof(name));
   }
@@ -630,6 +644,134 @@ static char* query_gpu(void) {
     return strdup(result);
   }
   return strdup_non_empty(vendor_name != NULL ? vendor_name : driver);
+}
+
+static uint64_t drm_vram_size(void) {
+  DIR* drm = opendir("/sys/class/drm");
+  if (!drm) {
+    return 0;
+  }
+
+  uint64_t largest = 0;
+  struct dirent* entry;
+  while ((entry = readdir(drm)) != NULL) {
+    // Match cardN entries, not connector entries such as card0-HDMI-A-1.
+    if (strncmp(entry->d_name, "card", 4) != 0) {
+      continue;
+    }
+
+    char* end;
+    (void)strtoul(entry->d_name + 4, &end, 10);
+    if (end == entry->d_name + 4 || *end != '\0') {
+      continue;
+    }
+
+    char path[512];
+    uint64_t bytes = 0;
+
+    // AMDGPU and Intel discrete GPUs using the i915 driver.
+    if (snprintf(path, sizeof path, "/sys/class/drm/%s/device/mem_info_vram_total", entry->d_name) <
+            (int)sizeof path &&
+        read_uint64_bin(path, &bytes) && bytes > largest) {
+      largest = bytes;
+    }
+
+    // Intel Xe: probe tile 0's first VRAM region, where exposed.
+    if (snprintf(
+            path, sizeof path, "/sys/class/drm/%s/device/tile0/vram0/total_bytes", entry->d_name) <
+            (int)sizeof path &&
+        read_uint64_bin(path, &bytes) && bytes > largest) {
+      largest = bytes;
+    }
+  }
+
+  closedir(drm);
+  return largest;
+}
+
+// We hardcode the parts of the NVIDIA NVML API that we use, and use dlopen() to open the library
+// rather than requiring it as a compile time dependency.
+typedef void* nvmlDevice_t;
+typedef int nvmlReturn_t;
+
+typedef struct {
+  unsigned long long total;
+  unsigned long long free;
+  unsigned long long used;
+} nvmlMemory_t;
+
+typedef nvmlReturn_t (*nvmlInit_v2_fn)(void);
+typedef nvmlReturn_t (*nvmlShutdown_fn)(void);
+typedef nvmlReturn_t (*nvmlDeviceGetCount_v2_fn)(unsigned int*);
+typedef nvmlReturn_t (*nvmlDeviceGetHandleByIndex_v2_fn)(unsigned int, nvmlDevice_t*);
+typedef nvmlReturn_t (*nvmlDeviceGetMemoryInfo_fn)(nvmlDevice_t, nvmlMemory_t*);
+
+static void load_symbol(void* lib, const char* name, void* function_pointer, size_t pointer_size) {
+  void* symbol = dlsym(lib, name);
+  if (symbol && pointer_size == sizeof symbol) {
+    memcpy(function_pointer, &symbol, pointer_size);
+  }
+}
+
+static uint64_t nvidia_vram_size(void) {
+  void* lib = dlopen("libnvidia-ml.so.1", RTLD_NOW | RTLD_LOCAL);
+  if (lib == NULL) {
+    return 0;
+  }
+
+  static const nvmlReturn_t NVML_SUCCESS = 0;
+
+  nvmlInit_v2_fn nvmlInit_v2 = NULL;
+  nvmlShutdown_fn nvmlShutdown = NULL;
+  nvmlDeviceGetCount_v2_fn nvmlDeviceGetCount_v2 = NULL;
+  nvmlDeviceGetHandleByIndex_v2_fn nvmlDeviceGetHandleByIndex_v2 = NULL;
+  nvmlDeviceGetMemoryInfo_fn nvmlDeviceGetMemoryInfo = NULL;
+
+  // Load symbols.
+  load_symbol(lib, "nvmlInit_v2", &nvmlInit_v2, sizeof nvmlInit_v2);
+  load_symbol(lib, "nvmlShutdown", &nvmlShutdown, sizeof nvmlShutdown);
+  load_symbol(lib, "nvmlDeviceGetCount_v2", &nvmlDeviceGetCount_v2, sizeof nvmlDeviceGetCount_v2);
+  load_symbol(lib,
+              "nvmlDeviceGetHandleByIndex_v2",
+              &nvmlDeviceGetHandleByIndex_v2,
+              sizeof nvmlDeviceGetHandleByIndex_v2);
+  load_symbol(
+      lib, "nvmlDeviceGetMemoryInfo", &nvmlDeviceGetMemoryInfo, sizeof nvmlDeviceGetMemoryInfo);
+  if (nvmlInit_v2 == NULL || nvmlShutdown == NULL || nvmlDeviceGetCount_v2 == NULL ||
+      nvmlDeviceGetHandleByIndex_v2 == NULL || nvmlDeviceGetMemoryInfo == NULL) {
+    dlclose(lib);
+    return 0U;
+  }
+
+  uint64_t largest = 0;
+
+  // Query memory stats using the NVML API.
+  if (nvmlInit_v2() == NVML_SUCCESS) {
+    unsigned int count = 0;
+
+    if (nvmlDeviceGetCount_v2(&count) == NVML_SUCCESS) {
+      for (unsigned int i = 0; i < count; ++i) {
+        nvmlDevice_t device;
+        nvmlMemory_t memory;
+
+        if (nvmlDeviceGetHandleByIndex_v2(i, &device) == NVML_SUCCESS &&
+            nvmlDeviceGetMemoryInfo(device, &memory) == NVML_SUCCESS && memory.total > largest) {
+          largest = (uint64_t)memory.total;
+        }
+      }
+    }
+
+    nvmlShutdown();
+  }
+
+  dlclose(lib);
+  return largest;
+}
+
+static uint64_t video_memory_size(void) {
+  const uint64_t drm_bytes = drm_vram_size();
+  const uint64_t nvidia_bytes = nvidia_vram_size();
+  return drm_bytes > nvidia_bytes ? drm_bytes : nvidia_bytes;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -661,6 +803,7 @@ sys_info_t* sys_info_query(void) {
   info->ram_bytes = query_ram_bytes();
   info->disk_bytes = query_disk_bytes();
   info->gpu = query_gpu();
+  info->gpu_vram_bytes = video_memory_size();
 
   LOG_DBG("os=%s cpu=%s gpu=%s", info->os_name, info->cpu_model, info->gpu);
 
