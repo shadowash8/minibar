@@ -30,6 +30,7 @@
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_SYNTHESIS_H
 #include FT_TRUETYPE_TABLES_H
 
 #if defined(__SSE2__)
@@ -64,12 +65,39 @@ struct text_renderer_s {
   FT_Face face;
   glyph_cache_entry_t glyph_cache[GLYPH_CACHE_SIZE];
   int glyph_cache_count;
-  int font_size;
+  int font_size;  // Effective (scaled) pixel size.
+  bool synthetic_bold;
+  bool synthetic_italic;
 };
 
 //-------------------------------------------------------------------------------------------------
 // Glyph cache.
 //-------------------------------------------------------------------------------------------------
+
+// Load and rasterize a glyph. Synthetic styles are applied to the outline before rendering.
+static bool load_glyph(text_renderer_t* txt, uint32_t cp) {
+  const bool synthesize = txt->synthetic_bold || txt->synthetic_italic;
+  if (FT_Load_Char(txt->face, cp, synthesize ? FT_LOAD_DEFAULT : FT_LOAD_RENDER)) {
+    return false;
+  }
+  if (!synthesize) {
+    return true;
+  }
+
+  FT_GlyphSlot slot = txt->face->glyph;
+  if (slot->format != FT_GLYPH_FORMAT_OUTLINE) {
+    // Bitmap-only fonts are used as-is.
+    return true;
+  }
+
+  if (txt->synthetic_bold) {
+    FT_GlyphSlot_Embolden(slot);
+  }
+  if (txt->synthetic_italic) {
+    FT_GlyphSlot_Oblique(slot);
+  }
+  return FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL) == 0;
+}
 
 static glyph_cache_entry_t* glyph_cache_get(text_renderer_t* txt, uint32_t cp) {
   // Search MRU-first for a cache hit.
@@ -86,7 +114,7 @@ static glyph_cache_entry_t* glyph_cache_get(text_renderer_t* txt, uint32_t cp) {
   }
 
   // Cache miss: render the glyph and insert it.
-  if (FT_Load_Char(txt->face, cp, FT_LOAD_RENDER)) {
+  if (!load_glyph(txt, cp)) {
     return NULL;
   }
 
@@ -678,10 +706,14 @@ text_renderer_t* text_renderer_create(const char* font_name, int font_size) {
   }
 
   // Resolve the items in priority order.
+  const font_spec_item_t* selected = NULL;
   bool loaded = false;
   for (int i = 0; i < spec.count && !loaded; ++i) {
     const font_spec_item_t* item = &spec.items[i];
-    loaded = load_font_source(self, item->source, item->weight, item->italic);
+    if (load_font_source(self, item->source, item->weight, item->italic)) {
+      selected = item;
+      loaded = true;
+    }
   }
 
   // Last resort: try the sans list, so the bar always gets a font.
@@ -694,9 +726,25 @@ text_renderer_t* text_renderer_create(const char* font_name, int font_size) {
     goto err;
   }
 
-  // TODO: Use the style and scale of the selected item.
-  if (FT_Set_Pixel_Sizes(self->face, 0, (FT_UInt)font_size)) {
-    LOG_ERR("failed to set pixel size %d", font_size);
+  // Apply the scale of the selected item to the nominal font size.
+  const int weight = selected != NULL ? selected->weight : FONT_WEIGHT_REGULAR;
+  const bool italic = selected != NULL && selected->italic;
+  const int scale = selected != NULL ? selected->scale : 100;
+  int effective_size = (int)((((int64_t)font_size * (int64_t)scale) + 50) / 100);
+  if (effective_size < 4) {
+    effective_size = 4;
+  } else if (effective_size > 300) {
+    effective_size = 300;
+  }
+  self->font_size = effective_size;
+
+  // Synthesize styles that the selected face does not provide.
+  const face_style_t style = get_face_style(self->face);
+  self->synthetic_italic = italic && !style.italic;
+  self->synthetic_bold = weight > style.weight;
+
+  if (FT_Set_Pixel_Sizes(self->face, 0, (FT_UInt)effective_size)) {
+    LOG_ERR("failed to set pixel size %d", effective_size);
     goto err;
   }
 
