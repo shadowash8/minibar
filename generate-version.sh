@@ -13,11 +13,8 @@ out_file=${3}
 if [ -d "${src_dir}/.git" ] && command -v git > /dev/null; then
     workdir=$(pwd)
     cd "${src_dir}"
-    git_version=$(git describe --always --tags)
-    git_branch=$(git rev-parse --abbrev-ref HEAD)
+    new_version=$(git describe --always --tags)
     cd "${workdir}"
-
-    new_version="${git_version} ($(date "+%b %d %Y"), branch '${git_branch}')"
 else
     new_version="${default_version}"
 fi
