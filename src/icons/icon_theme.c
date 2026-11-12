@@ -262,32 +262,6 @@ static void parse_directory_name(const char* dir, int* size, int* scale) {
   *size = (int)width;
 }
 
-// Get the next item of a comma separated list, with surrounding whitespace removed. The list is
-// modified in place.
-static char* next_list_item(char** cursor, char separator) {
-  char* item = *cursor;
-  if (item == NULL) {
-    return NULL;
-  }
-
-  char* end = strchr(item, separator);
-  if (end != NULL) {
-    *cursor = end + 1;
-  } else {
-    *cursor = NULL;
-    end = item + strlen(item);
-  }
-
-  while (is_whitespace(*item)) {
-    ++item;
-  }
-  while (end > item && is_whitespace(end[-1])) {
-    --end;
-  }
-  *end = 0;
-  return item;
-}
-
 static index_dir_t* index_add_dir(index_t* index, const char* name, size_t name_len) {
   if (index->count >= index->capacity) {
     const int new_capacity = index->capacity > 0 ? index->capacity * 2 : 64;
@@ -333,8 +307,8 @@ static void index_add_dir_list(index_t* index, const char* list) {
   }
 
   char* cursor = copy;
-  for (char* item = next_list_item(&cursor, ','); item != NULL;
-       item = next_list_item(&cursor, ',')) {
+  for (char* item = str_next_list_item(&cursor, ','); item != NULL;
+       item = str_next_list_item(&cursor, ',')) {
     if (item[0] != 0) {
       index_add_dir(index, item, strlen(item));
     }
@@ -351,8 +325,8 @@ static void add_inherits(icon_theme_entry_t* entry, const char* list) {
   }
 
   char* cursor = copy;
-  for (char* item = next_list_item(&cursor, ','); item != NULL;
-       item = next_list_item(&cursor, ',')) {
+  for (char* item = str_next_list_item(&cursor, ','); item != NULL;
+       item = str_next_list_item(&cursor, ',')) {
     str_list_add(&entry->inherits, item);
   }
 
@@ -685,8 +659,8 @@ static bool build_chain(icon_theme_t* self, const char* themes) {
     return false;
   }
   char* cursor = copy;
-  for (char* item = next_list_item(&cursor, '|'); item != NULL;
-       item = next_list_item(&cursor, '|')) {
+  for (char* item = str_next_list_item(&cursor, '|'); item != NULL;
+       item = str_next_list_item(&cursor, '|')) {
     if (item[0] != 0) {
       chain_add(self, item, 0);
     }

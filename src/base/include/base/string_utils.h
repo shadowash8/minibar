@@ -151,6 +151,25 @@ void str_remove_all(char* str, const char* sub);
 /// @param to The replacement character.
 void str_replace_char(char* str, char from, char to);
 
+/// @brief Get the next item of a separator-separated list.
+///
+/// The string is modified in place: the separator that terminates the item is replaced by a NUL
+/// byte, and leading and trailing whitespace is removed from the item. Iterate over a list like
+/// this:
+///
+///     char* cursor = list;
+///     for (char* item = str_next_list_item(&cursor, ','); item != NULL;
+///          item = str_next_list_item(&cursor, ',')) {
+///       // Use item.
+///     }
+///
+/// Empty items (e.g. from "a,,b" or a trailing separator) are returned as empty strings.
+/// @param[in,out] cursor Pointer to the current position in the list. Set to NULL when the last
+/// item has been returned.
+/// @param separator The character that separates the items.
+/// @returns the next item, or NULL if there are no more items (i.e. @p *cursor is NULL).
+char* str_next_list_item(char** cursor, char separator);
+
 /// @brief Convert all ASCII characters of a string to upper case (in place).
 /// @param str The string to modify (must not be NULL).
 void str_to_upper(char* str);

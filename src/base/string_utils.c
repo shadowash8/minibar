@@ -116,6 +116,34 @@ void str_to_upper(char* str) {
   }
 }
 
+char* str_next_list_item(char** cursor, char separator) {
+  if (cursor == NULL) {
+    return NULL;
+  }
+  char* item = *cursor;
+  if (item == NULL) {
+    return NULL;
+  }
+
+  char* end = strchr(item, separator);
+  if (end != NULL) {
+    *cursor = end + 1;
+  } else {
+    *cursor = NULL;
+    end = item + strlen(item);
+  }
+
+  while (is_whitespace(*item)) {
+    ++item;
+  }
+  while (end > item && is_whitespace(end[-1])) {
+    --end;
+  }
+  *end = 0;
+
+  return item;
+}
+
 uint32_t utf8_decode(const char** s) {
   if (s == NULL || *s == NULL) {
     return 0U;

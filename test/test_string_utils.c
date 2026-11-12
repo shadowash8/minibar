@@ -112,6 +112,51 @@ static void test_string_editing(void) {
     str_to_upper(str);
     CHECK_EQ_STR(str, "ARM-V8 X");
   }
+
+  TEST_CASE("str_next_list_item") {
+    // Note: CHECK_EQ_STR evaluates its arguments more than once, so store each result first.
+    char list[64] = " one , two\t, ,three ";
+    char* cursor = list;
+    char* item = str_next_list_item(&cursor, ',');
+    CHECK_EQ_STR(item, "one");
+    item = str_next_list_item(&cursor, ',');
+    CHECK_EQ_STR(item, "two");
+    item = str_next_list_item(&cursor, ',');
+    CHECK_EQ_STR(item, "");
+    item = str_next_list_item(&cursor, ',');
+    CHECK_EQ_STR(item, "three");
+    CHECK(str_next_list_item(&cursor, ',') == NULL);
+    CHECK(str_next_list_item(&cursor, ',') == NULL);
+
+    // A missing separator returns the rest of the string as a single item.
+    char single[16] = "  sans  ";
+    cursor = single;
+    item = str_next_list_item(&cursor, '|');
+    CHECK_EQ_STR(item, "sans");
+    CHECK(str_next_list_item(&cursor, '|') == NULL);
+
+    // Other separators, including empty items at the start and the end.
+    char separated[32] = "|a:b||c|";
+    cursor = separated;
+    item = str_next_list_item(&cursor, '|');
+    CHECK_EQ_STR(item, "");
+    item = str_next_list_item(&cursor, '|');
+    CHECK_EQ_STR(item, "a:b");
+    item = str_next_list_item(&cursor, '|');
+    CHECK_EQ_STR(item, "");
+    item = str_next_list_item(&cursor, '|');
+    CHECK_EQ_STR(item, "c");
+    item = str_next_list_item(&cursor, '|');
+    CHECK_EQ_STR(item, "");
+    CHECK(str_next_list_item(&cursor, '|') == NULL);
+
+    // An empty string yields one empty item.
+    char empty[1] = "";
+    cursor = empty;
+    item = str_next_list_item(&cursor, ',');
+    CHECK_EQ_STR(item, "");
+    CHECK(str_next_list_item(&cursor, ',') == NULL);
+  }
 }
 
 TEST_MAIN("string utils") {
