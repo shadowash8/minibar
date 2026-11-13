@@ -22,6 +22,7 @@
 #include <minitest.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 // Decode one codepoint from |str| and return the number of bytes consumed.
 static int decode_len(const char* str, uint32_t* cp) {
@@ -237,6 +238,156 @@ TEST_MAIN("string utils") {
     const char* ptr = NULL;
     CHECK_EQ_UINTX(utf8_decode(&ptr), 0U);
     CHECK(ptr == NULL);
+  }
+
+  TEST_CASE("string_to_int64 plain numbers") {
+    int64_t v = -1;
+    CHECK_EQ_BOOL(string_to_int64("0", &v, NULL), true);
+    CHECK_EQ_INT(v, 0);
+    CHECK_EQ_BOOL(string_to_int64("42", &v, NULL), true);
+    CHECK_EQ_INT(v, 42);
+    CHECK_EQ_BOOL(string_to_int64("-12345", &v, NULL), true);
+    CHECK_EQ_INT(v, -12345);
+    CHECK_EQ_BOOL(string_to_int64("+325%%", &v, NULL), true);
+    CHECK_EQ_INT(v, 325);
+    CHECK_EQ_BOOL(string_to_int64(" \t-7", &v, NULL), true);
+    CHECK_EQ_INT(v, -7);
+  }
+
+  TEST_CASE("string_to_int64 endptr") {
+    int64_t v = 0;
+    char* end = NULL;
+    const char* str = "115 [FOO]";
+    CHECK_EQ_BOOL(string_to_int64(str, &v, &end), true);
+    CHECK_EQ_INT(v, 115);
+    CHECK_EQ_INT((int)(end - str), 3);
+    str = "12abc";
+    CHECK_EQ_BOOL(string_to_int64(str, &v, &end), true);
+    CHECK_EQ_INT(v, 12);
+    CHECK_EQ_INT((int)(end - str), 2);
+    str = "  -25,";
+    CHECK_EQ_BOOL(string_to_int64(str, &v, &end), true);
+    CHECK_EQ_INT(v, -25);
+    CHECK_EQ_INT((int)(end - str), 5);
+  }
+
+  TEST_CASE("string_to_int64 bad cases") {
+    int64_t v = -1;
+    char* end = NULL;
+    const char* bad1 = "";
+    CHECK_EQ_BOOL(string_to_int64(bad1, &v, &end), false);
+    CHECK_EQ_INT(v, 0);
+    CHECK(end == bad1);
+    const char* bad2 = "xyz";
+    v = -1;
+    CHECK_EQ_BOOL(string_to_int64(bad2, &v, &end), false);
+    CHECK_EQ_INT(v, 0);
+    CHECK(end == bad2);
+  }
+
+  TEST_CASE("string_to_int64 limits and saturation") {
+    int64_t v = -1;
+    CHECK_EQ_BOOL(string_to_int64("9223372036854775807", &v, NULL), true);
+    CHECK(v == INT64_MAX);
+    CHECK_EQ_BOOL(string_to_int64("-9223372036854775808", &v, NULL), true);
+    CHECK(v == INT64_MIN);
+    CHECK_EQ_BOOL(string_to_int64("0000000000000000000000000000042", &v, NULL), true);
+    CHECK(v == 42);
+
+    // Numbers that do not fit are saturated, and all the digits are consumed.
+    const char* const too_large[] = {
+        "9223372036854775808",
+        "+9223372036854775808",
+        "9223372036854775810",
+        "18446744073709551616",
+        "18446744073709551658",
+        "99999999999999999999999999999999999999",
+    };
+    for (size_t i = 0; i < sizeof(too_large) / sizeof(too_large[0]); ++i) {
+      v = -1;
+      char* end = NULL;
+      CHECK_EQ_BOOL(string_to_int64(too_large[i], &v, &end), true);
+      CHECK(v == INT64_MAX);
+      CHECK(end == too_large[i] + strlen(too_large[i]));
+    }
+
+    const char* const too_small[] = {
+        "-9223372036854775809",
+        "-9223372036854775810",
+        "-18446744073709551616",
+        "-18446744073709551658",
+        "-99999999999999999999999999999999999999",
+    };
+    for (size_t i = 0; i < sizeof(too_small) / sizeof(too_small[0]); ++i) {
+      v = -1;
+      char* end = NULL;
+      CHECK_EQ_BOOL(string_to_int64(too_small[i], &v, &end), true);
+      CHECK(v == INT64_MIN);
+      CHECK(end == too_small[i] + strlen(too_small[i]));
+    }
+
+    // The end pointer is placed after all the digits of a saturated number.
+    const char* str = " 99999999999999999999999999999999999999%";
+    char* end = NULL;
+    CHECK_EQ_BOOL(string_to_int64(str, &v, &end), true);
+    CHECK(v == INT64_MAX);
+    CHECK_EQ_INT((int)(end - str), 39);
+  }
+
+  TEST_CASE("string_to_int32") {
+    int32_t v = -1;
+    char* end = NULL;
+    const char* str = " -25,";
+    CHECK_EQ_BOOL(string_to_int32(str, &v, &end), true);
+    CHECK_EQ_INT(v, -25);
+    CHECK_EQ_INT((int)(end - str), 4);
+    CHECK_EQ_BOOL(string_to_int32("2147483647", &v, NULL), true);
+    CHECK_EQ_INT(v, INT32_MAX);
+    CHECK_EQ_BOOL(string_to_int32("-2147483648", &v, NULL), true);
+    CHECK_EQ_INT(v, INT32_MIN);
+
+    const char* const bad[] = {"", "xyz", "-", "+ 1"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+      v = -1;
+      end = NULL;
+      CHECK_EQ_BOOL(string_to_int32(bad[i], &v, &end), false);
+      CHECK_EQ_INT(v, 0);
+      CHECK(end == bad[i]);
+    }
+  }
+
+  TEST_CASE("string_to_int32 saturation") {
+    const char* const too_large[] = {
+        "2147483648",
+        "4294967296",
+        "4294967338",
+        "9223372036854775807",
+        "9223372036854775808",
+        "99999999999999999999999999999999999999",
+    };
+    for (size_t i = 0; i < sizeof(too_large) / sizeof(too_large[0]); ++i) {
+      int32_t v = -1;
+      char* end = NULL;
+      CHECK_EQ_BOOL(string_to_int32(too_large[i], &v, &end), true);
+      CHECK_EQ_INT(v, INT32_MAX);
+      CHECK(end == too_large[i] + strlen(too_large[i]));
+    }
+
+    const char* const too_small[] = {
+        "-2147483649",
+        "-4294967296",
+        "-4294967338",
+        "-9223372036854775808",
+        "-9223372036854775809",
+        "-99999999999999999999999999999999999999",
+    };
+    for (size_t i = 0; i < sizeof(too_small) / sizeof(too_small[0]); ++i) {
+      int32_t v = -1;
+      char* end = NULL;
+      CHECK_EQ_BOOL(string_to_int32(too_small[i], &v, &end), true);
+      CHECK_EQ_INT(v, INT32_MIN);
+      CHECK(end == too_small[i] + strlen(too_small[i]));
+    }
   }
 
   TEST_CASE("string_to_double plain numbers") {

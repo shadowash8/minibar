@@ -173,6 +173,72 @@ uint32_t utf8_decode(const char** s) {
   return CP_REPLACEMENT_CHARACTER;
 }
 
+bool string_to_int64(const char* str, int64_t* value, char** endptr) {
+  if (value == NULL) {
+    return false;
+  }
+  *value = 0;
+  if (endptr != NULL) {
+    *endptr = (char*)str;
+  }
+  if (str == NULL) {
+    return false;
+  }
+
+  const char* p = str;
+  while (is_whitespace(*p)) {
+    ++p;
+  }
+
+  bool negative = false;
+  if (*p == '-' || *p == '+') {
+    negative = (*p == '-');
+    ++p;
+  }
+
+  // Accumulate as a negative number, since the negative range is one larger than the positive.
+  // On overflow the result sticks at INT64_MIN, while the remaining digits are consumed.
+  int64_t result = 0;
+  int num_digits = 0;
+  for (; is_digit(*p); ++p) {
+    const int64_t digit = (int64_t)(*p - '0');
+    if (result < (INT64_MIN + digit) / 10) {
+      result = INT64_MIN;
+    } else {
+      result = (result * 10) - digit;
+    }
+    ++num_digits;
+  }
+  if (num_digits == 0) {
+    return false;
+  }
+
+  if (negative) {
+    *value = result;
+  } else {
+    *value = (result == INT64_MIN) ? INT64_MAX : -result;
+  }
+  if (endptr != NULL) {
+    *endptr = (char*)p;
+  }
+  return true;
+}
+
+bool string_to_int32(const char* str, int32_t* value, char** endptr) {
+  if (value == NULL) {
+    return false;
+  }
+  int64_t value64 = 0;
+  const bool ok = string_to_int64(str, &value64, endptr);
+  if (value64 < INT32_MIN) {
+    value64 = INT32_MIN;
+  } else if (value64 > INT32_MAX) {
+    value64 = INT32_MAX;
+  }
+  *value = (int32_t)value64;
+  return ok;
+}
+
 bool string_to_double(const char* str, double* value, char** endptr) {
   if (value == NULL) {
     return false;

@@ -186,6 +186,35 @@ static inline bool is_control_codepoint(const uint32_t cp) {
 /// @returns the Unicode codepoint as a 32-bit integer.
 uint32_t utf8_decode(const char** str);
 
+/// @brief Decode an integer value from a string.
+///
+/// This is a simplified, locale independent replacement for strtoll(): the base is always 10,
+/// and errno is never touched.
+///
+/// The accepted syntax is: optional leading whitespace, an optional '+' or '-' sign, followed by
+/// decimal digits.
+///
+/// A number that does not fit in an int64_t is saturated to INT64_MIN or INT64_MAX, which is not
+/// a conversion failure.
+/// @param str C-string beginning with the representation of an integer number.
+/// @param[out] value The converted integer number (0 on conversion failure).
+/// @param[out] endptr If non-NULL, set to the next character in @p str after the numerical value
+/// (or to @p str if no number could be parsed).
+/// @returns true if the conversion was successful, otherwise false.
+bool string_to_int64(const char* str, int64_t* value, char** endptr);
+
+/// @brief Decode a 32-bit integer value from a string.
+///
+/// This is the same as string_to_int64(), except that a number that does not fit in an int32_t is
+/// saturated to INT32_MIN or INT32_MAX.
+///
+/// @param str C-string beginning with the representation of an integer number.
+/// @param[out] value The converted integer number (0 on conversion failure).
+/// @param[out] endptr If non-NULL, set to the next character in @p str after the numerical value
+/// (or to @p str if no number could be parsed).
+/// @returns true if the conversion was successful, otherwise false.
+bool string_to_int32(const char* str, int32_t* value, char** endptr);
+
 /// @brief Decode a floating-point value from a string.
 ///
 /// This is a simplified, locale independent replacement for strtod(): the decimal separator is
@@ -201,7 +230,7 @@ uint32_t utf8_decode(const char** str);
 /// or so. At most 19 significant digits are used; the rest are ignored. Magnitudes that do not
 /// fit in a double saturate to +/-inf (or underflow to 0.0) and are still reported as success.
 /// @param str C-string beginning with the representation of a floating-point number.
-/// @param[out] value The converted floating point number (0.0 on conversion failure).
+/// @param[out] value The converted floating-point number (0.0 on conversion failure).
 /// @param[out] endptr If non-NULL, set to the next character in @p str after the numerical value
 /// (or to @p str if no number could be parsed).
 /// @returns true if the conversion was successful, otherwise false.
