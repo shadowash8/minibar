@@ -46,6 +46,10 @@
 #define MFD_NOEXEC_SEAL 0
 #endif
 
+// Number of buffers in a pool. Two buffers are enough for double buffering; a third only helps
+// when the compositor holds both of the first two, at the cost of another full-size buffer.
+#define MAX_BUFFERS 2
+
 struct shm_pool_s {
   struct wl_shm* shm;
   int width;
@@ -218,7 +222,7 @@ shm_pool_t* shm_pool_create(struct wl_shm* shm, int width, int height) {
       .shm = shm,
       .width = width,
       .height = height,
-      .max_buffers = 3,
+      .max_buffers = MAX_BUFFERS,
       .buffers = tll_init(),
   };
 

@@ -653,8 +653,6 @@ static void launcher_render(launcher_t* self) {
   wl_callback_add_listener(self->frame_callback, &launcher_frame_listener, self);
 
   if ((self->shm_pool == NULL) || self->got_input_event) {
-    self->got_input_event = false;
-
     const int buf_width = self->width;
     const int buf_height = self->height;
 
@@ -668,12 +666,18 @@ static void launcher_render(launcher_t* self) {
 
     shm_buffer_t* buf = shm_pool_acquire(self->shm_pool, (uintptr_t)self);
     if (buf != NULL) {
+      // Only consume the input event once the frame has actually been drawn, so that it is
+      // retried on the next frame if no buffer was available.
+      self->got_input_event = false;
       wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
       launcher_draw(self, buf->img);
       const int radius =
           ((text_renderer_font_size(self->txt) * self->cfg->popup_corner_radius) + 50) / 100;
       gfx_round_corners(buf->img, radius, GFX_CORNERS_ALL);
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
+    } else {
+      // No buffer available; retry on the next frame.
+      self->got_input_event = true;
     }
   }
 
