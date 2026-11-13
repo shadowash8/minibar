@@ -26,6 +26,10 @@
 #include <time.h>
 #include <wayland-client.h>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 #include <base/hash_utils.h>
 #include <base/string_utils.h>
 #include <base/time_utils.h>
@@ -149,6 +153,13 @@ static void bar_begin_popup(bar_t* self, enum bar_cover_t cover) {
 static void bar_end_popup(bar_t* self) {
   if (self->menu == NULL && self->dialog == NULL && self->launcher == NULL) {
     bar_set_cover(self, BAR_COVER_NONE);
+
+#ifdef __GLIBC__
+    // Popups allocate a lot of short-lived memory (SHM buffers, icons, menu items). Return the
+    // freed heap to the OS, so that the process footprint drops back down when the last popup is
+    // closed.
+    malloc_trim(0);
+#endif
   }
 }
 
