@@ -64,7 +64,6 @@ void text_renderer_destroy(text_renderer_t* self);
 /// @param y The y baseline position.
 /// @param color The text color in RGBA8888 format.
 /// @param anchor Horizontal alignment relative to x.
-/// @param dir Text direction (LTR or RTL).
 /// @param[out] left Set to the leftmost x coordinate of the rendered text.
 /// @param[out] right Set to the rightmost x coordinate of the rendered text.
 void text_renderer_draw_string(text_renderer_t* self,
