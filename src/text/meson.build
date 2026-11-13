@@ -21,6 +21,7 @@ minibar_text_speed_lib = static_library(
 minibar_text_lib = static_library(
   'minibar_text',
   files(
+    'font_loader.c',
     'text_bidi.c',
     'text_shaper.c',
   ),
