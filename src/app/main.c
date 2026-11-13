@@ -900,6 +900,10 @@ static bool polkit_dialog_active(void) {
 static void reload_config(const char* reason) {
   LOG_INFO("reconfiguring: %s", reason);
   config_reload(s_cfg);
+
+  // Drop cached font lookups, so that newly installed fonts are found.
+  text_renderer_deinit();
+
   reconfigure_all_outputs();
 }
 
