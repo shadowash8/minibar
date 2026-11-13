@@ -30,6 +30,7 @@
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_MULTIPLE_MASTERS_H
 #include FT_TRUETYPE_TABLES_H
 
 #include <base/string_utils.h>
@@ -377,6 +378,87 @@ static face_style_t get_face_style(FT_Face face) {
   return (face_style_t){.weight = weight, .italic = italic};
 }
 
+// The weight axis of a variable font.
+typedef struct {
+  FT_UInt index;     // Index of the axis.
+  FT_UInt num_axes;  // Total number of axes of the face.
+  int min;           // Minimum weight.
+  int max;           // Maximum weight.
+} weight_axis_t;
+
+// Get the weight axis of a face. Returns false if the face is not a variable font with a weight
+// axis.
+static bool get_weight_axis(FT_Face face, weight_axis_t* axis) {
+  if (!FT_HAS_MULTIPLE_MASTERS(face)) {
+    return false;
+  }
+  FT_MM_Var* mm_var = NULL;
+  if (FT_Get_MM_Var(face, &mm_var) != 0) {
+    return false;
+  }
+
+  bool found = false;
+  for (FT_UInt i = 0; i < mm_var->num_axis && !found; ++i) {
+    const FT_Var_Axis* var_axis = &mm_var->axis[i];
+    if (var_axis->tag == FT_MAKE_TAG('w', 'g', 'h', 't')) {
+      // The axis coordinates are 16.16 fixed point numbers.
+      *axis = (weight_axis_t){
+          .index = i,
+          .num_axes = mm_var->num_axis,
+          .min = (int)(var_axis->minimum >> 16),
+          .max = (int)(var_axis->maximum >> 16),
+      };
+      found = true;
+    }
+  }
+
+  FT_Done_MM_Var(face->glyph->library, mm_var);
+  return found;
+}
+
+static int clamp_weight_to_axis(const weight_axis_t* axis, int weight) {
+  if (weight < axis->min) {
+    return axis->min;
+  }
+  if (weight > axis->max) {
+    return axis->max;
+  }
+  return weight;
+}
+
+// Get the weight that a face provides for a requested weight: a variable font provides any weight
+// in the range of its weight axis, other fonts have a fixed weight.
+static int face_weight_for_request(FT_Face face, int weight) {
+  weight_axis_t axis;
+  if (get_weight_axis(face, &axis)) {
+    return clamp_weight_to_axis(&axis, weight);
+  }
+  return get_face_style(face).weight;
+}
+
+// Set the weight axis of a variable font to the weight that it provides for the requested weight.
+// Other axes keep their current (default) coordinates. Fonts without a weight axis are left as is.
+static void apply_face_weight(FT_Face face, int weight) {
+  weight_axis_t axis;
+  if (!get_weight_axis(face, &axis)) {
+    return;
+  }
+
+  FT_Fixed* coords = (FT_Fixed*)calloc(axis.num_axes, sizeof(FT_Fixed));
+  if (coords == NULL) {
+    return;
+  }
+  bool ok = FT_Get_Var_Design_Coordinates(face, axis.num_axes, coords) == 0;
+  if (ok) {
+    coords[axis.index] = (FT_Fixed)clamp_weight_to_axis(&axis, weight) * 65536;
+    ok = FT_Set_Var_Design_Coordinates(face, axis.num_axes, coords) == 0;
+  }
+  if (!ok) {
+    LOG_WARN("failed to set the font weight to %d", weight);
+  }
+  free(coords);
+}
+
 static int calculate_face_score(FT_Face face, int weight, bool italic) {
   const face_style_t style = get_face_style(face);
 
@@ -384,7 +466,7 @@ static int calculate_face_score(FT_Face face, int weight, bool italic) {
   if (style.italic != italic) {
     score += ITALIC_MISMATCH_PENALTY;
   }
-  score += abs(style.weight - weight) * 10;
+  score += abs(face_weight_for_request(face, weight) - weight) * 10;
 
   TT_OS2* os2 = (TT_OS2*)FT_Get_Sfnt_Table(face, FT_SFNT_OS2);
   if (os2 != NULL) {
@@ -657,6 +739,10 @@ bool font_loader_load(FT_Library library, const char* font_spec, font_loader_fon
     }
   }
 
+  // A variable font is set to the requested weight (as far as its weight axis allows).
+  const int face_weight = face_weight_for_request(face, selected.weight);
+  apply_face_weight(face, selected.weight);
+
   // Synthesize styles that the selected face does not provide. Bold is only synthesized when a
   // heavy weight was requested and the face is clearly lighter, so that e.g. a light face is not
   // emboldened by a regular (default) request.
@@ -665,7 +751,7 @@ bool font_loader_load(FT_Library library, const char* font_spec, font_loader_fon
       .face = face,
       .scale = selected.scale,
       .synthetic_bold =
-          selected.weight >= FONT_WEIGHT_SEMIBOLD && style.weight <= FONT_WEIGHT_MEDIUM,
+          selected.weight >= FONT_WEIGHT_SEMIBOLD && face_weight <= FONT_WEIGHT_MEDIUM,
       .synthetic_italic = selected.italic && !style.italic,
   };
   return true;
