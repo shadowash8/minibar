@@ -334,7 +334,9 @@ int ini_as_int(const ini_t* self) {
   if (self == NULL) {
     return 0;
   }
-  return (int)atol(self->value);
+  int32_t value = 0;
+  (void)string_to_int32(self->value, &value, NULL);
+  return (int)value;
 }
 
 double ini_as_double(const ini_t* self) {

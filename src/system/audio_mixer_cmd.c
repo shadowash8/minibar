@@ -232,8 +232,8 @@ static bool parse_percent(const char* s, int* value) {
     return false;
   }
   char* end = NULL;
-  long v = strtol(s, &end, 10);
-  if (end == NULL || *end != '%' || v < 0 || v > 1000) {
+  int32_t v = 0;
+  if (!string_to_int32(s, &v, &end) || *end != '%' || v < 0 || v > 1000) {
     return false;
   }
   *value = (int)v;

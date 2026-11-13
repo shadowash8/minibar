@@ -22,12 +22,14 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <base/string_utils.h>
 #include <system/sys_utils.h>
 
 #define LOG_MODULE "launch_history"
@@ -116,8 +118,9 @@ static int parse_manifest(const char* line) {
     return 0;
   }
   char* end = NULL;
-  const long version = strtol(line + prefix_len, &end, 10);
-  if (end == line + prefix_len || *end != 0 || version <= 0 || version > 0xffff) {
+  int32_t version = 0;
+  if (!string_to_int32(line + prefix_len, &version, &end) || *end != 0 || version <= 0 ||
+      version > 0xffff) {
     return 0;
   }
   return (int)version;
@@ -135,8 +138,8 @@ static void parse_item(launch_history_t* self, char* line) {
     return;
   }
   char* end = NULL;
-  const long score = strtol(comma + 1, &end, 10);
-  if (end == comma + 1 || *end != 0 || score <= 0) {
+  int64_t score = 0;
+  if (!string_to_int64(comma + 1, &score, &end) || *end != 0 || score <= 0) {
     return;
   }
   *comma = 0;

@@ -30,6 +30,7 @@
 #endif  // __linux__
 
 #include <base/hash_utils.h>
+#include <base/string_utils.h>
 #include <base/throttle.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
@@ -132,13 +133,14 @@ static battery_status_t get_battery_status(battery_widget_t* self) {
 
   // Read charge percentage.
   if (read_sysfs_file(self->path, "capacity", buf, sizeof(buf))) {
-    int cap = atoi(buf);
+    int32_t cap = 0;
+    (void)string_to_int32(buf, &cap, NULL);
     if (cap < 0) {
       cap = 0;
     } else if (cap > 100) {
       cap = 100;
     }
-    status.percent = cap;
+    status.percent = (int)cap;
   }
 
   // Determine charging state.

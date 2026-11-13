@@ -82,22 +82,15 @@ static bool read_u64_str(const char* path, int base, uint64_t* value) {
   if (!read_line(path, buf, sizeof(buf))) {
     return false;
   }
+  if (base == 10) {
+    int64_t v = 0;
+    const bool ok = string_to_int64(buf, &v, NULL) && v >= 0;
+    *value = ok ? (uint64_t)v : 0;
+    return ok;
+  }
   char* end = NULL;
   *value = strtoull(buf, &end, base);
   return end != buf;
-}
-
-static bool read_uint64_bin(const char* path, uint64_t* value) {
-  FILE* f = fopen(path, "rb");
-  if (!f) {
-    *value = 0U;
-    return false;
-  }
-  unsigned long long n;
-  int ok = fscanf(f, "%llu", &n);
-  fclose(f);
-  *value = (uint64_t)n;
-  return (ok == 1);
 }
 
 // Find the first "key<sep>value" line of a file and get its value, without surrounding whitespace
@@ -370,7 +363,10 @@ static uint64_t query_ram_bytes(void) {
 
   char value[64];
   if (find_value("/proc/meminfo", "MemTotal", ':', value, sizeof(value))) {
-    return strtoull(value, NULL, 10) * 1024U;
+    int64_t kib = 0;
+    if (string_to_int64(value, &kib, NULL) && kib > 0) {
+      return (uint64_t)kib * 1024U;
+    }
   }
   return 0;
 }
@@ -524,7 +520,7 @@ static bool find_gpu_card(char* card, size_t size) {
     return false;
   }
 
-  long best_index = -1;
+  int64_t best_index = -1;
   const struct dirent* entry;
   while ((entry = readdir(dir)) != NULL) {
     // Cards are named "card<N>" (connectors are named "card<N>-<connector>").
@@ -532,8 +528,8 @@ static bool find_gpu_card(char* card, size_t size) {
       continue;
     }
     char* end = NULL;
-    const long index = strtol(&entry->d_name[4], &end, 10);
-    if (*end != 0) {
+    int64_t index = 0;
+    if (!string_to_int64(&entry->d_name[4], &index, &end) || *end != 0) {
       continue;
     }
 
@@ -660,9 +656,9 @@ static uint64_t drm_vram_size(void) {
       continue;
     }
 
-    char* end;
-    (void)strtoul(entry->d_name + 4, &end, 10);
-    if (end == entry->d_name + 4 || *end != '\0') {
+    char* end = NULL;
+    int64_t index = 0;
+    if (!string_to_int64(entry->d_name + 4, &index, &end) || *end != '\0') {
       continue;
     }
 
@@ -672,7 +668,7 @@ static uint64_t drm_vram_size(void) {
     // AMDGPU and Intel discrete GPUs using the i915 driver.
     if (snprintf(path, sizeof path, "/sys/class/drm/%s/device/mem_info_vram_total", entry->d_name) <
             (int)sizeof path &&
-        read_uint64_bin(path, &bytes) && bytes > largest) {
+        read_u64_str(path, 10, &bytes) && bytes > largest) {
       largest = bytes;
     }
 
@@ -680,7 +676,7 @@ static uint64_t drm_vram_size(void) {
     if (snprintf(
             path, sizeof path, "/sys/class/drm/%s/device/tile0/vram0/total_bytes", entry->d_name) <
             (int)sizeof path &&
-        read_uint64_bin(path, &bytes) && bytes > largest) {
+        read_u64_str(path, 10, &bytes) && bytes > largest) {
       largest = bytes;
     }
   }

@@ -31,6 +31,8 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include <base/string_utils.h>
+
 #define LOG_MODULE "ipc"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
@@ -142,8 +144,8 @@ static void strip_version_prefix(char* cmd) {
   size_t payload = 0;
   if (strncmp(cmd, IPC_PREFIX, prefix_len) == 0) {
     char* end = NULL;
-    const long v = strtol(cmd + prefix_len, &end, 10);
-    if (end != cmd + prefix_len && *end == ' ' && v >= 0 && v <= 0xffff) {
+    int32_t v = 0;
+    if (string_to_int32(cmd + prefix_len, &v, &end) && *end == ' ' && v >= 0 && v <= 0xffff) {
       version = (int)v;
       payload = (size_t)(end + 1 - cmd);
     }

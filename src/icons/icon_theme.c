@@ -241,20 +241,19 @@ static void parse_directory_name(const char* dir, int* size, int* scale) {
   }
 
   char* end = NULL;
-  const long width = strtol(dir, &end, 10);
-  if (end != x || width < 1 || width > MAX_ICON_SIZE) {
+  int32_t width = 0;
+  if (!string_to_int32(dir, &width, &end) || end != x || width < 1 || width > MAX_ICON_SIZE) {
     return;
   }
 
-  const long height = strtol(x + 1, &end, 10);
-  if (end == x + 1 || height < 1 || height > MAX_ICON_SIZE) {
+  int32_t height = 0;
+  if (!string_to_int32(x + 1, &height, &end) || height < 1 || height > MAX_ICON_SIZE) {
     return;
   }
 
   if (*end == '@') {
-    const char* scale_str = end + 1;
-    const long value = strtol(scale_str, &end, 10);
-    if (end == scale_str || value < 1 || value > MAX_ICON_SCALE) {
+    int32_t value = 0;
+    if (!string_to_int32(end + 1, &value, NULL) || value < 1 || value > MAX_ICON_SCALE) {
       return;
     }
     *scale = (int)value;
