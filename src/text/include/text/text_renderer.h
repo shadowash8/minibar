@@ -33,7 +33,10 @@ enum text_anchor_t {
   TEXT_ANCHOR_CENTER,  ///< Center text around x.
 };
 
-/// @brief Release resources held by the text renderer factory.
+/// @brief Release resources held by the text renderer factory (cached font lookups).
+///
+/// This may be called at any time, e.g. when the configuration is reloaded: text renderers that
+/// are created afterwards search for their fonts again, so that newly installed fonts are found.
 void text_renderer_deinit(void);
 
 /// @brief Create a text renderer for the given font.

@@ -33,7 +33,10 @@ typedef struct {
   bool synthetic_italic;  ///< An italic style was requested but the face is upright.
 } font_loader_font_t;
 
-/// @brief Release resources held by the font loader (the font path cache).
+/// @brief Release resources held by the font loader (the cache of resolved font specifications).
+///
+/// This may be called at any time to make the next font_loader_load() search for fonts again, e.g.
+/// to pick up newly installed fonts.
 void font_loader_deinit(void);
 
 /// @brief Parse a font specification, find the best matching installed font and open it.
