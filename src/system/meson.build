@@ -4,10 +4,14 @@
 
 minibar_system_deps = [minibar_base_dep, minibar_sound_dep]
 
-# Select which audio mixer solution to use.
+# Select which audio mixer solution to use. PulseAudio takes precedence over
+# PipeWire, since it uses slightly less memory.
 if pulseaudio_dep.found()
   audio_mixer_sources = files('audio_mixer_pulseaudio.c')
   minibar_system_deps += [pulseaudio_dep]
+elif pipewire_dep.found()
+  audio_mixer_sources = files('audio_mixer_pipewire.c')
+  minibar_system_deps += [pipewire_dep, math_dep]
 else
   # Fall back to a command-line based solution.
   audio_mixer_sources = files('audio_mixer_cmd.c')

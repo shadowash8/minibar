@@ -137,6 +137,10 @@ if dbus_dep.found()
   add_project_arguments('-DHAS_DBUS', language: 'c')
 endif
 
+pipewire_dep = dependency('libpipewire-0.3',
+                          required: get_option('pipewire'),
+                          include_type: 'system',
+                          version: '>=1.0.0')
 pulseaudio_dep = dependency('libpulse', required: get_option('pulseaudio'))
 
 # Optional features.

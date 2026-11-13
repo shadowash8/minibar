@@ -1,3 +1,5 @@
+option('pipewire', type: 'feature', value: 'auto',
+       description: 'Use libpipewire for the audio widget (takes precedence over PulseAudio)')
 option('pulseaudio', type: 'feature', value: 'auto',
        description: 'Use libpulse for the audio widget (otherwise command-line tools are used)')
 option('dbus', type: 'feature', value: 'auto',
