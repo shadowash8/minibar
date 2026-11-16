@@ -24,6 +24,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Brightness factor for dimmed (off) icon parts.
+#define ICON_DIM_FACTOR 0.4F
+
 //-------------------------------------------------------------------------------------------------
 // Helpers for signed distance field (SDF) evaluation.
 //-------------------------------------------------------------------------------------------------
@@ -142,7 +145,7 @@ static float sdf_arc_inv90(int x, int y, int cx, int cy, float arc_r) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-mask_t* make_network_icon(int width, int height, bool present, bool connected) {
+mask_t* make_network_icon(int width, int height, icon_style_t style) {
   // Create the icon object.
   mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
@@ -174,37 +177,21 @@ mask_t* make_network_icon(int width, int height, bool present, bool connected) {
       const float d_line3 = sdf_line(x, y, box2_cx, box2_cy, box2_cx, line_y);
       const float d_line4 = sdf_line(x, y, box3_cx, box3_cy, box3_cx, line_y);
 
-      // Calculate the minimum distance to the bright and dim parts.
-      float d_bright = 1.0e20F;
-      float d_dim = 1.0e20F;
-      if (present) {
-        d_bright = d_line1;
-      } else {
-        d_bright = sdf_line(x, y, 0.0F, (float)height, (float)width, 0.0F);
-        d_dim = d_line1;
-      }
-      if (connected) {
-        d_bright = fminf(d_bright, d_box1);
-        d_bright = fminf(d_bright, d_box2);
-        d_bright = fminf(d_bright, d_box3);
-        d_bright = fminf(d_bright, d_line2);
-        d_bright = fminf(d_bright, d_line3);
-        d_bright = fminf(d_bright, d_line4);
-      } else {
-        d_dim = fminf(d_dim, d_box1);
-        d_dim = fminf(d_dim, d_box2);
-        d_dim = fminf(d_dim, d_box3);
-        d_dim = fminf(d_dim, d_line2);
-        d_dim = fminf(d_dim, d_line3);
-        d_dim = fminf(d_dim, d_line4);
-      }
+      // The whole network shape (boxes and lines).
+      const float d_shape = fminf(fminf(fminf(d_box1, d_box2), fminf(d_box3, d_line1)),
+                                  fminf(fminf(d_line2, d_line3), d_line4));
 
       // Convert the distance to a gray scale value, based on the shape thickness.
       // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
       // different icon size.
-      const float c_bright = clamp((thickness + 0.5F) - d_bright);
-      const float c_dim = clamp((thickness + 0.5F) - d_dim);
-      const float c = clamp(c_bright + (0.4F * c_dim));
+      float c = clamp((thickness + 0.5F) - d_shape);
+      if (style == ICON_STYLE_OFF) {
+        c *= ICON_DIM_FACTOR;
+      } else if (style == ICON_STYLE_DISCONNECTED) {
+        // Draw a slash over the bright icon.
+        const float d_slash = sdf_line(x, y, 0.0F, (float)height, (float)width, 0.0F);
+        c = fmaxf(c, clamp((thickness + 0.5F) - d_slash));
+      }
 
       *dst++ = (uint8_t)(255.0F * c);
     }
@@ -213,7 +200,7 @@ mask_t* make_network_icon(int width, int height, bool present, bool connected) {
   return icon;
 }
 
-mask_t* make_wifi_icon(int width, int height, int num_bars) {
+mask_t* make_wifi_icon(int width, int height, int num_bars, icon_style_t style) {
   // Create the icon object.
   mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
@@ -237,31 +224,40 @@ mask_t* make_wifi_icon(int width, int height, int num_bars) {
       const float d_2 = sdf_arc90(x, y, cx, cy, r1 * 2.1F);
       const float d_3 = sdf_arc90(x, y, cx, cy, r1 * 3.1F);
 
-      // Calculate the minimum distance to the bright and dim parts.
-      float d_bright = d_0;
-      float d_dim = 1.0e20F;
-      if (num_bars >= 1) {
-        d_bright = fminf(d_bright, d_1);
+      float c;
+      if (style == ICON_STYLE_OFF) {
+        // Dim the whole icon.
+        const float d = fminf(fminf(d_0, d_1), fminf(d_2, d_3));
+        c = ICON_DIM_FACTOR * clamp((thickness + 0.5F) - d);
+      } else if (style == ICON_STYLE_DISCONNECTED) {
+        // Draw a bright slash over the full icon.
+        const float d = fminf(fminf(d_0, d_1), fminf(d_2, d_3));
+        const float d_slash = sdf_line(x, y, 0.0F, (float)height, (float)width, 0.0F);
+        c = fmaxf(clamp((thickness + 0.5F) - d), clamp((thickness + 0.5F) - d_slash));
       } else {
-        d_dim = fminf(d_dim, d_1);
-      }
-      if (num_bars >= 2) {
-        d_bright = fminf(d_bright, d_2);
-      } else {
-        d_dim = fminf(d_dim, d_2);
-      }
-      if (num_bars >= 3) {
-        d_bright = fminf(d_bright, d_3);
-      } else {
-        d_dim = fminf(d_dim, d_3);
-      }
+        // Calculate the minimum distance to the bright and dim parts.
+        float d_bright = d_0;
+        float d_dim = 1.0e20F;
+        if (num_bars >= 1) {
+          d_bright = fminf(d_bright, d_1);
+        } else {
+          d_dim = fminf(d_dim, d_1);
+        }
+        if (num_bars >= 2) {
+          d_bright = fminf(d_bright, d_2);
+        } else {
+          d_dim = fminf(d_dim, d_2);
+        }
+        if (num_bars >= 3) {
+          d_bright = fminf(d_bright, d_3);
+        } else {
+          d_dim = fminf(d_dim, d_3);
+        }
 
-      // Convert the distance to a gray scale value, based on the shape thickness.
-      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
-      // different icon size.
-      const float c_bright = clamp((thickness + 0.5F) - d_bright);
-      const float c_dim = clamp((thickness + 0.5F) - d_dim);
-      const float c = clamp(c_bright + (0.4F * c_dim));
+        const float c_bright = clamp((thickness + 0.5F) - d_bright);
+        const float c_dim = clamp((thickness + 0.5F) - d_dim);
+        c = clamp(c_bright + (ICON_DIM_FACTOR * c_dim));
+      }
 
       *dst++ = (uint8_t)(255.0F * c);
     }
@@ -608,7 +604,7 @@ mask_t* make_bell_icon(int width, int height) {
   return icon;
 }
 
-mask_t* make_speaker_icon(int width, int height, int num_waves, bool muted) {
+mask_t* make_speaker_icon(int width, int height, int num_waves, icon_style_t style) {
   // Create the icon object.
   mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
@@ -653,40 +649,46 @@ mask_t* make_speaker_icon(int width, int height, int num_waves, bool muted) {
       const float d_cone = fmaxf(fmaxf(box_x2 - px, px - cone_x2), d_slant);
       const float d_body = fminf(d_box, fmaxf(d_cone, 0.0F));
 
-      float d_bright = d_body;
-      float d_dim = 1.0e20F;
-
       // The sound waves: 90 degree arcs opening to the right (sdf_arc90 arcs open upwards, so swap
       // the axes).
       const float d_1 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r1);
       const float d_2 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r2);
       const float d_3 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r3);
-      if (num_waves >= 1) {
-        d_bright = fminf(d_bright, d_1);
-      } else {
-        d_dim = fminf(d_dim, d_1);
-      }
-      if (num_waves >= 2) {
-        d_bright = fminf(d_bright, d_2);
-      } else {
-        d_dim = fminf(d_dim, d_2);
-      }
-      if (num_waves >= 3) {
-        d_bright = fminf(d_bright, d_3);
-      } else {
-        d_dim = fminf(d_dim, d_3);
-      }
-
-      // When muted, draw a slash over the dimmed out icon.
-      if (muted) {
-        d_dim = fminf(d_bright, d_dim);
-        d_bright = sdf_line(x, y, slash_x1, slash_y1, slash_x2, slash_y2);
-      }
 
       // Convert the distance to a gray scale value, based on the shape thickness.
-      const float c_bright = clamp((thickness + 0.5F) - d_bright);
-      const float c_dim = clamp((thickness + 0.5F) - d_dim);
-      const float c = clamp(c_bright + (0.4F * c_dim));
+      float c;
+      if (style == ICON_STYLE_OFF) {
+        // Dim the whole icon (body and all waves).
+        const float d = fminf(fminf(d_body, d_1), fminf(d_2, d_3));
+        c = ICON_DIM_FACTOR * clamp((thickness + 0.5F) - d);
+      } else {
+        float d_bright = d_body;
+        float d_dim = 1.0e20F;
+        if (num_waves >= 1) {
+          d_bright = fminf(d_bright, d_1);
+        } else {
+          d_dim = fminf(d_dim, d_1);
+        }
+        if (num_waves >= 2) {
+          d_bright = fminf(d_bright, d_2);
+        } else {
+          d_dim = fminf(d_dim, d_2);
+        }
+        if (num_waves >= 3) {
+          d_bright = fminf(d_bright, d_3);
+        } else {
+          d_dim = fminf(d_dim, d_3);
+        }
+
+        const float c_bright = clamp((thickness + 0.5F) - d_bright);
+        const float c_dim = clamp((thickness + 0.5F) - d_dim);
+        c = clamp(c_bright + (ICON_DIM_FACTOR * c_dim));
+
+        if (style == ICON_STYLE_DISCONNECTED) {
+          const float d_slash = sdf_line(x, y, slash_x1, slash_y1, slash_x2, slash_y2);
+          c = fmaxf(c, clamp((thickness + 0.5F) - d_slash));
+        }
+      }
 
       *dst++ = (uint8_t)(255.0F * c);
     }
@@ -695,7 +697,7 @@ mask_t* make_speaker_icon(int width, int height, int num_waves, bool muted) {
   return icon;
 }
 
-mask_t* make_bluetooth_icon(int width, int height, bool enabled) {
+mask_t* make_bluetooth_icon(int width, int height, icon_style_t style) {
   // Create the icon object.
   mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
@@ -715,7 +717,7 @@ mask_t* make_bluetooth_icon(int width, int height, bool enabled) {
   const float lower = bottom - arm;
   const float thickness = 0.04F * (float)height;
 
-  // The slash that is shown when bluetooth is turned off.
+  // The slash that is shown for a disconnected icon.
   const float slash_x1 = cx - (1.4F * arm);
   const float slash_x2 = cx + (1.4F * arm);
 
@@ -734,10 +736,13 @@ mask_t* make_bluetooth_icon(int width, int height, bool enabled) {
       // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
       // different icon size.
       float c = clamp((thickness + 0.5F) - d);
-      if (!enabled) {
-        // Dim the rune and draw a slash across it.
+      if (style == ICON_STYLE_OFF) {
+        // Dim the rune.
+        c *= ICON_DIM_FACTOR;
+      } else if (style == ICON_STYLE_DISCONNECTED) {
+        // Draw a slash across the bright rune.
         const float d_slash = sdf_line(x, y, slash_x1, bottom, slash_x2, top);
-        c = clamp((0.4F * c) + clamp((thickness + 0.5F) - d_slash));
+        c = fmaxf(c, clamp((thickness + 0.5F) - d_slash));
       }
 
       *dst++ = (uint8_t)(255.0F * c);

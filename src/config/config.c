@@ -54,7 +54,6 @@ static const char* DEFAULT_CLOCK_DATE_FMT = "%Y-%m-%d %H:%M";
 static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
 static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
 static const bool DEFAULT_BATTERY_SHOW_PERCENT = true;
-static const uint32_t DEFAULT_NETWORK_COLOR_NONE = 0x80a0b0ffU;
 static const uint32_t DEFAULT_NETWORK_COLOR_NO_INTERNET = 0xbb9980ffU;
 static const bool DEFAULT_NETWORK_SHOW_SSID = true;
 static const char* DEFAULT_CLOCK_TOOL = "";
@@ -63,9 +62,7 @@ static const int DEFAULT_AUDIO_STEP = 5;
 static const int DEFAULT_AUDIO_MAX_VOLUME = 100;
 static const bool DEFAULT_AUDIO_SHOW_PERCENT = false;
 static const bool DEFAULT_AUDIO_CUE = true;
-static const uint32_t DEFAULT_AUDIO_COLOR_MUTED = 0x80a0b0ffU;
 static const char* DEFAULT_AUDIO_TOOL = "";
-static const uint32_t DEFAULT_BLUETOOTH_COLOR_OFF = 0x80a0b0ffU;
 static const char* DEFAULT_BLUETOOTH_TOOL = "";
 static const char* DEFAULT_POWER_LOCK_TOOL = "";
 static const int DEFAULT_LAUNCHER_VISIBLE_ROWS = 8;
@@ -450,8 +447,6 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->battery_color_low = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "battery.show_percent")) {
       self->battery_show_percent = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "network.color_none")) {
-      self->network_color_none = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "network.color_no_internet")) {
       self->network_color_no_internet = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "network.show_ssid")) {
@@ -467,13 +462,9 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->audio_show_percent = ini_as_bool(ini);
     } else if (ini_is_key(ini, "audio.cue")) {
       self->audio_cue = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "audio.color_muted")) {
-      self->audio_color_muted = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "audio.tool")) {
       free((void*)self->audio_tool);
       self->audio_tool = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "bluetooth.color_off")) {
-      self->bluetooth_color_off = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "bluetooth.tool")) {
       free((void*)self->bluetooth_tool);
       self->bluetooth_tool = strdup(ini_as_str(ini));
@@ -598,7 +589,6 @@ static void load_config_inplace(config_t* self) {
   self->battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING;
   self->battery_color_low = DEFAULT_BATTERY_COLOR_LOW;
   self->battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT;
-  self->network_color_none = DEFAULT_NETWORK_COLOR_NONE;
   self->network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET;
   self->network_show_ssid = DEFAULT_NETWORK_SHOW_SSID;
   self->network_tool = strdup(DEFAULT_NETWORK_TOOL);
@@ -606,9 +596,7 @@ static void load_config_inplace(config_t* self) {
   self->audio_max_volume = DEFAULT_AUDIO_MAX_VOLUME;
   self->audio_show_percent = DEFAULT_AUDIO_SHOW_PERCENT;
   self->audio_cue = DEFAULT_AUDIO_CUE;
-  self->audio_color_muted = DEFAULT_AUDIO_COLOR_MUTED;
   self->audio_tool = strdup(DEFAULT_AUDIO_TOOL);
-  self->bluetooth_color_off = DEFAULT_BLUETOOTH_COLOR_OFF;
   self->bluetooth_tool = strdup(DEFAULT_BLUETOOTH_TOOL);
   self->power_lock_tool = strdup(DEFAULT_POWER_LOCK_TOOL);
   self->launch_menu = strdup(DEFAULT_LAUNCH_MENU);

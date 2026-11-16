@@ -113,14 +113,15 @@ typedef struct {
 } wifi_network_t;
 
 // Masks that we generate and use.
-#define MASK_NETWORK_NONE 0
-#define MASK_NETWORK_DISCONNECTED 1
-#define MASK_NETWORK_CONNECTED 2
-#define MASK_WIFI_STRENGTH_0 3
-#define MASK_WIFI_STRENGTH_1 4
-#define MASK_WIFI_STRENGTH_2 5
-#define MASK_WIFI_STRENGTH_3 6
-#define NUM_MASKS 7
+#define MASK_NETWORK_DISCONNECTED 0
+#define MASK_NETWORK_CONNECTED 1
+#define MASK_WIFI_OFF 2
+#define MASK_WIFI_DISCONNECTED 3
+#define MASK_WIFI_STRENGTH_0 4
+#define MASK_WIFI_STRENGTH_1 5
+#define MASK_WIFI_STRENGTH_2 6
+#define MASK_WIFI_STRENGTH_3 7
+#define NUM_MASKS 8
 
 typedef struct {
   int strength;
@@ -130,10 +131,11 @@ typedef struct {
   bool wifi_up;
   bool lan_conn;
   bool wifi_conn;
-  bool wifi_present;  // A WiFi device exists in NetworkManager.
-  bool wifi_enabled;  // NetworkManager's global WirelessEnabled state.
-  bool lan_present;   // A wired (Ethernet) device exists in NetworkManager.
-  bool lan_enabled;   // Whether the wired device currently has an active connection.
+  bool presence_known;  // True if the presence flags below are reliable.
+  bool wifi_present;    // A WiFi device exists in NetworkManager.
+  bool wifi_enabled;    // NetworkManager's global WirelessEnabled state.
+  bool lan_present;     // A wired (Ethernet) device exists in NetworkManager.
+  bool lan_enabled;     // Whether the wired device currently has an active connection.
 } network_status_t;
 
 typedef struct {
@@ -1326,6 +1328,8 @@ static bool get_network_status_dbus(network_widget_t* self, network_status_t* st
                          &status->wifi_enabled);
   }
 
+  status->presence_known = true;
+
   return true;
 }
 
@@ -1433,6 +1437,7 @@ static bool get_network_status_rtnetlink(network_widget_t* self, network_status_
   struct {
     int index;
     char name[IFNAMSIZ];
+    bool up;
     bool running;
     bool is_wifi;
     bool is_physical;
@@ -1466,6 +1471,7 @@ static bool get_network_status_rtnetlink(network_widget_t* self, network_status_
 
       struct ifinfomsg* ifi = (struct ifinfomsg*)NLMSG_DATA(nlh);
       ifaces[n_ifaces].index = ifi->ifi_index;
+      ifaces[n_ifaces].up = (ifi->ifi_flags & IFF_UP) != 0;
       ifaces[n_ifaces].running = (ifi->ifi_flags & IFF_RUNNING) != 0;
       ifaces[n_ifaces].name[0] = 0;
 
@@ -1567,6 +1573,16 @@ static bool get_network_status_rtnetlink(network_widget_t* self, network_status_
   close(fd);
 
   for (int i = 0; i < n_ifaces; i++) {
+    // Track device presence even when the interface is down.
+    if (ifaces[i].is_wifi) {
+      status->wifi_present = true;
+      if (ifaces[i].up) {
+        status->wifi_enabled = true;
+      }
+    } else if (ifaces[i].is_physical) {
+      status->lan_present = true;
+    }
+
     if (!ifaces[i].running) {
       continue;
     }
@@ -1582,6 +1598,8 @@ static bool get_network_status_rtnetlink(network_widget_t* self, network_status_
       }
     }
   }
+
+  status->presence_known = true;
 
   // Get WiFi SSID and signal via ioctl for connected WiFi interfaces.
   for (int i = 0; i < n_ifaces; i++) {
@@ -1775,27 +1793,36 @@ static void network_widget_refresh_masks(network_widget_t* self, int img_height)
       self->masks[n] = NULL;
     }
   }
-  if (self->masks[MASK_NETWORK_NONE] == NULL) {
-    self->masks[MASK_NETWORK_NONE] = make_network_icon(mask_height, mask_height, false, false);
-  }
   if (self->masks[MASK_NETWORK_DISCONNECTED] == NULL) {
     self->masks[MASK_NETWORK_DISCONNECTED] =
-        make_network_icon(mask_height, mask_height, true, false);
+        make_network_icon(mask_height, mask_height, ICON_STYLE_DISCONNECTED);
   }
   if (self->masks[MASK_NETWORK_CONNECTED] == NULL) {
-    self->masks[MASK_NETWORK_CONNECTED] = make_network_icon(mask_height, mask_height, true, true);
+    self->masks[MASK_NETWORK_CONNECTED] =
+        make_network_icon(mask_height, mask_height, ICON_STYLE_ACTIVE);
+  }
+  if (self->masks[MASK_WIFI_OFF] == NULL) {
+    self->masks[MASK_WIFI_OFF] = make_wifi_icon(mask_height, mask_height, 0, ICON_STYLE_OFF);
+  }
+  if (self->masks[MASK_WIFI_DISCONNECTED] == NULL) {
+    self->masks[MASK_WIFI_DISCONNECTED] =
+        make_wifi_icon(mask_height, mask_height, 0, ICON_STYLE_DISCONNECTED);
   }
   if (self->masks[MASK_WIFI_STRENGTH_0] == NULL) {
-    self->masks[MASK_WIFI_STRENGTH_0] = make_wifi_icon(mask_height, mask_height, 0);
+    self->masks[MASK_WIFI_STRENGTH_0] =
+        make_wifi_icon(mask_height, mask_height, 0, ICON_STYLE_ACTIVE);
   }
   if (self->masks[MASK_WIFI_STRENGTH_1] == NULL) {
-    self->masks[MASK_WIFI_STRENGTH_1] = make_wifi_icon(mask_height, mask_height, 1);
+    self->masks[MASK_WIFI_STRENGTH_1] =
+        make_wifi_icon(mask_height, mask_height, 1, ICON_STYLE_ACTIVE);
   }
   if (self->masks[MASK_WIFI_STRENGTH_2] == NULL) {
-    self->masks[MASK_WIFI_STRENGTH_2] = make_wifi_icon(mask_height, mask_height, 2);
+    self->masks[MASK_WIFI_STRENGTH_2] =
+        make_wifi_icon(mask_height, mask_height, 2, ICON_STYLE_ACTIVE);
   }
   if (self->masks[MASK_WIFI_STRENGTH_3] == NULL) {
-    self->masks[MASK_WIFI_STRENGTH_3] = make_wifi_icon(mask_height, mask_height, 3);
+    self->masks[MASK_WIFI_STRENGTH_3] =
+        make_wifi_icon(mask_height, mask_height, 3, ICON_STYLE_ACTIVE);
   }
 }
 
@@ -1883,6 +1910,10 @@ static uint64_t network_widget_visual_hash(widget_t* base) {
   const network_status_t* status = &self->status;
 
   uint64_t h = hash_combine_int(0, status->internet_status);
+  h = hash_combine_bool(h, status->presence_known);
+  h = hash_combine_bool(h, status->lan_present);
+  h = hash_combine_bool(h, status->wifi_present);
+  h = hash_combine_bool(h, status->wifi_enabled);
   h = hash_combine_bool(h, status->lan_conn);
   h = hash_combine_bool(h, status->wifi_conn);
   if (!status->lan_conn && status->wifi_conn) {
@@ -1909,47 +1940,36 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
     return false;
   }
 
+  const network_status_t* status = &self->status;
+
+  // Hide the widget when we know that there is no network hardware (same as bluetooth).
+  if (status->presence_known && !status->lan_present && !status->wifi_present) {
+    return false;
+  }
+
   // Re-generate masks if necessary (typically done on first call).
   network_widget_refresh_masks(self, img->height);
 
   // Pick a text color based on connectivity status.
-  uint32_t color = self->base.cfg->bar_color_fg;
-  switch (self->status.internet_status) {
-    case INET_STAT_NONE:
-    case INET_STAT_UNKNOWN:
-      color = self->base.cfg->network_color_none;
-      break;
-    case INET_STAT_LIMITED:
-    case INET_STAT_PORTAL:
-      color = self->base.cfg->network_color_no_internet;
-      break;
-    default:
-    case INET_STAT_FULL:
-      // Default (strong) color.
-      break;
-  }
+  const bool connected = status->lan_conn || status->wifi_conn;
+  const bool no_internet = connected && (status->internet_status == INET_STAT_LIMITED ||
+                                         status->internet_status == INET_STAT_PORTAL);
+  const uint32_t color =
+      no_internet ? self->base.cfg->network_color_no_internet : self->base.cfg->bar_color_fg;
 
   char net_str[128];
   net_str[0] = 0;
   mask_t* mask = NULL;
-  if (self->status.lan_conn) {
-    // Pick network mask based on the network status.
-    // TODO(m): We may need some more masks.
-    if (self->status.internet_status == INET_STAT_FULL ||
-        self->status.internet_status == INET_STAT_LIMITED ||
-        self->status.internet_status == INET_STAT_PORTAL) {
-      mask = self->masks[MASK_NETWORK_CONNECTED];
-    } else {
-      mask = self->masks[MASK_NETWORK_DISCONNECTED];
-    }
-  } else if (self->status.wifi_conn) {
+  if (status->lan_conn) {
+    mask = self->masks[MASK_NETWORK_CONNECTED];
+  } else if (status->wifi_conn) {
     // Show the SSID name.
     if (self->base.cfg->network_show_ssid) {
-      snprintf(net_str, sizeof(net_str), "%s", self->status.ssid);
+      snprintf(net_str, sizeof(net_str), "%s", status->ssid);
     }
 
     // Pick the WiFi mask based on the signal strength.
-    switch (network_widget_strength_level(self->status.strength)) {
+    switch (network_widget_strength_level(status->strength)) {
       case 0:
         mask = self->masks[MASK_WIFI_STRENGTH_0];
         break;
@@ -1963,9 +1983,12 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
         mask = self->masks[MASK_WIFI_STRENGTH_3];
         break;
     }
+  } else if (status->wifi_present) {
+    // WiFi is present but not connected: greyed out if the radio is off, otherwise a slash.
+    mask = status->wifi_enabled ? self->masks[MASK_WIFI_DISCONNECTED] : self->masks[MASK_WIFI_OFF];
   } else {
-    // Neither LAN nor WiFi connection, so no network.
-    mask = self->masks[MASK_NETWORK_NONE];
+    // LAN is present but disconnected, or we do not know the hardware state.
+    mask = self->masks[MASK_NETWORK_DISCONNECTED];
   }
 
   // Update the visual rightmost position of the widget.

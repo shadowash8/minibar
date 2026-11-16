@@ -166,7 +166,6 @@ launcher.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `color_none` | color | `80a0b0ff` | Widget color when no network interface is present. |
 | `color_no_internet` | color | `bb9980ff` | Widget color when connected but internet is unreachable. |
 | `show_ssid` | boolean | `true` | Show the Wi-Fi SSID next to the network icon. |
 | `tool` | string | *(auto)* | Command launched by the widget's "Network Settings..." menu (e.g. `nm-connection-editor`). Supports arguments. If empty, a fallback list is tried (nm-connection-editor, connman-gtk, etc). |
@@ -179,7 +178,6 @@ launcher.
 | `max_volume` | integer | `100` | Highest volume (in percent) that the widget sets, for the output and the input. |
 | `show_percent` | boolean | `false` | Show the volume percentage next to the speaker icon. |
 | `cue` | boolean | `true` | Play a short audible cue when the output volume is changed from the widget. |
-| `color_muted` | color | `80a0b0ff` | Widget color when the audio output is muted. |
 | `tool` | string | *(auto)* | Command launched by the widget's "Sound Settings..." menu (e.g. `pavucontrol`). Supports arguments. If empty, a fallback list is tried (pavucontrol, pwvucontrol, etc). |
 
 ### `[bluetooth]`
@@ -189,7 +187,6 @@ and BlueZ.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `color_off` | color | `80a0b0ff` | Widget color when bluetooth is turned off. |
 | `tool` | string | *(auto)* | Command launched by the widget's "Bluetooth Settings..." menu (e.g. `blueman-manager`). Supports arguments. If empty, a fallback list is tried (blueman-manager, blueberry, etc). |
 
 ### `[power]`
@@ -329,7 +326,6 @@ color_low      = ff5555
 show_percent   = true
 
 [network]
-color_none         = 6272a4
 color_no_internet  = ffb86c
 show_ssid          = true
 

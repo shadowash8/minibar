@@ -100,7 +100,8 @@ static void bluetooth_widget_refresh_masks(bluetooth_widget_t* self, int img_hei
       self->masks[n] = NULL;
     }
     if (self->masks[n] == NULL) {
-      self->masks[n] = make_bluetooth_icon(mask_width, mask_height, n == MASK_ON);
+      self->masks[n] = make_bluetooth_icon(
+          mask_width, mask_height, n == MASK_ON ? ICON_STYLE_ACTIVE : ICON_STYLE_OFF);
     }
   }
 }
@@ -187,8 +188,7 @@ static bool bluetooth_widget_draw(widget_t* base, image_t* img, int x_pos) {
   if (mask == NULL) {
     return false;
   }
-  const uint32_t color =
-      state->powered ? self->base.cfg->bar_color_fg : self->base.cfg->bluetooth_color_off;
+  const uint32_t color = self->base.cfg->bar_color_fg;
 
   self->base.x2 = x_pos;
   x_pos -= mask->width;

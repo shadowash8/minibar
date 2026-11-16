@@ -24,20 +24,27 @@
 
 #include <gfx/mask.h>
 
+/// @brief Visual style of an icon.
+typedef enum {
+  ICON_STYLE_ACTIVE,       ///< Fully active (bright, no slash).
+  ICON_STYLE_OFF,          ///< Present but turned off (dimmed, no slash).
+  ICON_STYLE_DISCONNECTED  ///< On but not connected (bright, with a slash).
+} icon_style_t;
+
 /// @brief Make a network icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
-/// @param present True if the icon should show that a network device is present.
-/// @param connected True if the icon should show that the network is connected.
+/// @param style Icon style.
 /// @returns an icon (or NULL on failure).
-mask_t* make_network_icon(int width, int height, bool present, bool connected);
+mask_t* make_network_icon(int width, int height, icon_style_t style);
 
 /// @brief Make a Wifi icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
 /// @param num_bars Number of bars (0-3).
+/// @param style Icon style.
 /// @returns an icon (or NULL on failure).
-mask_t* make_wifi_icon(int width, int height, int num_bars);
+mask_t* make_wifi_icon(int width, int height, int num_bars, icon_style_t style);
 
 /// @brief Make a power icon.
 /// @param width Width of the icon (pixels).
@@ -96,19 +103,18 @@ mask_t* make_bell_icon(int width, int height);
 /// the height (e.g. 4:3), which leaves room for the sound waves.
 /// @param height Height of the icon (pixels).
 /// @param num_waves Number of sound waves (0-3).
-/// @param muted True to show a muted speaker (a slash over the dimmed speaker and sound waves).
+/// @param style Icon style. Use @c ICON_STYLE_OFF to show a muted (dimmed) speaker.
 /// @returns an icon (or NULL on failure).
-mask_t* make_speaker_icon(int width, int height, int num_waves, bool muted);
+mask_t* make_speaker_icon(int width, int height, int num_waves, icon_style_t style);
 
 /// @brief Make a bluetooth icon.
 ///
 /// The icon is a stylized bind rune that consists of five strokes.
-/// @param width Width of the icon (pixels). For best results this should be about 2/3 of the
-/// height, which leaves room for the slash of a disabled icon.
+/// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
-/// @param enabled True to show that bluetooth is turned on. Otherwise the rune is dimmed and a
-/// slash is drawn across it.
+/// @param style Icon style. Use @c ICON_STYLE_OFF to show that bluetooth is turned off (a dimmed
+/// rune).
 /// @returns an icon (or NULL on failure).
-mask_t* make_bluetooth_icon(int width, int height, bool enabled);
+mask_t* make_bluetooth_icon(int width, int height, icon_style_t style);
 
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_

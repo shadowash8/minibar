@@ -245,11 +245,12 @@ static void audio_widget_refresh_masks(audio_widget_t* self, int img_height) {
   }
   for (int n = MASK_WAVES_0; n <= MASK_WAVES_3; ++n) {
     if (self->masks[n] == NULL) {
-      self->masks[n] = make_speaker_icon(mask_width, mask_height, n - MASK_WAVES_0, false);
+      self->masks[n] =
+          make_speaker_icon(mask_width, mask_height, n - MASK_WAVES_0, ICON_STYLE_ACTIVE);
     }
   }
   if (self->masks[MASK_MUTED] == NULL) {
-    self->masks[MASK_MUTED] = make_speaker_icon(mask_width, mask_height, 0, true);
+    self->masks[MASK_MUTED] = make_speaker_icon(mask_width, mask_height, 0, ICON_STYLE_OFF);
   }
 }
 
@@ -363,9 +364,7 @@ static bool audio_widget_draw(widget_t* base, image_t* img, int x_pos) {
 
   audio_widget_refresh_masks(self, img->height);
 
-  // Select color based on the mute state.
-  uint32_t color =
-      self->state.out_muted ? self->base.cfg->audio_color_muted : self->base.cfg->bar_color_fg;
+  const uint32_t color = self->base.cfg->bar_color_fg;
 
   // Update the visual rightmost position of the widget.
   self->base.x2 = x_pos;
