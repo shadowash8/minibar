@@ -182,6 +182,16 @@ launcher.
 | `color_muted` | color | `80a0b0ff` | Widget color when the audio output is muted. |
 | `tool` | string | *(auto)* | Command launched by the widget's "Sound Settings..." menu (e.g. `pavucontrol`). Supports arguments. If empty, a fallback list is tried (pavucontrol, pwvucontrol, etc). |
 
+### `[bluetooth]`
+
+The bluetooth widget is only shown when there is a bluetooth adapter. It requires D-Bus support
+and BlueZ.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `color_off` | color | `80a0b0ff` | Widget color when bluetooth is turned off. |
+| `tool` | string | *(auto)* | Command launched by the widget's "Bluetooth Settings..." menu (e.g. `blueman-manager`). Supports arguments. If empty, a fallback list is tried (blueman-manager, blueberry, etc). |
+
 ### `[power]`
 
 | Key | Type | Default | Description |

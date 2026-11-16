@@ -63,6 +63,8 @@ typedef struct config_s {
   bool audio_cue;                      ///< Play a cue when the volume changes ("audio.cue").
   uint32_t audio_color_muted;          ///< Widget color when muted ("audio.color_muted").
   const char* audio_tool;              ///< Volume control tool command ("audio.tool").
+  uint32_t bluetooth_color_off;        ///< Widget color when turned off ("bluetooth.color_off").
+  const char* bluetooth_tool;          ///< Bluetooth config tool command ("bluetooth.tool").
   const char* power_lock_tool;         ///< Screen lock tool command ("power.lock_tool").
   const char* launch_menu;             ///< Launch menu definition ("launch.menu").
   int launcher_visible_rows;   ///< Launcher number of visible rows ("launcher.visible_rows").
