@@ -27,6 +27,18 @@ msgstr "آڈیو ان پٹ"
 msgid "Sound Settings..."
 msgstr "آواز کی ترتیبات..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "کارکردگی"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "متوازن"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "پاور سیور"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "کیلنڈر..."

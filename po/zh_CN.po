@@ -27,6 +27,18 @@ msgstr "音频输入"
 msgid "Sound Settings..."
 msgstr "声音设置..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "性能"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "平衡"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "节能"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "日历..."

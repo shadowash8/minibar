@@ -27,6 +27,18 @@ msgstr "Masukan Audio"
 msgid "Sound Settings..."
 msgstr "Pengaturan Suara..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "Performa"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "Seimbang"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "Hemat Daya"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "Kalender..."

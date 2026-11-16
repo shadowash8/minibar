@@ -27,6 +27,18 @@ msgstr "Audioeingabe"
 msgid "Sound Settings..."
 msgstr "Toneinstellungen..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "Leistung"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "Ausgewogen"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "Energiesparmodus"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "Kalender..."

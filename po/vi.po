@@ -27,6 +27,18 @@ msgstr "Đầu vào âm thanh"
 msgid "Sound Settings..."
 msgstr "Cài đặt âm thanh..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "Hiệu suất"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "Cân bằng"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "Tiết kiệm điện"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "Lịch..."

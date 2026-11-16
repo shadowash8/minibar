@@ -27,6 +27,18 @@ msgstr "Ljudingång"
 msgid "Sound Settings..."
 msgstr "Ljudinställningar..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "Prestanda"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "Balanserad"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "Strömsparläge"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "Kalender..."

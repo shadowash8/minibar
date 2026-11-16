@@ -25,12 +25,21 @@ else
   bluetooth_sources = files('bluetooth_none.c')
 endif
 
+# Select the performance profile backend. Power Profiles Daemon is controlled via D-Bus.
+if dbus_dep.found()
+  performance_profile_sources = files('performance_profile_dbus.c')
+  minibar_system_deps += [dbus_dep]
+else
+  performance_profile_sources = files('performance_profile_none.c')
+endif
+
 minibar_system_inc = include_directories('include')
 
 minibar_system_lib = static_library(
   'minibar_system',
   audio_mixer_sources,
   bluetooth_sources,
+  performance_profile_sources,
   files(
     'ipc.c',
     'sys_info.c',

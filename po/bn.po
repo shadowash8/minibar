@@ -27,6 +27,18 @@ msgstr "অডিও ইনপুট"
 msgid "Sound Settings..."
 msgstr "সাউন্ড সেটিংস..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "কর্মক্ষমতা"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "ভারসাম্যপূর্ণ"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "পাওয়ার সেভার"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "ক্যালেন্ডার..."

@@ -30,12 +30,15 @@
 #endif  // __linux__
 
 #include <base/hash_utils.h>
+#include <base/i18n.h>
 #include <base/string_utils.h>
 #include <base/throttle.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
+#include <system/performance_profile.h>
 #include <text/text_renderer.h>
+#include <ui/menu_items.h>
 #include <ui/widget.h>
 
 #define LOG_MODULE "battery_widget"
@@ -59,6 +62,9 @@ typedef struct {
   char path[SYSFS_PATH_MAX];  // sysfs directory for the battery, or "" if none found
 #endif
   battery_status_t status;
+  performance_profile_t* profile;
+  menu_items_t* menu_items;
+  performance_profile_level_t menu_levels[PERFORMANCE_PROFILE_COUNT];  // Stable action data.
   throttle_t poll;  // Throttles the battery status reads.
   bool charge_blink_state;
 } battery_widget_t;
@@ -202,6 +208,46 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t col
 }
 
 //-------------------------------------------------------------------------------------------------
+// Menu helpers.
+//-------------------------------------------------------------------------------------------------
+
+static const char* performance_profile_caption(performance_profile_level_t level) {
+  switch (level) {
+    case PERFORMANCE_PROFILE_PERFORMANCE:
+      return _("Performance");
+    case PERFORMANCE_PROFILE_BALANCED:
+      return _("Balanced");
+    case PERFORMANCE_PROFILE_POWER_SAVER:
+      return _("Power Saver");
+    default:
+      return NULL;
+  }
+}
+
+static bool battery_widget_has_profile_menu(const battery_widget_t* self) {
+  const performance_profile_state_t* state = performance_profile_get_state(self->profile);
+  if (!state->available) {
+    return false;
+  }
+  for (int level = PERFORMANCE_PROFILE_PERFORMANCE; level < PERFORMANCE_PROFILE_COUNT; ++level) {
+    if (state->supported[level]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Menu actions.
+//-------------------------------------------------------------------------------------------------
+
+static void battery_widget_action_set_profile(widget_t* base, void* user_data) {
+  battery_widget_t* self = (battery_widget_t*)base;
+  const performance_profile_level_t* level = (const performance_profile_level_t*)user_data;
+  performance_profile_set_active(self->profile, *level);
+}
+
+//-------------------------------------------------------------------------------------------------
 // Interface implementation.
 //-------------------------------------------------------------------------------------------------
 
@@ -211,6 +257,8 @@ static void battery_widget_destroy(widget_t* base) {
     return;
   }
 
+  performance_profile_destroy(self->profile);
+  menu_items_destroy(self->menu_items);
   free(self);
 
   LOG_INFO("battery widget destroyed");
@@ -226,6 +274,9 @@ static void battery_widget_update(widget_t* base, uint64_t now_ms) {
   if (throttle_ready(&self->poll, now_ms)) {
     self->status = get_battery_status(self);
   }
+
+  // Poll the performance profile daemon (throttled by the backend).
+  performance_profile_update(self->profile, now_ms);
 
   // Blink the icon while charging (until full) or when the battery is low.
   const bool should_blink = (self->status.charging && (self->status.percent < 100)) ||
@@ -243,6 +294,7 @@ static uint64_t battery_widget_visual_hash(widget_t* base) {
   h = hash_combine_int(h, self->status.percent);
   h = hash_combine_bool(h, self->status.charging);
   h = hash_combine_bool(h, self->charge_blink_state);
+  h = hash_combine_bool(h, battery_widget_has_profile_menu(self));
   return h;
 }
 
@@ -260,6 +312,9 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
   if (!self->status.present) {
     return false;
   }
+
+  // The menu is only available when a performance profile daemon is present.
+  self->base.clickable = battery_widget_has_profile_menu(self);
 
   // Update the visual rightmost position of the widget.
   self->base.x2 = x_pos;
@@ -297,6 +352,43 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
   return true;
 }
 
+static const menu_items_t* battery_widget_get_menu_items(widget_t* base) {
+  battery_widget_t* self = (battery_widget_t*)base;
+  if (!battery_widget_has_profile_menu(self)) {
+    return NULL;
+  }
+
+  const performance_profile_state_t* state = performance_profile_get_state(self->profile);
+
+  // (Re)build the menu items on each call so that the check mark reflects the active profile.
+  if (self->menu_items == NULL) {
+    self->menu_items = menu_items_create(PERFORMANCE_PROFILE_COUNT);
+    if (self->menu_items == NULL) {
+      return NULL;
+    }
+  } else {
+    menu_items_clear(self->menu_items);
+  }
+
+  for (int level = PERFORMANCE_PROFILE_PERFORMANCE; level < PERFORMANCE_PROFILE_COUNT; ++level) {
+    const char* caption = performance_profile_caption((performance_profile_level_t)level);
+    if (!state->supported[level] || caption == NULL) {
+      continue;
+    }
+    self->menu_levels[level] = (performance_profile_level_t)level;
+    menu_items_append(
+        self->menu_items,
+        caption,
+        battery_widget_action_set_profile,
+        &self->menu_levels[level],
+        state->active == (performance_profile_level_t)level ? MENU_SYMBOL_CHECK : MENU_SYMBOL_NONE);
+    menu_items_set_behavior(
+        self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
+  }
+
+  return self->menu_items;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -313,10 +405,18 @@ widget_t* battery_widget_create(const config_t* cfg,
                                  .update = battery_widget_update,
                                  .draw = battery_widget_draw,
                                  .visual_hash = battery_widget_visual_hash,
+                                 .get_menu_items = battery_widget_get_menu_items,
                                  .cfg = cfg,
                                  .txt = txt,
                                  .cluster = cluster,
                              }};
+
+  self->profile = performance_profile_create();
+  if (self->profile == NULL) {
+    free(self);
+    return NULL;
+  }
+
 #ifdef __linux__
   self->path[0] = 0;
 

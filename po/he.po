@@ -27,6 +27,18 @@ msgstr "קלט שמע"
 msgid "Sound Settings..."
 msgstr "הגדרות שמע..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "ביצועים"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "מאוזן"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "חיסכון בחשמל"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "לוח שנה..."

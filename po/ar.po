@@ -27,6 +27,18 @@ msgstr "مدخل الصوت"
 msgid "Sound Settings..."
 msgstr "إعدادات الصوت..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "الأداء"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "متوازن"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "موفر الطاقة"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "التقويم..."

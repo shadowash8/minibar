@@ -27,6 +27,18 @@ msgstr "Аудиовход"
 msgid "Sound Settings..."
 msgstr "Настройки звука..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "Производительность"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "Сбалансированный"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "Экономия энергии"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "Календарь..."

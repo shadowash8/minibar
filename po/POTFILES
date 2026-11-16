@@ -1,6 +1,7 @@
 # List of source files containing translatable strings (marked with _()).
 # Paths are relative to the project root.
 src/widgets/audio_widget.c
+src/widgets/battery_widget.c
 src/widgets/clock_widget.c
 src/widgets/power_widget.c
 src/widgets/network_widget.c

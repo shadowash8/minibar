@@ -27,6 +27,18 @@ msgstr "Ses Girişi"
 msgid "Sound Settings..."
 msgstr "Ses Ayarları..."
 
+#: src/widgets/battery_widget.c:217
+msgid "Performance"
+msgstr "Performans"
+
+#: src/widgets/battery_widget.c:219
+msgid "Balanced"
+msgstr "Dengeli"
+
+#: src/widgets/battery_widget.c:221
+msgid "Power Saver"
+msgstr "Güç Tasarrufu"
+
 #: src/widgets/clock_widget.c:399
 msgid "Calendar..."
 msgstr "Takvim..."
