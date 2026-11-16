@@ -195,7 +195,6 @@ static char* resolve_click_tool(const config_t* cfg) {
   static const char* const candidates[] = {
       "nm-connection-editor",
       "lp-connection-editor",
-      "gnome-control-center network",
       "kdeconnect-settings",
       "connman-gtk",
       "xfce4-settings-manager",

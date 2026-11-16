@@ -169,7 +169,7 @@ launcher.
 | `color_none` | color | `80a0b0ff` | Widget color when no network interface is present. |
 | `color_no_internet` | color | `bb9980ff` | Widget color when connected but internet is unreachable. |
 | `show_ssid` | boolean | `true` | Show the Wi-Fi SSID next to the network icon. |
-| `tool` | string | *(auto)* | Command launched by the widget's "Network Settings..." menu (e.g. `gnome-control-center network`). Supports arguments. If empty, a fallback list is tried (nm-connection-editor, connman-gtk, etc). |
+| `tool` | string | *(auto)* | Command launched by the widget's "Network Settings..." menu (e.g. `nm-connection-editor`). Supports arguments. If empty, a fallback list is tried (nm-connection-editor, connman-gtk, etc). |
 
 ### `[audio]`
 

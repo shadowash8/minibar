@@ -91,7 +91,6 @@ static char* resolve_click_tool(const config_t* cfg) {
       "pavucontrol",
       "pwvucontrol",
       "pavucontrol-qt",
-      "gnome-control-center sound",
       "systemsettings kcm_pulseaudio",
       NULL,
   };
