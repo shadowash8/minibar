@@ -100,4 +100,15 @@ mask_t* make_bell_icon(int width, int height);
 /// @returns an icon (or NULL on failure).
 mask_t* make_speaker_icon(int width, int height, int num_waves, bool muted);
 
+/// @brief Make a bluetooth icon.
+///
+/// The icon is a stylized bind rune that consists of five strokes.
+/// @param width Width of the icon (pixels). For best results this should be about 2/3 of the
+/// height, which leaves room for the slash of a disabled icon.
+/// @param height Height of the icon (pixels).
+/// @param enabled True to show that bluetooth is turned on. Otherwise the rune is dimmed and a
+/// slash is drawn across it.
+/// @returns an icon (or NULL on failure).
+mask_t* make_bluetooth_icon(int width, int height, bool enabled);
+
 #endif  // MINIBAR_GFX_ICON_MAKERS_H_

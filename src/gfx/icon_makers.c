@@ -694,3 +694,55 @@ mask_t* make_speaker_icon(int width, int height, int num_waves, bool muted) {
 
   return icon;
 }
+
+mask_t* make_bluetooth_icon(int width, int height, bool enabled) {
+  // Create the icon object.
+  mask_t* icon = mask_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size. The rune consists of a vertical stem and
+  // four diagonal strokes: two that form the right hand side "B" shape and two "arms" that extend
+  // to the left of the stem.
+  const float cx = 0.5F * (float)(width - 1);
+  const float top = 0.08F * (float)height;
+  const float bottom = 0.92F * (float)(height - 1);
+  const float arm = 0.25F * (bottom - top);
+  const float left = cx - arm;
+  const float right = cx + arm;
+  const float upper = top + arm;
+  const float lower = bottom - arm;
+  const float thickness = 0.04F * (float)height;
+
+  // The slash that is shown when bluetooth is turned off.
+  const float slash_x1 = cx - (1.4F * arm);
+  const float slash_x2 = cx + (1.4F * arm);
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts.
+      float d = sdf_line(x, y, cx, top, cx, bottom);
+      d = fminf(d, sdf_line(x, y, cx, top, right, upper));
+      d = fminf(d, sdf_line(x, y, right, upper, left, lower));
+      d = fminf(d, sdf_line(x, y, left, upper, right, lower));
+      d = fminf(d, sdf_line(x, y, right, lower, cx, bottom));
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      float c = clamp((thickness + 0.5F) - d);
+      if (!enabled) {
+        // Dim the rune and draw a slash across it.
+        const float d_slash = sdf_line(x, y, slash_x1, bottom, slash_x2, top);
+        c = clamp((0.4F * c) + clamp((thickness + 0.5F) - d_slash));
+      }
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
