@@ -77,6 +77,18 @@ msgstr ""
 msgid "Network Settings..."
 msgstr ""
 
+#: src/widgets/bluetooth_widget.c:232
+msgid "Bluetooth"
+msgstr ""
+
+#: src/widgets/bluetooth_widget.c:264
+msgid "Searching..."
+msgstr ""
+
+#: src/widgets/bluetooth_widget.c:272
+msgid "Bluetooth Settings..."
+msgstr ""
+
 #: src/widgets/launch_widget.c:471
 msgid "Launch..."
 msgstr ""

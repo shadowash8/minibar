@@ -75,6 +75,18 @@ msgstr "وای فای"
 msgid "Network Settings..."
 msgstr "د شبکې تنظیمات..."
 
+#: src/widgets/bluetooth_widget.c:232
+msgid "Bluetooth"
+msgstr "بلوتوث"
+
+#: src/widgets/bluetooth_widget.c:264
+msgid "Searching..."
+msgstr "لټون روان دی..."
+
+#: src/widgets/bluetooth_widget.c:272
+msgid "Bluetooth Settings..."
+msgstr "د بلوتوث تنظیمات..."
+
 #: src/widgets/launch_widget.c:471
 msgid "Launch..."
 msgstr "پیلول..."

@@ -3,6 +3,6 @@ option('pipewire', type: 'feature', value: 'auto',
 option('pulseaudio', type: 'feature', value: 'auto',
        description: 'Use libpulse for the audio widget (otherwise command-line tools are used)')
 option('dbus', type: 'feature', value: 'auto',
-       description: 'D-Bus support (notification server, polkit agent, NetworkManager)')
+       description: 'D-Bus support (notification server, polkit agent, NetworkManager, BlueZ)')
 option('svg', type: 'boolean', value: true,
        description: 'SVG icon support (adds the vendored nanosvg parser and rasterizer)')

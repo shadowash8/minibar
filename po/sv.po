@@ -75,6 +75,18 @@ msgstr "WiFi"
 msgid "Network Settings..."
 msgstr "Nätverksinställningar..."
 
+#: src/widgets/bluetooth_widget.c:232
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+#: src/widgets/bluetooth_widget.c:264
+msgid "Searching..."
+msgstr "Söker..."
+
+#: src/widgets/bluetooth_widget.c:272
+msgid "Bluetooth Settings..."
+msgstr "Bluetooth-inställningar..."
+
 #: src/widgets/launch_widget.c:471
 msgid "Launch..."
 msgstr "Starta..."

@@ -75,6 +75,18 @@ msgstr "WiFi"
 msgid "Network Settings..."
 msgstr "Cài đặt mạng..."
 
+#: src/widgets/bluetooth_widget.c:232
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+#: src/widgets/bluetooth_widget.c:264
+msgid "Searching..."
+msgstr "Đang tìm kiếm..."
+
+#: src/widgets/bluetooth_widget.c:272
+msgid "Bluetooth Settings..."
+msgstr "Cài đặt Bluetooth..."
+
 #: src/widgets/launch_widget.c:471
 msgid "Launch..."
 msgstr "Khởi chạy..."

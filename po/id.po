@@ -75,6 +75,18 @@ msgstr "WiFi"
 msgid "Network Settings..."
 msgstr "Pengaturan Jaringan..."
 
+#: src/widgets/bluetooth_widget.c:232
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+#: src/widgets/bluetooth_widget.c:264
+msgid "Searching..."
+msgstr "Mencari..."
+
+#: src/widgets/bluetooth_widget.c:272
+msgid "Bluetooth Settings..."
+msgstr "Pengaturan Bluetooth..."
+
 #: src/widgets/launch_widget.c:471
 msgid "Launch..."
 msgstr "Jalankan..."

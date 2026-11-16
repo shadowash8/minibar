@@ -75,6 +75,18 @@ msgstr "واي فاي"
 msgid "Network Settings..."
 msgstr "إعدادات الشبكة..."
 
+#: src/widgets/bluetooth_widget.c:232
+msgid "Bluetooth"
+msgstr "بلوتوث"
+
+#: src/widgets/bluetooth_widget.c:264
+msgid "Searching..."
+msgstr "جارٍ البحث..."
+
+#: src/widgets/bluetooth_widget.c:272
+msgid "Bluetooth Settings..."
+msgstr "إعدادات البلوتوث..."
+
 #: src/widgets/launch_widget.c:471
 msgid "Launch..."
 msgstr "تشغيل..."

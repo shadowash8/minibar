@@ -75,6 +75,18 @@ msgstr "وائی فائی"
 msgid "Network Settings..."
 msgstr "نیٹ ورک کی ترتیبات..."
 
+#: src/widgets/bluetooth_widget.c:232
+msgid "Bluetooth"
+msgstr "بلوٹوتھ"
+
+#: src/widgets/bluetooth_widget.c:264
+msgid "Searching..."
+msgstr "تلاش جاری ہے..."
+
+#: src/widgets/bluetooth_widget.c:272
+msgid "Bluetooth Settings..."
+msgstr "بلوٹوتھ کی ترتیبات..."
+
 #: src/widgets/launch_widget.c:471
 msgid "Launch..."
 msgstr "شروع کریں..."

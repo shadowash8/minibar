@@ -4,6 +4,7 @@ src/widgets/audio_widget.c
 src/widgets/clock_widget.c
 src/widgets/power_widget.c
 src/widgets/network_widget.c
+src/widgets/bluetooth_widget.c
 src/widgets/launch_widget.c
 src/widgets/notify_widget.c
 src/dialog/dialog.c

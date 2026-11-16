@@ -9,7 +9,7 @@
 * wayland-cursor
 * xkbcommon
 * freetype2
-* dbus (optional, for full NetworkManager and session support, and the polkit agent)
+* dbus (optional, for full NetworkManager and session support, the bluetooth widget (BlueZ), and the polkit agent)
 * pipewire (optional, for optimal audio and volume control; takes precedence over PulseAudio)
 * pulseaudio (optional, for optimal audio and volume control when PipeWire is not available)
 

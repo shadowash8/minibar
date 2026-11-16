@@ -75,6 +75,18 @@ msgstr "WiFi"
 msgid "Network Settings..."
 msgstr "网络设置..."
 
+#: src/widgets/bluetooth_widget.c:232
+msgid "Bluetooth"
+msgstr "蓝牙"
+
+#: src/widgets/bluetooth_widget.c:264
+msgid "Searching..."
+msgstr "正在搜索..."
+
+#: src/widgets/bluetooth_widget.c:272
+msgid "Bluetooth Settings..."
+msgstr "蓝牙设置..."
+
 #: src/widgets/launch_widget.c:471
 msgid "Launch..."
 msgstr "启动..."

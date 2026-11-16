@@ -75,6 +75,18 @@ msgstr "ওয়াই-ফাই"
 msgid "Network Settings..."
 msgstr "নেটওয়ার্ক সেটিংস..."
 
+#: src/widgets/bluetooth_widget.c:232
+msgid "Bluetooth"
+msgstr "ব্লুটুথ"
+
+#: src/widgets/bluetooth_widget.c:264
+msgid "Searching..."
+msgstr "অনুসন্ধান করা হচ্ছে..."
+
+#: src/widgets/bluetooth_widget.c:272
+msgid "Bluetooth Settings..."
+msgstr "ব্লুটুথ সেটিংস..."
+
 #: src/widgets/launch_widget.c:471
 msgid "Launch..."
 msgstr "চালু করুন..."
