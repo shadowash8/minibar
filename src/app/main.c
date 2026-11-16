@@ -905,6 +905,7 @@ static const struct {
     {"clock-menu", BAR_ITEM_CLOCK_MENU},
     {"notify-menu", BAR_ITEM_NOTIFY_MENU},
     {"network-menu", BAR_ITEM_NETWORK_MENU},
+    {"bluetooth-menu", BAR_ITEM_BLUETOOTH_MENU},
     {"audio-menu", BAR_ITEM_AUDIO_MENU},
     {"power-menu", BAR_ITEM_POWER_MENU},
     {"launcher", BAR_ITEM_LAUNCHER},

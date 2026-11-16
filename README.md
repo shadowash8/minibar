@@ -10,6 +10,7 @@ minibar is perfect for resource constrained systems, yet powerful enough for ser
 * A stylish user interface.
 * Fast type-to-find program launcher.
 * Network connectivity status and control.
+* Bluetooth status and control.
 * Audio volume status and control.
 * Session control (log out, reboot, etc).
 * Customizable program menu.
@@ -50,6 +51,7 @@ item: if the item is open it is closed, otherwise it is opened ready for keyboar
 - `clock-menu`: the calendar popup of the clock.
 - `notify-menu`: the notifications list (only while there are notifications).
 - `network-menu`: the network menu.
+- `bluetooth-menu`: the bluetooth menu (only while there is a bluetooth adapter).
 - `audio-menu`: the audio volume menu (only while an audio backend is available).
 - `power-menu`: the power/session menu.
 - `launcher`: the quick-launch dialog.

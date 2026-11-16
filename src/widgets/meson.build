@@ -23,6 +23,7 @@ minibar_widgets_lib = static_library(
   files(
     'audio_widget.c',
     'battery_widget.c',
+    'bluetooth_widget.c',
     'clock_widget.c',
     'launch_widget.c',
     'network_widget.c',
