@@ -42,13 +42,14 @@ typedef enum {
 } menu_item_type_t;
 
 typedef enum {
-  MENU_SYMBOL_NONE = 0,
-  MENU_SYMBOL_ON,
-  MENU_SYMBOL_OFF,
-  MENU_SYMBOL_CHECK,
-  MENU_SYMBOL_SEARCH,
-  MENU_SYMBOL_LOCK,
-  MENU_SYMBOL_COUNT,  ///< Number of symbols (including MENU_SYMBOL_NONE).
+  MENU_SYMBOL_NONE = 0,  ///< No symbol at all (takes zero horizontal space).
+  MENU_SYMBOL_BLANK,     ///< A blank symbol (takes up horizontal space but is invisible).
+  MENU_SYMBOL_ON,        ///< An option/toggle that is on.
+  MENU_SYMBOL_OFF,       ///< An option/toggle that is off.
+  MENU_SYMBOL_CHECK,     ///< An item that is selected.
+  MENU_SYMBOL_SEARCH,    ///< A search icon (magnifying glass).
+  MENU_SYMBOL_LOCK,      ///< A lock icon (padlock).
+  MENU_SYMBOL_COUNT,     ///< Number of symbols (including MENU_SYMBOL_NONE).
 } menu_symbol_t;
 
 /// @brief What the menu should do after a menu item action has been invoked.

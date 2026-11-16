@@ -264,6 +264,7 @@ static void bar_refresh_menu_symbol_masks(bar_t* self) {
 
   const int h = menu_font_size;
   const int w = (menu_font_size * MENU_SYMBOL_ASPECT_PERC + 50) / 100;
+  self->menu_symbol_masks[MENU_SYMBOL_BLANK] = make_blank_icon(h, h);
   self->menu_symbol_masks[MENU_SYMBOL_ON] = make_onoff_icon(w, h, true);
   self->menu_symbol_masks[MENU_SYMBOL_OFF] = make_onoff_icon(w, h, false);
   self->menu_symbol_masks[MENU_SYMBOL_CHECK] = make_check_icon(h, h);

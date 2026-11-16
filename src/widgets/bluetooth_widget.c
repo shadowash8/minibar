@@ -256,7 +256,7 @@ static const menu_items_t* bluetooth_widget_get_menu_items(widget_t* base) {
                         entry->name,
                         dev->paired ? bluetooth_widget_action_toggle_device : NULL,
                         entry,
-                        dev->connected ? MENU_SYMBOL_CHECK : MENU_SYMBOL_NONE);
+                        dev->connected ? MENU_SYMBOL_CHECK : MENU_SYMBOL_BLANK);
       menu_items_set_enabled(items, items->size - 1, dev->paired && !dev->busy);
       menu_items_set_behavior(items, items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
     }

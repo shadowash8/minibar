@@ -376,12 +376,12 @@ static const menu_items_t* battery_widget_get_menu_items(widget_t* base) {
       continue;
     }
     self->menu_levels[level] = (performance_profile_level_t)level;
-    menu_items_append(
-        self->menu_items,
-        caption,
-        battery_widget_action_set_profile,
-        &self->menu_levels[level],
-        state->active == (performance_profile_level_t)level ? MENU_SYMBOL_CHECK : MENU_SYMBOL_NONE);
+    menu_items_append(self->menu_items,
+                      caption,
+                      battery_widget_action_set_profile,
+                      &self->menu_levels[level],
+                      state->active == (performance_profile_level_t)level ? MENU_SYMBOL_CHECK
+                                                                          : MENU_SYMBOL_BLANK);
     menu_items_set_behavior(
         self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
   }

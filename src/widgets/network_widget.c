@@ -2100,7 +2100,7 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                         self->menu_entries[i].ssid,
                         enabled ? network_widget_action_connect_network : NULL,
                         &self->menu_entries[i],
-                        self->menu_entries[i].connected ? MENU_SYMBOL_CHECK : MENU_SYMBOL_NONE);
+                        self->menu_entries[i].connected ? MENU_SYMBOL_CHECK : MENU_SYMBOL_BLANK);
       menu_items_set_enabled(self->menu_items, self->menu_items->size - 1, enabled);
       menu_items_set_behavior(
           self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);

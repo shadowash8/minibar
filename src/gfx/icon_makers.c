@@ -23,6 +23,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 // Brightness factor for dimmed (off) icon parts.
 #define ICON_DIM_FACTOR 0.4F
@@ -383,6 +384,19 @@ mask_t* make_m_icon(int width, int height) {
       *dst++ = (uint8_t)(255.0F * c);
     }
   }
+
+  return icon;
+}
+
+mask_t* make_blank_icon(int width, int height) {
+  // Create the icon object.
+  mask_t* icon = mask_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Clear all the pixels.
+  memset(icon->pixels, 0, (size_t)icon->width * (size_t)icon->height);
 
   return icon;
 }
