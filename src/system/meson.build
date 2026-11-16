@@ -17,11 +17,20 @@ else
   audio_mixer_sources = files('audio_mixer_cmd.c')
 endif
 
+# Select the bluetooth backend. BlueZ is controlled via D-Bus.
+if dbus_dep.found()
+  bluetooth_sources = files('bluetooth_bluez.c')
+  minibar_system_deps += [dbus_dep]
+else
+  bluetooth_sources = files('bluetooth_none.c')
+endif
+
 minibar_system_inc = include_directories('include')
 
 minibar_system_lib = static_library(
   'minibar_system',
   audio_mixer_sources,
+  bluetooth_sources,
   files(
     'ipc.c',
     'sys_info.c',
