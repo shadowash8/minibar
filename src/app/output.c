@@ -809,7 +809,7 @@ void output_manager_toggle(output_manager_t* self, enum bar_item_t item) {
     return;
   }
 
-  bar_open_item(output->bar, item, output->wl_output, output->render_width);
+  bar_open_item(output->bar, item);
 }
 
 bar_t* output_get_bar(output_t* self) {

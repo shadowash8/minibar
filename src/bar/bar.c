@@ -528,6 +528,12 @@ static void bar_update_selected_widget(bar_t* self) {
       self->widgets[selected]->on_selected != NULL) {
     self->widgets[selected]->on_selected(self->widgets[selected], true);
   }
+
+  // While a menu is open, hovering another widget opens the menu of that widget instead.
+  if (self->menu != NULL && selected >= 0 &&
+      self->widgets[selected] != menu_get_widget(self->menu)) {
+    bar_open_menu(self, self->widgets[selected]);
+  }
 }
 
 bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
@@ -651,18 +657,25 @@ void bar_draw(bar_t* self, image_t* img) {
 // Menu management.
 //-------------------------------------------------------------------------------------------------
 
-void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int output_width) {
-  if (self == NULL || widget == NULL) {
+void bar_open_menu(bar_t* self, widget_t* widget) {
+  if (self == NULL || widget == NULL || self->output == NULL) {
     return;
+  }
+
+  // Replace an open menu without closing it as a popup, so that the cover is kept.
+  if (self->menu != NULL) {
+    menu_destroy(self->menu);
+    self->menu = NULL;
+    self->menu_focused = false;
   }
 
   bar_begin_popup(self, BAR_COVER_CLEAR);
   self->menu = menu_create(self->compositor,
                            self->layer_shell,
-                           output,
+                           self->output,
                            self->shm,
                            widget,
-                           output_width,
+                           self->output_width,
                            self->menu_txt,
                            self->cfg,
                            (const mask_t* const*)self->menu_symbol_masks);
@@ -968,13 +981,6 @@ void bar_pointer_move(bar_t* self, int x, int y) {
   self->mouse_y = y;
 }
 
-void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
-  // TODO(m): Implement me!
-  (void)self;
-  (void)button;
-  (void)press;
-}
-
 void bar_pointer_scroll(bar_t* self, int x, int steps) {
   if (self == NULL || steps == 0) {
     return;
@@ -1075,7 +1081,7 @@ widget_t* bar_widget_at_pos(bar_t* self, int x) {
   return (k >= 0) ? self->widgets[k] : NULL;
 }
 
-void bar_open_item(bar_t* self, enum bar_item_t item, struct wl_output* output, int output_width) {
+void bar_open_item(bar_t* self, enum bar_item_t item) {
   if (self == NULL) {
     return;
   }
@@ -1120,7 +1126,7 @@ void bar_open_item(bar_t* self, enum bar_item_t item, struct wl_output* output, 
     LOG_INFO("toggle: widget not shown");
     return;
   }
-  bar_open_menu(self, widget, output, output_width);
+  bar_open_menu(self, widget);
 }
 
 bool bar_close_item(bar_t* self, enum bar_item_t item) {

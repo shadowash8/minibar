@@ -166,10 +166,6 @@ struct widget_s {
   /// @param selected True when the widget becomes selected, false when it is deselected.
   void (*on_selected)(widget_t* self, bool selected);
 
-  /// @brief Handle a click on the widget (optional, NULL if not implemented).
-  /// @param self Widget instance.
-  void (*on_click)(widget_t* self);
-
   /// @brief Handle text typed while the widget's menu is open (optional, NULL if not implemented).
   /// @param self Widget instance.
   /// @param text The typed UTF-8 text (non-empty).
@@ -196,9 +192,14 @@ struct widget_s {
   launcher_factory_t launcher_factory;  ///< Launcher factory (set by bar for the launch widget).
 
   // Provided by the widget to the bar (updated by draw()).
-  int x1;          ///< The leftmost extent of the widget.
-  int x2;          ///< The rightmost extent of the widget.
-  bool clickable;  ///< true if the widget is currently clickable.
+  int x1;  ///< The leftmost extent of the widget.
+  int x2;  ///< The rightmost extent of the widget.
+
+  /// @brief true if the widget can currently be hovered and clicked.
+  ///
+  /// Clicking a widget opens its menu, so a clickable widget must implement get_menu_items() and
+  /// return menu items (a widget without a menu is never clickable).
+  bool clickable;
 };
 
 /// @brief Compute the y baseline for vertically centered text within an image.

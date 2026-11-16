@@ -140,12 +140,6 @@ void bar_pointer_leave(bar_t* self);
 /// @param y Pointer y-coordinate relative to the surface.
 void bar_pointer_move(bar_t* self, int x, int y);
 
-/// @brief Called when a mouse button is pressed or released on the bar surface.
-/// @param self The bar instance.
-/// @param button The mouse button id.
-/// @param press true for press, false for release.
-void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
-
 /// @brief Called when the pointer scrolls (e.g. the mouse wheel) over the bar surface.
 /// @param self The bar instance.
 /// @param x Pointer x-coordinate relative to the surface.
@@ -171,9 +165,7 @@ widget_t* bar_widget_at_pos(bar_t* self, int x);
 /// @brief Open a UI item, ready for keyboard navigation.
 /// @param self The bar instance (may be NULL).
 /// @param item The UI item to open.
-/// @param output The output to place a menu on.
-/// @param output_width Width of the output (used to clamp a menu position).
-void bar_open_item(bar_t* self, enum bar_item_t item, struct wl_output* output, int output_width);
+void bar_open_item(bar_t* self, enum bar_item_t item);
 
 /// @brief Close a UI item if it is open.
 /// @param self The bar instance (may be NULL).
@@ -181,12 +173,12 @@ void bar_open_item(bar_t* self, enum bar_item_t item, struct wl_output* output, 
 /// @returns true if the item was open (and has now been closed), otherwise false.
 bool bar_close_item(bar_t* self, enum bar_item_t item);
 
-/// @brief Open a popup menu for a clickable widget.
+/// @brief Open a popup menu for a clickable widget, on the output of the bar.
+///
+/// An already open menu is replaced.
 /// @param self The bar instance.
 /// @param widget The widget whose menu items to display.
-/// @param output The output to place the menu on.
-/// @param output_width Width of the output (used to clamp the menu position).
-void bar_open_menu(bar_t* self, widget_t* widget, struct wl_output* output, int output_width);
+void bar_open_menu(bar_t* self, widget_t* widget);
 
 /// @brief Close the currently open menu, if any.
 /// @param self The bar instance.

@@ -410,22 +410,11 @@ static void pointer_handle_button(void* data,
       bar_close_menu(bar);
     }
 
-    // Let the bar know that it was clicked.
-    bar_pointer_click(bar, button_id, press);
-
-    // Check if any clickable widget wants to handle this click directly.
-    if (press && !bar_has_menu(bar)) {
+    // Clicking a widget opens its menu, unless the click just closed that menu.
+    if (press) {
       widget_t* clicked = bar_widget_at_pos(bar, s_last_mouse_x);
       if (clicked != NULL && clicked != closed_widget) {
-        if (clicked->on_click != NULL) {
-          clicked->on_click(clicked);
-        } else if (clicked->get_menu_items != NULL) {
-          output_t* output = output_manager_focused(s_output_mgr);
-          if (output != NULL) {
-            bar_open_menu(
-                bar, clicked, output_get_wl_output(output), output_get_render_width(output));
-          }
-        }
+        bar_open_menu(bar, clicked);
       }
     }
   }
