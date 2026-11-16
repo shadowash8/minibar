@@ -1018,6 +1018,8 @@ static void dialog_draw_button(dialog_t* self,
                                const char* text) {
   if (self->focused_button == index) {
     gfx_fill_rect(img, x, layout->button_y, w, layout->button_h, self->cfg->popup_color_focus);
+  } else {
+    gfx_draw_rect(img, x, layout->button_y, w, layout->button_h, self->cfg->popup_color_focus);
   }
   text_renderer_draw_string(self->txt,
                             img,
@@ -1124,13 +1126,22 @@ static void dialog_render(dialog_t* self) {
 // Input.
 //-------------------------------------------------------------------------------------------------
 
+static void dialog_update_pointer(dialog_t* self, int x, int y) {
+  self->mouse_x = x;
+  self->mouse_y = y;
+
+  // Only move the focus when a button is hovered, so that it is never lost.
+  const int button = dialog_button_at_pos(self, x, y);
+  if (button >= 0) {
+    self->focused_button = button;
+  }
+}
+
 void dialog_pointer_enter(dialog_t* self, int x, int y) {
   if (self == NULL) {
     return;
   }
-  self->mouse_x = x;
-  self->mouse_y = y;
-  self->focused_button = dialog_button_at_pos(self, x, y);
+  dialog_update_pointer(self, x, y);
 }
 
 void dialog_pointer_leave(dialog_t* self) {
@@ -1145,9 +1156,7 @@ void dialog_pointer_move(dialog_t* self, int x, int y) {
   if (self == NULL) {
     return;
   }
-  self->mouse_x = x;
-  self->mouse_y = y;
-  self->focused_button = dialog_button_at_pos(self, x, y);
+  dialog_update_pointer(self, x, y);
 }
 
 bool dialog_pointer_click(dialog_t* self) {
