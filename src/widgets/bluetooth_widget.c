@@ -87,6 +87,12 @@ static char* resolve_click_tool(const config_t* cfg) {
   return sys_find_tool(cfg->bluetooth_tool, candidates);
 }
 
+// True if the adapter is shown as turned on: it is turned on, or it is being turned on (which can
+// take a while, so the switch reacts right away).
+static bool is_shown_as_on(const bluetooth_state_t* state) {
+  return state->powered || state->powering_on;
+}
+
 static void bluetooth_widget_refresh_masks(bluetooth_widget_t* self, int img_height) {
   // Mask size, in pixels.
   const int mask_height = ((img_height * MASK_HEIGHT_PERC) + 50) / 100;
@@ -115,7 +121,7 @@ static void bluetooth_widget_action_toggle_power(widget_t* base, void* user_data
   bluetooth_widget_t* self = (bluetooth_widget_t*)base;
   const bluetooth_state_t* state = bluetooth_get_state(self->bluetooth);
   if (state->present) {
-    bluetooth_set_powered(self->bluetooth, !state->powered);
+    bluetooth_set_powered(self->bluetooth, !is_shown_as_on(state));
   }
 }
 
@@ -167,7 +173,7 @@ static uint64_t bluetooth_widget_visual_hash(widget_t* base) {
   if (!state->present) {
     return h;
   }
-  return hash_combine_bool(h, state->powered);
+  return hash_combine_bool(h, is_shown_as_on(state));
 }
 
 static bool bluetooth_widget_draw(widget_t* base, image_t* img, int x_pos) {
@@ -184,7 +190,7 @@ static bool bluetooth_widget_draw(widget_t* base, image_t* img, int x_pos) {
 
   // Re-generate masks if necessary (typically done on first call).
   bluetooth_widget_refresh_masks(self, img->height);
-  const mask_t* mask = self->masks[state->powered ? MASK_ON : MASK_OFF];
+  const mask_t* mask = self->masks[is_shown_as_on(state) ? MASK_ON : MASK_OFF];
   if (mask == NULL) {
     return false;
   }
@@ -232,7 +238,7 @@ static const menu_items_t* bluetooth_widget_get_menu_items(widget_t* base) {
                     _("Bluetooth"),
                     bluetooth_widget_action_toggle_power,
                     NULL,
-                    state->powered ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
+                    is_shown_as_on(state) ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
   menu_items_set_behavior(items, items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
 
   // List the known devices. Devices can only be connected while bluetooth is turned on. Nearby

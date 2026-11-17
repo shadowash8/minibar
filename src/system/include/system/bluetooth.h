@@ -38,6 +38,7 @@ typedef struct {
 typedef struct {
   bool present;      ///< True if there is a bluetooth adapter.
   bool powered;      ///< True if the adapter is turned on. Only valid if present.
+  bool powering_on;  ///< True while bluetooth_set_powered() is turning the adapter on.
   bool discovering;  ///< True while a discovery requested by bluetooth_request_discovery() runs.
   int num_devices;   ///< Number of valid entries in devices.
   /// The known devices of the adapter: connected devices first, then paired devices, then sorted

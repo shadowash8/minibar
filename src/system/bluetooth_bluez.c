@@ -56,6 +56,7 @@ static const char* const MATCH_RULES[] = {
 #define PENDING_CHECK_MS 250      // Time between checks of the connection while a call is pending.
 #define RETRY_INTERVAL_MS 5000    // Time between attempts to connect to the system bus.
 #define CONNECT_TIMEOUT_MS 30000  // Timeout for device connect/disconnect requests.
+#define POWER_ON_GRACE_MS 1000    // Time to wait for Powered after a successful power on request.
 #define DISCOVERY_LEASE_MS 1500   // A discovery runs this long after the last request for it.
 #define DISCOVERY_MAX_MS 60000    // Maximum duration of a discovery.
 #define MAX_TRACKED_DEVICES 32    // Maximum number of devices that are tracked.
@@ -97,6 +98,8 @@ struct bluetooth_s {
   bool have_adapter;
   char adapter_path[OBJECT_PATH_SIZE];
   bool powered;
+  bool power_on_pending;          // The adapter is being turned on (see powering_on).
+  uint64_t power_on_deadline_ms;  // Stop waiting for Powered at this time (0: wait for the reply).
 
   bool discovering;               // A discovery was started, and has not been stopped.
   bool discovery_blocked;         // Don't start a discovery until the requests have paused.
@@ -162,6 +165,7 @@ static void clear_objects(bluetooth_t* self) {
   self->dirty = self->dirty || self->have_adapter || self->num_devices > 0 || self->discovering;
   self->have_adapter = false;
   self->powered = false;
+  self->power_on_pending = false;
   self->discovering = false;
   self->num_devices = 0;
 }
@@ -192,6 +196,7 @@ static void rebuild_state(bluetooth_t* self) {
     return;
   }
   self->state.powered = self->powered;
+  self->state.powering_on = self->power_on_pending && !self->powered;
   self->state.discovering = self->discovering;
 
   // Unpaired devices without a name are not shown (their names are just addresses).
@@ -299,7 +304,9 @@ static void apply_adapter_properties(bluetooth_t* self,
   if (props->has_powered && props->powered != self->powered) {
     self->powered = props->powered;
     self->dirty = true;
-    if (!self->powered) {
+    if (self->powered) {
+      self->power_on_pending = false;
+    } else {
       // BlueZ stops the discovery when the adapter is turned off.
       self->discovering = false;
     }
@@ -712,6 +719,35 @@ static void on_request_reply(DBusPendingCall* pending, void* user_data) {
   }
 }
 
+// Called when a request to turn the adapter on has finished.
+static void on_power_on_reply(DBusPendingCall* pending, void* user_data) {
+  (void)user_data;
+  bluetooth_t* self = s_instance;
+  DBusMessage* reply = dbus_pending_call_steal_reply(pending);
+  const bool failed = reply == NULL || dbus_message_get_type(reply) == DBUS_MESSAGE_TYPE_ERROR;
+  if (reply != NULL) {
+    const char* text = NULL;
+    if (failed && dbus_message_get_args(reply, NULL, DBUS_TYPE_STRING, &text, DBUS_TYPE_INVALID)) {
+      LOG_WARN("request failed: %s", text);
+    }
+    dbus_message_unref(reply);
+  }
+  if (self != NULL) {
+    call_finished(self);
+  }
+  if (self == NULL || !self->power_on_pending) {
+    return;
+  }
+  if (failed) {
+    self->power_on_pending = false;
+    self->dirty = true;
+  } else {
+    // The Powered signal may arrive after the reply. Keep reporting that the adapter is being
+    // turned on until it does, so that the shown state does not flicker.
+    self->power_on_deadline_ms = time_now_ms() + POWER_ON_GRACE_MS;
+  }
+}
+
 // Called when a StartDiscovery request has finished.
 static void on_start_discovery_reply(DBusPendingCall* pending, void* user_data) {
   (void)user_data;
@@ -835,6 +871,15 @@ void bluetooth_update(bluetooth_t* self, uint64_t now_ms) {
     wake_at(now_ms + PENDING_CHECK_MS);
   }
 
+  if (self->power_on_pending && self->power_on_deadline_ms != 0) {
+    if (now_ms >= self->power_on_deadline_ms) {
+      self->power_on_pending = false;
+      self->dirty = true;
+    } else {
+      wake_at(self->power_on_deadline_ms);
+    }
+  }
+
   update_discovery(self, now_ms);
   if (self->discovering) {
     const uint64_t max_ms = self->discovery_started_ms + DISCOVERY_MAX_MS;
@@ -893,7 +938,23 @@ void bluetooth_set_powered(bluetooth_t* self, bool powered) {
     dbus_message_unref(msg);
     return;
   }
-  (void)send_async(self, msg, DBUS_TIMEOUT_USE_DEFAULT, on_request_reply, NULL, NULL);
+  // Turning the adapter on takes a while, so it is reported as being turned on right away (see
+  // bluetooth_state_t::powering_on).
+  if (self->power_on_pending && !powered) {
+    self->power_on_pending = false;
+    self->dirty = true;
+  }
+  if (send_async(self,
+                 msg,
+                 DBUS_TIMEOUT_USE_DEFAULT,
+                 powered ? on_power_on_reply : on_request_reply,
+                 NULL,
+                 NULL) &&
+      powered && !self->powered) {
+    self->power_on_pending = true;
+    self->power_on_deadline_ms = 0;
+    self->dirty = true;
+  }
 }
 
 void bluetooth_set_connected(bluetooth_t* self, int device_index, bool connected) {
