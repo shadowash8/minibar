@@ -14,6 +14,7 @@ minibar_base_lib = static_library(
     'ini.c',
     'log.c',
     'string_utils.c',
+    'wake.c',
   ),
   include_directories: minibar_base_inc,
   dependencies: minibar_base_deps,

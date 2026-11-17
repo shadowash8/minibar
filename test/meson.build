@@ -145,6 +145,13 @@ test_fd_watch = executable(
 )
 test('test fd watch', test_fd_watch)
 
+test_wake = executable(
+  'test_wake',
+  'test_wake.c',
+  dependencies: [minitest_dep, minibar_base_dep],
+)
+test('test wake', test_wake)
+
 test_sound_makers = executable(
   'test_sound_makers',
   'test_sound_makers.c',

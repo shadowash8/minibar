@@ -44,6 +44,8 @@
 #include <base/deferred.h>
 #include <base/fd_watch.h>
 #include <base/i18n.h>
+#include <base/time_utils.h>
+#include <base/wake.h>
 #include <config/config.h>
 #include <input/events.h>
 #include <input/key_repeat.h>
@@ -1251,7 +1253,11 @@ int main(int argc, char* const* argv) {
     };
     struct pollfd* const watch_fds = &fds[NUM_FIXED_POLL_FDS];
     const int num_watch_fds = fd_watch_fill(watch_fds, FD_WATCH_MAX);
-    int ret = poll(fds, (nfds_t)(NUM_FIXED_POLL_FDS + num_watch_fds), -1);
+
+    // Sleep until there is an event, or until the earliest wake-up that was requested with
+    // wake_at() while handling the previous events.
+    const int timeout_ms = wake_take_timeout_ms(time_now_ms());
+    int ret = poll(fds, (nfds_t)(NUM_FIXED_POLL_FDS + num_watch_fds), timeout_ms);
 
     if (ret < 0) {
       if (errno == EINTR) {
