@@ -12,6 +12,7 @@ minibar_base_lib = static_library(
     'deferred.c',
     'fd_watch.c',
     'ini.c',
+    'job.c',
     'log.c',
     'string_utils.c',
     'wake.c',

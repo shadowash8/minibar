@@ -152,6 +152,13 @@ test_wake = executable(
 )
 test('test wake', test_wake)
 
+test_job = executable(
+  'test_job',
+  'test_job.c',
+  dependencies: [minitest_dep, minibar_base_dep],
+)
+test('test job', test_job)
+
 test_sound_makers = executable(
   'test_sound_makers',
   'test_sound_makers.c',

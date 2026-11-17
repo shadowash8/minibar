@@ -44,6 +44,7 @@
 #include <base/deferred.h>
 #include <base/fd_watch.h>
 #include <base/i18n.h>
+#include <base/job.h>
 #include <base/time_utils.h>
 #include <base/wake.h>
 #include <config/config.h>
@@ -1336,6 +1337,9 @@ out:
 
   output_manager_destroy(s_output_mgr);
   s_output_mgr = NULL;
+
+  // Stop the background jobs now that the parties that submit them are gone.
+  job_shutdown();
 
 #ifdef HAS_DBUS
   // Destroyed after the bars, since they show its store.
