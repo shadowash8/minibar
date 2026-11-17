@@ -29,6 +29,7 @@
 #include <base/i18n.h>
 #include <base/throttle.h>
 #include <base/time_utils.h>
+#include <base/wake.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
@@ -136,6 +137,13 @@ static void audio_widget_refresh_state(audio_widget_t* self, uint64_t now_ms) {
     self->state.in_muted = state.in_muted;
   }
   self->state.in_available = state.in_available;
+
+  // Come back when a hold expires, to pick up the mixer state.
+  for (int device = 0; device < AUDIO_MIXER_COUNT; ++device) {
+    if (audio_widget_device_held(self, (audio_mixer_device_t)device, now_ms)) {
+      wake_at(self->hold_until_ms[device]);
+    }
+  }
 }
 
 // Make the local state of a device win over the mixer state for a while.

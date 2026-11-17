@@ -26,6 +26,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
 
 #include <pipewire/context.h>
 #include <pipewire/core.h>
@@ -48,8 +50,10 @@
 #include <spa/utils/result.h>
 #include <spa/utils/string.h>
 
+#include <base/fd_watch.h>
 #include <base/throttle.h>
 #include <base/time_utils.h>
+#include <base/wake.h>
 
 #define LOG_MODULE "audio_mixer"
 #define LOG_ENABLE_DBG 0
@@ -101,6 +105,8 @@ struct audio_mixer_s {
   size_t play_len;
   size_t play_pos;
   uint64_t play_warm_until_ms;  // Deactivate the stream when the warm period is over (0 = none).
+  int ref_count;
+  int notify_fd;  // eventfd used by the PipeWire thread to wake up the main loop.
   pw_audio_node_t* active[NUM_DEVICES];  // Selected default devices.
   throttle_t retry;
   struct spa_hook core_listener;
@@ -120,6 +126,23 @@ struct audio_mixer_s {
   bool play_failed;  // The stream failed; tear it down from audio_mixer_update().
   char default_name[NUM_DEVICES][DEVICE_NAME_SIZE];
 };
+
+// All users share a single instance (and thus a single connection to PipeWire).
+static audio_mixer_t* s_instance;
+
+// Wake up the main loop, so that audio_mixer_update() is called (from any thread).
+static void notify_main_loop(audio_mixer_t* self) {
+  const uint64_t value = 1;
+  (void)!write(self->notify_fd, &value, sizeof(value));
+}
+
+// Called by the main loop when it has been woken up by notify_main_loop(). The new state is picked
+// up by audio_mixer_update(), which is called as a consequence of the main loop waking up.
+static void on_notified(void* user_data) {
+  audio_mixer_t* self = (audio_mixer_t*)user_data;
+  uint64_t value;
+  (void)!read(self->notify_fd, &value, sizeof(value));
+}
 
 static void select_defaults(audio_mixer_t* self);
 static void refresh_public_state(audio_mixer_t* self);
@@ -218,6 +241,7 @@ static void refresh_public_state(audio_mixer_t* self) {
   self->state.in_volume = in_volume;
   self->state.in_muted = in_muted;
   ++self->generation;
+  notify_main_loop(self);
 }
 
 static void select_defaults(audio_mixer_t* self) {
@@ -381,6 +405,7 @@ static void play_state_changed_cb(void* data,
   if (state == PW_STREAM_STATE_ERROR) {
     LOG_WARN("the sound stream failed: %s", error != NULL ? error : "unknown error");
     self->play_failed = true;
+    notify_main_loop(self);
   }
 }
 
@@ -756,6 +781,7 @@ static void core_error_cb(void* data, uint32_t id, int seq, int res, const char*
     // Only errors on the core itself are fatal for the connection. Errors on other objects (e.g. a
     // rejected parameter) are reported for debugging only.
     self->failed = true;
+    notify_main_loop(self);
   }
 }
 
@@ -868,23 +894,39 @@ static void disconnect(audio_mixer_t* self) {
 //-------------------------------------------------------------------------------------------------
 
 audio_mixer_t* audio_mixer_create(void) {
-  pw_init(NULL, NULL);
+  if (s_instance != NULL) {
+    ++s_instance->ref_count;
+    return s_instance;
+  }
 
   audio_mixer_t* self = (audio_mixer_t*)calloc(1, sizeof(audio_mixer_t));
   if (self == NULL) {
-    pw_deinit();
     return NULL;
   }
+  self->notify_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+  if (self->notify_fd < 0) {
+    LOG_ERRNO("eventfd");
+    free(self);
+    return NULL;
+  }
+  fd_watch_add(self->notify_fd, on_notified, self);
+
+  pw_init(NULL, NULL);
   throttle_init(&self->retry, RETRY_INTERVAL_MS);
+  self->ref_count = 1;
+  s_instance = self;
   return self;
 }
 
 void audio_mixer_destroy(audio_mixer_t* self) {
-  if (self == NULL) {
+  if (self == NULL || --self->ref_count > 0) {
     return;
   }
+  s_instance = NULL;
   disconnect(self);
   pw_deinit();
+  fd_watch_remove(self->notify_fd);
+  close(self->notify_fd);
   free(self);
 }
 
@@ -924,10 +966,18 @@ bool audio_mixer_update(audio_mixer_t* self, uint64_t now_ms) {
       self->play_active = false;
     }
 
+    // Ask to be called again when the warm period is over.
+    if (self->play_active && self->play_stream != NULL) {
+      wake_at(self->play_warm_until_ms);
+    }
+
     generation = self->generation;
     pw_thread_loop_unlock(self->thread_loop);
   } else {
     generation = self->generation;
+
+    // Ask to be called again for the next connection attempt.
+    wake_at(self->retry.next_ms);
   }
 
   const bool changed = generation != self->seen_generation;

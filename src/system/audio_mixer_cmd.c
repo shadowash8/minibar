@@ -35,6 +35,7 @@
 #include <threads.h>
 #include <unistd.h>
 
+#include <base/fd_watch.h>
 #include <base/string_utils.h>
 #include <system/sys_utils.h>
 
@@ -73,10 +74,13 @@ enum audio_mixer_backend_t {
 // no periodic polling. The worker publishes the state in the mutex-protected shared section; the
 // main thread picks it up in audio_mixer_update().
 struct audio_mixer_s {
+  int ref_count;
+
   mtx_t mtx;
   thrd_t thread;
   bool thread_created;
   int wakeup_fd;  // eventfd used to wake up the worker (requests, termination).
+  int notify_fd;  // eventfd used by the worker to wake up the main loop (new state published).
 
   // Shared between the threads (guarded by mtx). The request arrays are indexed by
   // audio_mixer_device_t.
@@ -681,14 +685,22 @@ static int worker_thread(void* arg) {
 
     // Publish the result, unless a new request arrived meanwhile (the result is then stale and
     // would momentarily undo the optimistic state set by the main thread).
+    bool published = false;
     mtx_lock(&self->mtx);
     if (publish && !requests_pending(self) &&
         (available != self->shared_available || !state_equals(&state, &self->shared_state))) {
       self->shared_available = available;
       self->shared_state = state;
       ++self->generation;
+      published = true;
     }
     mtx_unlock(&self->mtx);
+
+    // Wake up the main loop, so that the new state is picked up right away.
+    if (published) {
+      const uint64_t value = 1;
+      (void)!write(self->notify_fd, &value, sizeof(value));
+    }
 
     // Sleep until the next refresh is due.
     wait_for_refresh(self, timeout);
@@ -709,7 +721,23 @@ static void wake_worker(audio_mixer_t* self) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
+// All users share a single instance (and thus a single worker thread).
+static audio_mixer_t* s_instance;
+
+// Called by the main loop when the worker has published a new state. The state is picked up by
+// audio_mixer_update(), which is called as a consequence of the main loop waking up.
+static void on_state_published(void* user_data) {
+  audio_mixer_t* self = (audio_mixer_t*)user_data;
+  uint64_t value;
+  (void)!read(self->notify_fd, &value, sizeof(value));
+}
+
 audio_mixer_t* audio_mixer_create(void) {
+  if (s_instance != NULL) {
+    ++s_instance->ref_count;
+    return s_instance;
+  }
+
   audio_mixer_t* self = (audio_mixer_t*)calloc(1, sizeof(audio_mixer_t));
   if (self == NULL) {
     return NULL;
@@ -718,16 +746,20 @@ audio_mixer_t* audio_mixer_create(void) {
   self->event_fd = -1;
 
   self->wakeup_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
-  if (self->wakeup_fd < 0) {
-    LOG_ERRNO("eventfd");
+  self->notify_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+  if (self->wakeup_fd < 0 || self->notify_fd < 0 ||
+      mtx_init(&self->mtx, mtx_plain) != thrd_success) {
+    LOG_ERRNO("failed to set up the audio mixer");
+    if (self->wakeup_fd >= 0) {
+      close(self->wakeup_fd);
+    }
+    if (self->notify_fd >= 0) {
+      close(self->notify_fd);
+    }
     free(self);
     return NULL;
   }
-  if (mtx_init(&self->mtx, mtx_plain) != thrd_success) {
-    close(self->wakeup_fd);
-    free(self);
-    return NULL;
-  }
+  fd_watch_add(self->notify_fd, on_state_published, self);
 
   // Start the worker thread. Without it the mixer is simply never available.
   if (thrd_create(&self->thread, worker_thread, self) == thrd_success) {
@@ -736,13 +768,16 @@ audio_mixer_t* audio_mixer_create(void) {
     LOG_WARN("failed to create the audio mixer thread");
   }
 
+  self->ref_count = 1;
+  s_instance = self;
   return self;
 }
 
 void audio_mixer_destroy(audio_mixer_t* self) {
-  if (self == NULL) {
+  if (self == NULL || --self->ref_count > 0) {
     return;
   }
+  s_instance = NULL;
 
   if (self->thread_created) {
     mtx_lock(&self->mtx);
@@ -752,6 +787,8 @@ void audio_mixer_destroy(audio_mixer_t* self) {
     thrd_join(self->thread, NULL);
   }
   mtx_destroy(&self->mtx);
+  fd_watch_remove(self->notify_fd);
+  close(self->notify_fd);
   close(self->wakeup_fd);
   free(self);
 }

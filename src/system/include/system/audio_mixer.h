@@ -50,18 +50,23 @@ typedef struct audio_mixer_s audio_mixer_t;
 /// connects to the backend asynchronously: the state becomes available through
 /// audio_mixer_update() / audio_mixer_get_state() once the backend has reported it.
 ///
-/// @returns a new audio mixer instance, or NULL on failure.
+/// All users share a single, reference counted instance. The mixer registers event sources with
+/// the main loop (see base/fd_watch.h), so that the main loop wakes up as soon as the backend has
+/// something to report.
+///
+/// @returns the audio mixer instance, or NULL on failure.
 audio_mixer_t* audio_mixer_create(void);
 
 /// @brief Destroy an audio mixer.
 /// @param self The audio mixer instance (may be NULL).
 void audio_mixer_destroy(audio_mixer_t* self);
 
-/// @brief Process pending backend events and refresh the cached state.
+/// @brief Refresh the cached state and handle what is driven by time.
 ///
-/// Non-blocking and cheap enough to be called once per frame. This is the only function that
-/// drives the backend (event dispatch, reconnection and re-probing); the other functions never
-/// block.
+/// Non-blocking and cheap: call it whenever the main loop has been woken up. Backend events are
+/// received by the mixer's event sources, and this function picks up the result. It also handles
+/// timed work (e.g. reconnection), and requests a wake-up of the main loop for the next time that
+/// it needs to be called (see base/wake.h).
 /// @param self The audio mixer instance.
 /// @param now_ms The current monotonic time in milliseconds (see time_now_ms()).
 /// @returns true if the cached state or the availability changed since the previous call.
