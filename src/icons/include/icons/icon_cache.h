@@ -40,6 +40,11 @@ icon_cache_t* icon_cache_create(int pixel_size, const char* themes);
 /// @param self The icon cache (may be NULL).
 void icon_cache_destroy(icon_cache_t* self);
 
+/// @brief Get the pixel size that icons are scaled to.
+/// @param self The icon cache (may be NULL).
+/// @returns the icon size in pixels, or 0 if @p self is NULL.
+int icon_cache_pixel_size(const icon_cache_t* self);
+
 /// @brief Look up an application icon.
 ///
 /// The icon is loaded on first use. If @p icon is NULL, empty, or cannot be loaded, a generic

@@ -81,6 +81,14 @@ void menu_items_set_select_action(menu_items_t* self, int index, menu_action_t a
   self->items[index].select_action = action;
 }
 
+void menu_items_set_icon(menu_items_t* self, int index, const char* icon) {
+  if (self == NULL || index < 0 || index >= self->size) {
+    return;
+  }
+  self->items[index].icon = icon;
+  self->items[index].show_icon = true;
+}
+
 void menu_items_append(menu_items_t* self,
                        const char* caption,
                        menu_action_t action,

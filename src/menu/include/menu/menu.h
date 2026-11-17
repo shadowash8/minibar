@@ -28,6 +28,8 @@
 
 struct config_s;
 typedef struct config_s config_t;
+struct icon_cache_s;
+typedef struct icon_cache_s icon_cache_t;
 struct mask_s;
 typedef struct mask_s mask_t;
 struct text_renderer_s;
@@ -62,6 +64,8 @@ typedef enum {
 /// @param cfg Application configuration (for menu colors).
 /// @param symbol_masks Array of mask indexed by menu_symbol_t, used to render item symbols
 /// (owned by the caller, must remain valid for the lifetime of the menu). May be NULL.
+/// @param icons Icon cache used to resolve menu item icons (owned by the caller, must remain valid
+/// for the lifetime of the menu). May be NULL, in which case item icons are not shown.
 /// @returns A pointer to the new menu, or NULL on failure.
 menu_t* menu_create(struct wl_compositor* compositor,
                     struct zwlr_layer_shell_v1* layer_shell,
@@ -71,7 +75,8 @@ menu_t* menu_create(struct wl_compositor* compositor,
                     int output_width,
                     text_renderer_t* txt,
                     const config_t* cfg,
-                    const mask_t* const* symbol_masks);
+                    const mask_t* const* symbol_masks,
+                    icon_cache_t* icons);
 
 /// @brief Destroy a menu and release all associated resources.
 /// @param self The menu to destroy (may be NULL).

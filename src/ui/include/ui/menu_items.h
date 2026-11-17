@@ -64,6 +64,8 @@ typedef struct {
   menu_action_t action;           ///< Callback invoked when a text item is clicked.
   menu_action_t select_action;    ///< Callback invoked when the item becomes selected.
   void* user_data;                ///< Opaque user data passed to the action callbacks.
+  const char* icon;               ///< Optional icon name (to the left of the caption).
+  bool show_icon;                 ///< Whether to show an icon.
   menu_symbol_t symbol;           ///< Optional graphical symbol (to the right of the caption).
   bool enabled;                   ///< Whether the item is selectable (and drawn non-dimmed).
   menu_item_behavior_t behavior;  ///< What to do with the menu after the action has run.
@@ -117,6 +119,16 @@ void menu_items_set_behavior(menu_items_t* self, int index, menu_item_behavior_t
 /// @param index The index of the menu item.
 /// @param action The callback (may be NULL).
 void menu_items_set_select_action(menu_items_t* self, int index, menu_action_t action);
+
+/// @brief Mark a menu item as showing an icon.
+///
+/// The icon is shown to the left of the caption and is resolved by the menu's icon cache. If
+/// @p icon is NULL or empty, the cache's generic icon is shown. The string is borrowed and must
+/// remain valid for as long as the item is in use. The icon is ignored for separators and sliders.
+/// @param self The menu items instance.
+/// @param index The index of the menu item.
+/// @param icon The icon name or path, or NULL for the generic icon.
+void menu_items_set_icon(menu_items_t* self, int index, const char* icon);
 
 /// @brief Append a text menu item to a menu items instance.
 ///

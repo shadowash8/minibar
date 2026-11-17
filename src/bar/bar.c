@@ -38,6 +38,7 @@
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
 #include <gfx/mask.h>
+#include <icons/icon_cache.h>
 #include <input/events.h>
 #include <launcher/launcher.h>
 #include <menu/menu.h>
@@ -85,6 +86,8 @@ struct bar_s {
   mask_t* focus_right_mask;
   mask_t*
       menu_symbol_masks[MENU_SYMBOL_COUNT];  // Indexed by menu_symbol_t (MENU_SYMBOL_NONE unused).
+  icon_cache_t* menu_icons;  // Shared by all menus (icons are resolved at draw time).
+  char* menu_icon_theme;     // The icon theme string the cache was created from.
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
   struct wl_shm* shm;
@@ -272,6 +275,29 @@ static void bar_refresh_menu_symbol_masks(bar_t* self) {
   self->menu_symbol_masks[MENU_SYMBOL_LOCK] = make_lock_icon(h, h);
 }
 
+// (Re)create the menu icon cache from the current menu font size and icon theme.
+static void bar_refresh_menu_icons(bar_t* self) {
+  icon_cache_destroy(self->menu_icons);
+  self->menu_icons = NULL;
+  free(self->menu_icon_theme);
+  self->menu_icon_theme = NULL;
+
+  const char* themes = self->cfg->icon_theme != NULL ? self->cfg->icon_theme : "";
+  self->menu_icon_theme = strdup(themes);
+
+  const int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
+  if (menu_font_size < 1) {
+    return;
+  }
+
+  self->menu_icons = icon_cache_create(menu_font_size, themes);
+}
+
+static bool bar_menu_icon_theme_changed(const bar_t* self) {
+  const char* themes = self->cfg->icon_theme != NULL ? self->cfg->icon_theme : "";
+  return self->menu_icon_theme == NULL || strcmp(self->menu_icon_theme, themes) != 0;
+}
+
 // Recreate the text renderers and the widgets from the current configuration. Assumes
 // self->font_size has already been set.
 static void bar_recreate_text_and_widgets(bar_t* self) {
@@ -331,8 +357,9 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
     };
   }
 
-  // Refresh the menu symbols (their size depends on the menu font size).
+  // Refresh the menu symbols and icons (their size depends on the menu font size).
   bar_refresh_menu_symbol_masks(self);
+  bar_refresh_menu_icons(self);
 }
 
 void bar_refresh_font(bar_t* self) {
@@ -396,6 +423,11 @@ bool bar_reconfigure(bar_t* self) {
         widget->reconfigure(widget);
       }
     }
+  }
+
+  // A changed icon theme requires a new menu icon cache.
+  if (bar_menu_icon_theme_changed(self)) {
+    bar_refresh_menu_icons(self);
   }
 
   // Make sure the new theme is applied even if the dimensions have not changed.
@@ -470,6 +502,8 @@ void bar_destroy(bar_t* self) {
   for (int i = 0; i < MENU_SYMBOL_COUNT; ++i) {
     mask_destroy(self->menu_symbol_masks[i]);
   }
+  icon_cache_destroy(self->menu_icons);
+  free(self->menu_icon_theme);
   free(self->font_name);
   free(self);
 }
@@ -690,7 +724,8 @@ void bar_open_menu(bar_t* self, widget_t* widget) {
                            self->output_width,
                            self->menu_txt,
                            self->cfg,
-                           (const mask_t* const*)self->menu_symbol_masks);
+                           (const mask_t* const*)self->menu_symbol_masks,
+                           self->menu_icons);
   bar_end_popup(self);
 }
 

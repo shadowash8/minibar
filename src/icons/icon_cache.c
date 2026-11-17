@@ -180,6 +180,10 @@ void icon_cache_destroy(icon_cache_t* self) {
   free(self);
 }
 
+int icon_cache_pixel_size(const icon_cache_t* self) {
+  return self != NULL ? self->pixel_size : 0;
+}
+
 const image_t* icon_cache_get(icon_cache_t* self, const char* icon) {
   if (self == NULL) {
     return NULL;

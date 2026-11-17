@@ -53,6 +53,7 @@ typedef struct {
   char* exec;
   char* path;  // Working directory (NULL for the default).
   char* caption;
+  char* icon;
 } application_t;
 
 typedef struct {
@@ -98,6 +99,7 @@ static void launch_widget_clear_apps(launch_widget_t* self) {
     free(self->apps[k].exec);
     free(self->apps[k].path);
     free(self->apps[k].caption);
+    free(self->apps[k].icon);
   }
   self->app_count = 0;
 }
@@ -370,6 +372,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     char* exec = NULL;
     char* path = NULL;
     char* name = NULL;
+    char* icon = NULL;
 
     if (str_ends_width(menu_item_spec, ".desktop")) {
       // Look up the desktop entry in the database.
@@ -418,6 +421,9 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
       if (entry->path != NULL && entry->path[0] != '\0') {
         path = strdup(entry->path);
       }
+      if (entry->icon != NULL && entry->icon[0] != '\0') {
+        icon = strdup(entry->icon);
+      }
     } else {
       // The menu entry is a plain shell command (not a .desktop file).
       const char* colon = strchr(menu_item_spec, ':');
@@ -439,6 +445,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     if (exec == NULL) {
       free(path);
       free(name);
+      free(icon);
       continue;
     }
 
@@ -459,13 +466,14 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
       }
 
       // Append the actual app.
-      application_t app = {.exec = clean_exec, .path = path, .caption = name};
+      application_t app = {.exec = clean_exec, .path = path, .caption = name, .icon = icon};
       self->apps[self->app_count++] = app;
       found_alternative = true;
     } else {
       free(clean_exec);
       free(path);
       free(name);
+      free(icon);
     }
   }
 
@@ -482,6 +490,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
       application_t* app = &self->apps[k];
       menu_action_t action = (app->exec != NULL) ? launch_widget_action_launch : NULL;
       menu_items_append(self->menu_items, app->caption, action, app, MENU_SYMBOL_NONE);
+      menu_items_set_icon(self->menu_items, self->menu_items->size - 1, app->icon);
     }
 
     // Add the about menu item at the bottom.

@@ -28,6 +28,7 @@
 #include <base/hash_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
+#include <icons/icon_cache.h>
 #include <input/events.h>
 #include <text/text_bidi.h>
 #include <text/text_renderer.h>
@@ -58,6 +59,7 @@ struct menu_s {
   const menu_items_t* items;
   uint64_t items_hash;  // Hash of the applied menu items (see menu_items_hash()).
   const mask_t* const* symbol_masks;
+  icon_cache_t* icons;
   widget_t* widget;
   int item_height;
   int pad_x;           // Horizontal padding around the menu contents.
@@ -92,6 +94,9 @@ typedef struct {
   int item_height;
   int pad_x;
   int pad_y;
+  int icon_w;
+  int icon_gap;
+  bool has_icons;
   int symbol_w;
   int symbol_gap;
   int menu_width;
@@ -165,6 +170,10 @@ static const mask_t* menu_symbol_mask(const menu_item_t* item, const mask_t* con
   return symbol_masks[item->symbol];
 }
 
+static bool menu_item_has_icon(const menu_item_t* item) {
+  return item->type == MENU_ITEM_TEXT && item->show_icon;
+}
+
 // Return the index of the menu item at the given y-coordinate (relative to the menu surface), or
 // -1 if the position is outside the item area.
 static int menu_item_index_at_pos(const menu_t* self, int y) {
@@ -226,12 +235,26 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
                                          const slider_t* slider,
                                          const menu_items_t* items,
                                          const mask_t* const* symbol_masks,
+                                         int icon_size,
                                          int content_width,
                                          int content_height) {
   int font_size = text_renderer_font_size(txt);
   int item_height = calc_menu_item_height(font_size);
   int pad_x = (item_height * 2) / 3;
   int pad_y = item_height / 3;
+
+  // Determine the width of the (left-aligned) icon column. The column is reserved for every text
+  // item as soon as any item has an icon, so that the captions stay aligned.
+  bool has_icons = false;
+  for (int i = 0; i < items->size; i++) {
+    if (menu_item_has_icon(&items->items[i])) {
+      has_icons = true;
+      break;
+    }
+  }
+  has_icons = has_icons && icon_size > 0;
+  int icon_w = has_icons ? icon_size : 0;
+  int icon_gap = has_icons ? item_height / 3 : 0;
 
   // Determine the width of the (right-aligned) symbol column.
   int symbol_w = 0;
@@ -251,6 +274,9 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
       w = slider_min_width(slider);
     } else {
       w = text_renderer_measure_string(txt, item->caption);
+      if (has_icons) {
+        w += icon_gap + icon_w;
+      }
       if (menu_symbol_mask(item, symbol_masks) != NULL) {
         w += symbol_gap + symbol_w;
       }
@@ -265,6 +291,9 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
       .item_height = item_height,
       .pad_x = pad_x,
       .pad_y = pad_y,
+      .icon_w = icon_w,
+      .icon_gap = icon_gap,
+      .has_icons = has_icons,
       .symbol_w = symbol_w,
       .symbol_gap = symbol_gap,
       .menu_width = max_item_w + (2 * pad_x),
@@ -279,6 +308,8 @@ static uint64_t menu_items_hash(const menu_items_t* items) {
     const menu_item_t* item = &items->items[i];
     h = hash_combine_int(h, item->type);
     h = hash_combine_str(h, item->caption != NULL ? item->caption : "");
+    h = hash_combine_str(h, item->icon != NULL ? item->icon : "");
+    h = hash_combine_bool(h, item->show_icon);
     h = hash_combine_bool(h, item->enabled);
     h = hash_combine_int(h, item->symbol);
     h = hash_combine_bool(h, item->action != NULL);
@@ -336,6 +367,7 @@ static void menu_refresh_items(menu_t* self) {
                                              self->slider,
                                              self->items,
                                              self->symbol_masks,
+                                             icon_cache_pixel_size(self->icons),
                                              self->content_width,
                                              self->content_height);
   if (layout.menu_width != self->width || layout.menu_height != self->height) {
@@ -448,6 +480,7 @@ static void menu_render(menu_t* self) {
                                                  self->slider,
                                                  self->items,
                                                  self->symbol_masks,
+                                                 icon_cache_pixel_size(self->icons),
                                                  self->content_width,
                                                  self->content_height);
       int text_y_base = (layout.item_height * 4 + layout.font_size * 3) / 8;
@@ -512,6 +545,16 @@ static void menu_render(menu_t* self) {
                       item_color,
                       dim_color);
         } else {
+          // Draw the icon (left-aligned), if any. Icons are centered in the reserved column.
+          if (layout.has_icons && menu_item_has_icon(item) && self->icons != NULL) {
+            const image_t* icon = icon_cache_get(self->icons, item->icon);
+            if (icon != NULL) {
+              int icon_x = layout.pad_x + ((layout.icon_w - icon->width) / 2);
+              int icon_y = y + ((layout.item_height - icon->height) / 2);
+              gfx_draw_image(buf->img, icon_x, icon_y, icon);
+            }
+          }
+
           // Draw the symbol (right-aligned), if any.
           int content_right = self->width - layout.pad_x;
           const mask_t* symbol = menu_symbol_mask(item, self->symbol_masks);
@@ -525,7 +568,9 @@ static void menu_render(menu_t* self) {
           // Draw the caption text.
           enum text_direction_t dir = primary_text_dir(item->caption);
           enum text_anchor_t anchor = (dir == TEXT_DIR_RTL) ? TEXT_ANCHOR_RIGHT : TEXT_ANCHOR_LEFT;
-          int caption_x = (anchor == TEXT_ANCHOR_RIGHT) ? content_right : layout.pad_x;
+          int caption_x = (anchor == TEXT_ANCHOR_RIGHT)
+                              ? content_right
+                              : layout.pad_x + layout.icon_w + layout.icon_gap;
           text_renderer_draw_string(self->txt,
                                     buf->img,
                                     item->caption,
@@ -606,7 +651,8 @@ menu_t* menu_create(struct wl_compositor* compositor,
                     int output_width,
                     text_renderer_t* txt,
                     const config_t* cfg,
-                    const mask_t* const* symbol_masks) {
+                    const mask_t* const* symbol_masks,
+                    icon_cache_t* icons) {
   if (compositor == NULL || layer_shell == NULL || txt == NULL || cfg == NULL || widget == NULL ||
       widget->get_menu_items == NULL) {
     return NULL;
@@ -631,8 +677,13 @@ menu_t* menu_create(struct wl_compositor* compositor,
     return NULL;
   }
 
-  menu_layout_t layout =
-      menu_compute_layout(txt, slider, items, symbol_masks, content_width, content_height);
+  menu_layout_t layout = menu_compute_layout(txt,
+                                             slider,
+                                             items,
+                                             symbol_masks,
+                                             icon_cache_pixel_size(icons),
+                                             content_width,
+                                             content_height);
 
   // Center the menu on the widget, clamped to the output width.
   int menu_x = (widget->x1 + widget->x2 - layout.menu_width) / 2;
@@ -664,6 +715,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .items = items,
       .items_hash = menu_items_hash(items),
       .symbol_masks = symbol_masks,
+      .icons = icons,
       .widget = widget,
       .item_height = layout.item_height,
       .pad_x = layout.pad_x,
