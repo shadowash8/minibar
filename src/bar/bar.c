@@ -541,6 +541,24 @@ static void bar_update_selected_widget(bar_t* self) {
   }
 }
 
+void bar_update(bar_t* self) {
+  if (self == NULL) {
+    return;
+  }
+
+  // Update the widget state.
+  const uint64_t now = time_now_ms();
+  for (int k = 0; k < NUM_WIDGETS; ++k) {
+    widget_t* widget = self->widgets[k];
+    if (widget != NULL && widget->update != NULL) {
+      widget->update(widget, now);
+    }
+  }
+
+  // Notify widgets when the selected (hovered) widget changes.
+  bar_update_selected_widget(self);
+}
+
 bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
   if (self == NULL) {
     return false;
@@ -552,19 +570,8 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
     self->height = height;
     self->scale = scale;
     bar_refresh_font(self);
+    bar_update(self);
   }
-
-  // Update the widget state (each widget throttles its own polling).
-  const uint64_t now = time_now_ms();
-  for (int k = 0; k < NUM_WIDGETS; ++k) {
-    widget_t* widget = self->widgets[k];
-    if (widget != NULL && widget->update != NULL) {
-      widget->update(widget, now);
-    }
-  }
-
-  // Notify widgets when the selected (hovered) widget changes.
-  bar_update_selected_widget(self);
 
   // Compute the visual hash of the bar: everything that bar_draw() depends on.
   uint64_t h = hash_combine_int(0, self->width);

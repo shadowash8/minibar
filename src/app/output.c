@@ -106,7 +106,8 @@ static bool is_primary_output(output_manager_t* self, const output_t* output) {
   return (output != NULL) && (output == get_primary_output(self));
 }
 
-static void render(output_t* output);
+// Returns true if the surface was redrawn and committed.
+static bool render(output_t* output);
 
 static void frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
   (void)time;
@@ -116,53 +117,60 @@ static void frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
   wl_callback_destroy(cb);
   output->frame_callback = NULL;
 
-  render(output);
+  bar_update(output->bar);
+  (void)render(output);
 }
 
 static const struct wl_callback_listener frame_listener = {
     .done = &frame_callback,
 };
 
-static void render(output_t* output) {
+// Draw the bar if its visual state has changed. The bar is drawn on demand: this is called when
+// something may have changed (see output_manager_tick()), and while the bar is being redrawn the
+// redraws are paced by the display refresh (frame callbacks). An idle bar is not woken up by the
+// display refresh at all.
+static bool render(output_t* output) {
   if (output->frame_callback != NULL) {
-    // There's already another pending frame callback scheduled, so don't do anything (don't start
-    // another chain of callbacks). This can happen since layer_surface_configure() is triggered
-    // multiple times during startup.
-    return;
+    // The latest frame has not been shown yet. We are called again when it has.
+    return false;
   }
 
-  // Request another frame callback.
-  output->frame_callback = wl_surface_frame(output->surf);
-  wl_callback_add_listener(output->frame_callback, &frame_listener, output);
-
-  // Update the widgets and check whether the visual state of the bar has changed (or the
-  // dimensions differ) before acquiring a buffer. Skip the entire render if nothing needs
-  // repainting. The widgets throttle their own state polling, so this is cheap to do every frame.
+  // Check whether the visual state of the bar has changed (or the dimensions differ) before
+  // acquiring a buffer. Skip the entire render if nothing needs repainting.
   const int scale = output->scale;
   const int buf_width = output->render_width * scale;
   const int buf_height = output->render_height * scale;
-  if (output->bar != NULL && bar_check_dirty(output->bar, buf_width, buf_height, scale)) {
-    if (output->shm_pool == NULL || output->pool_width != buf_width ||
-        output->pool_height != buf_height) {
-      shm_pool_destroy(output->shm_pool);
-      output->shm_pool = shm_pool_create(output->manager->shm, buf_width, buf_height);
-      output->pool_width = buf_width;
-      output->pool_height = buf_height;
-    }
-
-    shm_buffer_t* buf = shm_pool_acquire(output->shm_pool, (uintptr_t)output);
-    if (buf != NULL) {
-      wl_surface_set_buffer_scale(output->surf, scale);
-      wl_surface_attach(output->surf, buf->wl_buf, 0, 0);
-
-      bar_draw(output->bar, buf->img);
-
-      wl_surface_damage_buffer(output->surf, 0, 0, buf_width, buf_height);
-    }
+  if (output->bar == NULL || !bar_check_dirty(output->bar, buf_width, buf_height, scale)) {
+    return false;
   }
 
-  // We need to commit the surface in order to get new frame callbacks.
+  if (output->shm_pool == NULL || output->pool_width != buf_width ||
+      output->pool_height != buf_height) {
+    shm_pool_destroy(output->shm_pool);
+    output->shm_pool = shm_pool_create(output->manager->shm, buf_width, buf_height);
+    output->pool_width = buf_width;
+    output->pool_height = buf_height;
+  }
+
+  shm_buffer_t* buf = shm_pool_acquire(output->shm_pool, (uintptr_t)output);
+  if (buf == NULL) {
+    // No free buffer: The bar stays dirty, and we try again on the next tick (e.g. when the
+    // compositor releases a buffer).
+    return false;
+  }
+
+  // Request a frame callback, so that further redraws are paced by the display refresh.
+  output->frame_callback = wl_surface_frame(output->surf);
+  wl_callback_add_listener(output->frame_callback, &frame_listener, output);
+
+  wl_surface_set_buffer_scale(output->surf, scale);
+  wl_surface_attach(output->surf, buf->wl_buf, 0, 0);
+
+  bar_draw(output->bar, buf->img);
+
+  wl_surface_damage_buffer(output->surf, 0, 0, buf_width, buf_height);
   wl_surface_commit(output->surf);
+  return true;
 }
 
 static void layer_surface_configure(void* data,
@@ -182,7 +190,11 @@ static void layer_surface_configure(void* data,
     bar_set_output(output->bar, output->wl_output, (int)w, logical_output_height);
   }
 
-  render(output);
+  bar_update(output->bar);
+  if (!render(output)) {
+    // Nothing was drawn, but the acknowledgement of the configure event must still be committed.
+    wl_surface_commit(output->surf);
+  }
 }
 
 static void output_layer_destroy(output_t* output) {
@@ -786,6 +798,21 @@ bar_t* output_manager_active_bar(output_manager_t* self) {
     }
   }
   return bar;
+}
+
+void output_manager_tick(output_manager_t* self) {
+  tll_foreach(self->outputs, it) {
+    output_t* output = &it->item;
+    if (output->bar == NULL) {
+      continue;
+    }
+
+    // The widgets are always updated, since that is also how they request their next wake-up.
+    bar_update(output->bar);
+    if (output->configured && output->surf != NULL) {
+      (void)render(output);
+    }
+  }
 }
 
 void output_manager_reconfigure_all(output_manager_t* self) {

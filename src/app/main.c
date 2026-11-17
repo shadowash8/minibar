@@ -1245,6 +1245,10 @@ int main(int argc, char* const* argv) {
     notify_server_process(s_notify_server);
 #endif
 
+    // Update and redraw the bars, now that all events have been handled. This is also where the
+    // widgets request their next wake-up.
+    output_manager_tick(s_output_mgr);
+
     wl_display_flush(s_display);
 
     // The fixed entries are followed by the event sources that are registered with fd_watch.

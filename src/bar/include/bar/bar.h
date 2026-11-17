@@ -110,10 +110,19 @@ int bar_unscaled_height(bar_t* self);
 /// @param height Output height in logical pixels.
 void bar_set_output(bar_t* self, struct wl_output* output, int width, int height);
 
-/// @brief Update the widgets and check whether the bar needs to be redrawn.
+/// @brief Update the widgets.
 ///
-/// Updates the widget state (each widget throttles its own polling), detects dimension/scale
-/// changes and computes the visual hash of the bar. Cheap enough to be called once per frame.
+/// Lets the widgets pick up state changes and do timed work. The widgets request a wake-up of the
+/// main loop for the next time that they need to be updated (see base/wake.h), so this must be
+/// called on every iteration of the main loop.
+///
+/// @param self The bar instance.
+void bar_update(bar_t* self);
+
+/// @brief Check whether the bar needs to be redrawn.
+///
+/// Detects dimension/scale changes and computes the visual hash of the bar (see bar_update() for
+/// keeping the state of the widgets up to date). Cheap enough to be called often.
 ///
 /// @param self The bar instance.
 /// @param width Current output width in pixels.

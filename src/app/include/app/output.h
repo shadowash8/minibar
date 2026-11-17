@@ -132,6 +132,14 @@ bar_t* output_manager_bar_for_surface(output_manager_t* self, struct wl_surface*
 /// @returns The active bar, or NULL.
 bar_t* output_manager_active_bar(output_manager_t* self);
 
+/// @brief Update the bars, and redraw those whose visual state has changed.
+///
+/// The bars are drawn on demand, so this must be called on every iteration of the main loop: after
+/// events have been handled, and when a requested wake-up is due (see base/wake.h). A bar that is
+/// redrawn is paced by the display refresh until it is idle again.
+/// @param self The output manager.
+void output_manager_tick(output_manager_t* self);
+
 /// @brief Reconfigure all bars after a configuration change.
 /// @param self The output manager.
 void output_manager_reconfigure_all(output_manager_t* self);

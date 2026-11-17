@@ -69,6 +69,7 @@ struct menu_s {
   struct zwlr_layer_surface_v1* layer;
   bool configured;
   bool resize_pending;
+  bool mapped;  // True once a buffer has been attached (frame callbacks are only sent then).
 
   struct wl_callback* frame_callback;
 
@@ -417,10 +418,6 @@ static void menu_render(menu_t* self) {
     return;
   }
 
-  // Request another frame callback.
-  self->frame_callback = wl_surface_frame(self->surf);
-  wl_callback_add_listener(self->frame_callback, &menu_frame_listener, self);
-
   // Let the menu items follow the widget state (re-layouts and redraws only if they changed).
   menu_refresh_items(self);
 
@@ -550,7 +547,16 @@ static void menu_render(menu_t* self) {
 
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
       self->last_drawn_hash = hash;
+      self->mapped = true;
     }
+  }
+
+  // Request another frame callback. An unmapped surface never gets one, so before the first buffer
+  // has been attached (e.g. if the items changed before the first draw, and a resize is pending)
+  // we are called again by the next configure instead.
+  if (self->mapped) {
+    self->frame_callback = wl_surface_frame(self->surf);
+    wl_callback_add_listener(self->frame_callback, &menu_frame_listener, self);
   }
 
   // We need to commit the surface in order to get new frame callbacks.
