@@ -138,6 +138,13 @@ test_throttle = executable(
 )
 test('test throttle', test_throttle)
 
+test_fd_watch = executable(
+  'test_fd_watch',
+  'test_fd_watch.c',
+  dependencies: [minitest_dep, minibar_base_dep],
+)
+test('test fd watch', test_fd_watch)
+
 test_sound_makers = executable(
   'test_sound_makers',
   'test_sound_makers.c',

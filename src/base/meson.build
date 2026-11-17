@@ -10,6 +10,7 @@ minibar_base_lib = static_library(
   'minibar_base',
   files(
     'deferred.c',
+    'fd_watch.c',
     'ini.c',
     'log.c',
     'string_utils.c',

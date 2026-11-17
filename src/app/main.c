@@ -42,6 +42,7 @@
 #include <app/output.h>
 #include <bar/bar.h>
 #include <base/deferred.h>
+#include <base/fd_watch.h>
 #include <base/i18n.h>
 #include <config/config.h>
 #include <input/events.h>
@@ -886,9 +887,31 @@ static bool polkit_dialog_active(void) {
 }
 
 // Reload the config and reconfigure the bar(s).
+static void on_config_watch_readable(void* user_data);
+
+// The file descriptor of the configuration file watch is replaced when the configuration is
+// reloaded, so the event source has to follow it.
+static int s_config_watch_fd = -1;
+
+static void remove_config_watch(void) {
+  if (s_config_watch_fd >= 0) {
+    fd_watch_remove(s_config_watch_fd);
+    s_config_watch_fd = -1;
+  }
+}
+
+static void add_config_watch(void) {
+  s_config_watch_fd = s_cfg != NULL ? s_cfg->watch.fd : -1;
+  if (s_config_watch_fd >= 0) {
+    fd_watch_add(s_config_watch_fd, on_config_watch_readable, NULL);
+  }
+}
+
 static void reload_config(const char* reason) {
   LOG_INFO("reconfiguring: %s", reason);
+  remove_config_watch();
   config_reload(s_cfg);
+  add_config_watch();
 
   // Drop cached font lookups, so that newly installed fonts are found.
   text_renderer_deinit();
@@ -916,6 +939,9 @@ static const struct {
 // Maximum number of IPC commands to service per main loop iteration. Remaining connections stay
 // queued until the next iteration, so that a flood of connections cannot starve the main loop.
 #define MAX_IPC_COMMANDS_PER_ITERATION 4
+
+// The number of file descriptors that the main loop always polls itself.
+#define NUM_FIXED_POLL_FDS 5
 
 // A "reconfigure" IPC command that was postponed while the authentication dialog was open.
 static bool s_ipc_reconfigure_pending;
@@ -968,6 +994,33 @@ static void handle_ipc_command(const char* cmd) {
     }
   } else if (cmd[0] != '\0') {
     LOG_WARN("ignoring unknown session command: %s", cmd);
+  }
+}
+
+//-------------------------------------------------------------------------------------------------
+// Event sources (see base/fd_watch.h).
+//-------------------------------------------------------------------------------------------------
+
+static void on_ipc_readable(void* user_data) {
+  const int ipc_fd = *(const int*)user_data;
+  char cmd[256];
+  for (int k = 0;
+       k < MAX_IPC_COMMANDS_PER_ITERATION && ipc_accept_command(ipc_fd, cmd, sizeof(cmd)) == 1;
+       ++k) {
+    handle_ipc_command(cmd);
+  }
+}
+
+static void on_key_repeat_readable(void* user_data) {
+  (void)user_data;
+  handle_key_repeat();
+}
+
+static void on_config_watch_readable(void* user_data) {
+  (void)user_data;
+  if (config_watch_triggered(s_cfg)) {
+    LOG_INFO("user configuration modified: %s", s_cfg->watch.filename);
+    reload_config("configuration file modified");
   }
 }
 
@@ -1177,6 +1230,12 @@ int main(int argc, char* const* argv) {
   polkit_agent_start();
 #endif
 
+  if (ipc_fd >= 0) {
+    fd_watch_add(ipc_fd, on_ipc_readable, &ipc_fd);
+  }
+  fd_watch_add(key_repeat_get_fd(s_key_repeat), on_key_repeat_readable, NULL);
+  add_config_watch();
+
   while (true) {
     int polkit_dbus_fd = -1;
     int polkit_helper_fd = -1;
@@ -1191,17 +1250,17 @@ int main(int argc, char* const* argv) {
 
     wl_display_flush(s_display);
 
-    struct pollfd fds[] = {
+    // The fixed entries are followed by the event sources that are registered with fd_watch.
+    struct pollfd fds[NUM_FIXED_POLL_FDS + FD_WATCH_MAX] = {
         {.fd = wl_display_get_fd(s_display), .events = POLLIN},
         {.fd = sig_fd, .events = POLLIN},
-        {.fd = ipc_fd, .events = POLLIN},
-        {.fd = s_cfg->watch.fd, .events = POLLIN},
-        {.fd = key_repeat_get_fd(s_key_repeat), .events = POLLIN},
         {.fd = polkit_dbus_fd, .events = POLLIN},
         {.fd = polkit_helper_fd, .events = POLLIN},
         {.fd = notify_fd, .events = POLLIN},
     };
-    int ret = poll(fds, sizeof(fds) / sizeof(fds[0]), -1);
+    struct pollfd* const watch_fds = &fds[NUM_FIXED_POLL_FDS];
+    const int num_watch_fds = fd_watch_fill(watch_fds, FD_WATCH_MAX);
+    int ret = poll(fds, (nfds_t)(NUM_FIXED_POLL_FDS + num_watch_fds), -1);
 
     if (ret < 0) {
       if (errno == EINTR) {
@@ -1251,39 +1310,21 @@ int main(int argc, char* const* argv) {
       }
     }
 
-    if (ipc_fd >= 0 && (fds[2].revents & POLLIN)) {
-      char cmd[256];
-      for (int k = 0;
-           k < MAX_IPC_COMMANDS_PER_ITERATION && ipc_accept_command(ipc_fd, cmd, sizeof(cmd)) == 1;
-           ++k) {
-        handle_ipc_command(cmd);
-      }
-    }
-
-    if (fds[3].revents & POLLIN) {
-      if (config_watch_triggered(s_cfg)) {
-        LOG_INFO("user configuration modified: %s", s_cfg->watch.filename);
-        reload_config("configuration file modified");
-      }
-    }
-
-    if (fds[4].revents & POLLIN) {
-      handle_key_repeat();
-    }
-
 #ifdef HAS_DBUS
-    if (fds[5].revents & (POLLIN | POLLHUP | POLLERR)) {
+    if (fds[2].revents & (POLLIN | POLLHUP | POLLERR)) {
       polkit_agent_dispatch_dbus(s_polkit_agent);
     }
 
-    if (fds[6].revents & (POLLIN | POLLHUP | POLLERR)) {
+    if (fds[3].revents & (POLLIN | POLLHUP | POLLERR)) {
       polkit_agent_dispatch_helper(s_polkit_agent);
     }
 
-    if (fds[7].revents & (POLLIN | POLLHUP | POLLERR)) {
+    if (fds[4].revents & (POLLIN | POLLHUP | POLLERR)) {
       notify_server_dispatch(s_notify_server);
     }
 #endif
+
+    fd_watch_dispatch(watch_fds, num_watch_fds);
 
     // Perform an IPC reconfiguration that was postponed while authenticating.
     if (s_ipc_reconfigure_pending && !polkit_dialog_active()) {
