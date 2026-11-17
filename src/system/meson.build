@@ -33,12 +33,20 @@ else
   performance_profile_sources = files('performance_profile_none.c')
 endif
 
+# The network monitor. NetworkManager is controlled via D-Bus.
+network_sources = files('network.c', 'network_rtnetlink.c')
+if dbus_dep.found()
+  network_sources += files('network_nm.c')
+endif
+minibar_system_deps += [version_dep]
+
 minibar_system_inc = include_directories('include')
 
 minibar_system_lib = static_library(
   'minibar_system',
   audio_mixer_sources,
   bluetooth_sources,
+  network_sources,
   performance_profile_sources,
   files(
     'ipc.c',
