@@ -60,7 +60,7 @@ typedef enum {
 
 typedef struct {
   menu_item_type_t type;          ///< The kind of item.
-  const char* caption;            ///< Translatable item caption (optional for sliders).
+  const char* caption;            ///< Translatable item caption (NULL for sliders).
   menu_action_t action;           ///< Callback invoked when a text item is clicked.
   menu_action_t select_action;    ///< Callback invoked when the item becomes selected.
   void* user_data;                ///< Opaque user data passed to the action callbacks.
@@ -73,7 +73,7 @@ typedef struct {
   int value;                           ///< The current slider value (shown by the menu).
   int min_value;                       ///< The lowest slider value.
   int max_value;                       ///< The highest slider value.
-  int step;                            ///< Value change per wheel step, arrow click or key press.
+  int step;                            ///< Value change per wheel step or key press.
 } menu_item_t;
 
 typedef struct menu_items_s {
@@ -135,19 +135,17 @@ void menu_items_append(menu_items_t* self,
 /// @brief Append a slider menu item to a menu items instance.
 ///
 /// The menu shows @p value as the slider position, so the widget must report its current value on
-/// every get_menu_items() call. Dragging the slider, scrolling over it, clicking its arrow
-/// buttons or pressing left/right while it is selected invokes @p action with the new value. The
-/// menu stays open after a slider action.
+/// every get_menu_items() call. Dragging the slider, scrolling over it or pressing left/right
+/// while it is selected invokes @p action with the new value. The menu stays open after a slider
+/// action.
 /// @param self The menu items instance.
-/// @param caption The caption to the left of the slider (NULL or "" for no caption).
 /// @param action The callback invoked with the new value.
 /// @param user_data Opaque user data passed to the action callback.
 /// @param value The current value (clamped to the min/max range).
 /// @param min_value The lowest value.
 /// @param max_value The highest value (must be greater than @p min_value).
-/// @param step The value change per wheel step, arrow click or key press (at least 1).
+/// @param step The value change per wheel step or key press (at least 1).
 void menu_items_append_slider(menu_items_t* self,
-                              const char* caption,
                               menu_slider_action_t action,
                               void* user_data,
                               int value,

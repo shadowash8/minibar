@@ -103,7 +103,6 @@ void menu_items_append(menu_items_t* self,
 }
 
 void menu_items_append_slider(menu_items_t* self,
-                              const char* caption,
                               menu_slider_action_t action,
                               void* user_data,
                               int value,
@@ -123,7 +122,6 @@ void menu_items_append_slider(menu_items_t* self,
   }
   self->items[self->size] = (menu_item_t){
       .type = MENU_ITEM_SLIDER,
-      .caption = (caption != NULL && caption[0] != 0) ? caption : NULL,
       .user_data = user_data,
       .symbol = MENU_SYMBOL_NONE,
       .enabled = true,

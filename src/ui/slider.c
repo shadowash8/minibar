@@ -19,22 +19,34 @@
 
 #include <ui/slider.h>
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 #include <gfx/gfx.h>
-#include <text/text_renderer.h>
+#include <gfx/icon_makers.h>
+#include <gfx/mask.h>
 
 //-------------------------------------------------------------------------------------------------
 // Private.
 //-------------------------------------------------------------------------------------------------
 
-#define TRACK_THICKNESS 2  // Thickness of the track line (px).
-#define MIN_TRACK_CELLS 5  // Minimum knob travel, in units of the row height.
-#define KNOB_WIDTH_DIV 5   // Knob width = height / KNOB_WIDTH_DIV.
-#define KNOB_HEIGHT_NUM 2  // Knob height = height * KNOB_HEIGHT_NUM / KNOB_HEIGHT_DEN.
-#define KNOB_HEIGHT_DEN 3
+#define TRACK_THICKNESS 2   // Thickness of the track line (px).
+#define MIN_TRAVEL_CELLS 5  // Minimum knob travel, in units of the slider height.
+#define KNOB_RADIUS_DIV 4   // Knob radius = height / KNOB_RADIUS_DIV.
+#define MIN_KNOB_RADIUS 2   // Minimum knob radius (px).
+
+struct slider_s {
+  int height;    // Height of the slider.
+  int knob_r;    // Radius of the knob.
+  mask_t* knob;  // The knob (a filled circle).
+};
+
+// The travel of the knob center for a slider placement.
+typedef struct {
+  int x;       // Knob center at the minimum value.
+  int length;  // Distance to the knob center at the maximum value (at least 1).
+} travel_t;
 
 static int clamp_int(int value, int lo, int hi) {
   if (value < lo) {
@@ -43,125 +55,99 @@ static int clamp_int(int value, int lo, int hi) {
   return value > hi ? hi : value;
 }
 
-// Knob center x-coordinate for a value.
-static int slider_knob_x(const slider_layout_t* layout, int value, int min_value, int max_value) {
-  if (max_value <= min_value) {
-    return layout->track_x;
-  }
-  const int v = clamp_int(value, min_value, max_value) - min_value;
-  const int range = max_value - min_value;
-  return layout->track_x + (((v * layout->track_w) + (range / 2)) / range);
-}
-
-static void draw_arrow(image_t* img,
-                       text_renderer_t* txt,
-                       const char* glyph,
-                       int x,
-                       int y,
-                       int w,
-                       int h,
-                       uint32_t color) {
-  const int base_y = y + (((h * 4) + (text_renderer_font_size(txt) * 3)) / 8);
-  text_renderer_draw_string(
-      txt, img, glyph, x + (w / 2), base_y, color, TEXT_ANCHOR_CENTER, NULL, NULL);
+// The knob stays inside of the slider at both ends of its travel.
+static travel_t slider_travel(const slider_t* self, int x, int width) {
+  const int length = width - (2 * self->knob_r) - 1;
+  return (travel_t){.x = x + self->knob_r, .length = length < 1 ? 1 : length};
 }
 
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-int slider_min_width(int height) {
-  const slider_layout_t l = slider_layout(0, 0, 0, height);
-  // Two arrow cells, the knob at both ends and the minimum travel.
-  return (2 * l.arrow_w) + l.knob_w + (MIN_TRACK_CELLS * height);
-}
-
-slider_layout_t slider_layout(int x, int y, int width, int height) {
-  slider_layout_t l = {
-      .x = x,
-      .y = y,
-      .width = width,
+slider_t* slider_create(int height) {
+  slider_t* self = (slider_t*)malloc(sizeof(slider_t));
+  if (self == NULL) {
+    return NULL;
+  }
+  int r = height / KNOB_RADIUS_DIV;
+  if (r < MIN_KNOB_RADIUS) {
+    r = MIN_KNOB_RADIUS;
+  }
+  const int size = (2 * r) + 1;
+  *self = (slider_t){
       .height = height,
-      .arrow_w = height,
-      .knob_w = height / KNOB_WIDTH_DIV,
+      .knob_r = r,
+      .knob = make_disc_icon(size, size, r, r, (float)r),
   };
-  if (l.knob_w < 3) {
-    l.knob_w = 3;
+  if (self->knob == NULL) {
+    free(self);
+    return NULL;
   }
-  // The knob travels between the arrow cells, with half a knob of margin at each end so that the
-  // knob never overlaps the arrows.
-  const int inner_x = x + l.arrow_w;
-  const int inner_w = width - (2 * l.arrow_w);
-  l.track_x = inner_x + ((l.knob_w + 1) / 2);
-  l.track_w = inner_w - l.knob_w;
-  if (l.track_w < 1) {
-    l.track_w = 1;
-  }
-  return l;
+  return self;
 }
 
-int slider_value_at(const slider_layout_t* layout, int x, int min_value, int max_value) {
-  if (layout == NULL || max_value <= min_value) {
+void slider_destroy(slider_t* self) {
+  if (self == NULL) {
+    return;
+  }
+  mask_destroy(self->knob);
+  free(self);
+}
+
+int slider_min_width(const slider_t* self) {
+  if (self == NULL) {
+    return 0;
+  }
+  // The knob at both ends and the minimum travel.
+  return (2 * self->knob_r) + 1 + (MIN_TRAVEL_CELLS * self->height);
+}
+
+int slider_value_at(const slider_t* self,
+                    int x,
+                    int width,
+                    int pointer_x,
+                    int min_value,
+                    int max_value) {
+  if (self == NULL || max_value <= min_value) {
     return min_value;
   }
-  const int offset = clamp_int(x - layout->track_x, 0, layout->track_w);
+  const travel_t travel = slider_travel(self, x, width);
+  const int offset = clamp_int(pointer_x - travel.x, 0, travel.length);
   const int range = max_value - min_value;
   // Round to the nearest value.
-  return min_value + (((offset * range) + (layout->track_w / 2)) / layout->track_w);
+  return min_value + (((offset * range) + (travel.length / 2)) / travel.length);
 }
 
-enum slider_part_t slider_hit_test(const slider_layout_t* layout, int x, int y) {
-  if (layout == NULL || x < layout->x || x >= layout->x + layout->width || y < layout->y ||
-      y >= layout->y + layout->height) {
-    return SLIDER_PART_NONE;
-  }
-  if (x < layout->x + layout->arrow_w) {
-    return SLIDER_PART_DEC;
-  }
-  if (x >= layout->x + layout->width - layout->arrow_w) {
-    return SLIDER_PART_INC;
-  }
-  return SLIDER_PART_TRACK;
-}
-
-void slider_draw(image_t* img,
-                 text_renderer_t* txt,
-                 const slider_layout_t* layout,
+void slider_draw(const slider_t* self,
+                 image_t* img,
+                 int x,
+                 int y,
+                 int width,
                  int value,
                  int min_value,
                  int max_value,
-                 enum slider_part_t hovered,
-                 bool enabled,
-                 const slider_colors_t* colors) {
-  if (img == NULL || txt == NULL || layout == NULL || colors == NULL) {
+                 uint32_t knob_color,
+                 uint32_t track_color) {
+  if (self == NULL || img == NULL) {
     return;
   }
-  const uint32_t fg = enabled ? colors->fg : colors->dim;
-  const uint32_t dim = colors->dim;
 
-  // Arrow cells (the hovered one is highlighted).
-  const int inc_x = layout->x + layout->width - layout->arrow_w;
-  if (enabled && hovered == SLIDER_PART_DEC) {
-    gfx_fill_rect(img, layout->x, layout->y, layout->arrow_w, layout->height, colors->focus);
-  } else if (enabled && hovered == SLIDER_PART_INC) {
-    gfx_fill_rect(img, inc_x, layout->y, layout->arrow_w, layout->height, colors->focus);
+  // Knob center for the value.
+  const travel_t travel = slider_travel(self, x, width);
+  int knob_x = travel.x;
+  if (max_value > min_value) {
+    const int v = clamp_int(value, min_value, max_value) - min_value;
+    const int range = max_value - min_value;
+    knob_x += ((v * travel.length) + (range / 2)) / range;
   }
-  draw_arrow(img, txt, "‹", layout->x, layout->y, layout->arrow_w, layout->height, fg);
-  draw_arrow(img, txt, "›", inc_x, layout->y, layout->arrow_w, layout->height, fg);
 
-  // Track: the filled part up to the knob in the foreground color, the rest dimmed.
-  const int knob_x = slider_knob_x(layout, value, min_value, max_value);
-  const int track_y = layout->y + ((layout->height - TRACK_THICKNESS) / 2);
-  const int track_end = layout->track_x + layout->track_w;
-  gfx_fill_rect(img, layout->track_x, track_y, knob_x - layout->track_x, TRACK_THICKNESS, fg);
-  gfx_fill_rect(img, knob_x, track_y, track_end - knob_x, TRACK_THICKNESS, dim);
+  // Track: the filled part up to the knob in the knob color, the rest in the track color.
+  const int center_y = y + (self->height / 2);
+  const int track_y = center_y - (TRACK_THICKNESS / 2);
+  gfx_fill_rect(img, x, track_y, knob_x - x, TRACK_THICKNESS, knob_color);
+  gfx_fill_rect(img, knob_x, track_y, x + width - knob_x, TRACK_THICKNESS, track_color);
 
   // Knob.
-  const int knob_h = (layout->height * KNOB_HEIGHT_NUM) / KNOB_HEIGHT_DEN;
-  gfx_fill_rect(img,
-                knob_x - (layout->knob_w / 2),
-                layout->y + ((layout->height - knob_h) / 2),
-                layout->knob_w,
-                knob_h,
-                fg);
+  gfx_draw_mask(img, knob_x - self->knob_r, center_y - self->knob_r, self->knob, knob_color);
 }

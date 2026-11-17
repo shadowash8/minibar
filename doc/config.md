@@ -174,7 +174,7 @@ launcher.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `step` | integer | `5` | Volume change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the volume sliders in the widget menu (wheel, arrow buttons, left/right keys). |
+| `step` | integer | `5` | Volume change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the volume sliders in the widget menu (wheel, left/right keys). |
 | `max_volume` | integer | `100` | Highest volume (in percent) that the widget sets, for the output and the input. |
 | `show_percent` | boolean | `false` | Show the volume percentage next to the speaker icon. |
 | `cue` | boolean | `true` | Play a short audible cue when the output volume is changed from the widget. |

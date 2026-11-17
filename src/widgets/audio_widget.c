@@ -442,7 +442,6 @@ static const menu_items_t* audio_widget_get_menu_items(widget_t* base) {
   menu_items_set_behavior(
       self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
   menu_items_append_slider(self->menu_items,
-                           NULL,
                            audio_widget_action_set_output_volume,
                            NULL,
                            self->state.out_volume,
@@ -463,7 +462,6 @@ static const menu_items_t* audio_widget_get_menu_items(widget_t* base) {
     menu_items_set_behavior(
         self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
     menu_items_append_slider(self->menu_items,
-                             NULL,
                              audio_widget_action_set_input_volume,
                              NULL,
                              self->state.in_volume,
