@@ -60,6 +60,10 @@ typedef struct {
   bool available;  // True if the audio state is known (the widget is shown).
   audio_mixer_state_t state;
 
+  // After a change that was made here, the volume and mute state of the device are kept as they
+  // were set until this time, regardless of what the mixer reports (0 = not held).
+  uint64_t hold_until_ms[AUDIO_MIXER_COUNT];
+
   sound_t* cue_sound;
   throttle_t sound_throttle;
 
@@ -78,6 +82,7 @@ typedef struct {
 #define MASK_SPACING_PERC 10      // Spacing between mask and text (% of the image height).
 #define SOUND_SAMPLE_RATE 22050   // Sample rate of sounds (Hz).
 #define SOUND_MIN_INTERVAL_MS 80  // Minimum time between sound plays (ms).
+#define LOCAL_HOLD_MS 300         // Time that a local change wins over the mixer state (ms).
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -97,12 +102,47 @@ static char* resolve_click_tool(const config_t* cfg) {
   return sys_find_tool(cfg->audio_tool, candidates);
 }
 
+static bool audio_widget_device_held(const audio_widget_t* self,
+                                     audio_mixer_device_t device,
+                                     uint64_t now_ms) {
+  return now_ms < self->hold_until_ms[device];
+}
+
 // Copy the cached audio state from the mixer.
-static void audio_widget_refresh_state(audio_widget_t* self) {
-  self->available = audio_mixer_get_state(self->mixer, &self->state);
+//
+// The mixer reports the changes that we make ourselves back to us with a delay, so during a series
+// of changes (e.g. when dragging a slider) it reports values that are already outdated. A device
+// that was recently changed here therefore keeps its local state for a while. The mixer state is
+// picked up again when the hold expires, so a change that was made elsewhere is only delayed.
+static void audio_widget_refresh_state(audio_widget_t* self, uint64_t now_ms) {
+  audio_mixer_state_t state;
+  self->available = audio_mixer_get_state(self->mixer, &state);
   if (!self->available) {
     self->state = (audio_mixer_state_t){0};
+    self->hold_until_ms[AUDIO_MIXER_OUTPUT] = 0;
+    self->hold_until_ms[AUDIO_MIXER_INPUT] = 0;
+    return;
   }
+
+  if (!audio_widget_device_held(self, AUDIO_MIXER_OUTPUT, now_ms)) {
+    self->state.out_volume = state.out_volume;
+    self->state.out_muted = state.out_muted;
+  }
+  if (!state.in_available) {
+    self->hold_until_ms[AUDIO_MIXER_INPUT] = 0;
+  }
+  if (!audio_widget_device_held(self, AUDIO_MIXER_INPUT, now_ms)) {
+    self->state.in_volume = state.in_volume;
+    self->state.in_muted = state.in_muted;
+  }
+  self->state.in_available = state.in_available;
+}
+
+// Make the local state of a device win over the mixer state for a while.
+static void audio_widget_hold_device(audio_widget_t* self,
+                                     audio_mixer_device_t device,
+                                     uint64_t now_ms) {
+  self->hold_until_ms[device] = now_ms + LOCAL_HOLD_MS;
 }
 
 static int audio_widget_max_volume(const audio_widget_t* self) {
@@ -148,18 +188,28 @@ static void audio_widget_adjust_volume(audio_widget_t* self,
   } else if (volume > max_volume) {
     volume = max_volume;
   }
-  if (volume != current) {
-    if (audio_mixer_set_volume(self->mixer, device, volume) && device == AUDIO_MIXER_OUTPUT) {
+  if (volume != current && audio_mixer_set_volume(self->mixer, device, volume)) {
+    if (device == AUDIO_MIXER_OUTPUT) {
+      self->state.out_volume = volume;
       audio_widget_play_cue(self);
+    } else {
+      self->state.in_volume = volume;
     }
+    audio_widget_hold_device(self, device, time_now_ms());
   }
-  audio_widget_refresh_state(self);
 }
 
 // Toggle the mute state of a device.
 static void audio_widget_toggle_muted(audio_widget_t* self, audio_mixer_device_t device) {
-  (void)audio_mixer_set_muted(self->mixer, device, !audio_widget_device_muted(self, device));
-  audio_widget_refresh_state(self);
+  const bool muted = !audio_widget_device_muted(self, device);
+  if (audio_mixer_set_muted(self->mixer, device, muted)) {
+    if (device == AUDIO_MIXER_OUTPUT) {
+      self->state.out_muted = muted;
+    } else {
+      self->state.in_muted = muted;
+    }
+    audio_widget_hold_device(self, device, time_now_ms());
+  }
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -330,9 +380,9 @@ static void audio_widget_update(widget_t* base, uint64_t now_ms) {
 
   // Let the mixer process backend events, and pick up the (possibly changed) state.
   (void)audio_mixer_update(self->mixer, now_ms);
-  audio_widget_refresh_state(self);
+  audio_widget_refresh_state(self, now_ms);
 
-  // If the volume changed, play a sound.
+  // If the volume changed (i.e. it was changed elsewhere), play a sound.
   if (self->state.out_volume != old_volume && old_volume > 0) {
     audio_widget_play_cue(self);
   }

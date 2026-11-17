@@ -30,6 +30,7 @@
 typedef enum {
   AUDIO_MIXER_OUTPUT = 0,  ///< The default audio output (sink, e.g. speakers).
   AUDIO_MIXER_INPUT,       ///< The default audio input (source, e.g. a microphone).
+  AUDIO_MIXER_COUNT,       ///< The number of audio mixer devices.
 } audio_mixer_device_t;
 
 /// @brief The state of the default audio output and input.
