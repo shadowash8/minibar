@@ -159,6 +159,13 @@ test_job = executable(
 )
 test('test job', test_job)
 
+test_wall_clock = executable(
+  'test_wall_clock',
+  'test_wall_clock.c',
+  dependencies: [minitest_dep, minibar_system_dep],
+)
+test('test wall clock', test_wall_clock)
+
 if dbus_dep.found()
   # Tests a function of the NetworkManager backend that is private to the system module.
   test_network_nm = executable(

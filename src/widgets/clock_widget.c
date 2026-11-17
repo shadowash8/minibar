@@ -29,11 +29,12 @@
 
 #include <base/hash_utils.h>
 #include <base/i18n.h>
-#include <base/throttle.h>
+#include <base/wake.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
 #include <system/sys_utils.h>
+#include <system/wall_clock.h>
 #include <text/text_renderer.h>
 #include <ui/menu_items.h>
 #include <ui/widget.h>
@@ -43,7 +44,6 @@
 #include <base/log.h>
 
 #define MAX_DATE_STR_LEN 128
-#define CLOCK_POLL_INTERVAL_MS 250  // Time formatting interval (ms).
 
 // Calendar grid: a week number column and seven day columns, and a title row, a weekday header row
 // and six week rows (enough for any month).
@@ -56,10 +56,11 @@
 typedef struct {
   widget_t base;
   char date_str[MAX_DATE_STR_LEN];
-  struct tm today;           // The current date (refreshed by update()).
-  throttle_t poll;           // Throttles the time formatting.
-  char* tool;                // Calendar tool command (NULL if none).
-  menu_items_t* menu_items;  // Menu items below the calendar.
+  struct tm today;            // The current date (refreshed by update()).
+  uint64_t next_update_ms;    // When the shown time changes next (monotonic time).
+  uint32_t clock_generation;  // The wall clock generation that the shown time is from.
+  char* tool;                 // Calendar tool command (NULL if none).
+  menu_items_t* menu_items;   // Menu items below the calendar.
 
   // Calendar state.
   int month_offset;   // The displayed month, relative to the current month.
@@ -363,6 +364,7 @@ static void clock_widget_destroy(widget_t* base) {
     return;
   }
 
+  wall_clock_unwatch();
   menu_items_destroy(self->menu_items);
   free(self->tool);
   free(self);
@@ -376,14 +378,22 @@ static void clock_widget_update(widget_t* base, uint64_t now_ms) {
     return;
   }
 
-  // Throttle the time formatting (the clock is accurate to within the poll interval).
-  if (!throttle_ready(&self->poll, now_ms)) {
+  // The shown time only changes when the wall clock reaches the next second or minute (depending
+  // on the format), or when the wall clock jumps. Ask to be called again by then.
+  const uint32_t clock_generation = wall_clock_generation();
+  if (now_ms < self->next_update_ms && clock_generation == self->clock_generation) {
+    wake_at(self->next_update_ms);
     return;
   }
+  struct timespec now;
+  clock_gettime(CLOCK_REALTIME, &now);
+  const bool has_seconds = wall_clock_format_has_seconds(self->base.cfg->clock_date_fmt);
+  self->next_update_ms = now_ms + wall_clock_ms_until_next(&now, !has_seconds);
+  self->clock_generation = clock_generation;
+  wake_at(self->next_update_ms);
 
-  // Get the current time and format as a string.
-  time_t now = time(NULL);
-  struct tm tm = *localtime(&now);
+  // Format the current time as a string.
+  struct tm tm = *localtime(&now.tv_sec);
   self->today = tm;
   char date_str[MAX_DATE_STR_LEN];
   if (strftime(date_str, sizeof(date_str), self->base.cfg->clock_date_fmt, &tm)) {
@@ -447,6 +457,9 @@ static void clock_widget_reconfigure(widget_t* base) {
 
   free(self->tool);
   self->tool = resolve_tool(self->base.cfg);
+
+  // The time format may have changed.
+  self->next_update_ms = 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -475,7 +488,7 @@ widget_t* clock_widget_create(const config_t* cfg,
 
   self->menu_items = menu_items_create(MAX_MENU_ITEMS);
   self->tool = resolve_tool(cfg);
-  throttle_init(&self->poll, CLOCK_POLL_INTERVAL_MS);
+  wall_clock_watch();
   const time_t now = time(NULL);
   self->today = *localtime(&now);
 

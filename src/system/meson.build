@@ -52,6 +52,7 @@ minibar_system_lib = static_library(
     'ipc.c',
     'sys_info.c',
     'sys_utils.c',
+    'wall_clock.c',
     'wayland_peer.c',
   ),
   include_directories: minibar_system_inc,
