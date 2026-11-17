@@ -47,9 +47,16 @@
 
 #include "network_internal.h"
 
-#define POLL_INTERVAL_MS 2000             // Poll interval when changes are not signalled (ms).
-#define EVENT_REFRESH_INTERVAL_MS 500     // Minimum time between signal triggered refreshes (ms).
-#define SAFETY_REFRESH_INTERVAL_MS 30000  // Refresh interval when changes are signalled (ms).
+// Minimum time between status refreshes that are triggered by events (ms).
+#define EVENT_REFRESH_INTERVAL_MS 500
+
+// Time between periodic status refreshes (ms). When changes are reported to us (by NetworkManager
+// or by the kernel) the periodic refresh is only a safety net, in case an event was missed. The
+// kernel does not report changes of the WiFi signal strength, though.
+#define POLL_INTERVAL_MS 2000             // Changes are not reported.
+#define SAFETY_REFRESH_INTERVAL_MS 30000  // Changes are reported.
+#define WIFI_REFRESH_INTERVAL_MS 10000    // Changes are reported by the kernel, and WiFi is up.
+
 #define RECONNECT_INTERVAL_MS 5000       // Time between attempts to connect to the system bus (ms).
 #define CHECK_RESULT_POLL_MS 1000        // Time between looks at the internet check result (ms).
 #define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
@@ -241,6 +248,7 @@ static void refresh_status(network_t* self) {
   network_nm_dispatch(self);
 #endif  // HAS_DBUS
 #if defined(HAS_RTNETLINK)
+  self->rtnl_dirty = false;
   if (!got_status) {
     network_rtnetlink_get_status(&status);
   }
@@ -316,16 +324,18 @@ network_t* network_create(void) {
   }
   atomic_init(&self->check_result, NETWORK_INTERNET_UNKNOWN);
 
-  throttle_init(&self->poll, POLL_INTERVAL_MS);
+  throttle_init(&self->event_refresh, EVENT_REFRESH_INTERVAL_MS);
   throttle_init(&self->internet_poll, INTERNET_POLL_INTERVAL_MS);
   throttle_init(&self->wifi_scan, WIFI_SCAN_INTERVAL_MS);
 
 #ifdef HAS_DBUS
   self->watch_fd = -1;
   throttle_init(&self->reconnect, RECONNECT_INTERVAL_MS);
-  throttle_init(&self->event_refresh, EVENT_REFRESH_INTERVAL_MS);
   network_nm_connect(self);
   throttle_restart(&self->reconnect, time_now_ms());
+#endif
+#ifdef HAS_RTNETLINK
+  network_rtnetlink_listen(self);
 #endif
 
   self->ref_count = 1;
@@ -353,35 +363,56 @@ void network_destroy(network_t* self) {
 #ifdef HAS_DBUS
   network_nm_disconnect(self);
 #endif
+#ifdef HAS_RTNETLINK
+  network_rtnetlink_unlisten(self);
+#endif
 
   free(self);
 }
 
+// Check if an event says that the status has changed, and get the time between the periodic
+// status refreshes.
+static bool status_events(const network_t* self, uint32_t* refresh_interval_ms) {
+  bool dirty = false;
+  *refresh_interval_ms = POLL_INTERVAL_MS;
+#ifdef HAS_RTNETLINK
+  if (self->rtnl_fd >= 0) {
+    dirty = self->rtnl_dirty;
+    *refresh_interval_ms =
+        self->raw_status.wifi_up ? WIFI_REFRESH_INTERVAL_MS : SAFETY_REFRESH_INTERVAL_MS;
+  }
+#endif
+#ifdef HAS_DBUS
+  // Note: The appearance of NetworkManager is also signalled when it is not used yet.
+  dirty = dirty || self->nm_dirty;
+  if (self->nm_tracked) {
+    dirty = self->nm_dirty;
+    *refresh_interval_ms = SAFETY_REFRESH_INTERVAL_MS;
+  }
+#endif
+#if !defined(HAS_RTNETLINK) && !defined(HAS_DBUS)
+  (void)self;
+#endif
+  return dirty;
+}
+
 void network_update(network_t* self, uint64_t now_ms) {
-  // NetworkManager signals when the status has changed, so it only has to be queried then (and now
-  // and then, in case a signal was missed). Otherwise the status is polled.
-  bool tracked = false;
-  bool refresh = false;
 #ifdef HAS_DBUS
   if (self->conn == NULL && throttle_ready(&self->reconnect, now_ms)) {
     network_nm_connect(self);
   }
   network_nm_dispatch(self);
-  tracked = self->nm_tracked;
-  if (tracked) {
-    refresh = (self->nm_dirty && throttle_ready(&self->event_refresh, now_ms)) ||
-              now_ms >= self->safety_refresh_ms;
-  }
 #endif
-  if (!tracked) {
-    refresh = throttle_ready(&self->poll, now_ms);
-  }
 
-  if (refresh) {
+  // Changes of the status are reported to us by NetworkManager or by the kernel, so the status
+  // only has to be queried then (and now and then, in case an event was missed). Without such
+  // events the status is polled.
+  uint32_t refresh_interval_ms;
+  bool dirty = status_events(self, &refresh_interval_ms);
+  if (now_ms >= self->next_refresh_ms || (dirty && throttle_ready(&self->event_refresh, now_ms))) {
     refresh_status(self);
-#ifdef HAS_DBUS
-    self->safety_refresh_ms = now_ms + SAFETY_REFRESH_INTERVAL_MS;
-#endif
+    dirty = status_events(self, &refresh_interval_ms);
+    self->next_refresh_ms = now_ms + refresh_interval_ms;
   }
   self->status = resolve_status(self, now_ms);
 
@@ -390,12 +421,8 @@ void network_update(network_t* self, uint64_t now_ms) {
   if (self->conn == NULL) {
     wake_at(self->reconnect.next_ms);
   }
-  if (self->nm_tracked) {
-    wake_at(self->nm_dirty ? self->event_refresh.next_ms : self->safety_refresh_ms);
-    return;
-  }
 #endif
-  wake_at(self->poll.next_ms);
+  wake_at(dirty ? self->event_refresh.next_ms : self->next_refresh_ms);
 }
 
 const network_status_t* network_get_status(const network_t* self) {

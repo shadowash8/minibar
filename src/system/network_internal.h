@@ -39,13 +39,11 @@ struct network_s {
 
 #ifdef HAS_DBUS
   struct DBusConnection* conn;
-  int watch_fd;                // The watched connection file descriptor (-1 if none).
-  throttle_t reconnect;        // Throttles the attempts to connect to the system bus.
-  throttle_t event_refresh;    // Throttles the status refreshes that are triggered by signals.
-  uint64_t safety_refresh_ms;  // Time of the next refresh in case a signal was missed.
-  bool nm_tracked;             // The status comes from NetworkManager (which signals changes).
-  bool nm_dirty;               // NetworkManager has signalled a change since the last refresh.
-  char active_ap_path[256];    // Object path of the active access point ("" if none).
+  int watch_fd;              // The watched connection file descriptor (-1 if none).
+  throttle_t reconnect;      // Throttles the attempts to connect to the system bus.
+  bool nm_tracked;           // The status comes from NetworkManager (which signals changes).
+  bool nm_dirty;             // NetworkManager has signalled a change since the last refresh.
+  char active_ap_path[256];  // Object path of the active access point ("" if none).
 #endif
 
   mtx_t check_mtx;
@@ -56,7 +54,13 @@ struct network_s {
   bool terminate_thread;
   atomic_int check_result;
 
-  throttle_t poll;  // Throttles the status polling (when changes are not signalled).
+#ifdef HAS_RTNETLINK
+  int rtnl_fd;      // The watched netlink socket for link and address notifications (or -1).
+  bool rtnl_dirty;  // The kernel has reported a change since the last refresh.
+#endif
+
+  throttle_t event_refresh;  // Throttles the status refreshes that are triggered by events.
+  uint64_t next_refresh_ms;  // Time of the next periodic status refresh.
   throttle_t internet_poll;
 
   network_status_t raw_status;  // The status as reported by the system.
@@ -103,8 +107,16 @@ void network_nm_connect_wifi(network_t* self, const network_wifi_t* network);
 
 #ifdef HAS_RTNETLINK
 
-// Kernel backend (network_rtnetlink.c). Query the network status. Returns false on failure.
+// Kernel backend (network_rtnetlink.c).
+
+// Query the network status. Returns false on failure.
 bool network_rtnetlink_get_status(network_status_t* status);
+
+// Start listening for link and address changes (self->rtnl_fd is -1 on failure). The socket is
+// registered as an event source of the main loop, and rtnl_dirty is set when there is a change.
+void network_rtnetlink_listen(network_t* self);
+
+void network_rtnetlink_unlisten(network_t* self);
 
 #endif  // HAS_RTNETLINK
 

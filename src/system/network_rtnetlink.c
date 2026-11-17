@@ -20,6 +20,7 @@
 #include <system/network.h>
 
 #include <arpa/inet.h>
+#include <errno.h>
 #include <netinet/in.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -28,6 +29,8 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
+
+#include <base/fd_watch.h>
 
 #define LOG_MODULE "network"
 #define LOG_ENABLE_DBG 0
@@ -301,6 +304,57 @@ bool network_rtnetlink_get_status(network_status_t* status) {
   }
 
   return true;
+}
+
+// Called by the main loop when the kernel has sent notifications.
+static void on_netlink_readable(void* user_data) {
+  network_t* self = (network_t*)user_data;
+
+  // The contents of the notifications are not used: any change means that the status is queried
+  // again. Just empty the socket.
+  char buf[4096];
+  while (true) {
+    const ssize_t count = recv(self->rtnl_fd, buf, sizeof(buf), MSG_DONTWAIT);
+    if (count > 0 || (count < 0 && (errno == EINTR || errno == ENOBUFS))) {
+      // Note: ENOBUFS means that notifications were lost, which is fine.
+      continue;
+    }
+    if (count < 0 && errno == EAGAIN) {
+      break;
+    }
+
+    // The socket is broken: Stop listening, and go back to polling.
+    LOG_WARN("lost the network notification socket");
+    network_rtnetlink_unlisten(self);
+    break;
+  }
+  self->rtnl_dirty = true;
+}
+
+void network_rtnetlink_listen(network_t* self) {
+  self->rtnl_fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_ROUTE);
+  if (self->rtnl_fd < 0) {
+    return;
+  }
+
+  struct sockaddr_nl sa = {
+      .nl_family = AF_NETLINK,
+      .nl_groups = RTMGRP_LINK | RTMGRP_IPV4_IFADDR,
+  };
+  if (bind(self->rtnl_fd, (struct sockaddr*)&sa, sizeof(sa)) < 0) {
+    close(self->rtnl_fd);
+    self->rtnl_fd = -1;
+    return;
+  }
+  fd_watch_add(self->rtnl_fd, on_netlink_readable, self);
+}
+
+void network_rtnetlink_unlisten(network_t* self) {
+  if (self->rtnl_fd >= 0) {
+    fd_watch_remove(self->rtnl_fd);
+    close(self->rtnl_fd);
+    self->rtnl_fd = -1;
+  }
 }
 
 #endif  // HAS_RTNETLINK
