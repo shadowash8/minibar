@@ -80,7 +80,6 @@ struct audio_mixer_s {
 
   pa_mainloop* mainloop;
   pa_context* ctx;
-  bool pumping;  // The mainloop is being iterated (it is not re-entrant).
 
   // The file descriptors that the mainloop reads from, which are watched by the main loop.
   int watch_fds[MAX_WATCHES];
@@ -507,8 +506,10 @@ static void context_state_cb(pa_context* ctx, void* userdata) {
 // Main loop integration.
 //
 // The mainloop of libpulse is never run. It is iterated without blocking (see pump()) when one of
-// its file descriptors is readable (they are registered as event sources of the main loop), when
-// its next timer is due (see audio_mixer_update()) and after we have issued a request.
+// its file descriptors is readable (they are registered as event sources of the main loop), and on
+// every audio_mixer_update(), which sends the requests that have been issued and runs the timers
+// that are due. A request asks for an immediate wake-up of the main loop, so that it is sent right
+// away.
 //-------------------------------------------------------------------------------------------------
 
 static bool pump(audio_mixer_t* self);
@@ -635,11 +636,6 @@ static void handle_failure(audio_mixer_t* self, uint64_t now_ms) {
 
 // Dispatch all pending events without blocking. Returns false if the mainloop failed.
 static bool pump(audio_mixer_t* self) {
-  if (self->pumping) {
-    return true;
-  }
-  self->pumping = true;
-
   bool ok = true;
   for (int k = 0; k < MAX_ITERATIONS; ++k) {
     // Ask for an infinite timeout, so that the mainloop tells us (through mainloop_poll()) when
@@ -665,15 +661,13 @@ static bool pump(audio_mixer_t* self) {
     self->mainloop_timer_ms =
         self->mainloop_timeout_ms < 0 ? 0 : time_now_ms() + (uint64_t)self->mainloop_timeout_ms;
   }
-  self->pumping = false;
   return ok;
 }
 
-// Send the requests that have been issued (and handle whatever else is pending).
-static void flush_requests(audio_mixer_t* self) {
-  if (self->ctx != NULL && !pump(self)) {
-    handle_failure(self, time_now_ms());
-  }
+// Ask the main loop to call audio_mixer_update() right away, so that the requests that have been
+// issued are sent.
+static void send_soon(void) {
+  wake_at(0);
 }
 
 // Check that a device can be controlled right now.
@@ -721,14 +715,8 @@ bool audio_mixer_update(audio_mixer_t* self, uint64_t now_ms) {
     return false;
   }
 
-  // The connection is serviced when there is something to read (see on_mainloop_readable()). Here
-  // we only handle what is driven by time.
   if (self->ctx == NULL && throttle_ready(&self->retry, now_ms)) {
     (void)start_connect(self);
-  }
-  if (self->ctx != NULL && self->mainloop_timer_ms != 0 && now_ms >= self->mainloop_timer_ms &&
-      !pump(self)) {
-    handle_failure(self, now_ms);
   }
 
   if (self->ctx != NULL) {
@@ -736,13 +724,17 @@ bool audio_mixer_update(audio_mixer_t* self, uint64_t now_ms) {
         now_ms >= self->play_connect_deadline_ms) {
       LOG_WARN("the sound stream did not become ready");
       stop_playback(self);
-      flush_requests(self);
     } else if (self->play_stream != NULL && self->play_cork_ms != 0 &&
                now_ms >= self->play_cork_ms) {
       set_play_corked(self, true);
       self->play_cork_ms = 0;
-      flush_requests(self);
     }
+  }
+
+  // Send the requests that have been issued, and run the timers of the mainloop that are due.
+  // Incoming events are handled when there is something to read (see on_mainloop_readable()).
+  if (self->ctx != NULL && !pump(self)) {
+    handle_failure(self, now_ms);
   }
 
   // Ask to be called again when the next thing is due.
@@ -773,10 +765,11 @@ bool audio_mixer_get_state(const audio_mixer_t* self, audio_mixer_state_t* state
   return true;
 }
 
-static bool do_set_volume(audio_mixer_t* self, audio_mixer_device_t device, int volume) {
+bool audio_mixer_set_volume(audio_mixer_t* self, audio_mixer_device_t device, int volume) {
   if (!device_controllable(self, device)) {
     return false;
   }
+  send_soon();
 
   if (volume < 0) {
     volume = 0;
@@ -804,10 +797,11 @@ static bool do_set_volume(audio_mixer_t* self, audio_mixer_device_t device, int 
   return true;
 }
 
-static bool do_set_muted(audio_mixer_t* self, audio_mixer_device_t device, bool muted) {
+bool audio_mixer_set_muted(audio_mixer_t* self, audio_mixer_device_t device, bool muted) {
   if (!device_controllable(self, device)) {
     return false;
   }
+  send_soon();
 
   const pa_device_t* dev = &self->dev[device];
   pa_operation* op =
@@ -828,13 +822,14 @@ static bool do_set_muted(audio_mixer_t* self, audio_mixer_device_t device, bool 
   return true;
 }
 
-static bool do_play_sound(audio_mixer_t* self, const sound_t* sound) {
+bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
   if (self == NULL || self->ctx == NULL || !self->available ||
       pa_context_get_state(self->ctx) != PA_CONTEXT_READY || sound == NULL ||
       sound->samples == NULL || sound->num_samples == 0 || sound->sample_rate <= 0 ||
       sound->num_samples > (SIZE_MAX / sizeof(int16_t))) {
     return false;
   }
+  send_soon();
 
   // A stream cannot change its sample rate, so reconnect if necessary.
   if (self->play_stream != NULL && self->play_rate != sound->sample_rate) {
@@ -872,11 +867,12 @@ static bool do_play_sound(audio_mixer_t* self, const sound_t* sound) {
   return true;
 }
 
-static bool do_prewarm(audio_mixer_t* self, int sample_rate) {
+bool audio_mixer_prewarm(audio_mixer_t* self, int sample_rate) {
   if (self == NULL || self->ctx == NULL || !self->available ||
       pa_context_get_state(self->ctx) != PA_CONTEXT_READY || sample_rate <= 0) {
     return false;
   }
+  send_soon();
 
   // Never disturb a sound that is queued or still playing.
   if (self->play_pending != NULL || self->play_cork_ms != 0) {
@@ -911,38 +907,4 @@ static bool do_prewarm(audio_mixer_t* self, int sample_rate) {
     return false;
   }
   return true;
-}
-
-// The requests are sent right away, so that they do not have to wait for the next event.
-
-bool audio_mixer_set_volume(audio_mixer_t* self, audio_mixer_device_t device, int volume) {
-  const bool result = do_set_volume(self, device, volume);
-  if (self != NULL) {
-    flush_requests(self);
-  }
-  return result;
-}
-
-bool audio_mixer_set_muted(audio_mixer_t* self, audio_mixer_device_t device, bool muted) {
-  const bool result = do_set_muted(self, device, muted);
-  if (self != NULL) {
-    flush_requests(self);
-  }
-  return result;
-}
-
-bool audio_mixer_play_sound(audio_mixer_t* self, const sound_t* sound) {
-  const bool result = do_play_sound(self, sound);
-  if (self != NULL) {
-    flush_requests(self);
-  }
-  return result;
-}
-
-bool audio_mixer_prewarm(audio_mixer_t* self, int sample_rate) {
-  const bool result = do_prewarm(self, sample_rate);
-  if (self != NULL) {
-    flush_requests(self);
-  }
-  return result;
 }
