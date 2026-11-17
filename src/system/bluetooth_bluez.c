@@ -30,8 +30,11 @@
 #include <unistd.h>
 #endif
 
+#include <base/fd_watch.h>
 #include <base/string_utils.h>
 #include <base/throttle.h>
+#include <base/time_utils.h>
+#include <base/wake.h>
 
 #define LOG_MODULE "bluetooth"
 #define LOG_ENABLE_DBG 0
@@ -50,7 +53,7 @@ static const char* const MATCH_RULES[] = {
 };
 #define NUM_MATCH_RULES ((int)(sizeof(MATCH_RULES) / sizeof(MATCH_RULES[0])))
 
-#define PUMP_INTERVAL_MS 250      // Time between checks for D-Bus messages when idle.
+#define PENDING_CHECK_MS 250      // Time between checks of the connection while a call is pending.
 #define RETRY_INTERVAL_MS 5000    // Time between attempts to connect to the system bus.
 #define CONNECT_TIMEOUT_MS 30000  // Timeout for device connect/disconnect requests.
 #define DISCOVERY_LEASE_MS 1500   // A discovery runs this long after the last request for it.
@@ -85,12 +88,11 @@ struct bluetooth_s {
   int ref_count;
 
   DBusConnection* conn;
+  int watch_fd;  // The watched connection file descriptor (-1 if none).
   throttle_t retry;
-  throttle_t pump;
-  int num_pending;           // Number of method calls that are waiting for a reply.
-  uint64_t active_until_ms;  // The connection is checked on every update until this time.
-  bool refresh_pending;      // A GetManagedObjects call is in flight.
-  bool refresh_again;        // Another refresh was requested while one was in flight.
+  int num_pending;       // Number of method calls that are waiting for a reply.
+  bool refresh_pending;  // A GetManagedObjects call is in flight.
+  bool refresh_again;    // Another refresh was requested while one was in flight.
 
   bool have_adapter;
   char adapter_path[OBJECT_PATH_SIZE];
@@ -493,6 +495,8 @@ static bool send_async(bluetooth_t* self,
   }
   if (ok) {
     ++self->num_pending;
+    // Send the call right away (the connection is only serviced when there is something to read).
+    dbus_connection_flush(self->conn);
   }
   dbus_message_unref(msg);
   if (!ok && free_user_data != NULL) {
@@ -603,6 +607,10 @@ static DBusHandlerResult on_message(DBusConnection* conn, DBusMessage* msg, void
 //-------------------------------------------------------------------------------------------------
 
 static void disconnect_bus(bluetooth_t* self) {
+  if (self->watch_fd >= 0) {
+    fd_watch_remove(self->watch_fd);
+    self->watch_fd = -1;
+  }
   if (self->conn == NULL) {
     return;
   }
@@ -614,6 +622,30 @@ static void disconnect_bus(bluetooth_t* self) {
   self->refresh_pending = false;
   self->refresh_again = false;
   clear_objects(self);
+}
+
+// Receive and handle incoming messages without blocking.
+static void service_connection(bluetooth_t* self, uint64_t now_ms) {
+  if (self->conn == NULL) {
+    return;
+  }
+  if (!dbus_connection_read_write(self->conn, 0)) {
+    LOG_WARN("disconnected from the system bus");
+    disconnect_bus(self);
+    throttle_restart(&self->retry, now_ms);
+    return;
+  }
+  while (dbus_connection_dispatch(self->conn) == DBUS_DISPATCH_DATA_REMAINS) {
+  }
+}
+
+// Called by the main loop when the connection is readable.
+static void on_bus_readable(void* user_data) {
+  bluetooth_t* self = (bluetooth_t*)user_data;
+  service_connection(self, time_now_ms());
+  if (self->dirty) {
+    rebuild_state(self);
+  }
 }
 
 static void connect_bus(bluetooth_t* self) {
@@ -638,6 +670,13 @@ static void connect_bus(bluetooth_t* self) {
   for (int i = 0; i < NUM_MATCH_RULES; ++i) {
     // No error is requested, so that the call does not block.
     dbus_bus_add_match(self->conn, MATCH_RULES[i], NULL);
+  }
+
+  // Let the main loop call us when there are incoming messages.
+  int fd = -1;
+  if (dbus_connection_get_unix_fd(self->conn, &fd) && fd >= 0) {
+    fd_watch_add(fd, on_bus_readable, self);
+    self->watch_fd = fd;
   }
 
   request_refresh(self);
@@ -764,7 +803,7 @@ bluetooth_t* bluetooth_create(void) {
       return NULL;
     }
     throttle_init(&s_instance->retry, RETRY_INTERVAL_MS);
-    throttle_init(&s_instance->pump, PUMP_INTERVAL_MS);
+    s_instance->watch_fd = -1;
   }
   ++s_instance->ref_count;
   return s_instance;
@@ -781,30 +820,26 @@ void bluetooth_destroy(bluetooth_t* self) {
 }
 
 void bluetooth_update(bluetooth_t* self, uint64_t now_ms) {
-  // Bluetooth state changes are rare, so the connection is only checked a few times per second.
-  // While we are waiting for the reply of a request (and shortly after, for the signals that
-  // follow it) the connection is checked on every update, so that the user gets quick feedback.
-  if (self->num_pending > 0) {
-    self->active_until_ms = now_ms + PUMP_INTERVAL_MS;
-  }
-  if (now_ms >= self->active_until_ms && !throttle_ready(&self->pump, now_ms)) {
-    return;
-  }
-
+  // Incoming messages are handled when the connection is readable (see on_bus_readable()). Here we
+  // only handle what is driven by time, and ask to be called again when the next thing is due.
   if (self->conn == NULL) {
     if (throttle_ready(&self->retry, now_ms)) {
       connect_bus(self);
     }
-  } else if (!dbus_connection_read_write(self->conn, 0)) {
-    LOG_WARN("disconnected from the system bus");
-    disconnect_bus(self);
-    throttle_restart(&self->retry, now_ms);
-  } else {
-    while (dbus_connection_dispatch(self->conn) == DBUS_DISPATCH_DATA_REMAINS) {
+    if (self->conn == NULL) {
+      wake_at(self->retry.next_ms);
     }
+  } else if (self->num_pending > 0) {
+    // A call that is never answered only times out when the connection is serviced.
+    service_connection(self, now_ms);
+    wake_at(now_ms + PENDING_CHECK_MS);
   }
 
   update_discovery(self, now_ms);
+  if (self->discovering) {
+    const uint64_t max_ms = self->discovery_started_ms + DISCOVERY_MAX_MS;
+    wake_at(self->discovery_until_ms < max_ms ? self->discovery_until_ms : max_ms);
+  }
 
   if (self->dirty) {
     rebuild_state(self);

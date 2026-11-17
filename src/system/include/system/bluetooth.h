@@ -63,14 +63,13 @@ bluetooth_t* bluetooth_create(void);
 /// @param self The bluetooth controller instance (may be NULL).
 void bluetooth_destroy(bluetooth_t* self);
 
-/// @brief Process pending backend events and refresh the cached state.
+/// @brief Refresh the cached state and handle what is driven by time.
 ///
-/// Non-blocking and cheap enough to be called once per frame. This is the only function that
-/// drives the backend (event dispatch and reconnection); the other functions never block.
-///
-/// The backend is checked for events a few times per second, so a state change that was made
-/// outside of minibar may take up to 250 ms to show up. While a request is in progress (see
-/// bluetooth_set_powered() and bluetooth_set_connected()) the backend is checked on every call.
+/// Non-blocking and cheap: call it whenever the main loop has been woken up. Backend events are
+/// received by an event source that the controller registers with the main loop (see
+/// base/fd_watch.h), so a state change shows up right away. This function handles timed work
+/// (reconnection, the end of a discovery and requests that are never answered), and requests a
+/// wake-up of the main loop for the next time that it needs to be called (see base/wake.h).
 /// @param self The bluetooth controller instance.
 /// @param now_ms The current monotonic time in milliseconds (see time_now_ms()).
 void bluetooth_update(bluetooth_t* self, uint64_t now_ms);
