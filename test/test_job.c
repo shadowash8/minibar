@@ -37,16 +37,15 @@ static int s_done_order[MAX_JOBS];
 static int s_num_done;
 
 typedef struct {
+  thrd_t main_thread;
   int tag;
   int gate_fd;     // If >= 0, the work blocks until this pipe is readable.
   int started_fd;  // If >= 0, the work writes to this pipe when it starts.
-  thrd_t main_thread;
+  int done_calls;
   bool work_on_main_thread;
   bool done_on_main_thread;
   bool work_called;
-  int done_calls;
   bool cancelled;
-  job_id_t cancel_in_done;  // A job to cancel from the completion function (0 = none).
   bool shutdown_in_done;
 } test_job_t;
 
@@ -81,9 +80,6 @@ static void done(void* data, bool cancelled) {
   job->done_on_main_thread = thrd_equal(thrd_current(), job->main_thread) != 0;
   s_done_order[s_num_done++] = job->tag;
 
-  if (job->cancel_in_done != 0) {
-    job_cancel(job->cancel_in_done);
-  }
   if (job->shutdown_in_done) {
     job_shutdown();
   }
@@ -117,20 +113,18 @@ static void release(int fd) {
 TEST_MAIN("job") {
   TEST_CASE("invalid jobs are rejected") {
     test_job_t a = make_job(1);
-    CHECK_EQ_UINT(job_submit(NULL, done, &a), 0);
-    CHECK_EQ_UINT(job_submit(work, NULL, &a), 0);
+    CHECK_EQ_BOOL(job_submit(NULL, done, &a), false);
+    CHECK_EQ_BOOL(job_submit(work, NULL, &a), false);
     CHECK_EQ_INT(a.done_calls, 0);
 
-    // Nothing to cancel or shut down yet.
-    job_cancel(0);
-    job_cancel(1234);
+    // Nothing to shut down yet.
     job_shutdown();
   }
 
   TEST_CASE("the work runs on the worker thread and the completion on the main thread") {
     reset();
     test_job_t a = make_job(1);
-    CHECK(job_submit(work, done, &a) != 0);
+    CHECK_EQ_BOOL(job_submit(work, done, &a), true);
     CHECK_EQ_INT(a.done_calls, 0);
 
     CHECK_EQ_BOOL(run_until_done(1), true);
@@ -148,13 +142,10 @@ TEST_MAIN("job") {
   TEST_CASE("jobs are run and completed in the order that they were submitted") {
     reset();
     test_job_t jobs[4];
-    job_id_t ids[4];
     for (int i = 0; i < 4; ++i) {
       jobs[i] = make_job(10 + i);
-      ids[i] = job_submit(work, done, &jobs[i]);
-      CHECK(ids[i] != 0);
+      CHECK_EQ_BOOL(job_submit(work, done, &jobs[i]), true);
     }
-    CHECK(ids[0] != ids[1]);
 
     CHECK_EQ_BOOL(run_until_done(4), true);
     for (int i = 0; i < 4; ++i) {
@@ -162,88 +153,6 @@ TEST_MAIN("job") {
       CHECK_EQ_INT(s_done_order[i], 10 + i);
       CHECK_EQ_BOOL(jobs[i].cancelled, false);
     }
-  }
-
-  TEST_CASE("a job that is cancelled before it starts is not run") {
-    reset();
-    int gate[2];
-    int started[2];
-    CHECK_EQ_INT(pipe(gate), 0);
-    CHECK_EQ_INT(pipe(started), 0);
-
-    // The first job keeps the worker busy while the second job is cancelled.
-    test_job_t a = make_job(1);
-    a.gate_fd = gate[0];
-    a.started_fd = started[1];
-    test_job_t b = make_job(2);
-    test_job_t c = make_job(3);
-    CHECK(job_submit(work, done, &a) != 0);
-    const job_id_t b_id = job_submit(work, done, &b);
-    CHECK(job_submit(work, done, &c) != 0);
-    wait_for(started[0]);
-    job_cancel(b_id);
-    release(gate[1]);
-
-    CHECK_EQ_BOOL(run_until_done(3), true);
-    CHECK_EQ_BOOL(a.cancelled, false);
-    CHECK_EQ_BOOL(b.work_called, false);
-    CHECK_EQ_INT(b.done_calls, 1);
-    CHECK_EQ_BOOL(b.cancelled, true);
-    CHECK_EQ_BOOL(c.work_called, true);
-    CHECK_EQ_BOOL(c.cancelled, false);
-
-    // The completions are still called in order.
-    CHECK_EQ_INT(s_done_order[0], 1);
-    CHECK_EQ_INT(s_done_order[1], 2);
-    CHECK_EQ_INT(s_done_order[2], 3);
-
-    // Cancelling a completed job does nothing.
-    job_cancel(b_id);
-
-    close(gate[0]);
-    close(gate[1]);
-    close(started[0]);
-    close(started[1]);
-  }
-
-  TEST_CASE("a job that is cancelled while it runs is completed as cancelled") {
-    reset();
-    int gate[2];
-    int started[2];
-    CHECK_EQ_INT(pipe(gate), 0);
-    CHECK_EQ_INT(pipe(started), 0);
-
-    test_job_t a = make_job(1);
-    a.gate_fd = gate[0];
-    a.started_fd = started[1];
-    const job_id_t a_id = job_submit(work, done, &a);
-    wait_for(started[0]);
-    job_cancel(a_id);
-    release(gate[1]);
-
-    CHECK_EQ_BOOL(run_until_done(1), true);
-    CHECK_EQ_BOOL(a.work_called, true);
-    CHECK_EQ_INT(a.done_calls, 1);
-    CHECK_EQ_BOOL(a.cancelled, true);
-
-    close(gate[0]);
-    close(gate[1]);
-    close(started[0]);
-    close(started[1]);
-  }
-
-  TEST_CASE("a completion function can cancel a later job") {
-    reset();
-    test_job_t a = make_job(1);
-    test_job_t b = make_job(2);
-    CHECK(job_submit(work, done, &a) != 0);
-    a.cancel_in_done = job_submit(work, done, &b);
-
-    // Whether or not the work of the second job has run by now, its result is not delivered.
-    CHECK_EQ_BOOL(run_until_done(2), true);
-    CHECK_EQ_BOOL(a.cancelled, false);
-    CHECK_EQ_INT(b.done_calls, 1);
-    CHECK_EQ_BOOL(b.cancelled, true);
   }
 
   TEST_CASE("shutdown completes all remaining jobs as cancelled") {
@@ -258,9 +167,9 @@ TEST_MAIN("job") {
     a.started_fd = started[1];
     test_job_t b = make_job(2);
     test_job_t c = make_job(3);
-    CHECK(job_submit(work, done, &a) != 0);
-    CHECK(job_submit(work, done, &b) != 0);
-    CHECK(job_submit(work, done, &c) != 0);
+    CHECK_EQ_BOOL(job_submit(work, done, &a), true);
+    CHECK_EQ_BOOL(job_submit(work, done, &b), true);
+    CHECK_EQ_BOOL(job_submit(work, done, &c), true);
     wait_for(started[0]);
 
     // Let the running job finish, so that the shutdown does not wait forever for it.
@@ -288,7 +197,7 @@ TEST_MAIN("job") {
   TEST_CASE("jobs can be submitted again after a shutdown") {
     reset();
     test_job_t a = make_job(1);
-    CHECK(job_submit(work, done, &a) != 0);
+    CHECK_EQ_BOOL(job_submit(work, done, &a), true);
     CHECK_EQ_BOOL(run_until_done(1), true);
     CHECK_EQ_BOOL(a.work_called, true);
     CHECK_EQ_BOOL(a.cancelled, false);
@@ -299,8 +208,8 @@ TEST_MAIN("job") {
     test_job_t a = make_job(1);
     test_job_t b = make_job(2);
     a.shutdown_in_done = true;
-    CHECK(job_submit(work, done, &a) != 0);
-    CHECK(job_submit(work, done, &b) != 0);
+    CHECK_EQ_BOOL(job_submit(work, done, &a), true);
+    CHECK_EQ_BOOL(job_submit(work, done, &b), true);
 
     CHECK_EQ_BOOL(run_until_done(2), true);
     CHECK_EQ_BOOL(a.cancelled, false);

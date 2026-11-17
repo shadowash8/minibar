@@ -71,7 +71,7 @@ The main thread only ever blocks in one place: the `poll()` in the main loop (`s
 |---|---|---|
 | React to something that can be waited for with a file descriptor (socket, pipe, D-Bus connection, timerfd, eventfd, inotify) | `fd_watch_add()` (`base/fd_watch.h`) | The callback runs from the main loop and must consume the data. |
 | Run again at a known time (clock tick, retry, timeout, animation step) | `wake_at()` (`base/wake.h`) | Applies to the next sleep only: request it again every time the code runs, for as long as it is needed. |
-| Work that is CPU-bound or blocks without a file descriptor (decoding, file system scans, name resolution) | `job_submit()` (`base/job.h`) | The work runs on the single worker thread and the completion on the main thread. The job owns its data, so no locks are needed. Cancel the job when the submitter is destroyed. |
+| Work that is CPU-bound or blocks without a file descriptor (decoding, file system scans, name resolution) | `job_submit()` (`base/job.h`) | The work runs on the single worker thread and the completion on the main thread. The job owns its data, so no locks are needed. The completion is always called, so it must check that the submitter still exists before it uses the result. |
 | Postpone work until the current batch of events has been handled | `deferred_post()` (`base/deferred.h`) | |
 
 - **Only process-wide (singleton) services register event sources**, never widget instances, so the number of watches is known at compile time (`FD_WATCH_MAX`; exceeding it aborts). Widgets share a service through a reference counted single instance (see `bluetooth_bluez.c`).

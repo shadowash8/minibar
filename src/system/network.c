@@ -198,6 +198,7 @@ static network_internet_t check_remote_host(const char* host, uint16_t port, int
 // The internet connectivity check runs as a background job, since it blocks (name resolution and
 // a connection to a remote host).
 typedef struct {
+  network_t* owner;  // The instance that started the check.
   network_internet_t result;
 } check_job_t;
 
@@ -209,25 +210,26 @@ static void check_job_work(void* data) {
 static void check_job_done(void* data, bool cancelled) {
   check_job_t* job = (check_job_t*)data;
 
-  // Note: A job is cancelled when the instance that submitted it is destroyed.
-  if (!cancelled && s_instance != NULL) {
+  // The instance that started the check may have been destroyed meanwhile.
+  if (!cancelled && s_instance != NULL && s_instance == job->owner) {
     s_instance->check_result = job->result;
-    s_instance->check_job = 0;
+    s_instance->check_running = false;
   }
   free(job);
 }
 
 // Start an internet connectivity check, unless one is already running.
 static void start_check(network_t* self) {
-  if (self->check_job != 0) {
+  if (self->check_running) {
     return;
   }
   check_job_t* job = (check_job_t*)calloc(1, sizeof(check_job_t));
   if (job == NULL) {
     return;
   }
-  self->check_job = job_submit(check_job_work, check_job_done, job);
-  if (self->check_job == 0) {
+  job->owner = self;
+  self->check_running = job_submit(check_job_work, check_job_done, job);
+  if (!self->check_running) {
     free(job);
   }
 }
@@ -331,8 +333,7 @@ void network_destroy(network_t* self) {
   }
   s_instance = NULL;
 
-  // The result of a running internet connectivity check is no longer wanted.
-  job_cancel(self->check_job);
+  // Note: The result of a running internet connectivity check is discarded (see check_job_done()).
 
 #ifdef HAS_DBUS
   network_nm_disconnect(self);

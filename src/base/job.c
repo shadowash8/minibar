@@ -31,11 +31,9 @@
 #include <base/log.h>
 
 typedef struct job_s {
-  job_id_t id;
   job_work_fn_t work;
   job_done_fn_t done;
   void* data;
-  bool cancelled;
   struct job_s* next;
 } job_t;
 
@@ -48,13 +46,11 @@ typedef struct {
 static bool s_started;  // The worker thread and the things below exist.
 static thrd_t s_thread;
 static int s_event_fd = -1;  // Signalled by the worker when there are completed jobs.
-static job_id_t s_last_id;   // Only used by the main loop thread.
 
 // Protected by the mutex.
 static mtx_t s_mtx;
 static cnd_t s_cnd;              // Signalled when there are pending jobs, and on termination.
 static job_queue_t s_pending;    // Jobs that are waiting to be run.
-static job_t* s_running;         // The job that is being run by the worker (if any).
 static job_queue_t s_completed;  // Jobs that are waiting for their completion to be called.
 static bool s_terminate;
 
@@ -80,15 +76,6 @@ static job_t* queue_pop(job_queue_t* queue) {
   return job;
 }
 
-static job_t* queue_find(const job_queue_t* queue, job_id_t id) {
-  for (job_t* job = queue->head; job != NULL; job = job->next) {
-    if (job->id == id) {
-      return job;
-    }
-  }
-  return NULL;
-}
-
 static int worker_thread(void* arg) {
   (void)arg;
 
@@ -102,16 +89,11 @@ static int worker_thread(void* arg) {
     }
 
     job_t* job = queue_pop(&s_pending);
-    const bool cancelled = job->cancelled;
-    s_running = job;
     mtx_unlock(&s_mtx);
 
-    if (!cancelled) {
-      job->work(job->data);
-    }
+    job->work(job->data);
 
     mtx_lock(&s_mtx);
-    s_running = NULL;
     queue_push(&s_completed, job);
     mtx_unlock(&s_mtx);
 
@@ -139,17 +121,15 @@ static void on_jobs_completed(void* user_data) {
   uint64_t value;
   (void)!read(s_event_fd, &value, sizeof(value));
 
-  // The jobs are taken one at a time, since a completion function may cancel other jobs (also ones
-  // that are waiting here), or even shut down.
+  // The jobs are taken one at a time, since a completion function may shut down.
   while (s_started) {
     mtx_lock(&s_mtx);
     job_t* job = queue_pop(&s_completed);
-    const bool cancelled = job != NULL && job->cancelled;
     mtx_unlock(&s_mtx);
     if (job == NULL) {
       break;
     }
-    complete(job, cancelled);
+    complete(job, false);
   }
 }
 
@@ -185,23 +165,19 @@ static bool start(void) {
   return true;
 }
 
-job_id_t job_submit(job_work_fn_t work, job_done_fn_t done, void* data) {
+bool job_submit(job_work_fn_t work, job_done_fn_t done, void* data) {
   if (work == NULL || done == NULL) {
-    return 0;
+    return false;
   }
   if (!s_started && !start()) {
-    return 0;
+    return false;
   }
 
   job_t* job = (job_t*)malloc(sizeof(job_t));
   if (job == NULL) {
-    return 0;
-  }
-  if (++s_last_id == 0) {
-    ++s_last_id;
+    return false;
   }
   *job = (job_t){
-      .id = s_last_id,
       .work = work,
       .done = done,
       .data = data,
@@ -212,26 +188,7 @@ job_id_t job_submit(job_work_fn_t work, job_done_fn_t done, void* data) {
   cnd_signal(&s_cnd);
   mtx_unlock(&s_mtx);
 
-  return s_last_id;
-}
-
-void job_cancel(job_id_t id) {
-  if (id == 0 || !s_started) {
-    return;
-  }
-
-  mtx_lock(&s_mtx);
-  job_t* job = queue_find(&s_pending, id);
-  if (job == NULL && s_running != NULL && s_running->id == id) {
-    job = s_running;
-  }
-  if (job == NULL) {
-    job = queue_find(&s_completed, id);
-  }
-  if (job != NULL) {
-    job->cancelled = true;
-  }
-  mtx_unlock(&s_mtx);
+  return true;
 }
 
 void job_shutdown(void) {

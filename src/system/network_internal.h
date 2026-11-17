@@ -24,7 +24,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <base/job.h>
 #include <base/throttle.h>
 
 #ifdef __linux__
@@ -45,7 +44,7 @@ struct network_s {
   char active_ap_path[256];  // Object path of the active access point ("" if none).
 #endif
 
-  job_id_t check_job;               // The running internet connectivity check (0 if none).
+  bool check_running;               // An internet connectivity check is running.
   network_internet_t check_result;  // The result of the latest internet connectivity check.
 
 #ifdef HAS_RTNETLINK

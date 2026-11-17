@@ -20,7 +20,6 @@
 #define MINIBAR_JOB_H_
 
 #include <stdbool.h>
-#include <stdint.h>
 
 /// @file
 /// @brief Background jobs with completion on the main loop thread.
@@ -42,40 +41,27 @@
 /// Except for the work function, which runs on the worker thread, everything here is called from
 /// the main loop thread.
 
-/// @brief Identifies a submitted job (0 is never a valid job).
-typedef uint32_t job_id_t;
-
 /// @brief The work of a job. Runs on the worker thread.
 /// @param data The data given to job_submit().
 typedef void (*job_work_fn_t)(void* data);
 
 /// @brief The completion of a job. Runs on the main loop thread.
 ///
-/// Called exactly once for every submitted job, also when the job was cancelled. This is where the
-/// result is used and the data is released.
+/// Called exactly once for every submitted job. This is where the result is used and the data is
+/// released. The party that submitted the job may no longer exist (or may no longer want the
+/// result), so the completion function must check that before it uses the result.
 /// @param data The data given to job_submit().
-/// @param cancelled true if the job was cancelled (see job_cancel() and job_shutdown()). The work
-/// function may or may not have run, and the result shall be discarded: the party that submitted
-/// the job may no longer exist.
+/// @param cancelled true if the job was cancelled by job_shutdown(). The work function may or may
+/// not have run, and the result shall be discarded.
 typedef void (*job_done_fn_t)(void* data, bool cancelled);
 
 /// @brief Submit a job.
 /// @param work The function that does the work (on the worker thread).
 /// @param done The function that receives the result (on the main loop thread).
 /// @param data Data passed to @p work and @p done (may be NULL).
-/// @returns the job ID, or 0 if the job could not be submitted (@p done is then not called).
-job_id_t job_submit(job_work_fn_t work, job_done_fn_t done, void* data);
-
-/// @brief Cancel a job.
-///
-/// The work function is not called if it has not been started yet. If it is running it is not
-/// interrupted. In both cases the completion function is called later, from the main loop, with
-/// the cancelled flag set. Use this when the result is no longer wanted, e.g. before the party that
-/// submitted the job is destroyed.
-///
-/// Does nothing if the job has already been completed (or if @p id is 0).
-/// @param id The job ID.
-void job_cancel(job_id_t id);
+/// @returns true if the job was submitted, or false if it could not be submitted (@p done is then
+/// not called).
+bool job_submit(job_work_fn_t work, job_done_fn_t done, void* data);
 
 /// @brief Stop the worker thread and complete all remaining jobs as cancelled.
 ///
