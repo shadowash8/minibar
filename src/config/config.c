@@ -497,19 +497,19 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
 }
 
 static void unwatch_config_file(config_t* self) {
-  if (self->watch.fd != -1) {
-    if (self->watch.wd != -1) {
-      inotify_rm_watch(self->watch.fd, self->watch.wd);
-      self->watch.wd = -1;
-    }
-    close(self->watch.fd);
-    self->watch.fd = -1;
+  if (self->watch.wd != -1) {
+    inotify_rm_watch(self->watch.fd, self->watch.wd);
+    self->watch.wd = -1;
   }
   free(self->watch.filename);
   self->watch.filename = NULL;
 }
 
 static void watch_config_file(config_t* self, const char* filename) {
+  if (self->watch.fd == -1) {
+    return;
+  }
+
   // Get the parent directory path, which is what we want to place a watch on (e.g. in case an
   // editor saves to the file by creating a new file and renaming it).
   const char* slash = strrchr(filename, '/');
@@ -524,21 +524,12 @@ static void watch_config_file(config_t* self, const char* filename) {
   // Make sure we don't leave a previous watch armed (e.g. when reloading the configuration).
   unwatch_config_file(self);
 
-  // Set up an inotify watch on the directory. The watch is non-blocking so that it can be polled
-  // together with the other file descriptors in the main event loop.
-  self->watch.fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-  if (self->watch.fd == -1) {
-    LOG_ERRNO("failed to create inotify instance");
-    goto done;
-  }
-
+  // Set up an inotify watch on the directory.
   const uint32_t mask =
       IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF;
   self->watch.wd = inotify_add_watch(self->watch.fd, dir_path, mask);
   if (self->watch.wd == -1) {
     LOG_ERRNO("failed to watch directory %s", dir_path);
-    close(self->watch.fd);
-    self->watch.fd = -1;
     goto done;
   }
 
@@ -635,9 +626,16 @@ config_t* config_load(void) {
 
   // Clear the config.
   *self = (config_t){0};
-  self->watch.fd = -1;
   self->watch.wd = -1;
   self->watch.filename = NULL;
+
+  // The inotify instance lives as long as the config, so that its file descriptor stays the same
+  // when the configuration is reloaded (only the watch is replaced). It is non-blocking so that it
+  // can be polled by the main loop.
+  self->watch.fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+  if (self->watch.fd == -1) {
+    LOG_ERRNO("failed to create inotify instance");
+  }
 
   load_config_inplace(self);
 
@@ -649,6 +647,9 @@ void config_destroy(config_t* self) {
     return;
   }
   unwatch_config_file(self);
+  if (self->watch.fd != -1) {
+    close(self->watch.fd);
+  }
   free_config_strings(self);
   free(self);
 }

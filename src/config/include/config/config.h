@@ -76,7 +76,8 @@ typedef struct config_s {
                                           ///< ("notifications.color_critical").
 
   struct {
-    int fd;          ///< inotify event queue file descriptor for the user config dir.
+    int fd;          ///< inotify event queue file descriptor for the user config dir. Stays
+                     ///< the same when the configuration is reloaded.
     int wd;          ///< inotify watch descriptor for the user config dir.
     char* filename;  ///< Basename of the user config file (for event filtering).
   } watch;

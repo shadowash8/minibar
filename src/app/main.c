@@ -890,31 +890,9 @@ static bool polkit_dialog_active(void) {
 }
 
 // Reload the config and reconfigure the bar(s).
-static void on_config_watch_readable(void* user_data);
-
-// The file descriptor of the configuration file watch is replaced when the configuration is
-// reloaded, so the event source has to follow it.
-static int s_config_watch_fd = -1;
-
-static void remove_config_watch(void) {
-  if (s_config_watch_fd >= 0) {
-    fd_watch_remove(s_config_watch_fd);
-    s_config_watch_fd = -1;
-  }
-}
-
-static void add_config_watch(void) {
-  s_config_watch_fd = s_cfg != NULL ? s_cfg->watch.fd : -1;
-  if (s_config_watch_fd >= 0) {
-    fd_watch_add(s_config_watch_fd, on_config_watch_readable, NULL);
-  }
-}
-
 static void reload_config(const char* reason) {
   LOG_INFO("reconfiguring: %s", reason);
-  remove_config_watch();
   config_reload(s_cfg);
-  add_config_watch();
 
   // Drop cached font lookups, so that newly installed fonts are found.
   text_renderer_deinit();
@@ -1237,7 +1215,9 @@ int main(int argc, char* const* argv) {
     fd_watch_add(ipc_fd, on_ipc_readable, &ipc_fd);
   }
   fd_watch_add(key_repeat_get_fd(s_key_repeat), on_key_repeat_readable, NULL);
-  add_config_watch();
+  if (s_cfg->watch.fd >= 0) {
+    fd_watch_add(s_cfg->watch.fd, on_config_watch_readable, NULL);
+  }
 
   while (true) {
 #ifdef HAS_DBUS
