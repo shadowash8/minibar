@@ -24,7 +24,6 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
-#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -33,9 +32,9 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/uio.h>
-#include <threads.h>
 #include <unistd.h>
 
+#include <base/job.h>
 #include <base/throttle.h>
 #include <base/time_utils.h>
 #include <base/wake.h>
@@ -58,7 +57,6 @@
 #define WIFI_REFRESH_INTERVAL_MS 10000    // Changes are reported by the kernel, and WiFi is up.
 
 #define RECONNECT_INTERVAL_MS 5000       // Time between attempts to connect to the system bus (ms).
-#define CHECK_RESULT_POLL_MS 1000        // Time between looks at the internet check result (ms).
 #define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
 #define WIFI_SCAN_INTERVAL_MS 10000      // Minimum time between WiFi scan requests (ms).
 
@@ -197,33 +195,41 @@ static network_internet_t check_remote_host(const char* host, uint16_t port, int
   return NETWORK_INTERNET_LIMITED;
 }
 
-static int worker_thread(void* arg) {
-  network_t* self = (network_t*)arg;
+// The internet connectivity check runs as a background job, since it blocks (name resolution and
+// a connection to a remote host).
+typedef struct {
+  network_internet_t result;
+} check_job_t;
 
-  // Thread main loop.
-  mtx_lock(&self->check_mtx);
-  while (!self->terminate_thread) {
-    mtx_unlock(&self->check_mtx);
+static void check_job_work(void* data) {
+  check_job_t* job = (check_job_t*)data;
+  job->result = check_remote_host(REMOTE_HOST, REMOTE_PORT, REMOTE_CONNECT_TIMEOUT_MS);
+}
 
-    // Check if we're connected to the internet.
-    network_internet_t result =
-        check_remote_host(REMOTE_HOST, REMOTE_PORT, REMOTE_CONNECT_TIMEOUT_MS);
-    atomic_store(&self->check_result, (int)result);
+static void check_job_done(void* data, bool cancelled) {
+  check_job_t* job = (check_job_t*)data;
 
-    // Weit for a message from the main thread (terminate or poll again).
-    mtx_lock(&self->check_mtx);
-    while (!self->query_pending && !self->terminate_thread) {
-      cnd_wait(&self->check_cnd, &self->check_mtx);
-    }
-    if (self->terminate_thread) {
-      break;
-    }
-    self->query_pending = false;
+  // Note: A job is cancelled when the instance that submitted it is destroyed.
+  if (!cancelled && s_instance != NULL) {
+    s_instance->check_result = job->result;
+    s_instance->check_job = 0;
   }
-  mtx_unlock(&self->check_mtx);
+  free(job);
+}
 
-  LOG_INFO("internet connectivity check thread exiting");
-  return 0;
+// Start an internet connectivity check, unless one is already running.
+static void start_check(network_t* self) {
+  if (self->check_job != 0) {
+    return;
+  }
+  check_job_t* job = (check_job_t*)calloc(1, sizeof(check_job_t));
+  if (job == NULL) {
+    return;
+  }
+  self->check_job = job_submit(check_job_work, check_job_done, job);
+  if (self->check_job == 0) {
+    free(job);
+  }
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -263,36 +269,21 @@ static network_status_t resolve_status(network_t* self, uint64_t now_ms) {
   network_status_t status = self->raw_status;
 
   // Fallback: If connectivity is UNKNOWN but a device has IP config, determine internet
-  // connectivity via a background worker thread that tries to access the internet.
+  // connectivity with a background job that tries to access the internet.
   if (status.internet_status == NETWORK_INTERNET_UNKNOWN && (status.lan_conn || status.wifi_conn)) {
     // We have a network connection, but we still don't know if it's full internet connectivity.
     status.internet_status = NETWORK_INTERNET_LIMITED;
 
-    // Start a HTTP polling thread if it has not already been started.
-    if (!self->thread_created) {
-      if (thrd_create(&self->check_thread, worker_thread, self) == thrd_success) {
-        self->thread_created = true;
-      }
+    // Check now and then. The main loop is woken up when a check has finished, so its result is
+    // picked up right away.
+    if (throttle_ready(&self->internet_poll, now_ms)) {
+      start_check(self);
     }
+    wake_at(self->internet_poll.next_ms);
 
-    if (self->thread_created) {
-      // Use a long interval for the internet connectivity check.
-      if (throttle_ready(&self->internet_poll, now_ms)) {
-        // Request from the thread to query the internet.
-        mtx_lock(&self->check_mtx);
-        self->query_pending = true;
-        cnd_signal(&self->check_cnd);
-        mtx_unlock(&self->check_mtx);
-      }
-
-      // Get the status, so far, from the thread.
-      network_internet_t r = (network_internet_t)atomic_load(&self->check_result);
-      if (r != NETWORK_INTERNET_UNKNOWN) {
-        status.internet_status = r;
-      }
-
-      // Come back to pick up the result of the check.
-      wake_at(now_ms + CHECK_RESULT_POLL_MS);
+    // Use the result of the latest check.
+    if (self->check_result != NETWORK_INTERNET_UNKNOWN) {
+      status.internet_status = self->check_result;
     }
   }
 
@@ -313,16 +304,7 @@ network_t* network_create(void) {
   if (self == NULL) {
     return NULL;
   }
-  if (mtx_init(&self->check_mtx, mtx_plain) != thrd_success) {
-    free(self);
-    return NULL;
-  }
-  if (cnd_init(&self->check_cnd) != thrd_success) {
-    mtx_destroy(&self->check_mtx);
-    free(self);
-    return NULL;
-  }
-  atomic_init(&self->check_result, NETWORK_INTERNET_UNKNOWN);
+  self->check_result = NETWORK_INTERNET_UNKNOWN;
 
   throttle_init(&self->event_refresh, EVENT_REFRESH_INTERVAL_MS);
   throttle_init(&self->internet_poll, INTERNET_POLL_INTERVAL_MS);
@@ -349,16 +331,8 @@ void network_destroy(network_t* self) {
   }
   s_instance = NULL;
 
-  // Terminate the thread, if any.
-  if (self->thread_created) {
-    mtx_lock(&self->check_mtx);
-    self->terminate_thread = true;
-    cnd_signal(&self->check_cnd);
-    mtx_unlock(&self->check_mtx);
-    thrd_join(self->check_thread, NULL);
-  }
-  cnd_destroy(&self->check_cnd);
-  mtx_destroy(&self->check_mtx);
+  // The result of a running internet connectivity check is no longer wanted.
+  job_cancel(self->check_job);
 
 #ifdef HAS_DBUS
   network_nm_disconnect(self);

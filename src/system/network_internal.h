@@ -21,11 +21,10 @@
 
 #include <system/network.h>
 
-#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <threads.h>
 
+#include <base/job.h>
 #include <base/throttle.h>
 
 #ifdef __linux__
@@ -46,13 +45,8 @@ struct network_s {
   char active_ap_path[256];  // Object path of the active access point ("" if none).
 #endif
 
-  mtx_t check_mtx;
-  cnd_t check_cnd;
-  thrd_t check_thread;
-  bool thread_created;
-  bool query_pending;
-  bool terminate_thread;
-  atomic_int check_result;
+  job_id_t check_job;               // The running internet connectivity check (0 if none).
+  network_internet_t check_result;  // The result of the latest internet connectivity check.
 
 #ifdef HAS_RTNETLINK
   int rtnl_fd;      // The watched netlink socket for link and address notifications (or -1).
