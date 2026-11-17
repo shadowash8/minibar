@@ -22,10 +22,13 @@
 
 #include <gfx/image.h>
 
-/// @brief Opaque type for a bounded, launcher-owned application icon cache.
+struct icon_theme_s;
+typedef struct icon_theme_s icon_theme_t;
+
+/// @brief Opaque type for a bounded application icon cache.
 typedef struct icon_cache_s icon_cache_t;
 
-/// @brief Create an icon cache.
+/// @brief Create an icon cache with its own icon theme.
 ///
 /// Icons are decoded lazily and scaled to @p pixel_size. Missing icons are cached as misses, and
 /// entries are evicted with a least-recently-used policy.
@@ -35,6 +38,15 @@ typedef struct icon_cache_s icon_cache_t;
 /// May be NULL.
 /// @returns A new icon cache, or NULL on failure.
 icon_cache_t* icon_cache_create(int pixel_size, const char* themes);
+
+/// @brief Create an icon cache that shares an existing icon theme.
+///
+/// The cache takes a reference to @p theme and releases it when the cache is destroyed.
+///
+/// @param pixel_size The icon size in pixels.
+/// @param theme The icon theme to use (must not be NULL).
+/// @returns A new icon cache, or NULL on failure.
+icon_cache_t* icon_cache_create_with_theme(int pixel_size, icon_theme_t* theme);
 
 /// @brief Destroy an icon cache and every image it owns.
 /// @param self The icon cache (may be NULL).

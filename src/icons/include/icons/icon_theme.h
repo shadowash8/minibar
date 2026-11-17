@@ -46,9 +46,21 @@ typedef struct icon_theme_s icon_theme_t;
 /// @returns A new icon theme context, or NULL on failure.
 icon_theme_t* icon_theme_create(const char* themes);
 
-/// @brief Destroy an icon theme lookup context.
+/// @brief Take a new reference to an icon theme lookup context.
+///
+/// Icon theme contexts are reference counted so that multiple icon caches can share one context.
+/// The context is destroyed when the last reference is released.
+///
+/// @param self The icon theme context.
+/// @returns @p self.
+icon_theme_t* icon_theme_ref(icon_theme_t* self);
+
+/// @brief Release a reference to an icon theme lookup context.
+///
+/// The context is destroyed when the last reference is released.
+///
 /// @param self The icon theme context (may be NULL).
-void icon_theme_destroy(icon_theme_t* self);
+void icon_theme_unref(icon_theme_t* self);
 
 /// @brief Find an icon file by desktop-entry icon value.
 ///

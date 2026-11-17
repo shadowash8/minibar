@@ -330,6 +330,18 @@ TEST_MAIN("icon theme lookup") {
   setup_test_environment();
   populate_icon_themes();
 
+  TEST_CASE("references keep the context alive") {
+    icon_theme_t* context = create_context();
+    if (context == NULL) {
+      return;
+    }
+
+    CHECK(icon_theme_ref(context) == context);
+    icon_theme_unref(context);
+    expect_found(context, "other-only", 32, "/other-only.png");
+    icon_theme_unref(context);
+  }
+
   TEST_CASE("hicolor is searched before other themes") {
     icon_theme_t* context = create_context();
     if (context == NULL) {
@@ -339,7 +351,7 @@ TEST_MAIN("icon theme lookup") {
     // hicolor has a 64x64 priority icon, while "other" has an exact 16x16 match.
     expect_found(context, "priority", 16, "/hicolor/");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("selected themes are searched before hicolor") {
@@ -357,20 +369,20 @@ TEST_MAIN("icon theme lookup") {
     // ...but 16x16 is good enough for a slightly larger size.
     expect_found(context, "priority", 21, "/other/16x16/apps/priority.png");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("selected themes are searched in priority order") {
     icon_theme_t* context = create_context_with_themes("beta | other");
     if (context != NULL) {
       expect_found(context, "inherit-test", 40, "/beta/48x48/apps/inherit-test.png");
-      icon_theme_destroy(context);
+      icon_theme_unref(context);
     }
 
     context = create_context_with_themes("  no-such-theme|other |beta");
     if (context != NULL) {
       expect_found(context, "inherit-test", 40, "/other/32x32/apps/inherit-test.png");
-      icon_theme_destroy(context);
+      icon_theme_unref(context);
     }
   }
 
@@ -382,7 +394,7 @@ TEST_MAIN("icon theme lookup") {
 
     // Without a selected theme, the best size of all the installed themes is used.
     expect_found(context, "inherit-test", 32, "/other/32x32/apps/inherit-test.png");
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
 
     // The alpha theme inherits the beta theme, which has an adequate size.
     context = create_context_with_themes("alpha");
@@ -391,7 +403,7 @@ TEST_MAIN("icon theme lookup") {
     }
     expect_found(context, "inherit-test", 32, "/beta/48x48/apps/inherit-test.png");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("directory sizes are read from index.theme") {
@@ -404,7 +416,7 @@ TEST_MAIN("icon theme lookup") {
     expect_found(context, "sized", 48, "/alpha/small@2/apps/sized.png");
     expect_found(context, "sized", 60, "/alpha/big/apps/sized.png");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("the size of unthemed icons is taken into account") {
@@ -417,7 +429,7 @@ TEST_MAIN("icon theme lookup") {
 
     // The pixmap is too small, and the other theme does not have a better size.
     expect_found(context, "pixmap-size", 200, "/system/pixmaps/pixmap-size.png");
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
 
     // An exact match in a selected theme wins.
     context = create_context_with_themes("other");
@@ -426,7 +438,7 @@ TEST_MAIN("icon theme lookup") {
     }
     expect_found(context, "pixmap-size", 16, "/other/16x16/apps/pixmap-size.png");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("other installed themes are used as fallback") {
@@ -438,7 +450,7 @@ TEST_MAIN("icon theme lookup") {
     expect_found(context, "other-only", 32, "/other/32x32/apps/other-only.png");
     expect_not_found(context, "no-such-icon", 32);
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("the best size variant is selected") {
@@ -451,7 +463,7 @@ TEST_MAIN("icon theme lookup") {
     expect_found(context, "size-test", 16, "/other/16x16/apps/size-test.png");
     expect_found(context, "size-test", 100, "/other/64x64/apps/size-test.png");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("themes are merged across search roots") {
@@ -466,7 +478,7 @@ TEST_MAIN("icon theme lookup") {
     // Equal size variants prefer the earlier search root.
     expect_found(context, "tie", 48, "/xdg-home/icons/hicolor/48x48/apps/tie.png");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("raster icons in scalable directories use the directory size") {
@@ -480,7 +492,7 @@ TEST_MAIN("icon theme lookup") {
     // A directory without a known size is ignored.
     expect_not_found(context, "scalable", 32);
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
 #ifdef HAS_SVG
@@ -495,7 +507,7 @@ TEST_MAIN("icon theme lookup") {
     expect_found(context, "svg-only.svg", 32, "/alpha/vector/apps/svg-only.svg");
     expect_found(context, "svg-only.png", 32, "/alpha/vector/apps/svg-only.svg");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("SVG icons are found in themes that are not selected") {
@@ -506,7 +518,7 @@ TEST_MAIN("icon theme lookup") {
 
     expect_found(context, "svg-only", 32, "/alpha/vector/apps/svg-only.svg");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("a PNG that is large enough is preferred over an SVG") {
@@ -520,7 +532,7 @@ TEST_MAIN("icon theme lookup") {
     expect_found(context, "both", 65, "/alpha/vector/apps/both.svg");
     expect_found(context, "both", 256, "/alpha/vector/apps/both.svg");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("an SVG in a selected theme is used before hicolor") {
@@ -531,7 +543,7 @@ TEST_MAIN("icon theme lookup") {
 
     expect_found(context, "vector-first", 48, "/alpha/vector/apps/vector-first.svg");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("SVG icons are only used from scalable directories") {
@@ -546,7 +558,7 @@ TEST_MAIN("icon theme lookup") {
     expect_found(context, "scalable-png", 64, "/alpha/vector/apps/scalable-png.png");
     expect_found(context, "scalable-png", 128, "/alpha/vector/apps/scalable-png.svg");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("unthemed SVG icons are found") {
@@ -557,7 +569,7 @@ TEST_MAIN("icon theme lookup") {
 
     expect_found(context, "pixmap-vector", 32, "/system/pixmaps/pixmap-vector.svg");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 #else
   TEST_CASE("SVG icons are ignored without SVG support") {
@@ -571,7 +583,7 @@ TEST_MAIN("icon theme lookup") {
     expect_found(context, "both", 256, "/alpha/big/apps/both.png");
     expect_found(context, "vector-first", 48, "/hicolor/48x48/apps/vector-first.png");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 #endif
 
@@ -583,7 +595,7 @@ TEST_MAIN("icon theme lookup") {
 
     expect_found(context, "pixmap-only", 32, "/system/pixmaps/pixmap-only.png");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("absolute paths are returned directly") {
@@ -600,7 +612,7 @@ TEST_MAIN("icon theme lookup") {
     expect_found(context, absolute_path, 32, absolute_path);
     expect_not_found(context, "/this/file/does/not/exist.png", 32);
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("unsupported extensions are replaced with .png") {
@@ -612,7 +624,7 @@ TEST_MAIN("icon theme lookup") {
     expect_found(context, "other-only.svg", 32, "/other-only.png");
     expect_found(context, "other-only.xpm", 32, "/other-only.png");
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   TEST_CASE("path traversal is rejected") {
@@ -628,7 +640,7 @@ TEST_MAIN("icon theme lookup") {
     expect_not_found(context, "", 32);
     CHECK(icon_theme_find(context, "other-only", 0) == NULL);
 
-    icon_theme_destroy(context);
+    icon_theme_unref(context);
   }
 
   remove_tree(s_root);

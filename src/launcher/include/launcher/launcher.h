@@ -28,6 +28,8 @@ struct config_s;
 typedef struct config_s config_t;
 struct desktop_database_s;
 typedef struct desktop_database_s desktop_database_t;
+struct icon_theme_s;
+typedef struct icon_theme_s icon_theme_t;
 struct text_renderer_s;
 typedef struct text_renderer_s text_renderer_t;
 
@@ -54,6 +56,7 @@ typedef struct launcher_s launcher_t;
 /// @param bar_height Bar height in logical pixels.
 /// @param txt Shared text renderer for menu text.
 /// @param cfg Application configuration (for menu colors).
+/// @param theme Shared icon theme for application icons.
 /// @param db Borrowed desktop entry database.
 /// @param initial_query Initial search text (may be NULL or empty).
 /// @returns A new launcher, or NULL on failure.
@@ -66,6 +69,7 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
                             int bar_height,
                             text_renderer_t* txt,
                             const config_t* cfg,
+                            icon_theme_t* theme,
                             desktop_database_t* db,
                             const char* initial_query);
 

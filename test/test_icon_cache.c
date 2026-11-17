@@ -32,6 +32,7 @@
 #include <unistd.h>
 
 #include <gfx/image.h>
+#include <icons/icon_theme.h>
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -200,6 +201,44 @@ TEST_MAIN("icon cache") {
   TEST_CASE("invalid pixel sizes are rejected") {
     CHECK(icon_cache_create(0, NULL) == NULL);
     CHECK(icon_cache_create(-1, NULL) == NULL);
+
+    icon_theme_t* theme = icon_theme_create(NULL);
+    CHECK(theme != NULL);
+    if (theme != NULL) {
+      CHECK(icon_cache_create_with_theme(0, theme) == NULL);
+      CHECK(icon_cache_create_with_theme(2, NULL) == NULL);
+      icon_theme_unref(theme);
+    }
+  }
+
+  TEST_CASE("caches can share an icon theme") {
+    icon_theme_t* theme = icon_theme_create(NULL);
+    CHECK(theme != NULL);
+    if (theme == NULL) {
+      return;
+    }
+
+    icon_cache_t* large = icon_cache_create_with_theme(4, theme);
+    icon_cache_t* small = icon_cache_create_with_theme(2, theme);
+    CHECK(large != NULL);
+    CHECK(small != NULL);
+
+    if (large != NULL) {
+      CHECK_EQ_INT(icon_cache_pixel_size(large), 4);
+      CHECK(icon_cache_get(large, "app") != NULL);
+    }
+    if (small != NULL) {
+      CHECK_EQ_INT(icon_cache_pixel_size(small), 2);
+      CHECK(icon_cache_get(small, "app") != NULL);
+    }
+
+    // Destroying the caches only releases their references to the theme.
+    icon_cache_destroy(large);
+    icon_cache_destroy(small);
+    char* path = icon_theme_find(theme, "app", 2);
+    CHECK(path != NULL);
+    free(path);
+    icon_theme_unref(theme);
   }
 
   TEST_CASE("icons are loaded lazily and cached") {

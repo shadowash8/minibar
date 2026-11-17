@@ -153,17 +153,28 @@ icon_cache_t* icon_cache_create(int pixel_size, const char* themes) {
     return NULL;
   }
 
+  icon_theme_t* theme = icon_theme_create(themes);
+  if (theme == NULL) {
+    return NULL;
+  }
+
+  icon_cache_t* self = icon_cache_create_with_theme(pixel_size, theme);
+  icon_theme_unref(theme);
+  return self;
+}
+
+icon_cache_t* icon_cache_create_with_theme(int pixel_size, icon_theme_t* theme) {
+  if (pixel_size < 1 || theme == NULL) {
+    return NULL;
+  }
+
   icon_cache_t* self = (icon_cache_t*)calloc(1, sizeof(icon_cache_t));
   if (self == NULL) {
     return NULL;
   }
 
   self->pixel_size = pixel_size;
-  self->theme = icon_theme_create(themes);
-  if (self->theme == NULL) {
-    free(self);
-    return NULL;
-  }
+  self->theme = icon_theme_ref(theme);
 
   return self;
 }
@@ -176,7 +187,7 @@ void icon_cache_destroy(icon_cache_t* self) {
   for (int i = 0; i < ICON_CACHE_CAPACITY; ++i) {
     cache_entry_clear(&self->entries[i]);
   }
-  icon_theme_destroy(self->theme);
+  icon_theme_unref(self->theme);
   free(self);
 }
 

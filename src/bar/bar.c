@@ -39,6 +39,7 @@
 #include <gfx/icon_makers.h>
 #include <gfx/mask.h>
 #include <icons/icon_cache.h>
+#include <icons/icon_theme.h>
 #include <input/events.h>
 #include <launcher/launcher.h>
 #include <menu/menu.h>
@@ -86,8 +87,9 @@ struct bar_s {
   mask_t* focus_right_mask;
   mask_t*
       menu_symbol_masks[MENU_SYMBOL_COUNT];  // Indexed by menu_symbol_t (MENU_SYMBOL_NONE unused).
-  icon_cache_t* menu_icons;  // Shared by all menus (icons are resolved at draw time).
-  char* menu_icon_theme;     // The icon theme string the cache was created from.
+  icon_theme_t* menu_icon_theme;             // Shared by menus and launchers.
+  icon_cache_t* menu_icons;    // Shared by all menus (icons are resolved at draw time).
+  char* menu_icon_theme_name;  // The icon theme string the theme was created from.
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
   struct wl_shm* shm;
@@ -275,27 +277,30 @@ static void bar_refresh_menu_symbol_masks(bar_t* self) {
   self->menu_symbol_masks[MENU_SYMBOL_LOCK] = make_lock_icon(h, h);
 }
 
-// (Re)create the menu icon cache from the current menu font size and icon theme.
+// (Re)create the shared icon theme and the menu icon cache from the current menu font size.
 static void bar_refresh_menu_icons(bar_t* self) {
   icon_cache_destroy(self->menu_icons);
   self->menu_icons = NULL;
-  free(self->menu_icon_theme);
+  icon_theme_unref(self->menu_icon_theme);
   self->menu_icon_theme = NULL;
+  free(self->menu_icon_theme_name);
+  self->menu_icon_theme_name = NULL;
 
   const char* themes = self->cfg->icon_theme != NULL ? self->cfg->icon_theme : "";
-  self->menu_icon_theme = strdup(themes);
+  self->menu_icon_theme_name = strdup(themes);
+  self->menu_icon_theme = icon_theme_create(themes);
 
   const int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
   if (menu_font_size < 1) {
     return;
   }
 
-  self->menu_icons = icon_cache_create(menu_font_size, themes);
+  self->menu_icons = icon_cache_create_with_theme(menu_font_size, self->menu_icon_theme);
 }
 
 static bool bar_menu_icon_theme_changed(const bar_t* self) {
   const char* themes = self->cfg->icon_theme != NULL ? self->cfg->icon_theme : "";
-  return self->menu_icon_theme == NULL || strcmp(self->menu_icon_theme, themes) != 0;
+  return self->menu_icon_theme_name == NULL || strcmp(self->menu_icon_theme_name, themes) != 0;
 }
 
 // Recreate the text renderers and the widgets from the current configuration. Assumes
@@ -503,7 +508,8 @@ void bar_destroy(bar_t* self) {
     mask_destroy(self->menu_symbol_masks[i]);
   }
   icon_cache_destroy(self->menu_icons);
-  free(self->menu_icon_theme);
+  icon_theme_unref(self->menu_icon_theme);
+  free(self->menu_icon_theme_name);
   free(self->font_name);
   free(self);
 }
@@ -822,6 +828,7 @@ void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* i
                                    self->unscaled_height,
                                    self->menu_txt,
                                    self->cfg,
+                                   self->menu_icon_theme,
                                    db,
                                    initial_query);
   bar_end_popup(self);

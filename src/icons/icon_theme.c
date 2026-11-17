@@ -79,6 +79,7 @@ struct icon_theme_s {
   int* chain;  // Indices of the themes to search first, in priority order.
   int chain_count;
   str_list_t unthemed_dirs;
+  int ref_count;
 };
 
 // A directory that is declared by an index.theme file.
@@ -813,6 +814,7 @@ icon_theme_t* icon_theme_create(const char* themes) {
   if (self == NULL) {
     return NULL;
   }
+  self->ref_count = 1;
   str_list_init(&self->unthemed_dirs);
 
   str_list_t theme_roots;
@@ -834,15 +836,22 @@ icon_theme_t* icon_theme_create(const char* themes) {
   str_list_free(&pixmap_dirs);
 
   if (!ok) {
-    icon_theme_destroy(self);
+    icon_theme_unref(self);
     return NULL;
   }
 
   return self;
 }
 
-void icon_theme_destroy(icon_theme_t* self) {
-  if (self == NULL) {
+icon_theme_t* icon_theme_ref(icon_theme_t* self) {
+  if (self != NULL) {
+    ++self->ref_count;
+  }
+  return self;
+}
+
+void icon_theme_unref(icon_theme_t* self) {
+  if (self == NULL || --self->ref_count > 0) {
     return;
   }
 
