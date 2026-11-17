@@ -32,7 +32,7 @@
 #include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <base/string_utils.h>
-#include <base/throttle.h>
+#include <base/wake.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
@@ -65,7 +65,7 @@ typedef struct {
   performance_profile_t* profile;
   menu_items_t* menu_items;
   performance_profile_level_t menu_levels[PERFORMANCE_PROFILE_COUNT];  // Stable action data.
-  throttle_t poll;  // Throttles the battery status reads.
+  uint64_t next_poll_ms;  // Time of the next battery status read.
   bool charge_blink_state;
 } battery_widget_t;
 
@@ -73,12 +73,13 @@ typedef struct {
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define PERCENT_LOW 20                 // Percentage below which the battery is considered low.
-#define ICON_SPACING_PERC 10           // Spacing between icon and text (% of the image height).
-#define ICON_HEIGHT_PERC 40            // Height of the icon (% of the image height).
-#define ICON_WIDTH_PERC 200            // Width of the icon (% of the icon height).
-#define CHARGE_BLINK_INTERVAL_MS 2500  // Icon blink period when charging (ms).
-#define BATTERY_POLL_INTERVAL_MS 2000  // Battery status poll interval (ms).
+#define PERCENT_LOW 20                   // Percentage below which the battery is considered low.
+#define ICON_SPACING_PERC 10             // Spacing between icon and text (% of the image height).
+#define ICON_HEIGHT_PERC 40              // Height of the icon (% of the image height).
+#define ICON_WIDTH_PERC 200              // Width of the icon (% of the icon height).
+#define CHARGE_BLINK_INTERVAL_MS 2500    // Icon blink period when charging (ms).
+#define BATTERY_POLL_INTERVAL_MS 2000    // Battery status poll interval (ms).
+#define BATTERY_PROBE_INTERVAL_MS 30000  // Poll interval when there is no battery (ms).
 
 enum blink_kind_t {
   BLINK_NONE = 0,
@@ -270,19 +271,27 @@ static void battery_widget_update(widget_t* base, uint64_t now_ms) {
     return;
   }
 
-  // Throttle the battery status reads (sysfs).
-  if (throttle_ready(&self->poll, now_ms)) {
+  // Read the battery status (sysfs) now and then. Without a battery we only look for one to
+  // appear.
+  if (now_ms >= self->next_poll_ms) {
     self->status = get_battery_status(self);
+    self->next_poll_ms =
+        now_ms + (self->status.present ? BATTERY_POLL_INTERVAL_MS : BATTERY_PROBE_INTERVAL_MS);
   }
+  wake_at(self->next_poll_ms);
 
-  // Poll the performance profile daemon (throttled by the backend).
   performance_profile_update(self->profile, now_ms);
 
   // Blink the icon while charging (until full) or when the battery is low.
-  const bool should_blink = (self->status.charging && (self->status.percent < 100)) ||
-                            (self->status.percent < PERCENT_LOW);
-  self->charge_blink_state =
-      should_blink && (((now_ms / (CHARGE_BLINK_INTERVAL_MS / 2)) & 1U) != 0U);
+  const bool should_blink =
+      self->status.present && ((self->status.charging && (self->status.percent < 100)) ||
+                               (self->status.percent < PERCENT_LOW));
+  const uint64_t blink_phase = now_ms / (CHARGE_BLINK_INTERVAL_MS / 2);
+  self->charge_blink_state = should_blink && ((blink_phase & 1U) != 0U);
+  if (should_blink) {
+    // Come back when the blink state changes.
+    wake_at((blink_phase + 1U) * (CHARGE_BLINK_INTERVAL_MS / 2));
+  }
 }
 
 static uint64_t battery_widget_visual_hash(widget_t* base) {
@@ -446,8 +455,6 @@ widget_t* battery_widget_create(const config_t* cfg,
     LOG_WARN("no battery found in " POWER_SUPPLY_DIR);
   }
 #endif  // __linux__
-
-  throttle_init(&self->poll, BATTERY_POLL_INTERVAL_MS);
 
   LOG_INFO("battery widget created");
 
