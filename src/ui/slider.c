@@ -26,6 +26,10 @@
 #include <gfx/gfx.h>
 #include <text/text_renderer.h>
 
+//-------------------------------------------------------------------------------------------------
+// Private.
+//-------------------------------------------------------------------------------------------------
+
 #define TRACK_THICKNESS 2  // Thickness of the track line (px).
 #define MIN_TRACK_CELLS 5  // Minimum knob travel, in units of the row height.
 #define KNOB_WIDTH_DIV 5   // Knob width = height / KNOB_WIDTH_DIV.
@@ -38,6 +42,33 @@ static int clamp_int(int value, int lo, int hi) {
   }
   return value > hi ? hi : value;
 }
+
+// Knob center x-coordinate for a value.
+static int slider_knob_x(const slider_layout_t* layout, int value, int min_value, int max_value) {
+  if (max_value <= min_value) {
+    return layout->track_x;
+  }
+  const int v = clamp_int(value, min_value, max_value) - min_value;
+  const int range = max_value - min_value;
+  return layout->track_x + (((v * layout->track_w) + (range / 2)) / range);
+}
+
+static void draw_arrow(image_t* img,
+                       text_renderer_t* txt,
+                       const char* glyph,
+                       int x,
+                       int y,
+                       int w,
+                       int h,
+                       uint32_t color) {
+  const int base_y = y + (((h * 4) + (text_renderer_font_size(txt) * 3)) / 8);
+  text_renderer_draw_string(
+      txt, img, glyph, x + (w / 2), base_y, color, TEXT_ANCHOR_CENTER, NULL, NULL);
+}
+
+//-------------------------------------------------------------------------------------------------
+// Public API.
+//-------------------------------------------------------------------------------------------------
 
 int slider_min_width(int height) {
   const slider_layout_t l = slider_layout(0, 0, 0, height);
@@ -79,16 +110,6 @@ int slider_value_at(const slider_layout_t* layout, int x, int min_value, int max
   return min_value + (((offset * range) + (layout->track_w / 2)) / layout->track_w);
 }
 
-// Knob center x-coordinate for a value.
-static int slider_knob_x(const slider_layout_t* layout, int value, int min_value, int max_value) {
-  if (max_value <= min_value) {
-    return layout->track_x;
-  }
-  const int v = clamp_int(value, min_value, max_value) - min_value;
-  const int range = max_value - min_value;
-  return layout->track_x + (((v * layout->track_w) + (range / 2)) / range);
-}
-
 enum slider_part_t slider_hit_test(const slider_layout_t* layout, int x, int y) {
   if (layout == NULL || x < layout->x || x >= layout->x + layout->width || y < layout->y ||
       y >= layout->y + layout->height) {
@@ -101,19 +122,6 @@ enum slider_part_t slider_hit_test(const slider_layout_t* layout, int x, int y) 
     return SLIDER_PART_INC;
   }
   return SLIDER_PART_TRACK;
-}
-
-static void draw_arrow(image_t* img,
-                       text_renderer_t* txt,
-                       const char* glyph,
-                       int x,
-                       int y,
-                       int w,
-                       int h,
-                       uint32_t color) {
-  const int base_y = y + (((h * 4) + (text_renderer_font_size(txt) * 3)) / 8);
-  text_renderer_draw_string(
-      txt, img, glyph, x + (w / 2), base_y, color, TEXT_ANCHOR_CENTER, NULL, NULL);
 }
 
 void slider_draw(image_t* img,
