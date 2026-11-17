@@ -59,14 +59,14 @@ performance_profile_t* performance_profile_create(void);
 /// @param self The performance profile controller instance (may be NULL).
 void performance_profile_destroy(performance_profile_t* self);
 
-/// @brief Process pending backend events and refresh the cached state.
+/// @brief Handle what is driven by time.
 ///
-/// Non-blocking and cheap enough to be called once per frame. This is the only function that
-/// drives the backend (event dispatch, reconnection and polling); the other functions never block.
-///
-/// The backend is polled a few times per second, so a state change that was made outside of minibar
-/// may take up to 250 ms to show up. While a request is in progress the backend is checked on every
-/// call.
+/// Non-blocking and cheap: call it whenever the main loop has been woken up. The backend tracks the
+/// daemon through D-Bus signals on a connection that is registered as an event source of the main
+/// loop (see base/fd_watch.h), so a state change shows up right away and the daemon is never
+/// polled. This function handles timed work (reconnection and requests that are never answered),
+/// and requests a wake-up of the main loop for the next time that it needs to be called (see
+/// base/wake.h).
 /// @param self The performance profile controller instance.
 /// @param now_ms The current monotonic time in milliseconds (see time_now_ms()).
 void performance_profile_update(performance_profile_t* self, uint64_t now_ms);
