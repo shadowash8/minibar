@@ -26,19 +26,19 @@
 
 #include <base/throttle.h>
 
+#ifdef HAS_DBUS
+#include "dbus_source.h"
+#endif
+
 #ifdef __linux__
 #define HAS_RTNETLINK
 #endif
-
-struct DBusConnection;
 
 struct network_s {
   int ref_count;
 
 #ifdef HAS_DBUS
-  struct DBusConnection* conn;
-  int watch_fd;              // The watched connection file descriptor (-1 if none).
-  throttle_t reconnect;      // Throttles the attempts to connect to the system bus.
+  dbus_source_t bus;         // The system bus connection (for NetworkManager).
   bool nm_tracked;           // The status comes from NetworkManager (which signals changes).
   bool nm_dirty;             // NetworkManager has signalled a change since the last refresh.
   char active_ap_path[256];  // Object path of the active access point ("" if none).
@@ -71,11 +71,15 @@ struct network_s {
 
 // NetworkManager backend (network_nm.c).
 
-// Connect to the system bus (self->conn is NULL on failure), and subscribe to the signals of
-// NetworkManager. The connection is registered as an event source of the main loop.
-void network_nm_connect(network_t* self);
+// Set up the system bus connection (self->bus), which subscribes to the signals of NetworkManager.
+// It is connected by network_nm_update().
+void network_nm_init(network_t* self);
 
-void network_nm_disconnect(network_t* self);
+void network_nm_close(network_t* self);
+
+// Connect to the system bus when needed, and handle the signals that have been received (sets
+// nm_dirty if the status has changed).
+void network_nm_update(network_t* self, uint64_t now_ms);
 
 // Handle the signals that have been received (sets nm_dirty if the status has changed). Signals
 // may be received while waiting for the reply of a blocking call, so this must be called after

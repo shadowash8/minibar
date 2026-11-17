@@ -26,7 +26,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <base/fd_watch.h>
 #include <base/throttle.h>
 #include <base/time_utils.h>
 
@@ -34,6 +33,7 @@
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
 
+#include "dbus_source.h"
 #include "network_internal.h"
 
 //-------------------------------------------------------------------------------------------------
@@ -60,6 +60,7 @@
 
 #define WIFI_MAX_APS 64              // Max number of access points collected from NetworkManager.
 #define WIFI_SCAN_INTERVAL_MS 10000  // Minimum time between WiFi scan requests (ms).
+#define RECONNECT_INTERVAL_MS 5000   // Time between attempts to connect to the system bus (ms).
 
 static const char* NM_BUS_NAME = "org.freedesktop.NetworkManager";
 
@@ -118,70 +119,37 @@ static DBusHandlerResult on_message(DBusConnection* conn, DBusMessage* msg, void
   return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
 }
 
-void network_nm_dispatch(network_t* self) {
-  while (self->conn != NULL && dbus_connection_dispatch(self->conn) == DBUS_DISPATCH_DATA_REMAINS) {
-  }
-}
-
-// Called by the main loop when the connection is readable.
-static void on_bus_readable(void* user_data) {
+// Called when the connection to the system bus has been lost or closed.
+static void on_disconnected(void* user_data) {
   network_t* self = (network_t*)user_data;
-  if (self->conn == NULL) {
-    return;
-  }
-  if (!dbus_connection_read_write(self->conn, 0)) {
-    LOG_WARN("disconnected from the system bus");
-    network_nm_disconnect(self);
-    return;
-  }
-  network_nm_dispatch(self);
-}
-
-void network_nm_connect(network_t* self) {
-  // Use a private connection, so that other users of the shared system bus connection (which use
-  // blocking calls) never dispatch the signals that are meant for us.
-  DBusError err;
-  dbus_error_init(&err);
-  self->conn = dbus_bus_get_private(DBUS_BUS_SYSTEM, &err);
-  if (self->conn == NULL) {
-    LOG_ERR("failed to connect to system bus: %s", err.message);
-    dbus_error_free(&err);
-    return;
-  }
-  dbus_connection_set_exit_on_disconnect(self->conn, FALSE);
-
-  if (!dbus_connection_add_filter(self->conn, on_message, self, NULL)) {
-    network_nm_disconnect(self);
-    return;
-  }
-  for (int i = 0; i < NUM_NM_MATCH_RULES; ++i) {
-    // No error is requested, so that the call does not block.
-    dbus_bus_add_match(self->conn, NM_MATCH_RULES[i], NULL);
-  }
-  dbus_connection_flush(self->conn);
-
-  // Let the main loop call us when there are incoming messages.
-  int fd = -1;
-  if (dbus_connection_get_unix_fd(self->conn, &fd) && fd >= 0) {
-    fd_watch_add(fd, on_bus_readable, self);
-    self->watch_fd = fd;
-  }
-}
-
-void network_nm_disconnect(network_t* self) {
-  if (self->watch_fd >= 0) {
-    fd_watch_remove(self->watch_fd);
-    self->watch_fd = -1;
-  }
-  if (self->conn != NULL) {
-    // Note: The message filter is removed when the connection is finalized.
-    dbus_connection_close(self->conn);
-    dbus_connection_unref(self->conn);
-    self->conn = NULL;
-  }
   self->nm_tracked = false;
   self->nm_dirty = false;
   self->active_ap_path[0] = '\0';
+}
+
+static const dbus_source_desc_t BUS_DESC = {
+    .match_rules = NM_MATCH_RULES,
+    .num_match_rules = NUM_NM_MATCH_RULES,
+    .filter = on_message,
+    .on_disconnected = on_disconnected,
+    .retry_interval_ms = RECONNECT_INTERVAL_MS,
+};
+
+void network_nm_init(network_t* self) {
+  dbus_source_init(&self->bus, &BUS_DESC, self);
+}
+
+void network_nm_close(network_t* self) {
+  dbus_source_close(&self->bus);
+}
+
+void network_nm_update(network_t* self, uint64_t now_ms) {
+  dbus_source_update(&self->bus, now_ms);
+  network_nm_dispatch(self);
+}
+
+void network_nm_dispatch(network_t* self) {
+  dbus_source_dispatch(&self->bus);
 }
 
 // Helper: call method with custom timeout and optional error logging
@@ -777,7 +745,7 @@ static bool request_activate_open_network(DBusConnection* conn,
 void network_nm_refresh_wifi_networks(network_t* self) {
   self->num_wifi_networks = 0;
 
-  DBusConnection* conn = self->conn;
+  DBusConnection* conn = self->bus.conn;
   if (conn == NULL) {
     return;
   }
@@ -920,7 +888,7 @@ void network_nm_refresh_wifi_networks(network_t* self) {
 }
 
 bool network_nm_get_status(network_t* self, network_status_t* status) {
-  DBusConnection* conn = self->conn;
+  DBusConnection* conn = self->bus.conn;
   if (conn == NULL) {
     return false;
   }
@@ -1130,7 +1098,7 @@ bool network_nm_get_status(network_t* self, network_status_t* status) {
 }
 
 void network_nm_set_wifi_enabled(network_t* self, bool enabled) {
-  if (nm_set_bool_property(self->conn,
+  if (nm_set_bool_property(self->bus.conn,
                            "/org/freedesktop/NetworkManager",
                            "org.freedesktop.NetworkManager",
                            "WirelessEnabled",
@@ -1144,7 +1112,7 @@ void network_nm_set_lan_enabled(network_t* self, bool enabled) {
   if (!enabled) {
     // Disconnect the device.
     DBusMessage* msg = nm_call_method(
-        self->conn, self->lan_dev_path, "org.freedesktop.NetworkManager.Device", "Disconnect");
+        self->bus.conn, self->lan_dev_path, "org.freedesktop.NetworkManager.Device", "Disconnect");
     if (msg != NULL) {
       dbus_message_unref(msg);
       self->raw_status.lan_enabled = false;
@@ -1155,7 +1123,7 @@ void network_nm_set_lan_enabled(network_t* self, bool enabled) {
     // NetworkManager pick the best connection for the device by passing "/" (NetworkManager picks
     // the best connection to activate for the given path).
     const char* conn_path = self->lan_conn_path[0] != 0 ? self->lan_conn_path : "/";
-    if (request_connection_activation(self->conn, conn_path, self->lan_dev_path, "/")) {
+    if (request_connection_activation(self->bus.conn, conn_path, self->lan_dev_path, "/")) {
       self->raw_status.lan_enabled = true;
       self->status.lan_enabled = true;
     }
@@ -1167,12 +1135,12 @@ void network_nm_connect_wifi(network_t* self, const network_wifi_t* network) {
 
   if (network->conn_path[0] != 0) {
     // Connect using the saved connection profile (credentials are stored by NetworkManager).
-    request_connection_activation(self->conn, network->conn_path, self->wifi_dev_path, ap_path);
+    request_connection_activation(self->bus.conn, network->conn_path, self->wifi_dev_path, ap_path);
     return;
   }
 
   if (network->open) {
     // Open network: connect with a transient (volatile) connection.
-    request_activate_open_network(self->conn, self->wifi_dev_path, ap_path);
+    request_activate_open_network(self->bus.conn, self->wifi_dev_path, ap_path);
   }
 }

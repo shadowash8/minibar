@@ -30,15 +30,15 @@
 #include <unistd.h>
 #endif
 
-#include <base/fd_watch.h>
 #include <base/string_utils.h>
-#include <base/throttle.h>
 #include <base/time_utils.h>
 #include <base/wake.h>
 
 #define LOG_MODULE "bluetooth"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
+
+#include "dbus_source.h"
 
 static const char* BLUEZ_BUS_NAME = "org.bluez";
 static const char* BLUEZ_ADAPTER_IFACE = "org.bluez.Adapter1";
@@ -53,7 +53,6 @@ static const char* const MATCH_RULES[] = {
 };
 #define NUM_MATCH_RULES ((int)(sizeof(MATCH_RULES) / sizeof(MATCH_RULES[0])))
 
-#define PENDING_CHECK_MS 250      // Time between checks of the connection while a call is pending.
 #define RETRY_INTERVAL_MS 5000    // Time between attempts to connect to the system bus.
 #define CONNECT_TIMEOUT_MS 30000  // Timeout for device connect/disconnect requests.
 #define POWER_ON_GRACE_MS 1000    // Time to wait for Powered after a successful power on request.
@@ -88,10 +87,7 @@ typedef struct {
 struct bluetooth_s {
   int ref_count;
 
-  DBusConnection* conn;
-  int watch_fd;  // The watched connection file descriptor (-1 if none).
-  throttle_t retry;
-  int num_pending;       // Number of method calls that are waiting for a reply.
+  dbus_source_t bus;
   bool refresh_pending;  // A GetManagedObjects call is in flight.
   bool refresh_again;    // Another refresh was requested while one was in flight.
 
@@ -459,19 +455,11 @@ static void handle_managed_objects(bluetooth_t* self, DBusMessage* reply) {
   }
 }
 
-// Called when the reply of a method call has arrived (or the call has timed out).
-static void call_finished(bluetooth_t* self) {
-  if (self->num_pending > 0) {
-    --self->num_pending;
-  }
-}
-
 static void on_managed_objects_reply(DBusPendingCall* pending, void* user_data) {
   (void)user_data;
   bluetooth_t* self = s_instance;
   DBusMessage* reply = dbus_pending_call_steal_reply(pending);
   if (self != NULL) {
-    call_finished(self);
     self->refresh_pending = false;
     if (reply != NULL) {
       handle_managed_objects(self, reply);
@@ -492,29 +480,13 @@ static bool send_async(bluetooth_t* self,
                        DBusPendingCallNotifyFunction notify,
                        void* user_data,
                        DBusFreeFunction free_user_data) {
-  bool ok = false;
-  DBusPendingCall* pending = NULL;
   dbus_message_set_auto_start(msg, FALSE);
-  if (dbus_connection_send_with_reply(self->conn, msg, &pending, timeout_ms) && pending != NULL) {
-    ok = dbus_pending_call_set_notify(pending, notify, user_data, free_user_data) != FALSE;
-    // The connection keeps the pending call alive until it has completed.
-    dbus_pending_call_unref(pending);
-  }
-  if (ok) {
-    ++self->num_pending;
-    // Send the call right away (the connection is only serviced when there is something to read).
-    dbus_connection_flush(self->conn);
-  }
-  dbus_message_unref(msg);
-  if (!ok && free_user_data != NULL) {
-    free_user_data(user_data);
-  }
-  return ok;
+  return dbus_source_call(&self->bus, msg, timeout_ms, notify, user_data, free_user_data);
 }
 
 // Asynchronously query all BlueZ objects.
 static void request_refresh(bluetooth_t* self) {
-  if (self->conn == NULL) {
+  if (self->bus.conn == NULL) {
     return;
   }
   if (self->refresh_pending) {
@@ -613,81 +585,27 @@ static DBusHandlerResult on_message(DBusConnection* conn, DBusMessage* msg, void
 // Connection handling.
 //-------------------------------------------------------------------------------------------------
 
-static void disconnect_bus(bluetooth_t* self) {
-  if (self->watch_fd >= 0) {
-    fd_watch_remove(self->watch_fd);
-    self->watch_fd = -1;
-  }
-  if (self->conn == NULL) {
-    return;
-  }
-  // Note: The message filter is removed when the connection is finalized.
-  dbus_connection_close(self->conn);
-  dbus_connection_unref(self->conn);
-  self->conn = NULL;
-  self->num_pending = 0;
+// Called when the connection to the system bus has been opened.
+static void on_connected(void* user_data) {
+  request_refresh((bluetooth_t*)user_data);
+}
+
+// Called when the connection to the system bus has been lost or closed.
+static void on_disconnected(void* user_data) {
+  bluetooth_t* self = (bluetooth_t*)user_data;
   self->refresh_pending = false;
   self->refresh_again = false;
   clear_objects(self);
 }
 
-// Receive and handle incoming messages without blocking.
-static void service_connection(bluetooth_t* self, uint64_t now_ms) {
-  if (self->conn == NULL) {
-    return;
-  }
-  if (!dbus_connection_read_write(self->conn, 0)) {
-    LOG_WARN("disconnected from the system bus");
-    disconnect_bus(self);
-    throttle_restart(&self->retry, now_ms);
-    return;
-  }
-  while (dbus_connection_dispatch(self->conn) == DBUS_DISPATCH_DATA_REMAINS) {
-  }
-}
-
-// Called by the main loop when the connection is readable.
-static void on_bus_readable(void* user_data) {
-  bluetooth_t* self = (bluetooth_t*)user_data;
-  service_connection(self, time_now_ms());
-  if (self->dirty) {
-    rebuild_state(self);
-  }
-}
-
-static void connect_bus(bluetooth_t* self) {
-  // Use a private connection, so that other users of the shared system bus connection (which use
-  // blocking calls) are not affected by our message filter and signal subscriptions.
-  DBusError err;
-  dbus_error_init(&err);
-  self->conn = dbus_bus_get_private(DBUS_BUS_SYSTEM, &err);
-  if (self->conn == NULL) {
-    LOG_DBG("failed to connect to the system bus: %s", err.message);
-    dbus_error_free(&err);
-    return;
-  }
-  dbus_connection_set_exit_on_disconnect(self->conn, FALSE);
-
-  if (!dbus_connection_add_filter(self->conn, on_message, self, NULL)) {
-    dbus_connection_close(self->conn);
-    dbus_connection_unref(self->conn);
-    self->conn = NULL;
-    return;
-  }
-  for (int i = 0; i < NUM_MATCH_RULES; ++i) {
-    // No error is requested, so that the call does not block.
-    dbus_bus_add_match(self->conn, MATCH_RULES[i], NULL);
-  }
-
-  // Let the main loop call us when there are incoming messages.
-  int fd = -1;
-  if (dbus_connection_get_unix_fd(self->conn, &fd) && fd >= 0) {
-    fd_watch_add(fd, on_bus_readable, self);
-    self->watch_fd = fd;
-  }
-
-  request_refresh(self);
-}
+static const dbus_source_desc_t BUS_DESC = {
+    .match_rules = MATCH_RULES,
+    .num_match_rules = NUM_MATCH_RULES,
+    .filter = on_message,
+    .on_connected = on_connected,
+    .on_disconnected = on_disconnected,
+    .retry_interval_ms = RETRY_INTERVAL_MS,
+};
 
 //-------------------------------------------------------------------------------------------------
 // Requests.
@@ -706,9 +624,6 @@ static void on_request_reply(DBusPendingCall* pending, void* user_data) {
       LOG_WARN("request failed: %s", text);
     }
     dbus_message_unref(reply);
-  }
-  if (self != NULL) {
-    call_finished(self);
   }
   if (self != NULL && path != NULL) {
     tracked_device_t* dev = find_device(self, path);
@@ -731,9 +646,6 @@ static void on_power_on_reply(DBusPendingCall* pending, void* user_data) {
       LOG_WARN("request failed: %s", text);
     }
     dbus_message_unref(reply);
-  }
-  if (self != NULL) {
-    call_finished(self);
   }
   if (self == NULL || !self->power_on_pending) {
     return;
@@ -762,7 +674,6 @@ static void on_start_discovery_reply(DBusPendingCall* pending, void* user_data) 
     dbus_message_unref(reply);
   }
   if (self != NULL) {
-    call_finished(self);
     if (failed && self->discovering) {
       // Don't retry until the requests have paused (e.g. the next time that a menu is opened).
       self->discovering = false;
@@ -801,7 +712,7 @@ static void update_discovery(bluetooth_t* self, uint64_t now_ms) {
     self->discovering = false;
     self->discovery_blocked = !expired;
     self->dirty = true;
-    if (self->conn != NULL && self->have_adapter) {
+    if (self->bus.conn != NULL && self->have_adapter) {
       send_discovery_request(self, false);
     }
   }
@@ -838,8 +749,7 @@ bluetooth_t* bluetooth_create(void) {
     if (s_instance == NULL) {
       return NULL;
     }
-    throttle_init(&s_instance->retry, RETRY_INTERVAL_MS);
-    s_instance->watch_fd = -1;
+    dbus_source_init(&s_instance->bus, &BUS_DESC, s_instance);
   }
   ++s_instance->ref_count;
   return s_instance;
@@ -851,25 +761,14 @@ void bluetooth_destroy(bluetooth_t* self) {
   }
   // Pending calls may complete (as failed) when the connection is closed.
   s_instance = NULL;
-  disconnect_bus(self);
+  dbus_source_close(&self->bus);
   free(self);
 }
 
 void bluetooth_update(bluetooth_t* self, uint64_t now_ms) {
-  // Incoming messages are handled when the connection is readable (see on_bus_readable()). Here we
-  // only handle what is driven by time, and ask to be called again when the next thing is due.
-  if (self->conn == NULL) {
-    if (throttle_ready(&self->retry, now_ms)) {
-      connect_bus(self);
-    }
-    if (self->conn == NULL) {
-      wake_at(self->retry.next_ms);
-    }
-  } else if (self->num_pending > 0) {
-    // A call that is never answered only times out when the connection is serviced.
-    service_connection(self, now_ms);
-    wake_at(now_ms + PENDING_CHECK_MS);
-  }
+  // Incoming messages are handled when the connection is readable. Here we only handle what is
+  // driven by time, and ask to be called again when the next thing is due.
+  dbus_source_update(&self->bus, now_ms);
 
   if (self->power_on_pending && self->power_on_deadline_ms != 0) {
     if (now_ms >= self->power_on_deadline_ms) {
@@ -902,8 +801,8 @@ void bluetooth_request_discovery(bluetooth_t* self, uint64_t now_ms) {
     self->discovery_blocked = false;
   }
   self->discovery_until_ms = now_ms + DISCOVERY_LEASE_MS;
-  if (self->discovering || self->discovery_blocked || self->conn == NULL || !self->have_adapter ||
-      !self->powered) {
+  if (self->discovering || self->discovery_blocked || self->bus.conn == NULL ||
+      !self->have_adapter || !self->powered) {
     return;
   }
 
@@ -913,7 +812,7 @@ void bluetooth_request_discovery(bluetooth_t* self, uint64_t now_ms) {
 }
 
 void bluetooth_set_powered(bluetooth_t* self, bool powered) {
-  if (self->conn == NULL || !self->have_adapter) {
+  if (self->bus.conn == NULL || !self->have_adapter) {
     return;
   }
   if (powered) {
@@ -958,7 +857,7 @@ void bluetooth_set_powered(bluetooth_t* self, bool powered) {
 }
 
 void bluetooth_set_connected(bluetooth_t* self, int device_index, bool connected) {
-  if (self->conn == NULL || device_index < 0 || device_index >= self->state.num_devices) {
+  if (self->bus.conn == NULL || device_index < 0 || device_index >= self->state.num_devices) {
     return;
   }
   tracked_device_t* dev = find_device(self, self->state_paths[device_index]);

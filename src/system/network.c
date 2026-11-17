@@ -56,7 +56,6 @@
 #define SAFETY_REFRESH_INTERVAL_MS 30000  // Changes are reported.
 #define WIFI_REFRESH_INTERVAL_MS 10000    // Changes are reported by the kernel, and WiFi is up.
 
-#define RECONNECT_INTERVAL_MS 5000       // Time between attempts to connect to the system bus (ms).
 #define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
 #define WIFI_SCAN_INTERVAL_MS 10000      // Minimum time between WiFi scan requests (ms).
 
@@ -313,10 +312,7 @@ network_t* network_create(void) {
   throttle_init(&self->wifi_scan, WIFI_SCAN_INTERVAL_MS);
 
 #ifdef HAS_DBUS
-  self->watch_fd = -1;
-  throttle_init(&self->reconnect, RECONNECT_INTERVAL_MS);
-  network_nm_connect(self);
-  throttle_restart(&self->reconnect, time_now_ms());
+  network_nm_init(self);
 #endif
 #ifdef HAS_RTNETLINK
   network_rtnetlink_listen(self);
@@ -336,7 +332,7 @@ void network_destroy(network_t* self) {
   // Note: The result of a running internet connectivity check is discarded (see check_job_done()).
 
 #ifdef HAS_DBUS
-  network_nm_disconnect(self);
+  network_nm_close(self);
 #endif
 #ifdef HAS_RTNETLINK
   network_rtnetlink_unlisten(self);
@@ -373,10 +369,7 @@ static bool status_events(const network_t* self, uint32_t* refresh_interval_ms) 
 
 void network_update(network_t* self, uint64_t now_ms) {
 #ifdef HAS_DBUS
-  if (self->conn == NULL && throttle_ready(&self->reconnect, now_ms)) {
-    network_nm_connect(self);
-  }
-  network_nm_dispatch(self);
+  network_nm_update(self, now_ms);
 #endif
 
   // Changes of the status are reported to us by NetworkManager or by the kernel, so the status
@@ -392,11 +385,6 @@ void network_update(network_t* self, uint64_t now_ms) {
   self->status = resolve_status(self, now_ms);
 
   // Ask to be called again when the next thing is due.
-#ifdef HAS_DBUS
-  if (self->conn == NULL) {
-    wake_at(self->reconnect.next_ms);
-  }
-#endif
   wake_at(dirty ? self->event_refresh.next_ms : self->next_refresh_ms);
 }
 
@@ -406,7 +394,7 @@ const network_status_t* network_get_status(const network_t* self) {
 
 bool network_can_control_wifi(const network_t* self) {
 #ifdef HAS_DBUS
-  return self->conn != NULL && self->status.wifi_present;
+  return self->bus.conn != NULL && self->status.wifi_present;
 #else
   (void)self;
   return false;
@@ -415,7 +403,7 @@ bool network_can_control_wifi(const network_t* self) {
 
 bool network_can_control_lan(const network_t* self) {
 #ifdef HAS_DBUS
-  return self->conn != NULL && self->status.lan_present;
+  return self->bus.conn != NULL && self->status.lan_present;
 #else
   (void)self;
   return false;

@@ -17,6 +17,12 @@ else
   audio_mixer_sources = files('audio_mixer_cmd.c')
 endif
 
+# The services that track a daemon over D-Bus share the connection handling.
+dbus_sources = []
+if dbus_dep.found()
+  dbus_sources = files('dbus_source.c')
+endif
+
 # Select the bluetooth backend. BlueZ is controlled via D-Bus.
 if dbus_dep.found()
   bluetooth_sources = files('bluetooth_bluez.c')
@@ -46,6 +52,7 @@ minibar_system_lib = static_library(
   'minibar_system',
   audio_mixer_sources,
   bluetooth_sources,
+  dbus_sources,
   network_sources,
   performance_profile_sources,
   files(
