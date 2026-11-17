@@ -39,6 +39,13 @@ struct network_s {
 
 #ifdef HAS_DBUS
   struct DBusConnection* conn;
+  int watch_fd;                // The watched connection file descriptor (-1 if none).
+  throttle_t reconnect;        // Throttles the attempts to connect to the system bus.
+  throttle_t event_refresh;    // Throttles the status refreshes that are triggered by signals.
+  uint64_t safety_refresh_ms;  // Time of the next refresh in case a signal was missed.
+  bool nm_tracked;             // The status comes from NetworkManager (which signals changes).
+  bool nm_dirty;               // NetworkManager has signalled a change since the last refresh.
+  char active_ap_path[256];    // Object path of the active access point ("" if none).
 #endif
 
   mtx_t check_mtx;
@@ -49,12 +56,11 @@ struct network_s {
   bool terminate_thread;
   atomic_int check_result;
 
-  uint64_t created_ms;  // Creation time (for the initial fast polling period).
-  bool warmed_up;       // true once the initial fast polling period is over.
-  throttle_t poll;
+  throttle_t poll;  // Throttles the status polling (when changes are not signalled).
   throttle_t internet_poll;
 
-  network_status_t status;
+  network_status_t raw_status;  // The status as reported by the system.
+  network_status_t status;      // The status that is reported (with our own internet check).
 
   network_wifi_t wifi_networks[NETWORK_MAX_WIFI_NETWORKS];
   int num_wifi_networks;
@@ -68,10 +74,22 @@ struct network_s {
 
 // NetworkManager backend (network_nm.c).
 
-// Connect to the system bus (self->conn is NULL on failure).
+// Connect to the system bus (self->conn is NULL on failure), and subscribe to the signals of
+// NetworkManager. The connection is registered as an event source of the main loop.
 void network_nm_connect(network_t* self);
 
 void network_nm_disconnect(network_t* self);
+
+// Handle the signals that have been received (sets nm_dirty if the status has changed). Signals
+// may be received while waiting for the reply of a blocking call, so this must be called after
+// such calls (it is cheap when there is nothing to handle).
+void network_nm_dispatch(network_t* self);
+
+// Check if a PropertiesChanged signal is about a property that the network status depends on.
+//  path           - The object that the signal is from.
+//  iface          - The interface that the changed properties belong to.
+//  active_ap_path - The access point that we are connected to ("" if none).
+bool network_nm_is_status_change(const char* path, const char* iface, const char* active_ap_path);
 
 // Query the network status. Returns false if NetworkManager could not be queried.
 bool network_nm_get_status(network_t* self, network_status_t* status);

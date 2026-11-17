@@ -38,6 +38,7 @@
 
 #include <base/throttle.h>
 #include <base/time_utils.h>
+#include <base/wake.h>
 #include <version.h>
 
 #define LOG_MODULE "network"
@@ -46,9 +47,11 @@
 
 #include "network_internal.h"
 
-#define POLL_WARMUP_MS 10000             // Initial period with fast polling (ms).
-#define POLL_WARMUP_INTERVAL_MS 200      // Poll interval during the initial period (ms).
-#define POLL_INTERVAL_MS 2000            // Poll interval (ms).
+#define POLL_INTERVAL_MS 2000             // Poll interval when changes are not signalled (ms).
+#define EVENT_REFRESH_INTERVAL_MS 500     // Minimum time between signal triggered refreshes (ms).
+#define SAFETY_REFRESH_INTERVAL_MS 30000  // Refresh interval when changes are signalled (ms).
+#define RECONNECT_INTERVAL_MS 5000       // Time between attempts to connect to the system bus (ms).
+#define CHECK_RESULT_POLL_MS 1000        // Time between looks at the internet check result (ms).
 #define INTERNET_POLL_INTERVAL_MS 12000  // Full internet connectivity check interval (ms).
 #define WIFI_SCAN_INTERVAL_MS 10000      // Minimum time between WiFi scan requests (ms).
 
@@ -220,7 +223,8 @@ static int worker_thread(void* arg) {
 // Main network status provider entry point.
 //-------------------------------------------------------------------------------------------------
 
-static network_status_t get_network_status(network_t* self, bool do_internet_poll) {
+// Query the system for the network status (may block for a short while).
+static void refresh_status(network_t* self) {
   network_status_t status = {
       .strength = -1,
       .internet_status = NETWORK_INTERNET_UNKNOWN,
@@ -228,15 +232,27 @@ static network_status_t get_network_status(network_t* self, bool do_internet_pol
   bool got_status = false;
 
 #ifdef HAS_DBUS
-  if (!got_status) {
-    got_status = network_nm_get_status(self, &status);
-  }
+  // Signals that were received before the query are covered by it. A signal that is received
+  // during the query is dispatched afterwards, and triggers another refresh.
+  network_nm_dispatch(self);
+  self->nm_dirty = false;
+  got_status = network_nm_get_status(self, &status);
+  self->nm_tracked = got_status;
+  network_nm_dispatch(self);
 #endif  // HAS_DBUS
 #if defined(HAS_RTNETLINK)
   if (!got_status) {
     network_rtnetlink_get_status(&status);
   }
 #endif  // HAS_RTNETLINK
+
+  self->raw_status = status;
+}
+
+// Get the status to report: The most recently queried status, completed with the result of our own
+// internet connectivity check when the system does not know the connectivity.
+static network_status_t resolve_status(network_t* self, uint64_t now_ms) {
+  network_status_t status = self->raw_status;
 
   // Fallback: If connectivity is UNKNOWN but a device has IP config, determine internet
   // connectivity via a background worker thread that tries to access the internet.
@@ -252,7 +268,8 @@ static network_status_t get_network_status(network_t* self, bool do_internet_pol
     }
 
     if (self->thread_created) {
-      if (do_internet_poll) {
+      // Use a long interval for the internet connectivity check.
+      if (throttle_ready(&self->internet_poll, now_ms)) {
         // Request from the thread to query the internet.
         mtx_lock(&self->check_mtx);
         self->query_pending = true;
@@ -265,6 +282,9 @@ static network_status_t get_network_status(network_t* self, bool do_internet_pol
       if (r != NETWORK_INTERNET_UNKNOWN) {
         status.internet_status = r;
       }
+
+      // Come back to pick up the result of the check.
+      wake_at(now_ms + CHECK_RESULT_POLL_MS);
     }
   }
 
@@ -296,13 +316,16 @@ network_t* network_create(void) {
   }
   atomic_init(&self->check_result, NETWORK_INTERNET_UNKNOWN);
 
-  self->created_ms = time_now_ms();
-  throttle_init(&self->poll, POLL_WARMUP_INTERVAL_MS);
+  throttle_init(&self->poll, POLL_INTERVAL_MS);
   throttle_init(&self->internet_poll, INTERNET_POLL_INTERVAL_MS);
   throttle_init(&self->wifi_scan, WIFI_SCAN_INTERVAL_MS);
 
 #ifdef HAS_DBUS
+  self->watch_fd = -1;
+  throttle_init(&self->reconnect, RECONNECT_INTERVAL_MS);
+  throttle_init(&self->event_refresh, EVENT_REFRESH_INTERVAL_MS);
   network_nm_connect(self);
+  throttle_restart(&self->reconnect, time_now_ms());
 #endif
 
   self->ref_count = 1;
@@ -335,23 +358,44 @@ void network_destroy(network_t* self) {
 }
 
 void network_update(network_t* self, uint64_t now_ms) {
-  // Throttle polling to reduce system load (network status does not change that often).
-  // Special case: Poll quickly during the first few seconds (in order to quickly stabilize on the
-  // network status when we are starting fresh).
-  if (!self->warmed_up && (now_ms - self->created_ms) >= POLL_WARMUP_MS) {
-    self->warmed_up = true;
-    throttle_init(&self->poll, POLL_INTERVAL_MS);
-    throttle_restart(&self->poll, now_ms);
+  // NetworkManager signals when the status has changed, so it only has to be queried then (and now
+  // and then, in case a signal was missed). Otherwise the status is polled.
+  bool tracked = false;
+  bool refresh = false;
+#ifdef HAS_DBUS
+  if (self->conn == NULL && throttle_ready(&self->reconnect, now_ms)) {
+    network_nm_connect(self);
   }
-  if (!throttle_ready(&self->poll, now_ms)) {
+  network_nm_dispatch(self);
+  tracked = self->nm_tracked;
+  if (tracked) {
+    refresh = (self->nm_dirty && throttle_ready(&self->event_refresh, now_ms)) ||
+              now_ms >= self->safety_refresh_ms;
+  }
+#endif
+  if (!tracked) {
+    refresh = throttle_ready(&self->poll, now_ms);
+  }
+
+  if (refresh) {
+    refresh_status(self);
+#ifdef HAS_DBUS
+    self->safety_refresh_ms = now_ms + SAFETY_REFRESH_INTERVAL_MS;
+#endif
+  }
+  self->status = resolve_status(self, now_ms);
+
+  // Ask to be called again when the next thing is due.
+#ifdef HAS_DBUS
+  if (self->conn == NULL) {
+    wake_at(self->reconnect.next_ms);
+  }
+  if (self->nm_tracked) {
+    wake_at(self->nm_dirty ? self->event_refresh.next_ms : self->safety_refresh_ms);
     return;
   }
-
-  // Use a longer poll interval for the full internet connectivity check.
-  bool do_internet_poll = throttle_ready(&self->internet_poll, now_ms);
-
-  // Get the network status.
-  self->status = get_network_status(self, do_internet_poll);
+#endif
+  wake_at(self->poll.next_ms);
 }
 
 const network_status_t* network_get_status(const network_t* self) {

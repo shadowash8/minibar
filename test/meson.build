@@ -159,6 +159,17 @@ test_job = executable(
 )
 test('test job', test_job)
 
+if dbus_dep.found()
+  # Tests a function of the NetworkManager backend that is private to the system module.
+  test_network_nm = executable(
+    'test_network_nm',
+    'test_network_nm.c',
+    include_directories: include_directories('../src/system'),
+    dependencies: [minitest_dep, minibar_system_dep],
+  )
+  test('test network nm', test_network_nm)
+endif
+
 test_sound_makers = executable(
   'test_sound_makers',
   'test_sound_makers.c',

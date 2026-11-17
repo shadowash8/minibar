@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <base/fd_watch.h>
 #include <base/throttle.h>
 #include <base/time_utils.h>
 
@@ -62,21 +63,125 @@
 
 static const char* NM_BUS_NAME = "org.freedesktop.NetworkManager";
 
+static const char* NM_OBJECT_PATH = "/org/freedesktop/NetworkManager";
+static const char* NM_DEVICES_PATH_PREFIX = "/org/freedesktop/NetworkManager/Devices/";
+
+// Signals that are needed for tracking the network status.
+static const char* const NM_MATCH_RULES[] = {
+    "type='signal',sender='org.freedesktop.NetworkManager',"
+    "interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'",
+    "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
+    "member='NameOwnerChanged',arg0='org.freedesktop.NetworkManager'",
+};
+#define NUM_NM_MATCH_RULES ((int)(sizeof(NM_MATCH_RULES) / sizeof(NM_MATCH_RULES[0])))
+
+bool network_nm_is_status_change(const char* path, const char* iface, const char* active_ap_path) {
+  if (path == NULL || iface == NULL) {
+    return false;
+  }
+
+  // The NetworkManager object: device list, connectivity and the WiFi radio state.
+  if (strcmp(path, NM_OBJECT_PATH) == 0) {
+    return strcmp(iface, "org.freedesktop.NetworkManager") == 0;
+  }
+
+  // The devices: state, active connection, IP configuration and active access point. Other
+  // interfaces (e.g. the traffic statistics, that may change several times per second) are ignored.
+  if (strncmp(path, NM_DEVICES_PATH_PREFIX, strlen(NM_DEVICES_PATH_PREFIX)) == 0) {
+    return strcmp(iface, "org.freedesktop.NetworkManager.Device") == 0 ||
+           strcmp(iface, "org.freedesktop.NetworkManager.Device.Wired") == 0 ||
+           strcmp(iface, "org.freedesktop.NetworkManager.Device.Wireless") == 0;
+  }
+
+  // The active access point: signal strength and SSID. All other access points are ignored.
+  return active_ap_path != NULL && active_ap_path[0] != '\0' && strcmp(path, active_ap_path) == 0;
+}
+
+// Called for every message that is received on the system bus connection.
+static DBusHandlerResult on_message(DBusConnection* conn, DBusMessage* msg, void* user_data) {
+  (void)conn;
+  network_t* self = (network_t*)user_data;
+  if (dbus_message_is_signal(msg, DBUS_INTERFACE_DBUS, "NameOwnerChanged")) {
+    self->nm_dirty = true;
+  } else if (dbus_message_is_signal(msg, DBUS_INTERFACE_PROPERTIES, "PropertiesChanged")) {
+    // The first argument is the name of the interface that the properties belong to.
+    const char* iface = NULL;
+    DBusMessageIter args;
+    if (dbus_message_iter_init(msg, &args) &&
+        dbus_message_iter_get_arg_type(&args) == DBUS_TYPE_STRING) {
+      dbus_message_iter_get_basic(&args, (void*)&iface);
+    }
+    if (network_nm_is_status_change(dbus_message_get_path(msg), iface, self->active_ap_path)) {
+      self->nm_dirty = true;
+    }
+  }
+  return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
+}
+
+void network_nm_dispatch(network_t* self) {
+  while (self->conn != NULL && dbus_connection_dispatch(self->conn) == DBUS_DISPATCH_DATA_REMAINS) {
+  }
+}
+
+// Called by the main loop when the connection is readable.
+static void on_bus_readable(void* user_data) {
+  network_t* self = (network_t*)user_data;
+  if (self->conn == NULL) {
+    return;
+  }
+  if (!dbus_connection_read_write(self->conn, 0)) {
+    LOG_WARN("disconnected from the system bus");
+    network_nm_disconnect(self);
+    return;
+  }
+  network_nm_dispatch(self);
+}
+
 void network_nm_connect(network_t* self) {
+  // Use a private connection, so that other users of the shared system bus connection (which use
+  // blocking calls) never dispatch the signals that are meant for us.
   DBusError err;
   dbus_error_init(&err);
-  self->conn = dbus_bus_get(DBUS_BUS_SYSTEM, &err);
+  self->conn = dbus_bus_get_private(DBUS_BUS_SYSTEM, &err);
   if (self->conn == NULL) {
-    LOG_ERR("failed to connect to system bus: %s\n", err.message);
+    LOG_ERR("failed to connect to system bus: %s", err.message);
     dbus_error_free(&err);
+    return;
+  }
+  dbus_connection_set_exit_on_disconnect(self->conn, FALSE);
+
+  if (!dbus_connection_add_filter(self->conn, on_message, self, NULL)) {
+    network_nm_disconnect(self);
+    return;
+  }
+  for (int i = 0; i < NUM_NM_MATCH_RULES; ++i) {
+    // No error is requested, so that the call does not block.
+    dbus_bus_add_match(self->conn, NM_MATCH_RULES[i], NULL);
+  }
+  dbus_connection_flush(self->conn);
+
+  // Let the main loop call us when there are incoming messages.
+  int fd = -1;
+  if (dbus_connection_get_unix_fd(self->conn, &fd) && fd >= 0) {
+    fd_watch_add(fd, on_bus_readable, self);
+    self->watch_fd = fd;
   }
 }
 
 void network_nm_disconnect(network_t* self) {
+  if (self->watch_fd >= 0) {
+    fd_watch_remove(self->watch_fd);
+    self->watch_fd = -1;
+  }
   if (self->conn != NULL) {
+    // Note: The message filter is removed when the connection is finalized.
+    dbus_connection_close(self->conn);
     dbus_connection_unref(self->conn);
     self->conn = NULL;
   }
+  self->nm_tracked = false;
+  self->nm_dirty = false;
+  self->active_ap_path[0] = '\0';
 }
 
 // Helper: call method with custom timeout and optional error logging
@@ -816,6 +921,11 @@ void network_nm_refresh_wifi_networks(network_t* self) {
 
 bool network_nm_get_status(network_t* self, network_status_t* status) {
   DBusConnection* conn = self->conn;
+  if (conn == NULL) {
+    return false;
+  }
+  self->active_ap_path[0] = '\0';
+
   DBusError err;
   dbus_error_init(&err);
 
@@ -935,6 +1045,9 @@ bool network_nm_get_status(network_t* self, network_status_t* status) {
                                         ap_path_cur,
                                         sizeof(ap_path_cur)) &&
             ap_path_cur[0] != '\0' && strcmp(ap_path_cur, "/") != 0) {
+          // Remember the access point, so that we can tell when its properties change.
+          snprintf(self->active_ap_path, sizeof(self->active_ap_path), "%s", ap_path_cur);
+
           // Get SSID and Strength from AccessPoint
           uint32_t v = 0;
           nm_get_ssid_property(conn,
@@ -1022,6 +1135,7 @@ void network_nm_set_wifi_enabled(network_t* self, bool enabled) {
                            "org.freedesktop.NetworkManager",
                            "WirelessEnabled",
                            enabled)) {
+    self->raw_status.wifi_enabled = enabled;
     self->status.wifi_enabled = enabled;
   }
 }
@@ -1033,6 +1147,7 @@ void network_nm_set_lan_enabled(network_t* self, bool enabled) {
         self->conn, self->lan_dev_path, "org.freedesktop.NetworkManager.Device", "Disconnect");
     if (msg != NULL) {
       dbus_message_unref(msg);
+      self->raw_status.lan_enabled = false;
       self->status.lan_enabled = false;
     }
   } else {
@@ -1041,6 +1156,7 @@ void network_nm_set_lan_enabled(network_t* self, bool enabled) {
     // the best connection to activate for the given path).
     const char* conn_path = self->lan_conn_path[0] != 0 ? self->lan_conn_path : "/";
     if (request_connection_activation(self->conn, conn_path, self->lan_dev_path, "/")) {
+      self->raw_status.lan_enabled = true;
       self->status.lan_enabled = true;
     }
   }

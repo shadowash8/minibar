@@ -83,8 +83,11 @@ void network_destroy(network_t* self);
 
 /// @brief Refresh the cached network status.
 ///
-/// Call it whenever the main loop has been woken up. The status is polled, which is throttled
-/// internally.
+/// Call it whenever the main loop has been woken up. With NetworkManager, the status is only
+/// queried when NetworkManager has signalled a change (its connection is registered as an event
+/// source of the main loop, see base/fd_watch.h), and now and then as a safety net. Otherwise the
+/// status is polled. A query may block for a short while. A wake-up of the main loop is requested
+/// for the next time that this function needs to be called (see base/wake.h).
 /// @param self The network monitor instance.
 /// @param now_ms The current monotonic time in milliseconds (see time_now_ms()).
 void network_update(network_t* self, uint64_t now_ms);
