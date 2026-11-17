@@ -114,11 +114,10 @@ static void frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
 
   output_t* output = (output_t*)data;
 
+  // The latest frame has been shown. The next tick (see output_manager_tick()) draws the bar again
+  // if it has changed meanwhile.
   wl_callback_destroy(cb);
   output->frame_callback = NULL;
-
-  bar_update(output->bar);
-  (void)render(output);
 }
 
 static const struct wl_callback_listener frame_listener = {
@@ -131,7 +130,7 @@ static const struct wl_callback_listener frame_listener = {
 // display refresh at all.
 static bool render(output_t* output) {
   if (output->frame_callback != NULL) {
-    // The latest frame has not been shown yet. We are called again when it has.
+    // The latest frame has not been shown yet. The bar is drawn on the first tick after it has.
     return false;
   }
 
@@ -190,7 +189,6 @@ static void layer_surface_configure(void* data,
     bar_set_output(output->bar, output->wl_output, (int)w, logical_output_height);
   }
 
-  bar_update(output->bar);
   if (!render(output)) {
     // Nothing was drawn, but the acknowledgement of the configure event must still be committed.
     wl_surface_commit(output->surf);
