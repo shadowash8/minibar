@@ -941,7 +941,7 @@ static const struct {
 #define MAX_IPC_COMMANDS_PER_ITERATION 4
 
 // The number of file descriptors that the main loop always polls itself.
-#define NUM_FIXED_POLL_FDS 5
+#define NUM_FIXED_POLL_FDS 2
 
 // A "reconfigure" IPC command that was postponed while the authentication dialog was open.
 static bool s_ipc_reconfigure_pending;
@@ -1237,15 +1237,9 @@ int main(int argc, char* const* argv) {
   add_config_watch();
 
   while (true) {
-    int polkit_dbus_fd = -1;
-    int polkit_helper_fd = -1;
-    int notify_fd = -1;
 #ifdef HAS_DBUS
     polkit_agent_process(s_polkit_agent);
-    polkit_dbus_fd = polkit_agent_get_dbus_fd(s_polkit_agent);
-    polkit_helper_fd = polkit_agent_get_helper_fd(s_polkit_agent);
     notify_server_process(s_notify_server);
-    notify_fd = notify_server_get_fd(s_notify_server);
 #endif
 
     wl_display_flush(s_display);
@@ -1254,9 +1248,6 @@ int main(int argc, char* const* argv) {
     struct pollfd fds[NUM_FIXED_POLL_FDS + FD_WATCH_MAX] = {
         {.fd = wl_display_get_fd(s_display), .events = POLLIN},
         {.fd = sig_fd, .events = POLLIN},
-        {.fd = polkit_dbus_fd, .events = POLLIN},
-        {.fd = polkit_helper_fd, .events = POLLIN},
-        {.fd = notify_fd, .events = POLLIN},
     };
     struct pollfd* const watch_fds = &fds[NUM_FIXED_POLL_FDS];
     const int num_watch_fds = fd_watch_fill(watch_fds, FD_WATCH_MAX);
@@ -1309,20 +1300,6 @@ int main(int argc, char* const* argv) {
         break;
       }
     }
-
-#ifdef HAS_DBUS
-    if (fds[2].revents & (POLLIN | POLLHUP | POLLERR)) {
-      polkit_agent_dispatch_dbus(s_polkit_agent);
-    }
-
-    if (fds[3].revents & (POLLIN | POLLHUP | POLLERR)) {
-      polkit_agent_dispatch_helper(s_polkit_agent);
-    }
-
-    if (fds[4].revents & (POLLIN | POLLHUP | POLLERR)) {
-      notify_server_dispatch(s_notify_server);
-    }
-#endif
 
     fd_watch_dispatch(watch_fds, num_watch_fds);
 

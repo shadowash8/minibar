@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <base/fd_watch.h>
 #include <notify/notify_store.h>
 
 #define LOG_MODULE "notify_server"
@@ -80,6 +81,7 @@ static const char* INTROSPECTION_XML = DBUS_INTROSPECT_1_0_XML_DOCTYPE_DECL_NODE
 
 struct notify_server_s {
   DBusConnection* conn;
+  int watch_fd;  // The watched D-Bus connection file descriptor (-1 if none).
   notify_store_t* store;
 };
 
@@ -351,6 +353,10 @@ static void server_dispatch_pending(notify_server_t* self) {
 }
 
 static void server_disconnect(notify_server_t* self) {
+  if (self->watch_fd >= 0) {
+    fd_watch_remove(self->watch_fd);
+    self->watch_fd = -1;
+  }
   if (self->conn == NULL) {
     return;
   }
@@ -360,11 +366,28 @@ static void server_disconnect(notify_server_t* self) {
   self->conn = NULL;
 }
 
+// Read and handle incoming messages. Called by the main loop when the connection is readable.
+static void on_readable(void* user_data) {
+  notify_server_t* self = (notify_server_t*)user_data;
+  if (self->conn == NULL) {
+    return;
+  }
+
+  if (!dbus_connection_read_write(self->conn, 0)) {
+    LOG_WARN("disconnected from the session bus; notification server disabled");
+    server_disconnect(self);
+    return;
+  }
+
+  server_dispatch_pending(self);
+}
+
 notify_server_t* notify_server_create(void) {
   notify_server_t* self = (notify_server_t*)calloc(1, sizeof(notify_server_t));
   if (self == NULL) {
     return NULL;
   }
+  self->watch_fd = -1;
   self->store = notify_store_create();
   if (self->store == NULL) {
     free(self);
@@ -407,6 +430,13 @@ notify_server_t* notify_server_create(void) {
 
   LOG_INFO("notification server started");
 
+  // Let the main loop call us when there are incoming messages.
+  int fd = -1;
+  if (dbus_connection_get_unix_fd(self->conn, &fd) && fd >= 0) {
+    fd_watch_add(fd, on_readable, self);
+    self->watch_fd = fd;
+  }
+
   // Messages may have been queued during the blocking calls.
   server_dispatch_pending(self);
 
@@ -426,31 +456,9 @@ notify_store_t* notify_server_get_store(const notify_server_t* self) {
   return self != NULL ? self->store : NULL;
 }
 
-int notify_server_get_fd(const notify_server_t* self) {
-  int fd = -1;
-  if (self == NULL || self->conn == NULL || !dbus_connection_get_unix_fd(self->conn, &fd)) {
-    return -1;
-  }
-  return fd;
-}
-
 void notify_server_process(notify_server_t* self) {
   if (self == NULL) {
     return;
   }
-  server_dispatch_pending(self);
-}
-
-void notify_server_dispatch(notify_server_t* self) {
-  if (self == NULL || self->conn == NULL) {
-    return;
-  }
-
-  if (!dbus_connection_read_write(self->conn, 0)) {
-    LOG_WARN("disconnected from the session bus; notification server disabled");
-    server_disconnect(self);
-    return;
-  }
-
   server_dispatch_pending(self);
 }

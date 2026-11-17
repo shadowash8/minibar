@@ -32,6 +32,9 @@ typedef struct notify_store_s notify_store_t;
 typedef struct notify_server_s notify_server_t;
 
 /// @brief Create a notification server.
+///
+/// The server registers its D-Bus connection as an event source (see base/fd_watch.h), so incoming
+/// messages are handled from the main loop. There can only be one server.
 /// @returns A new server, or NULL if the server could not be started (e.g. because another
 /// notification daemon owns the org.freedesktop.Notifications name).
 notify_server_t* notify_server_create(void);
@@ -46,17 +49,8 @@ void notify_server_destroy(notify_server_t* self);
 /// @p self is NULL.
 notify_store_t* notify_server_get_store(const notify_server_t* self);
 
-/// @brief Get the D-Bus connection file descriptor to poll for input.
-/// @param self The server (may be NULL).
-/// @returns The file descriptor, or -1 if not connected.
-int notify_server_get_fd(const notify_server_t* self);
-
 /// @brief Handle messages that have already been received (call before polling).
 /// @param self The server (may be NULL).
 void notify_server_process(notify_server_t* self);
-
-/// @brief Read and handle incoming messages (call when the file descriptor is readable).
-/// @param self The server (may be NULL).
-void notify_server_dispatch(notify_server_t* self);
 
 #endif  // MINIBAR_NOTIFY_SERVER_H_

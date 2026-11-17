@@ -29,6 +29,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#include <base/fd_watch.h>
 #include <base/i18n.h>
 #include <polkit/polkit_helper.h>
 
@@ -76,7 +77,55 @@ struct polkit_agent_s {
   bool active;
   polkit_helper_t* helper;
   int attempts;
+
+  int dbus_watch_fd;    // The watched D-Bus connection file descriptor (-1 if none).
+  int helper_watch_fd;  // The watched helper file descriptor (-1 if none).
 };
+
+static void agent_dispatch_dbus(polkit_agent_t* self);
+static void agent_dispatch_helper(polkit_agent_t* self);
+
+//-------------------------------------------------------------------------------------------------
+// Event sources (see base/fd_watch.h).
+//-------------------------------------------------------------------------------------------------
+
+static void on_dbus_readable(void* user_data) {
+  agent_dispatch_dbus((polkit_agent_t*)user_data);
+}
+
+static void on_helper_readable(void* user_data) {
+  agent_dispatch_helper((polkit_agent_t*)user_data);
+}
+
+static void agent_watch_dbus(polkit_agent_t* self) {
+  int fd = -1;
+  if (dbus_connection_get_unix_fd(self->conn, &fd) && fd >= 0) {
+    fd_watch_add(fd, on_dbus_readable, self);
+    self->dbus_watch_fd = fd;
+  }
+}
+
+// Close the D-Bus connection (if any).
+static void agent_disconnect(polkit_agent_t* self) {
+  if (self->dbus_watch_fd >= 0) {
+    fd_watch_remove(self->dbus_watch_fd);
+    self->dbus_watch_fd = -1;
+  }
+  if (self->conn != NULL) {
+    dbus_connection_close(self->conn);
+    dbus_connection_unref(self->conn);
+    self->conn = NULL;
+  }
+}
+
+static void agent_destroy_helper(polkit_agent_t* self) {
+  if (self->helper_watch_fd >= 0) {
+    fd_watch_remove(self->helper_watch_fd);
+    self->helper_watch_fd = -1;
+  }
+  polkit_helper_destroy(self->helper);
+  self->helper = NULL;
+}
 
 //-------------------------------------------------------------------------------------------------
 // D-Bus helpers.
@@ -341,8 +390,7 @@ static void agent_finish_active(polkit_agent_t* self, enum request_result_t resu
   self->queue = req->next;
   self->active = false;
 
-  polkit_helper_destroy(self->helper);
-  self->helper = NULL;
+  agent_destroy_helper(self);
 
   LOG_DBG("request finished (%d)", (int)result);
   request_reply(self, req, result);
@@ -355,7 +403,12 @@ static void agent_finish_active(polkit_agent_t* self, enum request_result_t resu
 static bool agent_start_helper(polkit_agent_t* self) {
   request_t* req = self->queue;
   self->helper = polkit_helper_start(req->username, req->cookie);
-  return self->helper != NULL;
+  if (self->helper == NULL) {
+    return false;
+  }
+  self->helper_watch_fd = polkit_helper_get_fd(self->helper);
+  fd_watch_add(self->helper_watch_fd, on_helper_readable, self);
+  return true;
 }
 
 // Start the next queued request, if no request is active.
@@ -562,8 +615,7 @@ static void agent_dispatch_pending(polkit_agent_t* self) {
 
 // Drop all requests, optionally replying "cancelled" to polkit.
 static void agent_drop_requests(polkit_agent_t* self, bool reply) {
-  polkit_helper_destroy(self->helper);
-  self->helper = NULL;
+  agent_destroy_helper(self);
   while (self->queue != NULL) {
     request_t* req = self->queue;
     self->queue = req->next;
@@ -591,6 +643,8 @@ polkit_agent_t* polkit_agent_create(const polkit_agent_callbacks_t* callbacks, v
   }
   self->cb = *callbacks;
   self->user_data = user_data;
+  self->dbus_watch_fd = -1;
+  self->helper_watch_fd = -1;
 
   // Use a private connection, so that other users of the shared system bus connection (which
   // use blocking calls) never dispatch messages that are meant for the agent.
@@ -630,6 +684,8 @@ polkit_agent_t* polkit_agent_create(const polkit_agent_callbacks_t* callbacks, v
 
   LOG_INFO("registered as polkit authentication agent for session %s", self->session_id);
 
+  agent_watch_dbus(self);
+
   // Requests may have been queued during the blocking calls.
   agent_dispatch_pending(self);
 
@@ -648,29 +704,16 @@ void polkit_agent_destroy(polkit_agent_t* self) {
       unregister_agent(self->conn, self->session_id);
     }
     dbus_connection_unregister_object_path(self->conn, AGENT_PATH);
-    dbus_connection_close(self->conn);
-    dbus_connection_unref(self->conn);
   }
+  agent_disconnect(self);
 
   free(self->session_id);
   free(self->authority_owner);
   free(self);
 }
 
-int polkit_agent_get_dbus_fd(const polkit_agent_t* self) {
-  int fd = -1;
-  if (self == NULL || self->conn == NULL || !dbus_connection_get_unix_fd(self->conn, &fd)) {
-    return -1;
-  }
-  return fd;
-}
-
-int polkit_agent_get_helper_fd(const polkit_agent_t* self) {
-  return self != NULL ? polkit_helper_get_fd(self->helper) : -1;
-}
-
-void polkit_agent_dispatch_dbus(polkit_agent_t* self) {
-  if (self == NULL || self->conn == NULL) {
+static void agent_dispatch_dbus(polkit_agent_t* self) {
+  if (self->conn == NULL) {
     return;
   }
 
@@ -679,9 +722,7 @@ void polkit_agent_dispatch_dbus(polkit_agent_t* self) {
     // Drop all requests (they can not be replied to anyway).
     const bool was_active = self->active;
     agent_drop_requests(self, false);
-    dbus_connection_close(self->conn);
-    dbus_connection_unref(self->conn);
-    self->conn = NULL;
+    agent_disconnect(self);
     if (was_active) {
       self->cb.close(self->user_data);
     }
@@ -691,8 +732,8 @@ void polkit_agent_dispatch_dbus(polkit_agent_t* self) {
   agent_dispatch_pending(self);
 }
 
-void polkit_agent_dispatch_helper(polkit_agent_t* self) {
-  if (self == NULL || self->helper == NULL) {
+static void agent_dispatch_helper(polkit_agent_t* self) {
+  if (self->helper == NULL) {
     return;
   }
 
@@ -719,8 +760,7 @@ void polkit_agent_dispatch_helper(polkit_agent_t* self) {
 
       case POLKIT_HELPER_EVENT_FAILURE:
       default:
-        polkit_helper_destroy(self->helper);
-        self->helper = NULL;
+        agent_destroy_helper(self);
         ++self->attempts;
         if (self->attempts < MAX_ATTEMPTS && agent_start_helper(self)) {
           self->cb.status(self->user_data, _("Authentication failed, please try again."), true);

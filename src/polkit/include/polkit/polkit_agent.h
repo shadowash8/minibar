@@ -31,8 +31,8 @@ typedef struct polkit_agent_s polkit_agent_t;
 
 /// @brief Callbacks used by the agent to interact with the user (all are required).
 ///
-/// The callbacks are invoked from polkit_agent_dispatch_dbus() and
-/// polkit_agent_dispatch_helper(). It is safe to call polkit_agent_respond() and
+/// The callbacks are invoked from the main loop, when the agent's event sources are dispatched (see
+/// polkit_agent_create()). It is safe to call polkit_agent_respond() and
 /// polkit_agent_cancel() from within the callbacks.
 typedef struct {
   /// @brief Show an authentication dialog.
@@ -60,6 +60,10 @@ typedef struct {
 } polkit_agent_callbacks_t;
 
 /// @brief Create a polkit authentication agent and register it with the polkit authority.
+///
+/// The agent registers its D-Bus connection, and the authentication helper connection while an
+/// authentication is in progress, as event sources (see base/fd_watch.h), so incoming messages are
+/// handled from the main loop. There can only be one agent.
 /// @param callbacks The user interaction callbacks (copied). All callbacks must be set.
 /// @param user_data User data passed to the callbacks.
 /// @returns A new agent, or NULL if the agent could not be registered (e.g. because another
@@ -71,24 +75,6 @@ polkit_agent_t* polkit_agent_create(const polkit_agent_callbacks_t* callbacks, v
 /// Any pending requests are cancelled. The close callback is not invoked.
 /// @param self The agent (may be NULL).
 void polkit_agent_destroy(polkit_agent_t* self);
-
-/// @brief Get the D-Bus connection file descriptor to poll for input.
-/// @param self The agent.
-/// @returns The file descriptor, or -1 if not connected.
-int polkit_agent_get_dbus_fd(const polkit_agent_t* self);
-
-/// @brief Get the helper file descriptor to poll for input.
-/// @param self The agent.
-/// @returns The file descriptor, or -1 if no authentication is in progress.
-int polkit_agent_get_helper_fd(const polkit_agent_t* self);
-
-/// @brief Process incoming D-Bus messages. Call when the D-Bus fd is readable.
-/// @param self The agent.
-void polkit_agent_dispatch_dbus(polkit_agent_t* self);
-
-/// @brief Process incoming helper data. Call when the helper fd is readable.
-/// @param self The agent.
-void polkit_agent_dispatch_helper(polkit_agent_t* self);
 
 /// @brief Send the user's response to the latest prompt.
 /// @param self The agent.
