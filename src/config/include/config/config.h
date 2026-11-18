@@ -40,6 +40,7 @@ typedef struct config_s {
   uint32_t bar_color_bg2;              ///< Background gradient bottom color ("bar.color_bg2").
   uint32_t bar_color_fg;               ///< Foreground text color ("bar.color_fg").
   uint32_t bar_color_focus;            ///< Widget focus color ("bar.color_focus").
+  int popup_scale;                     ///< Popup scale in percent ("popup.scale").
   uint32_t popup_color_bg1;            ///< Popup background gradient top ("popup.color_bg1").
   uint32_t popup_color_bg2;            ///< Popup background gradient bottom ("popup.color_bg2").
   uint32_t popup_color_fg;             ///< Popup text color ("popup.color_fg").

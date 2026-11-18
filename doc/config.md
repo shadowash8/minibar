@@ -140,6 +140,7 @@ launcher.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `scale` | integer | `100` | Scale factor for popups, in percent. |
 | `color_bg1` | color | `22201cf8` | Top color of the vertical background gradient. |
 | `color_bg2` | color | `282220f8` | Bottom color of the vertical background gradient. |
 | `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |

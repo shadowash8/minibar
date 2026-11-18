@@ -104,6 +104,7 @@ struct bar_s {
   int width;            // Scaled bar width.
   int height;           // Scaled bar height.
   int font_size;        // Size of the bar font.
+  int menu_font_size;   // Size of the menu font (depends on the popup scale).
   int output_width;     // Output width in logical pixels.
   int output_height;    // Output height in logical pixels.
   int mouse_x;
@@ -138,6 +139,12 @@ struct bar_s {
 
 // Menu symbol width (% of the symbol height).
 #define MENU_SYMBOL_ASPECT_PERC 180
+
+// Menu font size, in pixels (a percentage of the bar height, scaled by the popup scale).
+static int bar_menu_font_size(const bar_t* self) {
+  const int size = ((self->height * MENU_FONT_SIZE_PERC * self->cfg->popup_scale) + 5000) / 10000;
+  return (size < 6) ? 6 : size;
+}
 
 //-------------------------------------------------------------------------------------------------
 // Popup helpers (menus, dialogs and the launcher).
@@ -262,7 +269,7 @@ static void bar_refresh_menu_symbol_masks(bar_t* self) {
     self->menu_symbol_masks[i] = NULL;
   }
 
-  const int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
+  const int menu_font_size = bar_menu_font_size(self);
   if (menu_font_size < 1) {
     return;
   }
@@ -290,7 +297,7 @@ static void bar_refresh_menu_icons(bar_t* self) {
   self->menu_icon_theme_name = strdup(themes);
   self->menu_icon_theme = icon_theme_create(themes);
 
-  const int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
+  const int menu_font_size = bar_menu_font_size(self);
   if (menu_font_size < 1) {
     return;
   }
@@ -318,7 +325,7 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   }
 
   // Create/recreate menu text renderer.
-  int menu_font_size = (self->height * MENU_FONT_SIZE_PERC + 50) / 100;
+  const int menu_font_size = bar_menu_font_size(self);
   text_renderer_destroy(self->menu_txt);
   self->menu_txt = text_renderer_create(self->cfg->bar_font, menu_font_size);
 
@@ -378,11 +385,16 @@ void bar_refresh_font(bar_t* self) {
     font_size = 6;
   }
 
+  // Calculate the menu font size (which depends on the popup scale).
+  const int menu_font_size = bar_menu_font_size(self);
+
   const bool font_name_changed =
       (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->bar_font) != 0);
+  const bool menu_font_size_changed = (menu_font_size != self->menu_font_size);
 
-  if (font_size != self->font_size || font_name_changed) {
+  if (font_size != self->font_size || font_name_changed || menu_font_size_changed) {
     self->font_size = font_size;
+    self->menu_font_size = menu_font_size;
     bar_recreate_text_and_widgets(self);
   }
 }
@@ -414,12 +426,13 @@ bool bar_reconfigure(bar_t* self) {
     bar_refresh_focus_masks(self);
   }
 
-  // A changed font requires new text renderers, which in turn requires recreating the widgets (they
-  // reference the text renderer). Otherwise, let the widgets refresh their own config-derived
-  // state.
+  // A changed font (name or size) or popup scale requires new text renderers, which in turn
+  // requires recreating the widgets (they need the correct text renderer). Otherwise, let the
+  // widgets refresh their own config-derived state.
   const bool font_name_changed =
       (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->bar_font) != 0);
-  if (font_name_changed) {
+  const bool menu_font_size_changed = (bar_menu_font_size(self) != self->menu_font_size);
+  if (font_name_changed || menu_font_size_changed) {
     bar_refresh_font(self);
   } else {
     for (int k = 0; k < NUM_WIDGETS; ++k) {
@@ -471,6 +484,7 @@ bar_t* bar_create(const config_t* cfg,
       .width = -1,
       .height = -1,
       .font_size = -1,
+      .menu_font_size = -1,
       .font_name = NULL,
       .selected_widget = -1,
   };

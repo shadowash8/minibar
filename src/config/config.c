@@ -44,6 +44,7 @@ static const uint32_t DEFAULT_BAR_COLOR_BG1 = 0x181818ffU;
 static const uint32_t DEFAULT_BAR_COLOR_BG2 = 0x101010ffU;
 static const uint32_t DEFAULT_BAR_COLOR_FG = 0xeeeeeeffU;
 static const uint32_t DEFAULT_BAR_COLOR_FOCUS = 0x443328ffU;
+static const int DEFAULT_POPUP_SCALE = 100;
 static const uint32_t DEFAULT_POPUP_COLOR_BG1 = 0x22201cf8U;
 static const uint32_t DEFAULT_POPUP_COLOR_BG2 = 0x282220f8U;
 static const uint32_t DEFAULT_POPUP_COLOR_FG = 0xeeeeeeffU;
@@ -423,6 +424,8 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->bar_color_fg = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "bar.color_focus")) {
       self->bar_color_focus = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "popup.scale")) {
+      self->popup_scale = ini_as_int(ini);
     } else if (ini_is_key(ini, "popup.color_bg1")) {
       self->popup_color_bg1 = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "popup.color_bg2")) {
@@ -569,6 +572,7 @@ static void load_config_inplace(config_t* self) {
   self->bar_color_bg2 = DEFAULT_BAR_COLOR_BG2;
   self->bar_color_fg = DEFAULT_BAR_COLOR_FG;
   self->bar_color_focus = DEFAULT_BAR_COLOR_FOCUS;
+  self->popup_scale = DEFAULT_POPUP_SCALE;
   self->popup_color_bg1 = DEFAULT_POPUP_COLOR_BG1;
   self->popup_color_bg2 = DEFAULT_POPUP_COLOR_BG2;
   self->popup_color_fg = DEFAULT_POPUP_COLOR_FG;
