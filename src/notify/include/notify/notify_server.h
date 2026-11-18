@@ -49,7 +49,8 @@ void notify_server_destroy(notify_server_t* self);
 /// @p self is NULL.
 notify_store_t* notify_server_get_store(const notify_server_t* self);
 
-/// @brief Handle messages that have already been received (call before polling).
+/// @brief Handle time-driven work and messages that have already been received (call before
+/// polling).
 /// @param self The server (may be NULL).
 void notify_server_process(notify_server_t* self);
 

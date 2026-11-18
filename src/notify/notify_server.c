@@ -25,12 +25,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <base/fd_watch.h>
+#include <base/time_utils.h>
 #include <notify/notify_store.h>
+#include <system/dbus_source.h>
 
 #define LOG_MODULE "notify_server"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
+
+#define RECONNECT_INTERVAL_MS 5000  // Time between attempts to connect to the session bus (ms).
 
 static const char* NOTIFY_BUS_NAME = "org.freedesktop.Notifications";
 static const char* NOTIFY_PATH = "/org/freedesktop/Notifications";
@@ -80,24 +83,24 @@ static const char* INTROSPECTION_XML = DBUS_INTROSPECT_1_0_XML_DOCTYPE_DECL_NODE
     "</node>\n";
 
 struct notify_server_s {
-  DBusConnection* conn;
-  int watch_fd;  // The watched D-Bus connection file descriptor (-1 if none).
+  dbus_source_t bus;
   notify_store_t* store;
+  bool object_registered;
+  bool enabled;
+  bool destroying;
 };
 
-static void send_message(DBusConnection* conn, DBusMessage* msg) {
+static void send_message(notify_server_t* self, DBusMessage* msg) {
   if (msg == NULL) {
     return;
   }
-  if (!dbus_connection_send(conn, msg, NULL)) {
+  if (!dbus_source_send(&self->bus, msg)) {
     LOG_ERR("failed to send D-Bus message");
   }
-  dbus_message_unref(msg);
-  dbus_connection_flush(conn);
 }
 
-static void reply_invalid_args(DBusConnection* conn, DBusMessage* msg) {
-  send_message(conn, dbus_message_new_error(msg, DBUS_ERROR_INVALID_ARGS, "Invalid arguments"));
+static void reply_invalid_args(notify_server_t* self, DBusMessage* msg) {
+  send_message(self, dbus_message_new_error(msg, DBUS_ERROR_INVALID_ARGS, "Invalid arguments"));
 }
 
 // Get the next string argument (the iterator must point at a string).
@@ -184,12 +187,12 @@ static void emit_notification_closed(notify_server_t* self,
     dbus_message_append_args(
         signal, DBUS_TYPE_UINT32, &signal_id, DBUS_TYPE_UINT32, &signal_reason, DBUS_TYPE_INVALID);
   }
-  send_message(self->conn, signal);
+  send_message(self, signal);
 }
 
 static void handle_notify(notify_server_t* self, DBusMessage* msg) {
   if (!dbus_message_has_signature(msg, "susssasa{sv}i")) {
-    reply_invalid_args(self->conn, msg);
+    reply_invalid_args(self, msg);
     return;
   }
 
@@ -220,7 +223,7 @@ static void handle_notify(notify_server_t* self, DBusMessage* msg) {
     id = notify_store_add(self->store, replaces_id, &info);
   }
   if (id == 0) {
-    send_message(self->conn, dbus_message_new_error(msg, DBUS_ERROR_NO_MEMORY, "Out of memory"));
+    send_message(self, dbus_message_new_error(msg, DBUS_ERROR_NO_MEMORY, "Out of memory"));
     return;
   }
 
@@ -228,7 +231,7 @@ static void handle_notify(notify_server_t* self, DBusMessage* msg) {
   if (reply != NULL) {
     dbus_message_append_args(reply, DBUS_TYPE_UINT32, &id, DBUS_TYPE_INVALID);
   }
-  send_message(self->conn, reply);
+  send_message(self, reply);
 
   if (hints.transient && !notify_store_remove(self->store, id, NOTIFY_CLOSE_EXPIRED)) {
     emit_notification_closed(self, id, NOTIFY_CLOSE_EXPIRED);
@@ -238,11 +241,11 @@ static void handle_notify(notify_server_t* self, DBusMessage* msg) {
 static void handle_close_notification(notify_server_t* self, DBusMessage* msg) {
   dbus_uint32_t id = 0;
   if (!dbus_message_get_args(msg, NULL, DBUS_TYPE_UINT32, &id, DBUS_TYPE_INVALID)) {
-    reply_invalid_args(self->conn, msg);
+    reply_invalid_args(self, msg);
     return;
   }
   (void)notify_store_remove(self->store, id, NOTIFY_CLOSE_CLOSED);
-  send_message(self->conn, dbus_message_new_method_return(msg));
+  send_message(self, dbus_message_new_method_return(msg));
 }
 
 static void handle_get_capabilities(notify_server_t* self, DBusMessage* msg) {
@@ -259,7 +262,7 @@ static void handle_get_capabilities(notify_server_t* self, DBusMessage* msg) {
                              (int)(sizeof(capabilities) / sizeof(capabilities[0])),
                              DBUS_TYPE_INVALID);
   }
-  send_message(self->conn, reply);
+  send_message(self, reply);
 }
 
 static void handle_get_server_information(notify_server_t* self, DBusMessage* msg) {
@@ -280,7 +283,7 @@ static void handle_get_server_information(notify_server_t* self, DBusMessage* ms
                              &spec_version,
                              DBUS_TYPE_INVALID);
   }
-  send_message(self->conn, reply);
+  send_message(self, reply);
 }
 
 static void handle_introspect(notify_server_t* self, DBusMessage* msg) {
@@ -288,7 +291,7 @@ static void handle_introspect(notify_server_t* self, DBusMessage* msg) {
   if (reply != NULL) {
     dbus_message_append_args(reply, DBUS_TYPE_STRING, &INTROSPECTION_XML, DBUS_TYPE_INVALID);
   }
-  send_message(self->conn, reply);
+  send_message(self, reply);
 }
 
 static DBusHandlerResult server_handle_message(DBusConnection* conn,
@@ -322,7 +325,7 @@ static void on_notification_closed(void* user_data,
                                    uint32_t id,
                                    enum notify_close_reason_t reason) {
   notify_server_t* self = (notify_server_t*)user_data;
-  if (self->conn != NULL) {
+  if (self->bus.conn != NULL) {
     emit_notification_closed(self, id, reason);
   }
 }
@@ -330,7 +333,7 @@ static void on_notification_closed(void* user_data,
 // Emit the ActionInvoked signal when the user invokes an action.
 static void on_action_invoked(void* user_data, uint32_t id, const char* action) {
   notify_server_t* self = (notify_server_t*)user_data;
-  if (self->conn == NULL) {
+  if (self->bus.conn == NULL) {
     return;
   }
   DBusMessage* signal = dbus_message_new_signal(NOTIFY_PATH, NOTIFY_IFACE, "ActionInvoked");
@@ -339,7 +342,7 @@ static void on_action_invoked(void* user_data, uint32_t id, const char* action) 
     dbus_message_append_args(
         signal, DBUS_TYPE_UINT32, &signal_id, DBUS_TYPE_STRING, &action, DBUS_TYPE_INVALID);
   }
-  send_message(self->conn, signal);
+  send_message(self, signal);
 }
 
 static const notify_listener_t STORE_LISTENER = {
@@ -347,74 +350,60 @@ static const notify_listener_t STORE_LISTENER = {
     .action = &on_action_invoked,
 };
 
-static void server_dispatch_pending(notify_server_t* self) {
-  while (self->conn != NULL && dbus_connection_dispatch(self->conn) == DBUS_DISPATCH_DATA_REMAINS) {
-  }
-}
-
-static void server_disconnect(notify_server_t* self) {
-  if (self->watch_fd >= 0) {
-    fd_watch_remove(self->watch_fd);
-    self->watch_fd = -1;
-  }
-  if (self->conn == NULL) {
-    return;
-  }
-  dbus_connection_unregister_object_path(self->conn, NOTIFY_PATH);
-  dbus_connection_close(self->conn);
-  dbus_connection_unref(self->conn);
-  self->conn = NULL;
-}
-
-// Read and handle incoming messages. Called by the main loop when the connection is readable.
-static void on_readable(void* user_data) {
+static void on_connected(void* user_data) {
   notify_server_t* self = (notify_server_t*)user_data;
-  if (self->conn == NULL) {
-    return;
+  self->object_registered =
+      dbus_connection_register_object_path(self->bus.conn, NOTIFY_PATH, &SERVER_VTABLE, self);
+  if (!self->object_registered) {
+    LOG_ERR("failed to register the notification server object");
   }
-
-  if (!dbus_connection_read_write(self->conn, 0)) {
-    LOG_WARN("disconnected from the session bus; notification server disabled");
-    server_disconnect(self);
-    return;
-  }
-
-  server_dispatch_pending(self);
 }
+
+static void on_disconnected(void* user_data) {
+  notify_server_t* self = (notify_server_t*)user_data;
+  self->object_registered = false;
+  self->enabled = false;
+  if (!self->destroying) {
+    LOG_WARN("disconnected from the session bus; notification server disabled");
+  }
+}
+
+static const dbus_source_desc_t BUS_DESC = {
+    .bus_type = DBUS_BUS_SESSION,
+    .on_connected = on_connected,
+    .on_disconnected = on_disconnected,
+    .retry_interval_ms = RECONNECT_INTERVAL_MS,
+};
 
 notify_server_t* notify_server_create(void) {
   notify_server_t* self = (notify_server_t*)calloc(1, sizeof(notify_server_t));
   if (self == NULL) {
     return NULL;
   }
-  self->watch_fd = -1;
   self->store = notify_store_create();
   if (self->store == NULL) {
     free(self);
     return NULL;
   }
 
-  // Use a private connection, so that other users of the shared session bus connection never
-  // dispatch messages that are meant for the server.
+  dbus_source_init(&self->bus, &BUS_DESC, self);
+  dbus_source_update(&self->bus, time_now_ms());
+  if (self->bus.conn == NULL) {
+    LOG_WARN("failed to connect to the session bus");
+    notify_server_destroy(self);
+    return NULL;
+  }
+  if (!self->object_registered) {
+    notify_server_destroy(self);
+    return NULL;
+  }
+
+  // The name is requested once, before the main loop starts. This keeps the create/destroy
+  // semantics: another notification daemon makes create fail.
   DBusError err;
   dbus_error_init(&err);
-  self->conn = dbus_bus_get_private(DBUS_BUS_SESSION, &err);
-  if (self->conn == NULL) {
-    LOG_WARN("failed to connect to the session bus: %s", err.message);
-    dbus_error_free(&err);
-    notify_server_destroy(self);
-    return NULL;
-  }
-  dbus_connection_set_exit_on_disconnect(self->conn, FALSE);
-
-  if (!dbus_connection_register_object_path(self->conn, NOTIFY_PATH, &SERVER_VTABLE, self)) {
-    LOG_ERR("failed to register the notification server object");
-    notify_server_destroy(self);
-    return NULL;
-  }
-
   const int ret =
-      dbus_bus_request_name(self->conn, NOTIFY_BUS_NAME, DBUS_NAME_FLAG_DO_NOT_QUEUE, &err);
+      dbus_bus_request_name(self->bus.conn, NOTIFY_BUS_NAME, DBUS_NAME_FLAG_DO_NOT_QUEUE, &err);
   if (ret != DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER) {
     if (dbus_error_is_set(&err)) {
       LOG_WARN("failed to request %s: %s", NOTIFY_BUS_NAME, err.message);
@@ -427,18 +416,12 @@ notify_server_t* notify_server_create(void) {
   }
 
   notify_store_set_listener(self->store, &STORE_LISTENER, self);
+  self->enabled = true;
 
   LOG_INFO("notification server started");
 
-  // Let the main loop call us when there are incoming messages.
-  int fd = -1;
-  if (dbus_connection_get_unix_fd(self->conn, &fd) && fd >= 0) {
-    fd_watch_add(fd, on_readable, self);
-    self->watch_fd = fd;
-  }
-
-  // Messages may have been queued during the blocking calls.
-  server_dispatch_pending(self);
+  // Messages may have been queued during the blocking call.
+  dbus_source_dispatch(&self->bus);
 
   return self;
 }
@@ -447,7 +430,8 @@ void notify_server_destroy(notify_server_t* self) {
   if (self == NULL) {
     return;
   }
-  server_disconnect(self);
+  self->destroying = true;
+  dbus_source_close(&self->bus);
   notify_store_destroy(self->store);
   free(self);
 }
@@ -457,8 +441,9 @@ notify_store_t* notify_server_get_store(const notify_server_t* self) {
 }
 
 void notify_server_process(notify_server_t* self) {
-  if (self == NULL) {
+  if (self == NULL || !self->enabled) {
     return;
   }
-  server_dispatch_pending(self);
+  dbus_source_update(&self->bus, time_now_ms());
+  dbus_source_dispatch(&self->bus);
 }

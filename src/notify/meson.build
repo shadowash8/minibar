@@ -10,7 +10,7 @@ minibar_notify_src = files(
 )
 
 if dbus_dep.found()
-  minibar_notify_deps += dbus_dep
+  minibar_notify_deps += [minibar_system_dep, dbus_dep]
   minibar_notify_src += files('notify_server.c')
 endif
 
