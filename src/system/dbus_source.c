@@ -20,6 +20,7 @@
 #include "dbus_source.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include <base/fd_watch.h>
 #include <base/time_utils.h>
@@ -174,9 +175,18 @@ bool dbus_source_call(dbus_source_t* self,
                       DBusPendingCallNotifyFunction notify,
                       void* user_data,
                       DBusFreeFunction free_user_data) {
+  if (msg == NULL) {
+    notify(NULL, user_data);
+    if (free_user_data != NULL) {
+      free_user_data(user_data);
+    }
+    return false;
+  }
+
   call_t* call = self->conn != NULL ? (call_t*)malloc(sizeof(call_t)) : NULL;
   if (call == NULL) {
     dbus_message_unref(msg);
+    notify(NULL, user_data);
     if (free_user_data != NULL) {
       free_user_data(user_data);
     }
@@ -198,6 +208,8 @@ bool dbus_source_call(dbus_source_t* self,
   }
   dbus_message_unref(msg);
   if (!ok) {
+    // Let the caller clear its pending state even when the call could not be sent.
+    notify(NULL, user_data);
     free_call(call);
     return false;
   }
@@ -206,4 +218,213 @@ bool dbus_source_call(dbus_source_t* self,
   // Send the call right away (the connection is only serviced when there is something to read).
   dbus_connection_flush(self->conn);
   return true;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Message builders and parsing helpers for org.freedesktop.DBus.Properties.
+//-------------------------------------------------------------------------------------------------
+
+DBusMessage* dbus_source_properties_get(const char* destination,
+                                        const char* path,
+                                        const char* iface,
+                                        const char* property) {
+  DBusMessage* msg =
+      dbus_message_new_method_call(destination, path, DBUS_INTERFACE_PROPERTIES, "Get");
+  if (msg == NULL) {
+    return NULL;
+  }
+
+  DBusMessageIter args;
+  dbus_message_iter_init_append(msg, &args);
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &iface) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &property)) {
+    dbus_message_unref(msg);
+    return NULL;
+  }
+  return msg;
+}
+
+DBusMessage* dbus_source_properties_get_all(const char* destination,
+                                            const char* path,
+                                            const char* iface) {
+  DBusMessage* msg =
+      dbus_message_new_method_call(destination, path, DBUS_INTERFACE_PROPERTIES, "GetAll");
+  if (msg == NULL) {
+    return NULL;
+  }
+
+  DBusMessageIter args;
+  dbus_message_iter_init_append(msg, &args);
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &iface)) {
+    dbus_message_unref(msg);
+    return NULL;
+  }
+  return msg;
+}
+
+static DBusMessage* properties_set(const char* destination,
+                                   const char* path,
+                                   const char* iface,
+                                   const char* property,
+                                   int type,
+                                   const void* value) {
+  DBusMessage* msg =
+      dbus_message_new_method_call(destination, path, DBUS_INTERFACE_PROPERTIES, "Set");
+  if (msg == NULL) {
+    return NULL;
+  }
+
+  const char signature[2] = {(char)type, '\0'};
+  DBusMessageIter args;
+  dbus_message_iter_init_append(msg, &args);
+  DBusMessageIter var;
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &iface) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &property) ||
+      !dbus_message_iter_open_container(&args, DBUS_TYPE_VARIANT, signature, &var) ||
+      !dbus_message_iter_append_basic(&var, type, value) ||
+      !dbus_message_iter_close_container(&args, &var)) {
+    dbus_message_unref(msg);
+    return NULL;
+  }
+  return msg;
+}
+
+DBusMessage* dbus_source_properties_set_bool(const char* destination,
+                                             const char* path,
+                                             const char* iface,
+                                             const char* property,
+                                             bool value) {
+  dbus_bool_t v = value ? TRUE : FALSE;
+  return properties_set(destination, path, iface, property, DBUS_TYPE_BOOLEAN, &v);
+}
+
+DBusMessage* dbus_source_properties_set_string(const char* destination,
+                                               const char* path,
+                                               const char* iface,
+                                               const char* property,
+                                               const char* value) {
+  return properties_set(destination, path, iface, property, DBUS_TYPE_STRING, &value);
+}
+
+bool dbus_source_dict_value(DBusMessageIter* dict, const char* key, DBusMessageIter* value) {
+  if (dict == NULL || key == NULL || value == NULL ||
+      dbus_message_iter_get_arg_type(dict) != DBUS_TYPE_ARRAY) {
+    return false;
+  }
+
+  DBusMessageIter array;
+  dbus_message_iter_recurse(dict, &array);
+  for (; dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_DICT_ENTRY;
+       dbus_message_iter_next(&array)) {
+    DBusMessageIter entry;
+    dbus_message_iter_recurse(&array, &entry);
+    if (dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_STRING) {
+      continue;
+    }
+
+    const char* name = NULL;
+    dbus_message_iter_get_basic(&entry, (void*)&name);
+    if (!dbus_message_iter_next(&entry) || name == NULL || strcmp(name, key) != 0) {
+      continue;
+    }
+    *value = entry;
+    return true;
+  }
+  return false;
+}
+
+bool dbus_source_property_value(DBusMessageIter* dict, const char* key, DBusMessageIter* value) {
+  if (!dbus_source_dict_value(dict, key, value) ||
+      dbus_message_iter_get_arg_type(value) != DBUS_TYPE_VARIANT) {
+    return false;
+  }
+
+  DBusMessageIter contained;
+  dbus_message_iter_recurse(value, &contained);
+  *value = contained;
+  return true;
+}
+
+bool dbus_source_variant_get_uint32(DBusMessageIter* value, uint32_t* out) {
+  if (value == NULL || out == NULL) {
+    return false;
+  }
+
+  const int type = dbus_message_iter_get_arg_type(value);
+  if (type == DBUS_TYPE_UINT32 || type == DBUS_TYPE_INT32) {
+    uint32_t v = 0;
+    dbus_message_iter_get_basic(value, &v);
+    *out = v;
+    return true;
+  }
+  if (type == DBUS_TYPE_BYTE) {
+    uint8_t v = 0;
+    dbus_message_iter_get_basic(value, &v);
+    *out = v;
+    return true;
+  }
+  return false;
+}
+
+bool dbus_source_variant_get_bool(DBusMessageIter* value, bool* out) {
+  if (value == NULL || out == NULL || dbus_message_iter_get_arg_type(value) != DBUS_TYPE_BOOLEAN) {
+    return false;
+  }
+
+  dbus_bool_t v = FALSE;
+  dbus_message_iter_get_basic(value, &v);
+  *out = v != FALSE;
+  return true;
+}
+
+static bool variant_get_basic_string(DBusMessageIter* value, int type, const char** out) {
+  if (value == NULL || out == NULL || dbus_message_iter_get_arg_type(value) != type) {
+    return false;
+  }
+
+  const char* v = NULL;
+  dbus_message_iter_get_basic(value, (void*)&v);
+  *out = v;
+  return true;
+}
+
+bool dbus_source_variant_get_string(DBusMessageIter* value, const char** out) {
+  return variant_get_basic_string(value, DBUS_TYPE_STRING, out);
+}
+
+bool dbus_source_variant_get_object_path(DBusMessageIter* value, const char** out) {
+  return variant_get_basic_string(value, DBUS_TYPE_OBJECT_PATH, out);
+}
+
+bool dbus_source_variant_get_bytes(DBusMessageIter* value, char* out, size_t out_len) {
+  if (out == NULL || out_len == 0 || value == NULL) {
+    return false;
+  }
+  out[0] = '\0';
+  if (dbus_message_iter_get_arg_type(value) != DBUS_TYPE_ARRAY ||
+      dbus_message_iter_get_element_type(value) != DBUS_TYPE_BYTE) {
+    return false;
+  }
+
+  DBusMessageIter array;
+  dbus_message_iter_recurse(value, &array);
+  size_t idx = 0;
+  while (dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_BYTE && (idx + 1) < out_len) {
+    unsigned char b = 0;
+    dbus_message_iter_get_basic(&array, &b);
+    out[idx++] = (char)b;
+    dbus_message_iter_next(&array);
+  }
+  out[idx] = '\0';
+  return true;
+}
+
+void dbus_source_log_reply_error(DBusMessage* reply, const char* context) {
+  if (reply == NULL) {
+    return;
+  }
+  const char* error = dbus_message_get_error_name(reply);
+  if (error != NULL) {
+    LOG_ERR("%s failed: %s", context, error);
+  }
 }
