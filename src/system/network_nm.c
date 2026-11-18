@@ -506,112 +506,79 @@ static void status_fail(network_t* self, DBusMessage* reply) {
   fallback_to_rtnetlink(self);
 }
 
-// Advance to the next phase of the status query (or finish it). Device enumeration is handled by
-// status_next(), which calls this when all devices have been queried.
+// Advance to the next phase of the status query (or finish it). Empty object paths are skipped by
+// status_next().
 static void status_advance(network_t* self) {
   nm_status_query_t* query = &self->nm_status;
-  switch (query->step) {
-    case NM_STATUS_OBJECT_PROPERTIES:
-      query->step = NM_STATUS_DEVICE_PROPERTIES;
-      break;
-
-    case NM_STATUS_DEVICE_PROPERTIES:
-      if (query->wifi_dev_path[0] != '\0') {
-        query->step = NM_STATUS_WIRELESS_PROPERTIES;
-      } else if (query->ac_path[0] != '\0') {
-        query->step = NM_STATUS_ACTIVE_CONNECTION_PROPERTIES;
-      } else {
-        status_finish(self);
-        return;
-      }
-      break;
-
-    case NM_STATUS_WIRELESS_PROPERTIES:
-      if (query->ap_path[0] != '\0') {
-        query->step = NM_STATUS_AP_PROPERTIES;
-      } else if (query->ac_path[0] != '\0') {
-        query->step = NM_STATUS_ACTIVE_CONNECTION_PROPERTIES;
-      } else {
-        status_finish(self);
-        return;
-      }
-      break;
-
-    case NM_STATUS_AP_PROPERTIES:
-      if (query->ac_path[0] != '\0') {
-        query->step = NM_STATUS_ACTIVE_CONNECTION_PROPERTIES;
-      } else {
-        status_finish(self);
-        return;
-      }
-      break;
-
-    case NM_STATUS_ACTIVE_CONNECTION_PROPERTIES:
-      status_finish(self);
-      return;
+  if (query->step == NM_STATUS_ACTIVE_CONNECTION_PROPERTIES) {
+    status_finish(self);
+    return;
   }
+  ++query->step;
   status_next(self);
 }
 
 // Query all devices at once. They are independent, so this saves one round trip per device.
 static void status_start_devices(network_t* self) {
   nm_status_query_t* query = &self->nm_status;
-  if (self->nm_num_devices == 0) {
-    status_advance(self);
-    return;
-  }
-
   query->device_pending = self->nm_num_devices;
   for (int i = 0; i < self->nm_num_devices; ++i) {
     query->device_calls[i] = (nm_call_t){.self = self, .index = i};
-    call_async(self,
-               dbus_source_properties_get_all(
-                   NM_BUS_NAME, self->nm_devices[i].path, NM_DEVICE_IFACE),
-               on_device_status_reply,
-               &query->device_calls[i],
-               NULL);
+    call_async(
+        self,
+        dbus_source_properties_get_all(NM_BUS_NAME, self->nm_devices[i].path, NM_DEVICE_IFACE),
+        on_device_status_reply,
+        &query->device_calls[i],
+        NULL);
   }
+}
+
+// Query all properties of a NetworkManager object, and continue with the status query.
+static void status_query(network_t* self, const char* path, const char* iface) {
+  call_async(
+      self, dbus_source_properties_get_all(NM_BUS_NAME, path, iface), on_status_reply, self, NULL);
 }
 
 static void status_next(network_t* self) {
   nm_status_query_t* query = &self->nm_status;
-  switch (query->step) {
-    case NM_STATUS_OBJECT_PROPERTIES:
-      call_async(self,
-                 dbus_source_properties_get_all(NM_BUS_NAME, NM_OBJECT_PATH, NM_IFACE),
-                 on_status_reply,
-                 self,
-                 NULL);
-      break;
+  for (;;) {
+    switch (query->step) {
+      case NM_STATUS_OBJECT_PROPERTIES:
+        status_query(self, NM_OBJECT_PATH, NM_IFACE);
+        return;
 
-    case NM_STATUS_DEVICE_PROPERTIES:
-      status_start_devices(self);
-      break;
+      case NM_STATUS_DEVICE_PROPERTIES:
+        if (self->nm_num_devices > 0) {
+          status_start_devices(self);
+          return;
+        }
+        ++query->step;
+        break;
 
-    case NM_STATUS_WIRELESS_PROPERTIES:
-      call_async(
-          self,
-          dbus_source_properties_get_all(NM_BUS_NAME, query->wifi_dev_path, NM_WIRELESS_IFACE),
-          on_status_reply,
-          self,
-          NULL);
-      break;
+      case NM_STATUS_WIRELESS_PROPERTIES:
+        if (query->wifi_dev_path[0] == '\0') {
+          ++query->step;
+          break;
+        }
+        status_query(self, query->wifi_dev_path, NM_WIRELESS_IFACE);
+        return;
 
-    case NM_STATUS_AP_PROPERTIES:
-      call_async(self,
-                 dbus_source_properties_get_all(NM_BUS_NAME, query->ap_path, NM_AP_IFACE),
-                 on_status_reply,
-                 self,
-                 NULL);
-      break;
+      case NM_STATUS_AP_PROPERTIES:
+        if (query->ap_path[0] == '\0') {
+          ++query->step;
+          break;
+        }
+        status_query(self, query->ap_path, NM_AP_IFACE);
+        return;
 
-    case NM_STATUS_ACTIVE_CONNECTION_PROPERTIES:
-      call_async(self,
-                 dbus_source_properties_get_all(NM_BUS_NAME, query->ac_path, NM_ACTIVE_CONN_IFACE),
-                 on_status_reply,
-                 self,
-                 NULL);
-      break;
+      case NM_STATUS_ACTIVE_CONNECTION_PROPERTIES:
+        if (query->ac_path[0] == '\0') {
+          status_finish(self);
+          return;
+        }
+        status_query(self, query->ac_path, NM_ACTIVE_CONN_IFACE);
+        return;
+    }
   }
 }
 
@@ -728,8 +695,7 @@ static void on_device_status_reply(DBusPendingCall* pending, void* user_data) {
   nm_status_query_t* query = &self->nm_status;
   DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
 
-  if (query->pending && self->bus.conn != NULL &&
-      query->step == NM_STATUS_DEVICE_PROPERTIES) {
+  if (query->pending && self->bus.conn != NULL && query->step == NM_STATUS_DEVICE_PROPERTIES) {
     if (reply_ok(reply)) {
       DBusMessageIter args;
       if (dbus_message_iter_init(reply, &args)) {
