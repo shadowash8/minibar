@@ -46,15 +46,16 @@
 #define WIFI_LIST_REFRESH_INTERVAL_MS 5000  // Minimum time between WiFi list refreshes (ms).
 
 // Masks that we generate and use.
-#define MASK_NETWORK_DISCONNECTED 0
-#define MASK_NETWORK_CONNECTED 1
-#define MASK_WIFI_OFF 2
-#define MASK_WIFI_DISCONNECTED 3
-#define MASK_WIFI_STRENGTH_0 4
-#define MASK_WIFI_STRENGTH_1 5
-#define MASK_WIFI_STRENGTH_2 6
-#define MASK_WIFI_STRENGTH_3 7
-#define NUM_MASKS 8
+#define MASK_NETWORK_OFF 0
+#define MASK_NETWORK_DISCONNECTED 1
+#define MASK_NETWORK_CONNECTED 2
+#define MASK_WIFI_OFF 3
+#define MASK_WIFI_DISCONNECTED 4
+#define MASK_WIFI_STRENGTH_0 5
+#define MASK_WIFI_STRENGTH_1 6
+#define MASK_WIFI_STRENGTH_2 7
+#define MASK_WIFI_STRENGTH_3 8
+#define NUM_MASKS 9
 
 typedef struct {
   widget_t base;
@@ -163,6 +164,9 @@ static void network_widget_refresh_masks(network_widget_t* self, int img_height)
       mask_destroy(self->masks[n]);
       self->masks[n] = NULL;
     }
+  }
+  if (self->masks[MASK_NETWORK_OFF] == NULL) {
+    self->masks[MASK_NETWORK_OFF] = make_network_icon(mask_height, mask_height, ICON_STYLE_OFF);
   }
   if (self->masks[MASK_NETWORK_DISCONNECTED] == NULL) {
     self->masks[MASK_NETWORK_DISCONNECTED] =
@@ -325,9 +329,13 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   } else if (status->wifi_present) {
     // WiFi is present but not connected: greyed out if the radio is off, otherwise a slash.
     mask = status->wifi_enabled ? self->masks[MASK_WIFI_DISCONNECTED] : self->masks[MASK_WIFI_OFF];
+  } else if (status->lan_present) {
+    // LAN is present but not connected: greyed out if the adapter is off, otherwise a slash.
+    mask = status->lan_enabled ? self->masks[MASK_NETWORK_DISCONNECTED]
+                               : self->masks[MASK_NETWORK_OFF];
   } else {
-    // LAN is present but disconnected, or we do not know the hardware state.
-    mask = self->masks[MASK_NETWORK_DISCONNECTED];
+    // We probably do not know the hardware state.
+    mask = self->masks[MASK_NETWORK_OFF];
   }
 
   // Update the visual rightmost position of the widget.
