@@ -100,13 +100,13 @@ static void on_readable(void* user_data) {
 }
 
 static void open_connection(dbus_source_t* self) {
-  // Use a private connection, so that other users of the shared system bus connection (which use
-  // blocking calls) never dispatch the messages that are meant for us.
+  // Use a private connection, so that other users of the shared bus connection (which use blocking
+  // calls) never dispatch the messages that are meant for us.
   DBusError err;
   dbus_error_init(&err);
-  DBusConnection* conn = dbus_bus_get_private(DBUS_BUS_SYSTEM, &err);
+  DBusConnection* conn = dbus_bus_get_private(self->desc->bus_type, &err);
   if (conn == NULL) {
-    LOG_DBG("failed to connect to the system bus: %s", err.message);
+    LOG_DBG("failed to connect to the bus: %s", err.message);
     dbus_error_free(&err);
     return;
   }
