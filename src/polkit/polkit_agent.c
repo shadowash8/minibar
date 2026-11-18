@@ -225,10 +225,8 @@ static bool send_get_name_owner(polkit_agent_t* self) {
 }
 
 static bool send_get_session_id(polkit_agent_t* self) {
-  DBusMessage* msg = dbus_source_properties_get("org.freedesktop.login1",
-                                                self->session_path,
-                                                "org.freedesktop.login1.Session",
-                                                "Id");
+  DBusMessage* msg = dbus_source_properties_get(
+      "org.freedesktop.login1", self->session_path, "org.freedesktop.login1.Session", "Id");
   if (msg == NULL) {
     return false;
   }
@@ -306,8 +304,7 @@ static void on_init_reply(DBusPendingCall* pending, void* user_data) {
       snprintf(self->session_path, sizeof(self->session_path), "%s", path);
       // Note: A send failure runs on_init_reply() for INIT_SESSION_ID synchronously, which may
       // already have started the fallback.
-      if (!send_get_session_id(self) && self->init_step == INIT_NONE &&
-          !use_env_session(self)) {
+      if (!send_get_session_id(self) && self->init_step == INIT_NONE && !use_env_session(self)) {
         LOG_WARN("unable to determine the login session; polkit agent disabled");
       }
     } else if (!use_env_session(self)) {
@@ -386,34 +383,28 @@ static void send_unregister_agent(polkit_agent_t* self) {
   }
 }
 
-static void send_reply(DBusConnection* conn, DBusMessage* reply) {
+static void send_reply(polkit_agent_t* self, DBusMessage* reply) {
   if (reply == NULL) {
     return;
   }
-  if (conn == NULL) {
-    dbus_message_unref(reply);
-    return;
-  }
-  if (!dbus_connection_send(conn, reply, NULL)) {
+  if (!dbus_source_send(&self->bus, reply)) {
     LOG_ERR("failed to send D-Bus reply");
   }
-  dbus_message_unref(reply);
-  dbus_connection_flush(conn);
 }
 
-static void reply_empty(DBusConnection* conn, DBusMessage* msg) {
-  send_reply(conn, dbus_message_new_method_return(msg));
+static void reply_empty(polkit_agent_t* self, DBusMessage* msg) {
+  send_reply(self, dbus_message_new_method_return(msg));
 }
 
-static void reply_error(DBusConnection* conn,
+static void reply_error(polkit_agent_t* self,
                         DBusMessage* msg,
                         const char* name,
                         const char* message) {
-  send_reply(conn, dbus_message_new_error(msg, name, message));
+  send_reply(self, dbus_message_new_error(msg, name, message));
 }
 
-static void reply_failed(DBusConnection* conn, DBusMessage* msg) {
-  reply_error(conn, msg, ERROR_FAILED, "Authentication failed");
+static void reply_failed(polkit_agent_t* self, DBusMessage* msg) {
+  reply_error(self, msg, ERROR_FAILED, "Authentication failed");
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -436,14 +427,14 @@ static void request_free(request_t* req) {
 static void request_reply(polkit_agent_t* self, request_t* req, enum request_result_t result) {
   switch (result) {
     case REQUEST_SUCCESS:
-      reply_empty(self->bus.conn, req->msg);
+      reply_empty(self, req->msg);
       break;
     case REQUEST_CANCELLED:
-      reply_error(self->bus.conn, req->msg, ERROR_CANCELLED, "Authentication was cancelled");
+      reply_error(self, req->msg, ERROR_CANCELLED, "Authentication was cancelled");
       break;
     case REQUEST_FAILED:
     default:
-      reply_failed(self->bus.conn, req->msg);
+      reply_failed(self, req->msg);
       break;
   }
 }
@@ -556,7 +547,7 @@ static bool pick_identity(DBusMessageIter* identities, uid_t* uid_out) {
 
 static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) {
   if (!dbus_message_has_signature(msg, "sssa{ss}sa(sa{sv})")) {
-    reply_failed(self->bus.conn, msg);
+    reply_failed(self, msg);
     return;
   }
 
@@ -579,19 +570,19 @@ static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) 
 
   uid_t uid = 0;
   if (!pick_identity(&iter, &uid)) {
-    reply_failed(self->bus.conn, msg);
+    reply_failed(self, msg);
     return;
   }
 
   const struct passwd* pw = getpwuid(uid);
   if (pw == NULL || pw->pw_name == NULL) {
-    reply_failed(self->bus.conn, msg);
+    reply_failed(self, msg);
     return;
   }
 
   request_t* req = (request_t*)calloc(1, sizeof(request_t));
   if (req == NULL) {
-    reply_failed(self->bus.conn, msg);
+    reply_failed(self, msg);
     return;
   }
   req->cookie = strdup(cookie);
@@ -599,7 +590,7 @@ static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) 
   req->username = strdup(pw->pw_name);
   if (req->cookie == NULL || req->message == NULL || req->username == NULL) {
     request_free(req);
-    reply_failed(self->bus.conn, msg);
+    reply_failed(self, msg);
     return;
   }
   req->msg = dbus_message_ref(msg);
@@ -617,10 +608,10 @@ static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) 
 static void handle_cancel_authentication(polkit_agent_t* self, DBusMessage* msg) {
   const char* cookie = NULL;
   if (!dbus_message_get_args(msg, NULL, DBUS_TYPE_STRING, &cookie, DBUS_TYPE_INVALID)) {
-    reply_failed(self->bus.conn, msg);
+    reply_failed(self, msg);
     return;
   }
-  reply_empty(self->bus.conn, msg);
+  reply_empty(self, msg);
 
   LOG_DBG("authentication cancelled by polkit");
 
@@ -660,7 +651,7 @@ static DBusHandlerResult agent_handle_message(DBusConnection* conn,
   if (sender == NULL || self->authority_owner == NULL ||
       strcmp(sender, self->authority_owner) != 0) {
     LOG_WARN("rejecting polkit agent request from %s", sender != NULL ? sender : "(unknown)");
-    reply_error(self->bus.conn, msg, DBUS_ERROR_ACCESS_DENIED, "Access denied");
+    reply_error(self, msg, DBUS_ERROR_ACCESS_DENIED, "Access denied");
     return DBUS_HANDLER_RESULT_HANDLED;
   }
 
