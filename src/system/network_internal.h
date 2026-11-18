@@ -28,6 +28,83 @@
 
 #ifdef HAS_DBUS
 #include "dbus_source.h"
+
+#define NM_PATH_SIZE 256
+#define NM_MAX_DEVICES 16
+#define NM_WIFI_MAX_APS 64
+#define NM_WIFI_MAX_CONNECTIONS 32
+
+// A NetworkManager device with a cached (immutable) path and type.
+typedef struct {
+  char path[NM_PATH_SIZE];
+  uint32_t type;  // NM_DEVICE_TYPE_*, or 0 if not known yet.
+} nm_device_t;
+
+typedef enum {
+  NM_STATUS_OBJECT_PROPERTIES,
+  NM_STATUS_DEVICE_PROPERTIES,
+  NM_STATUS_WIRELESS_PROPERTIES,
+  NM_STATUS_AP_PROPERTIES,
+  NM_STATUS_ACTIVE_CONNECTION_PROPERTIES,
+} nm_status_step_t;
+
+typedef enum {
+  NM_CONTROL_NONE,
+  NM_CONTROL_WIFI,
+  NM_CONTROL_LAN,
+} nm_control_target_t;
+
+// A user-requested power state that is shown immediately, but kept until NetworkManager confirms
+// it. This hides stale replies from status queries that were started before the request.
+typedef struct {
+  bool pending;
+  nm_control_target_t target;
+  bool value;
+  uint64_t generation;
+  uint64_t deadline_ms;
+} nm_control_t;
+
+// State of an in-flight, asynchronous status query. The result is written to self->raw_status only
+// when the whole query has completed.
+typedef struct {
+  bool pending;
+  nm_status_step_t step;
+  int device_index;
+  network_status_t status;
+  uint64_t control_generation;  // Only this generation can confirm a pending control request.
+  bool wireless_enabled;
+  char wifi_dev_path[NM_PATH_SIZE];
+  char ap_path[NM_PATH_SIZE];
+  char ac_path[NM_PATH_SIZE];
+  bool lan_dev_active;
+  bool lan_dev_seen;
+  char lan_dev_path[NM_PATH_SIZE];
+  char first_lan_dev_path[NM_PATH_SIZE];
+} nm_status_query_t;
+
+typedef enum {
+  NM_WIFI_SCAN,
+  NM_WIFI_ACCESS_POINTS,
+  NM_WIFI_AP_PROPERTIES,
+  NM_WIFI_CONNECTIONS,
+  NM_WIFI_CONNECTION_SETTINGS,
+} nm_wifi_step_t;
+
+// State of an in-flight, asynchronous WiFi list query.
+typedef struct {
+  bool pending;
+  bool again;  // A new request arrived while a query was in flight.
+  nm_wifi_step_t step;
+  char active_ap_path[NM_PATH_SIZE];
+  char ap_paths[NM_WIFI_MAX_APS][NM_PATH_SIZE];
+  network_wifi_t aps[NM_WIFI_MAX_APS];
+  int num_aps;        // Number of AP paths in ap_paths.
+  int ap_index;       // Index of the next AP path to query.
+  int num_collected;  // Number of unique networks in aps.
+  char conn_paths[NM_WIFI_MAX_CONNECTIONS][NM_PATH_SIZE];
+  int num_conns;
+  int conn_index;
+} nm_wifi_query_t;
 #endif
 
 #ifdef __linux__
@@ -38,10 +115,18 @@ struct network_s {
   int ref_count;
 
 #ifdef HAS_DBUS
-  dbus_source_t bus;         // The system bus connection (for NetworkManager).
-  bool nm_tracked;           // The status comes from NetworkManager (which signals changes).
-  bool nm_dirty;             // NetworkManager has signalled a change since the last refresh.
-  char active_ap_path[256];  // Object path of the active access point ("" if none).
+  dbus_source_t bus;  // The system bus connection (for NetworkManager).
+  bool nm_tracked;    // The status comes from NetworkManager (which signals changes).
+  bool nm_dirty;      // NetworkManager has signalled a change since the last refresh.
+  char active_ap_path[NM_PATH_SIZE];  // Object path of the active access point ("" if none).
+
+  nm_device_t nm_devices[NM_MAX_DEVICES];  // Cached device paths and types.
+  int nm_num_devices;
+  char lan_ac_path[NM_PATH_SIZE];  // Active connection path that lan_conn_path was resolved from.
+
+  nm_status_query_t nm_status;
+  nm_control_t nm_control;
+  nm_wifi_query_t nm_wifi;
 #endif
 
   bool check_running;               // An internet connectivity check is running.
@@ -78,13 +163,12 @@ void network_nm_init(network_t* self);
 void network_nm_close(network_t* self);
 
 // Connect to the system bus when needed, and handle the signals that have been received (sets
-// nm_dirty if the status has changed).
+// nm_dirty if the status has changed). Also expires pending control requests.
 void network_nm_update(network_t* self, uint64_t now_ms);
 
-// Handle the signals that have been received (sets nm_dirty if the status has changed). Signals
-// may be received while waiting for the reply of a blocking call, so this must be called after
-// such calls (it is cheap when there is nothing to handle).
-void network_nm_dispatch(network_t* self);
+// Apply the value of a pending control request to a status that is about to be reported. This keeps
+// the user-visible state stable until NetworkManager has confirmed the change.
+void network_nm_apply_control(const network_t* self, network_status_t* status);
 
 // Check if a PropertiesChanged signal is about a property that the network status depends on.
 //  path           - The object that the signal is from.
@@ -92,8 +176,9 @@ void network_nm_dispatch(network_t* self);
 //  active_ap_path - The access point that we are connected to ("" if none).
 bool network_nm_is_status_change(const char* path, const char* iface, const char* active_ap_path);
 
-// Query the network status. Returns false if NetworkManager could not be queried.
-bool network_nm_get_status(network_t* self, network_status_t* status);
+// Start an asynchronous status query. The result is written into self->raw_status when the query
+// completes. If NetworkManager is unavailable, fall back to the kernel backend right away.
+void network_nm_request_status(network_t* self);
 
 void network_nm_refresh_wifi_networks(network_t* self);
 void network_nm_set_wifi_enabled(network_t* self, bool enabled);

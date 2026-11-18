@@ -19,14 +19,169 @@
 
 #include <minitest.h>
 #include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
 
+#include <dbus/dbus.h>
+
+#include "dbus_source.h"
 #include "network_internal.h"
 
 #define NM "/org/freedesktop/NetworkManager"
 #define NM_IFACE "org.freedesktop.NetworkManager"
 #define AP NM "/AccessPoint/7"
 
+static void append_variant(DBusMessageIter* dict,
+                           const char* key,
+                           const char* signature,
+                           const void* value) {
+  DBusMessageIter entry;
+  dbus_message_iter_open_container(dict, DBUS_TYPE_DICT_ENTRY, NULL, &entry);
+  dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &key);
+  DBusMessageIter var;
+  dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, signature, &var);
+  dbus_message_iter_append_basic(&var, signature[0], value);
+  dbus_message_iter_close_container(&entry, &var);
+  dbus_message_iter_close_container(dict, &entry);
+}
+
+static void append_bytes(DBusMessageIter* dict, const char* key, const char* bytes, int length) {
+  DBusMessageIter entry;
+  dbus_message_iter_open_container(dict, DBUS_TYPE_DICT_ENTRY, NULL, &entry);
+  dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &key);
+  DBusMessageIter var;
+  dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, "ay", &var);
+  DBusMessageIter array;
+  dbus_message_iter_open_container(&var, DBUS_TYPE_ARRAY, "y", &array);
+  for (int i = 0; i < length; ++i) {
+    unsigned char byte = (unsigned char)bytes[i];
+    dbus_message_iter_append_basic(&array, DBUS_TYPE_BYTE, &byte);
+  }
+  dbus_message_iter_close_container(&var, &array);
+  dbus_message_iter_close_container(&entry, &var);
+  dbus_message_iter_close_container(dict, &entry);
+}
+
+static DBusMessage* create_properties(void) {
+  DBusMessage* msg = dbus_message_new_signal("/org/test/Object", "org.test.Interface", "Test");
+  DBusMessageIter args;
+  dbus_message_iter_init_append(msg, &args);
+  DBusMessageIter dict;
+  dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "{sv}", &dict);
+
+  uint32_t number = 4711;
+  append_variant(&dict, "Number", "u", &number);
+  bool flag = true;
+  dbus_bool_t dbus_flag = flag ? TRUE : FALSE;
+  append_variant(&dict, "Flag", "b", &dbus_flag);
+  const char* text = "hello";
+  append_variant(&dict, "Text", "s", &text);
+  const char* path = "/org/test/Path";
+  append_variant(&dict, "Path", "o", &path);
+  append_bytes(&dict, "Bytes", "abc", 3);
+
+  dbus_message_iter_close_container(&args, &dict);
+  return msg;
+}
+
 TEST_MAIN("network_nm") {
+  TEST_CASE("shared D-Bus property helpers parse GetAll replies") {
+    DBusMessage* msg = create_properties();
+    DBusMessageIter args;
+    CHECK_EQ_BOOL(dbus_message_iter_init(msg, &args), true);
+
+    DBusMessageIter value;
+    uint32_t number = 0;
+    CHECK_EQ_BOOL(dbus_source_property_value(&args, "Number", &value), true);
+    CHECK_EQ_BOOL(dbus_source_variant_get_uint32(&value, &number), true);
+    CHECK_EQ_UINT(number, 4711);
+
+    bool flag = false;
+    CHECK_EQ_BOOL(dbus_source_property_value(&args, "Flag", &value), true);
+    CHECK_EQ_BOOL(dbus_source_variant_get_bool(&value, &flag), true);
+    CHECK_EQ_BOOL(flag, true);
+
+    const char* text = NULL;
+    CHECK_EQ_BOOL(dbus_source_property_value(&args, "Text", &value), true);
+    CHECK_EQ_BOOL(dbus_source_variant_get_string(&value, &text), true);
+    CHECK_EQ_STR(text, "hello");
+
+    const char* path = NULL;
+    CHECK_EQ_BOOL(dbus_source_property_value(&args, "Path", &value), true);
+    CHECK_EQ_BOOL(dbus_source_variant_get_object_path(&value, &path), true);
+    CHECK_EQ_STR(path, "/org/test/Path");
+
+    char bytes[8] = {0};
+    CHECK_EQ_BOOL(dbus_source_property_value(&args, "Bytes", &value), true);
+    CHECK_EQ_BOOL(dbus_source_variant_get_bytes(&value, bytes, sizeof(bytes)), true);
+    CHECK_EQ_STR(bytes, "abc");
+
+    CHECK_EQ_BOOL(dbus_source_property_value(&args, "Missing", &value), false);
+    dbus_message_unref(msg);
+  }
+
+  TEST_CASE("shared D-Bus dictionary helper handles nested settings") {
+    DBusMessage* msg = dbus_message_new_signal("/org/test/Object", "org.test.Interface", "Test");
+    DBusMessageIter args;
+    dbus_message_iter_init_append(msg, &args);
+    DBusMessageIter settings;
+    dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "{sa{sv}}", &settings);
+
+    DBusMessageIter entry;
+    dbus_message_iter_open_container(&settings, DBUS_TYPE_DICT_ENTRY, NULL, &entry);
+    const char* key = "802-11-wireless";
+    dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &key);
+    DBusMessageIter props;
+    dbus_message_iter_open_container(&entry, DBUS_TYPE_ARRAY, "{sv}", &props);
+    append_bytes(&props, "ssid", "my-wifi", 7);
+    dbus_message_iter_close_container(&entry, &props);
+    dbus_message_iter_close_container(&settings, &entry);
+    dbus_message_iter_close_container(&args, &settings);
+
+    CHECK_EQ_BOOL(dbus_message_iter_init(msg, &args), true);
+    DBusMessageIter wireless;
+    DBusMessageIter ssid;
+    char ssid_str[32] = {0};
+    CHECK_EQ_BOOL(dbus_source_dict_value(&args, "802-11-wireless", &wireless), true);
+    CHECK_EQ_BOOL(dbus_source_property_value(&wireless, "ssid", &ssid), true);
+    CHECK_EQ_BOOL(dbus_source_variant_get_bytes(&ssid, ssid_str, sizeof(ssid_str)), true);
+    CHECK_EQ_STR(ssid_str, "my-wifi");
+    dbus_message_unref(msg);
+  }
+
+  TEST_CASE("pending control requests override the reported status") {
+    network_t self = {0};
+    network_status_t status = {
+        .wifi_enabled = true,
+        .lan_enabled = true,
+    };
+
+    self.nm_control = (nm_control_t){
+        .pending = true,
+        .target = NM_CONTROL_LAN,
+        .value = false,
+    };
+    network_nm_apply_control(&self, &status);
+    CHECK_EQ_BOOL(status.lan_enabled, false);
+    CHECK_EQ_BOOL(status.wifi_enabled, true);
+
+    status.lan_enabled = true;
+    self.nm_control = (nm_control_t){
+        .pending = true,
+        .target = NM_CONTROL_WIFI,
+        .value = false,
+    };
+    network_nm_apply_control(&self, &status);
+    CHECK_EQ_BOOL(status.lan_enabled, true);
+    CHECK_EQ_BOOL(status.wifi_enabled, false);
+
+    self.nm_control.pending = false;
+    status.lan_enabled = status.wifi_enabled = true;
+    network_nm_apply_control(&self, &status);
+    CHECK_EQ_BOOL(status.lan_enabled, true);
+    CHECK_EQ_BOOL(status.wifi_enabled, true);
+  }
+
   TEST_CASE("changes of the NetworkManager object are status changes") {
     CHECK_EQ_BOOL(network_nm_is_status_change(NM, NM_IFACE, ""), true);
     CHECK_EQ_BOOL(network_nm_is_status_change(NM, NM_IFACE ".Other", ""), false);

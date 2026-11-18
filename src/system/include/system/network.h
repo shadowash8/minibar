@@ -83,16 +83,19 @@ void network_destroy(network_t* self);
 
 /// @brief Refresh the cached network status.
 ///
-/// Call it whenever the main loop has been woken up. With NetworkManager, the status is only
-/// queried when NetworkManager has signalled a change (its connection is registered as an event
-/// source of the main loop, see base/fd_watch.h), and now and then as a safety net. Otherwise the
-/// status is polled. A query may block for a short while. A wake-up of the main loop is requested
-/// for the next time that this function needs to be called (see base/wake.h).
+/// Call it whenever the main loop has been woken up. With NetworkManager, the status is queried
+/// asynchronously when NetworkManager has signalled a change (its connection is registered as an
+/// event source of the main loop, see base/fd_watch.h), and now and then as a safety net. Otherwise
+/// the status is polled. A wake-up of the main loop is requested for the next time that this
+/// function needs to be called (see base/wake.h).
 /// @param self The network monitor instance.
 /// @param now_ms The current monotonic time in milliseconds (see time_now_ms()).
 void network_update(network_t* self, uint64_t now_ms);
 
 /// @brief Get the most recently known network status.
+///
+/// A control request is reflected immediately, and its value is kept until the backend confirms
+/// the change (or the request fails).
 /// @param self The network monitor instance.
 /// @returns the cached status (see network_update()). The pointer is valid until the monitor is
 /// destroyed.
@@ -120,8 +123,8 @@ void network_set_lan_enabled(network_t* self, bool enabled);
 
 /// @brief Refresh the list of WiFi networks that are in range.
 ///
-/// This talks to the backend and may block for a short while, so it shall only be called (now and
-/// then) while the list is shown. It also requests a new scan, which is throttled internally.
+/// This talks to the backend asynchronously, so it shall only be called (now and then) while the
+/// list is shown. It also requests a new scan, which is throttled internally.
 /// @param self The network monitor instance.
 void network_refresh_wifi_networks(network_t* self);
 

@@ -237,31 +237,24 @@ static void start_check(network_t* self) {
 // Main network status provider entry point.
 //-------------------------------------------------------------------------------------------------
 
-// Query the system for the network status (may block for a short while).
+// Start a query of the system for the network status. With NetworkManager the query is
+// asynchronous: the backend writes the result into self->raw_status when it completes.
 static void refresh_status(network_t* self) {
+#ifdef HAS_RTNETLINK
+  self->rtnl_dirty = false;
+#endif
+#ifdef HAS_DBUS
+  network_nm_request_status(self);
+#else
   network_status_t status = {
       .strength = -1,
       .internet_status = NETWORK_INTERNET_UNKNOWN,
   };
-  bool got_status = false;
-
-#ifdef HAS_DBUS
-  // Signals that were received before the query are covered by it. A signal that is received
-  // during the query is dispatched afterwards, and triggers another refresh.
-  network_nm_dispatch(self);
-  self->nm_dirty = false;
-  got_status = network_nm_get_status(self, &status);
-  self->nm_tracked = got_status;
-  network_nm_dispatch(self);
-#endif  // HAS_DBUS
-#if defined(HAS_RTNETLINK)
-  self->rtnl_dirty = false;
-  if (!got_status) {
-    network_rtnetlink_get_status(&status);
-  }
-#endif  // HAS_RTNETLINK
-
+#ifdef HAS_RTNETLINK
+  network_rtnetlink_get_status(&status);
+#endif
   self->raw_status = status;
+#endif
 }
 
 // Get the status to report: The most recently queried status, completed with the result of our own
@@ -383,6 +376,9 @@ void network_update(network_t* self, uint64_t now_ms) {
     self->next_refresh_ms = now_ms + refresh_interval_ms;
   }
   self->status = resolve_status(self, now_ms);
+#ifdef HAS_DBUS
+  network_nm_apply_control(self, &self->status);
+#endif
 
   // Ask to be called again when the next thing is due.
   wake_at(dirty ? self->event_refresh.next_ms : self->next_refresh_ms);
