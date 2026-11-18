@@ -28,16 +28,13 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#ifdef HAS_DBUS
-#include <dbus/dbus.h>
-#endif
-
 #include <base/i18n.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
 #include <gfx/image.h>
 #include <gfx/mask.h>
+#include <system/logind.h>
 #include <system/sys_utils.h>
 #include <system/wayland_peer.h>
 #include <text/text_renderer.h>
@@ -54,9 +51,7 @@ typedef struct {
   mask_t* mask;
   char* lock_tool;
   menu_items_t* menu_items;
-#ifdef HAS_DBUS
-  DBusConnection* conn;
-#endif
+  logind_t* logind;
 } power_widget_t;
 
 //-------------------------------------------------------------------------------------------------
@@ -94,145 +89,6 @@ static void power_widget_action_lock_screen(widget_t* base, void* user_data) {
 // Menu actions.
 //-------------------------------------------------------------------------------------------------
 
-#ifdef HAS_DBUS
-
-static DBusMessage* login1_msg(const char* method) {
-  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.login1",
-                                                  "/org/freedesktop/login1",
-                                                  "org.freedesktop.login1.Manager",
-                                                  method);
-  if (msg == NULL) {
-    LOG_ERR("failed to create D-Bus message for %s", method);
-  }
-  return msg;
-}
-
-static DBusMessage* login1_call(DBusConnection* conn, DBusMessage* msg) {
-  if (msg == NULL) {
-    return NULL;
-  }
-  DBusError err;
-  dbus_error_init(&err);
-  DBusMessage* reply = dbus_connection_send_with_reply_and_block(conn, msg, -1, &err);
-  dbus_message_unref(msg);
-  if (reply == NULL) {
-    LOG_ERR("D-Bus call failed: %s", err.message);
-    dbus_error_free(&err);
-  }
-  return reply;
-}
-
-static void dbus_login1_method_call(DBusConnection* conn, const char* method) {
-  if (conn == NULL) {
-    LOG_ERR("no D-Bus connection, cannot call %s", method);
-    return;
-  }
-
-  DBusMessage* msg = login1_msg(method);
-  if (msg == NULL) {
-    return;
-  }
-
-  DBusMessageIter args;
-  dbus_message_iter_init_append(msg, &args);
-  int interactive = 0;
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_BOOLEAN, &interactive)) {
-    LOG_ERR("failed to append args for %s", method);
-    dbus_message_unref(msg);
-    return;
-  }
-
-  DBusMessage* reply = login1_call(conn, msg);
-  if (reply != NULL) {
-    dbus_message_unref(reply);
-  }
-}
-
-/// Parse an object path reply (e.g. from GetSessionByPID). Returns a copy, or NULL.
-static char* parse_object_path(DBusMessage* reply) {
-  DBusMessageIter iter;
-  if (!dbus_message_iter_init(reply, &iter) ||
-      dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_OBJECT_PATH) {
-    LOG_ERR("unexpected D-Bus reply signature: %s", dbus_message_get_signature(reply));
-    return NULL;
-  }
-  const char* path = NULL;
-  dbus_message_iter_get_basic(&iter, (void*)&path);
-  return (path != NULL && path[0] != 0) ? strdup(path) : NULL;
-}
-
-/// Call a login1 manager method with a single argument that returns a session object path.
-static char* dbus_session_path(DBusConnection* conn, const char* method, int arg_type, void* arg) {
-  DBusMessage* msg = login1_msg(method);
-  if (msg == NULL) {
-    return NULL;
-  }
-
-  DBusMessageIter args;
-  dbus_message_iter_init_append(msg, &args);
-  if (!dbus_message_iter_append_basic(&args, arg_type, arg)) {
-    LOG_ERR("failed to append args for %s", method);
-    dbus_message_unref(msg);
-    return NULL;
-  }
-
-  DBusMessage* reply = login1_call(conn, msg);
-  if (reply == NULL) {
-    return NULL;
-  }
-  char* path = parse_object_path(reply);
-  dbus_message_unref(reply);
-  return path;
-}
-
-static char* dbus_session_path_by_pid(DBusConnection* conn, pid_t pid) {
-  uint32_t upid = (uint32_t)pid;
-  return dbus_session_path(conn, "GetSessionByPID", DBUS_TYPE_UINT32, &upid);
-}
-
-/// Terminate the logind session that this process (or the compositor) belongs to.
-static bool dbus_login1_terminate_session(DBusConnection* conn, pid_t compositor_pid) {
-  if (conn == NULL) {
-    LOG_ERR("no D-Bus connection, cannot terminate session");
-    return false;
-  }
-
-  // Resolve the session object path.
-  char* session_path = dbus_session_path_by_pid(conn, getpid());
-  if (session_path == NULL && compositor_pid > 0) {
-    session_path = dbus_session_path_by_pid(conn, compositor_pid);
-  }
-  if (session_path == NULL) {
-    const char* session_id = getenv("XDG_SESSION_ID");
-    if (session_id != NULL && session_id[0] != 0) {
-      session_path = dbus_session_path(conn, "GetSession", DBUS_TYPE_STRING, (void*)&session_id);
-    }
-  }
-  if (session_path == NULL) {
-    LOG_ERR("unable to determine the logind session");
-    return false;
-  }
-
-  DBusMessage* msg = dbus_message_new_method_call(
-      "org.freedesktop.login1", session_path, "org.freedesktop.login1.Session", "Terminate");
-  bool success = false;
-  if (msg != NULL) {
-    DBusMessage* reply = login1_call(conn, msg);
-    if (reply != NULL) {
-      dbus_message_unref(reply);
-      LOG_INFO("logout: terminated session %s", session_path);
-      success = true;
-    }
-  } else {
-    LOG_ERR("failed to create D-Bus message for Session.Terminate");
-  }
-
-  free(session_path);
-  return success;
-}
-
-#endif  // HAS_DBUS
-
 static void power_widget_logout(power_widget_t* self) {
   // Graceful: ask the compositor to exit, which ends the session.
   pid_t compositor_pid = 0;
@@ -244,42 +100,35 @@ static void power_widget_logout(power_widget_t* self) {
     LOG_WARN("failed to send SIGTERM to compositor (pid %d)", (int)compositor_pid);
   }
 
-#ifdef HAS_DBUS
   // Fallback: ask logind to terminate the session.
-  if (dbus_login1_terminate_session(self->conn, compositor_pid)) {
+  if (logind_terminate_session(self->logind)) {
     return;
   }
-#else
-  (void)self;
-#endif
 
   LOG_ERR("logout: all methods failed");
 }
-
-#ifdef HAS_DBUS
-static void power_widget_action_suspend(widget_t* base, void* user_data) {
-  (void)user_data;
-  power_widget_t* self = (power_widget_t*)base;
-  if (self == NULL) {
-    return;
-  }
-  dbus_login1_method_call(self->conn, "Suspend");
-}
-
-static void power_widget_do_restart(power_widget_t* self) {
-  dbus_login1_method_call(self->conn, "Reboot");
-}
-
-static void power_widget_do_poweroff(power_widget_t* self) {
-  dbus_login1_method_call(self->conn, "PowerOff");
-}
-#endif
 
 static void power_widget_do_logout(power_widget_t* self) {
   power_widget_logout(self);
 }
 
 #ifdef HAS_DBUS
+static void power_widget_action_suspend(widget_t* base, void* user_data) {
+  (void)user_data;
+  power_widget_t* self = (power_widget_t*)base;
+  if (self != NULL) {
+    logind_suspend(self->logind);
+  }
+}
+
+static void power_widget_do_restart(power_widget_t* self) {
+  logind_reboot(self->logind);
+}
+
+static void power_widget_do_poweroff(power_widget_t* self) {
+  logind_power_off(self->logind);
+}
+
 static void restart_dialog_cb(void* user_data, enum dialog_response_t response) {
   if (response != DIALOG_RESPONSE_OK) {
     return;
@@ -362,16 +211,19 @@ static void power_widget_destroy(widget_t* base) {
 
   mask_destroy(self->mask);
   menu_items_destroy(self->menu_items);
-
-#ifdef HAS_DBUS
-  if (self->conn != NULL) {
-    dbus_connection_unref(self->conn);
-  }
-#endif
+  logind_destroy(self->logind);
 
   free(self);
 
   LOG_INFO("power widget destroyed");
+}
+
+static void power_widget_update(widget_t* base, uint64_t now_ms) {
+  // The logind service handles its own connection, retries and replies.
+  power_widget_t* self = (power_widget_t*)base;
+  if (self != NULL) {
+    logind_update(self->logind, now_ms);
+  }
 }
 
 static uint64_t power_widget_visual_hash(widget_t* base) {
@@ -466,6 +318,7 @@ widget_t* power_widget_create(const config_t* cfg,
       .base =
           (widget_t){
               .destroy = power_widget_destroy,
+              .update = power_widget_update,
               .draw = power_widget_draw,
               .visual_hash = power_widget_visual_hash,
               .get_menu_items = power_widget_get_menu_items,
@@ -475,19 +328,7 @@ widget_t* power_widget_create(const config_t* cfg,
           },
   };
 
-#ifdef HAS_DBUS
-  {
-    DBusError err;
-    dbus_error_init(&err);
-    self->conn = dbus_bus_get(DBUS_BUS_SYSTEM, &err);
-    if (self->conn == NULL) {
-      LOG_ERR("failed to connect to system bus: %s", err.message);
-      dbus_error_free(&err);
-    } else {
-      LOG_INFO("connected to system bus");
-    }
-  }
-#endif
+  self->logind = logind_create();
 
   LOG_INFO("power widget created");
 

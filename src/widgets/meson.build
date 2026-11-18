@@ -13,7 +13,6 @@ minibar_widgets_deps = [
   minibar_system_dep,
   minibar_text_dep,
   minibar_ui_dep,
-  dbus_dep,
   version_dep]
 
 minibar_widgets_inc = include_directories('include')

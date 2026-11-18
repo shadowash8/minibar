@@ -220,6 +220,22 @@ bool dbus_source_call(dbus_source_t* self,
   return true;
 }
 
+bool dbus_source_send(dbus_source_t* self, DBusMessage* msg) {
+  if (self == NULL || self->conn == NULL || msg == NULL) {
+    if (msg != NULL) {
+      dbus_message_unref(msg);
+    }
+    return false;
+  }
+
+  const bool ok = dbus_connection_send(self->conn, msg, NULL) != FALSE;
+  dbus_message_unref(msg);
+  if (ok) {
+    dbus_connection_flush(self->conn);
+  }
+  return ok;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Message builders and parsing helpers for org.freedesktop.DBus.Properties.
 //-------------------------------------------------------------------------------------------------

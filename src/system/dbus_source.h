@@ -87,6 +87,10 @@ bool dbus_source_call(dbus_source_t* self,
                       void* user_data,
                       DBusFreeFunction free_user_data);
 
+// Send a method call without waiting for a reply, and without keeping the message. Takes ownership
+// of msg. Intended for actions where the reply is not needed (e.g. power operations).
+bool dbus_source_send(dbus_source_t* self, DBusMessage* msg);
+
 // Build a org.freedesktop.DBus.Properties.Get message. The caller owns the returned message and
 // shall pass it to dbus_source_call() (or unref it). Returns NULL on allocation failure.
 DBusMessage* dbus_source_properties_get(const char* destination,

@@ -57,6 +57,7 @@ minibar_system_lib = static_library(
   performance_profile_sources,
   files(
     'ipc.c',
+    'logind.c',
     'sys_info.c',
     'sys_utils.c',
     'wall_clock.c',
