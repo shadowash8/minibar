@@ -127,14 +127,6 @@ static bool request_action(logind_t* self, const char* method) {
   return true;
 }
 
-// The logind connection has no signals that we need.
-static DBusHandlerResult on_message(DBusConnection* conn, DBusMessage* msg, void* user_data) {
-  (void)conn;
-  (void)msg;
-  (void)user_data;
-  return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
-}
-
 static void on_disconnected(void* user_data) {
   logind_t* self = (logind_t*)user_data;
   self->terminate_pending = false;
@@ -142,7 +134,6 @@ static void on_disconnected(void* user_data) {
 
 static const dbus_source_desc_t BUS_DESC = {
     .bus_type = DBUS_BUS_SYSTEM,
-    .filter = on_message,
     .on_disconnected = on_disconnected,
     .retry_interval_ms = RETRY_INTERVAL_MS,
 };

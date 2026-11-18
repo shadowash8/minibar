@@ -112,11 +112,13 @@ static void open_connection(dbus_source_t* self) {
   }
   dbus_connection_set_exit_on_disconnect(conn, FALSE);
 
-  // Note: The message filter is removed when the connection is finalized.
-  if (!dbus_connection_add_filter(conn, self->desc->filter, self->user_data, NULL)) {
-    dbus_connection_close(conn);
-    dbus_connection_unref(conn);
-    return;
+  if (self->desc->filter != NULL) {
+    // Note: The message filter is removed when the connection is finalized.
+    if (!dbus_connection_add_filter(conn, self->desc->filter, self->user_data, NULL)) {
+      dbus_connection_close(conn);
+      dbus_connection_unref(conn);
+      return;
+    }
   }
   for (int i = 0; i < self->desc->num_match_rules; ++i) {
     // No error is requested, so that the call does not block.

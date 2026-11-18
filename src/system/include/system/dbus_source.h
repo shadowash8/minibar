@@ -40,7 +40,7 @@ typedef struct {
   const char* const* match_rules;
   /// The number of signal match rules.
   int num_match_rules;
-  /// Called for every incoming message (required).
+  /// Called for every incoming message (may be NULL).
   DBusHandleMessageFunction filter;
   /// Called when the source has connected (may be NULL).
   dbus_source_fn_t on_connected;
