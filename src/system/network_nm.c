@@ -863,6 +863,27 @@ void network_nm_request_status(network_t* self) {
 
 static void wifi_next(network_t* self);
 
+// Copy the object paths of a D-Bus array into a fixed-size list.
+static int collect_object_paths(DBusMessageIter* args, char paths[][NM_PATH_SIZE], int max_paths) {
+  int count = 0;
+  if (dbus_message_iter_get_arg_type(args) != DBUS_TYPE_ARRAY) {
+    return 0;
+  }
+
+  DBusMessageIter array;
+  dbus_message_iter_recurse(args, &array);
+  for (; dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_OBJECT_PATH && count < max_paths;
+       dbus_message_iter_next(&array)) {
+    const char* path = NULL;
+    dbus_message_iter_get_basic(&array, (void*)&path);
+    if (path != NULL && path[0] != '\0') {
+      snprintf(paths[count], NM_PATH_SIZE, "%s", path);
+      ++count;
+    }
+  }
+  return count;
+}
+
 static void wifi_finish(network_t* self) {
   nm_wifi_query_t* query = &self->nm_wifi;
 
@@ -1163,50 +1184,21 @@ static void on_wifi_reply(DBusPendingCall* pending, void* user_data) {
         case NM_WIFI_SCAN:
           break;  // Handled above.
 
-        case NM_WIFI_ACCESS_POINTS: {
-          query->num_aps = 0;
-          if (dbus_message_iter_get_arg_type(&args) == DBUS_TYPE_ARRAY) {
-            DBusMessageIter array;
-            dbus_message_iter_recurse(&args, &array);
-            for (; dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_OBJECT_PATH &&
-                   query->num_aps < NM_WIFI_MAX_APS;
-                 dbus_message_iter_next(&array)) {
-              const char* path = NULL;
-              dbus_message_iter_get_basic(&array, (void*)&path);
-              if (path != NULL && path[0] != '\0') {
-                snprintf(query->ap_paths[query->num_aps], NM_PATH_SIZE, "%s", path);
-                ++query->num_aps;
-              }
-            }
-          }
+        case NM_WIFI_ACCESS_POINTS:
+          query->num_aps = collect_object_paths(&args, query->ap_paths, NM_WIFI_MAX_APS);
           query->step = NM_WIFI_AP_PROPERTIES;
           wifi_next(self);
           break;
-        }
 
         case NM_WIFI_AP_PROPERTIES:
           break;  // Handled by on_ap_reply().
 
-        case NM_WIFI_CONNECTIONS: {
-          query->num_conns = 0;
-          if (dbus_message_iter_get_arg_type(&args) == DBUS_TYPE_ARRAY) {
-            DBusMessageIter array;
-            dbus_message_iter_recurse(&args, &array);
-            for (; dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_OBJECT_PATH &&
-                   query->num_conns < NM_WIFI_MAX_CONNECTIONS;
-                 dbus_message_iter_next(&array)) {
-              const char* path = NULL;
-              dbus_message_iter_get_basic(&array, (void*)&path);
-              if (path != NULL && path[0] != '\0') {
-                snprintf(query->conn_paths[query->num_conns], NM_PATH_SIZE, "%s", path);
-                ++query->num_conns;
-              }
-            }
-          }
+        case NM_WIFI_CONNECTIONS:
+          query->num_conns =
+              collect_object_paths(&args, query->conn_paths, NM_WIFI_MAX_CONNECTIONS);
           query->step = NM_WIFI_CONNECTION_SETTINGS;
           wifi_next(self);
           break;
-        }
 
         case NM_WIFI_CONNECTION_SETTINGS:
           break;  // Handled by on_connection_settings_reply().
