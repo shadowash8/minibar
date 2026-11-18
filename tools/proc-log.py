@@ -3,6 +3,11 @@
 
 Samples /proc/PID at a fixed interval until interrupted (CTRL+C, "q", SIGTERM, SIGHUP) or until
 the process exits, and then prints a summary (including the average CPU usage) to stderr.
+
+The user and system CPU times come from /proc/PID/stat and have clock tick resolution (usually
+10 ms). The total CPU time is the sum of the scheduler run times of all threads
+(/proc/PID/task/TID/schedstat), which have nanosecond resolution, so that the CPU usage of a mostly
+idle process can be measured. It falls back to user + system time when schedstat is not available.
 """
 
 import argparse
@@ -33,8 +38,42 @@ def read_comm(pid):
     return read_file(f"/proc/{pid}/comm").rstrip("\n")
 
 
-def sample(pid):
-    """Return (rss_kb, peak_rss_kb, cpu_user_s, cpu_sys_s), or None if the process is gone."""
+class ThreadRunTime:
+    """Accumulates the scheduler run time (in ns) of all threads of a process, past and present.
+
+    The run time of a thread that exits is accounted for up until the last time that it was seen.
+    """
+
+    def __init__(self, pid):
+        self._pid = pid
+        self._threads = {}  # TID -> run time in ns.
+        self._exited_ns = 0
+
+    def read(self):
+        """Return the total run time in seconds, or None if it is not available."""
+        try:
+            tids = os.listdir(f"/proc/{self._pid}/task")
+        except OSError:
+            return None
+        current = {}
+        for tid in tids:
+            try:
+                current[tid] = int(read_file(f"/proc/{self._pid}/task/{tid}/schedstat").split()[0])
+            except (OSError, IndexError, ValueError):
+                continue
+        if not current:
+            return None
+        for tid, ns in self._threads.items():
+            # A TID that is gone, or that was reused by a new thread (the run time went backwards).
+            if current.get(tid, -1) < ns:
+                self._exited_ns += ns
+        self._threads = current
+        return (self._exited_ns + sum(current.values())) / 1e9
+
+
+def sample(pid, run_time):
+    """Return (rss_kb, peak_rss_kb, cpu_user_s, cpu_sys_s, cpu_total_s), or None if the process is
+    gone."""
     try:
         stat = read_stat(pid)
         status = read_file(f"/proc/{pid}/status")
@@ -48,7 +87,12 @@ def sample(pid):
     if len(mem) != 2:
         # Zombies and kernel threads have no memory information.
         return None
-    return mem["VmRSS"], mem["VmHWM"], int(stat[11]) / CLK_TCK, int(stat[12]) / CLK_TCK
+    cpu_user = int(stat[11]) / CLK_TCK
+    cpu_sys = int(stat[12]) / CLK_TCK
+    cpu_total = run_time.read()
+    if cpu_total is None:
+        cpu_total = cpu_user + cpu_sys
+    return mem["VmRSS"], mem["VmHWM"], cpu_user, cpu_sys, cpu_total
 
 
 def find_pid(name):
@@ -146,14 +190,14 @@ def print_summary(pid, name, reason, rows):
     duration = last[0] - first[0]
     cpu_user = last[3] - first[3]
     cpu_sys = last[4] - first[4]
-    cpu_total = cpu_user + cpu_sys
-    avg_cpu = f"{100 * cpu_total / duration:.3f} %" if duration > 0 else "n/a"
+    cpu_total = last[5] - first[5]
+    avg_cpu = f"{100 * cpu_total / duration:.4f} %" if duration > 0 else "n/a"
     rss = [row[1] for row in rows]
     samples = "sample" if len(rows) == 1 else "samples"
     print(
         f"--- summary for PID {pid} ({name}), stopped by: {reason} ---\n"
         f"Log period:      {duration:.3f} s ({len(rows)} {samples})\n"
-        f"CPU time:        {cpu_total:.3f} s (user {cpu_user:.3f} s, sys {cpu_sys:.3f} s)\n"
+        f"CPU time:        {cpu_total:.6f} s (user {cpu_user:.3f} s, sys {cpu_sys:.3f} s)\n"
         f"Average CPU:     {avg_cpu}\n"
         f"RSS (kB):        min {min(rss)}, avg {sum(rss) / len(rss):.1f}, max {max(rss)}\n"
         f"Peak RSS (kB):   {last[2]}",
@@ -192,7 +236,8 @@ def main():
         if pid is None:
             sys.exit(f'{parser.prog}: no process named "{args.process}" found')
 
-    if sample(pid) is None:
+    run_time = ThreadRunTime(pid)
+    if sample(pid, run_time) is None:
         sys.exit(f"{parser.prog}: unable to read the memory and CPU usage of PID {pid}")
     name = read_comm(pid)
     print(f'Logging PID {pid} ({name}), press "q" or CTRL+C to stop', file=sys.stderr)
@@ -203,16 +248,16 @@ def main():
 
     def log_sample():
         nonlocal start
-        values = sample(pid)
+        values = sample(pid, run_time)
         if values is None:
             return False
         now = time.monotonic()
         if start is None:
             start = now
-        rss_kb, peak_rss_kb, cpu_user, cpu_sys = values
-        rows.append((now - start, rss_kb, peak_rss_kb, cpu_user, cpu_sys))
+        rss_kb, peak_rss_kb, cpu_user, cpu_sys, cpu_total = values
+        rows.append((now - start, rss_kb, peak_rss_kb, cpu_user, cpu_sys, cpu_total))
         print(
-            f"{now - start:.3f},{rss_kb},{peak_rss_kb},{cpu_user:.3f},{cpu_sys:.3f},{cpu_user + cpu_sys:.3f}",
+            f"{now - start:.3f},{rss_kb},{peak_rss_kb},{cpu_user:.3f},{cpu_sys:.3f},{cpu_total:.6f}",
             file=out,
             flush=True,
         )
