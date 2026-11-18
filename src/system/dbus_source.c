@@ -86,7 +86,7 @@ static void service(dbus_source_t* self, uint64_t now_ms) {
     return;
   }
   if (!dbus_connection_read_write(self->conn, 0)) {
-    LOG_WARN("disconnected from the system bus");
+    LOG_WARN("disconnected from the bus");
     close_connection(self);
     throttle_restart(&self->retry, now_ms);
     return;
