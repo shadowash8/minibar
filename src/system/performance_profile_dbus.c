@@ -125,8 +125,7 @@ static bool parse_state(DBusMessage* reply, performance_profile_state_t* state) 
   }
 
   DBusMessageIter args;
-  if (!dbus_message_iter_init(reply, &args) ||
-      dbus_message_iter_get_arg_type(&args) != DBUS_TYPE_ARRAY) {
+  if (!dbus_message_iter_init(reply, &args)) {
     return false;
   }
 
@@ -135,34 +134,17 @@ static bool parse_state(DBusMessage* reply, performance_profile_state_t* state) 
   bool have_active = false;
   bool have_profiles = false;
 
-  DBusMessageIter dict;
-  dbus_message_iter_recurse(&args, &dict);
-  for (; dbus_message_iter_get_arg_type(&dict) == DBUS_TYPE_DICT_ENTRY;
-       dbus_message_iter_next(&dict)) {
-    DBusMessageIter entry;
-    dbus_message_iter_recurse(&dict, &entry);
-    if (dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_STRING) {
-      continue;
-    }
-    const char* key = NULL;
-    dbus_message_iter_get_basic(&entry, (void*)&key);
-    if (!dbus_message_iter_next(&entry) ||
-        dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_VARIANT) {
-      continue;
-    }
-    DBusMessageIter value;
-    dbus_message_iter_recurse(&entry, &value);
-    const int type = dbus_message_iter_get_arg_type(&value);
-
-    if (strcmp(key, "ActiveProfile") == 0 && type == DBUS_TYPE_STRING) {
-      const char* name = NULL;
-      dbus_message_iter_get_basic(&value, (void*)&name);
-      new_state.active = profile_from_name(name);
-      have_active = true;
-    } else if (strcmp(key, "Profiles") == 0 && type == DBUS_TYPE_ARRAY) {
-      parse_profiles(&value, &new_state);
-      have_profiles = true;
-    }
+  DBusMessageIter value;
+  const char* name = NULL;
+  if (dbus_source_property_value(&args, "ActiveProfile", &value) &&
+      dbus_source_variant_get_string(&value, &name)) {
+    new_state.active = profile_from_name(name);
+    have_active = true;
+  }
+  if (dbus_source_property_value(&args, "Profiles", &value) &&
+      dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_ARRAY) {
+    parse_profiles(&value, &new_state);
+    have_profiles = true;
   }
 
   if (!have_active || !have_profiles) {
@@ -188,21 +170,11 @@ static void request_query(performance_profile_t* self) {
   }
   self->query_again = false;
 
-  DBusMessage* msg = dbus_message_new_method_call(
-      PPD_BUS_NAME, PPD_OBJECT_PATH, DBUS_INTERFACE_PROPERTIES, "GetAll");
-  if (msg == NULL) {
-    return;
+  DBusMessage* msg = dbus_source_properties_get_all(PPD_BUS_NAME, PPD_OBJECT_PATH, PPD_IFACE);
+  // The daemon is never auto-started; it is tracked through its signals.
+  if (msg != NULL) {
+    dbus_message_set_auto_start(msg, FALSE);
   }
-
-  const char* iface = PPD_IFACE;
-  DBusMessageIter args;
-  dbus_message_iter_init_append(msg, &args);
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&iface)) {
-    dbus_message_unref(msg);
-    return;
-  }
-
-  dbus_message_set_auto_start(msg, FALSE);
   self->query_pending =
       dbus_source_call(&self->bus, msg, DBUS_TIMEOUT_USE_DEFAULT, on_query_reply, NULL, NULL);
 }
@@ -248,7 +220,7 @@ static const dbus_source_desc_t BUS_DESC = {
 static void on_query_reply(DBusPendingCall* pending, void* user_data) {
   (void)user_data;
   performance_profile_t* self = s_instance;
-  DBusMessage* reply = dbus_pending_call_steal_reply(pending);
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
   if (self != NULL) {
     self->query_pending = false;
     performance_profile_state_t state;
@@ -269,11 +241,9 @@ static void on_query_reply(DBusPendingCall* pending, void* user_data) {
 
 static void on_set_reply(DBusPendingCall* pending, void* user_data) {
   (void)user_data;
-  DBusMessage* reply = dbus_pending_call_steal_reply(pending);
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
+  dbus_source_log_reply_error(reply, "failed to set the performance profile");
   if (reply != NULL) {
-    if (dbus_message_get_type(reply) == DBUS_MESSAGE_TYPE_ERROR) {
-      LOG_WARN("failed to set the performance profile: %s", dbus_message_get_error_name(reply));
-    }
     dbus_message_unref(reply);
   }
 }
@@ -327,28 +297,11 @@ bool performance_profile_set_active(performance_profile_t* self,
     return false;
   }
 
-  DBusMessage* msg =
-      dbus_message_new_method_call(PPD_BUS_NAME, PPD_OBJECT_PATH, DBUS_INTERFACE_PROPERTIES, "Set");
-  if (msg == NULL) {
-    return false;
+  DBusMessage* msg = dbus_source_properties_set_string(
+      PPD_BUS_NAME, PPD_OBJECT_PATH, PPD_IFACE, "ActiveProfile", PROFILE_NAMES[level]);
+  if (msg != NULL) {
+    dbus_message_set_auto_start(msg, FALSE);
   }
-
-  const char* iface = PPD_IFACE;
-  const char* prop = "ActiveProfile";
-  const char* value = PROFILE_NAMES[level];
-  DBusMessageIter args;
-  DBusMessageIter variant;
-  dbus_message_iter_init_append(msg, &args);
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&iface) ||
-      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&prop) ||
-      !dbus_message_iter_open_container(&args, DBUS_TYPE_VARIANT, "s", &variant) ||
-      !dbus_message_iter_append_basic(&variant, DBUS_TYPE_STRING, (const void*)&value) ||
-      !dbus_message_iter_close_container(&args, &variant)) {
-    dbus_message_unref(msg);
-    return false;
-  }
-
-  dbus_message_set_auto_start(msg, FALSE);
   const bool ok =
       dbus_source_call(&self->bus, msg, DBUS_TIMEOUT_USE_DEFAULT, on_set_reply, NULL, NULL);
   if (ok) {
