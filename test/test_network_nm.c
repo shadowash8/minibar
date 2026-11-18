@@ -24,7 +24,8 @@
 
 #include <dbus/dbus.h>
 
-#include "dbus_source.h"
+#include <system/dbus_source.h>
+
 #include "network_internal.h"
 
 #define NM "/org/freedesktop/NetworkManager"

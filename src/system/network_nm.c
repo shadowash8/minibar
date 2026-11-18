@@ -17,6 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
+#include <system/dbus_source.h>
 #include <system/network.h>
 
 #include <dbus/dbus.h>
@@ -34,7 +35,6 @@
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
 
-#include "dbus_source.h"
 #include "network_internal.h"
 
 //-------------------------------------------------------------------------------------------------
@@ -233,6 +233,7 @@ static void on_disconnected(void* user_data) {
 }
 
 static const dbus_source_desc_t BUS_DESC = {
+    .bus_type = DBUS_BUS_SYSTEM,
     .match_rules = NM_MATCH_RULES,
     .num_match_rules = NUM_NM_MATCH_RULES,
     .filter = on_message,

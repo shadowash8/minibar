@@ -18,6 +18,7 @@
 //-------------------------------------------------------------------------------------------------
 
 #include <system/bluetooth.h>
+#include <system/dbus_source.h>
 
 #include <dbus/dbus.h>
 #include <stdlib.h>
@@ -37,8 +38,6 @@
 #define LOG_MODULE "bluetooth"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
-
-#include "dbus_source.h"
 
 static const char* BLUEZ_BUS_NAME = "org.bluez";
 static const char* BLUEZ_ADAPTER_IFACE = "org.bluez.Adapter1";
@@ -601,6 +600,7 @@ static void on_disconnected(void* user_data) {
 }
 
 static const dbus_source_desc_t BUS_DESC = {
+    .bus_type = DBUS_BUS_SYSTEM,
     .match_rules = MATCH_RULES,
     .num_match_rules = NUM_MATCH_RULES,
     .filter = on_message,

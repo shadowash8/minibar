@@ -21,6 +21,7 @@
 
 #ifdef HAS_DBUS
 #include <dbus/dbus.h>
+#include <system/dbus_source.h>
 #endif
 #include <stdlib.h>
 
@@ -31,7 +32,6 @@
 #include <base/log.h>
 
 #ifdef HAS_DBUS
-#include "dbus_source.h"
 
 static const char* LOGIND_BUS_NAME = "org.freedesktop.login1";
 static const char* LOGIND_OBJECT_PATH = "/org/freedesktop/login1";
@@ -141,6 +141,7 @@ static void on_disconnected(void* user_data) {
 }
 
 static const dbus_source_desc_t BUS_DESC = {
+    .bus_type = DBUS_BUS_SYSTEM,
     .filter = on_message,
     .on_disconnected = on_disconnected,
     .retry_interval_ms = RETRY_INTERVAL_MS,

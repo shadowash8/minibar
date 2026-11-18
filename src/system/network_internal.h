@@ -27,7 +27,7 @@
 #include <base/throttle.h>
 
 #ifdef HAS_DBUS
-#include "dbus_source.h"
+#include <system/dbus_source.h>
 
 #define NM_PATH_SIZE 256
 #define NM_MAX_DEVICES 16

@@ -17,6 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
+#include <system/dbus_source.h>
 #include <system/performance_profile.h>
 
 #include <dbus/dbus.h>
@@ -26,8 +27,6 @@
 #define LOG_MODULE "performance_profile"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
-
-#include "dbus_source.h"
 
 static const char* PPD_BUS_NAME = "net.hadess.PowerProfiles";
 static const char* PPD_OBJECT_PATH = "/net/hadess/PowerProfiles";
@@ -205,6 +204,7 @@ static void on_disconnected(void* user_data) {
 }
 
 static const dbus_source_desc_t BUS_DESC = {
+    .bus_type = DBUS_BUS_SYSTEM,
     .match_rules = MATCH_RULES,
     .num_match_rules = NUM_MATCH_RULES,
     .filter = on_message,
