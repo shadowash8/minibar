@@ -86,6 +86,10 @@ static const char* const NM_MATCH_RULES[] = {
     "interface='org.freedesktop.NetworkManager',member='DeviceAdded'",
     "type='signal',sender='org.freedesktop.NetworkManager',"
     "interface='org.freedesktop.NetworkManager',member='DeviceRemoved'",
+    "type='signal',sender='org.freedesktop.NetworkManager',"
+    "interface='org.freedesktop.NetworkManager.Settings'",
+    "type='signal',sender='org.freedesktop.NetworkManager',"
+    "interface='org.freedesktop.NetworkManager.Settings.Connection'",
 };
 #define NUM_NM_MATCH_RULES ((int)(sizeof(NM_MATCH_RULES) / sizeof(NM_MATCH_RULES[0])))
 
@@ -122,6 +126,48 @@ static void fallback_to_rtnetlink(network_t* self) {
   self->nm_tracked = false;
 }
 
+static const char* connection_cache_lookup(const network_t* self, const char* path) {
+  for (int i = 0; i < NM_WIFI_MAX_CONNECTIONS; ++i) {
+    const nm_connection_cache_t* entry = &self->nm_connections[i];
+    if (entry->valid && strcmp(entry->path, path) == 0) {
+      return entry->ssid;
+    }
+  }
+  return NULL;
+}
+
+static void connection_cache_store(network_t* self, const char* path, const char* ssid) {
+  int free_slot = -1;
+  for (int i = 0; i < NM_WIFI_MAX_CONNECTIONS; ++i) {
+    nm_connection_cache_t* entry = &self->nm_connections[i];
+    if (entry->valid && strcmp(entry->path, path) == 0) {
+      (void)snprintf(entry->ssid, sizeof(entry->ssid), "%s", ssid);
+      return;
+    }
+    if (!entry->valid && free_slot < 0) {
+      free_slot = i;
+    }
+  }
+
+  if (free_slot < 0) {
+    // There are more profiles than cache slots. Replace one of them deterministically.
+    unsigned hash = 0;
+    for (const char* p = path; *p != '\0'; ++p) {
+      hash = hash * 31U + (unsigned char)*p;
+    }
+    free_slot = (int)(hash % NM_WIFI_MAX_CONNECTIONS);
+  }
+
+  nm_connection_cache_t* entry = &self->nm_connections[free_slot];
+  entry->valid = true;
+  (void)snprintf(entry->path, sizeof(entry->path), "%s", path);
+  (void)snprintf(entry->ssid, sizeof(entry->ssid), "%s", ssid);
+}
+
+static void clear_connection_cache(network_t* self) {
+  memset(self->nm_connections, 0, sizeof(self->nm_connections));
+}
+
 static void clear_cached_devices(network_t* self) {
   self->nm_num_devices = 0;
   self->wifi_dev_path[0] = '\0';
@@ -129,6 +175,7 @@ static void clear_cached_devices(network_t* self) {
   self->lan_conn_path[0] = '\0';
   self->lan_ac_path[0] = '\0';
   self->active_ap_path[0] = '\0';
+  clear_connection_cache(self);
 }
 
 // Called for every message that is received on the system bus connection.
@@ -152,9 +199,23 @@ static DBusHandlerResult on_message(DBusConnection* conn, DBusMessage* msg, void
         dbus_message_iter_get_arg_type(&args) == DBUS_TYPE_STRING) {
       dbus_message_iter_get_basic(&args, (void*)&iface);
     }
-    if (network_nm_is_status_change(dbus_message_get_path(msg), iface, self->active_ap_path)) {
+    const char* path = dbus_message_get_path(msg);
+    const size_t settings_len = strlen(NM_SETTINGS_PATH);
+    const bool settings_path =
+        path != NULL &&
+        (strcmp(path, NM_SETTINGS_PATH) == 0 ||
+         (strncmp(path, NM_SETTINGS_PATH, settings_len) == 0 && path[settings_len] == '/'));
+    if (settings_path) {
+      // A connection profile changed. Its cached SSID must be refreshed.
+      clear_connection_cache(self);
+    } else if (network_nm_is_status_change(path, iface, self->active_ap_path)) {
       self->nm_dirty = true;
     }
+  } else if (dbus_message_is_signal(msg, NM_SETTINGS_IFACE, "NewConnection") ||
+             dbus_message_is_signal(msg, NM_SETTINGS_IFACE, "ConnectionRemoved") ||
+             dbus_message_is_signal(msg, NM_SETTINGS_CONN_IFACE, "Updated") ||
+             dbus_message_is_signal(msg, NM_SETTINGS_CONN_IFACE, "Removed")) {
+    clear_connection_cache(self);
   }
   return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
 }
@@ -890,13 +951,27 @@ static void wifi_apply_connection_ssid(nm_wifi_query_t* query, int conn_index, c
   }
 }
 
-// Query all connection settings at once. They are independent, so this saves one round trip per
-// connection profile.
+// Query the connection settings that are not cached yet. They are independent, so this saves one
+// round trip per connection profile.
 static void wifi_start_connection_queries(network_t* self) {
   nm_wifi_query_t* query = &self->nm_wifi;
-  query->issuing_connections = true;
-  query->conn_pending = query->num_conns;
+
+  int pending = 0;
   for (int i = 0; i < query->num_conns; ++i) {
+    const char* ssid = connection_cache_lookup(self, query->conn_paths[i]);
+    if (ssid != NULL) {
+      wifi_apply_connection_ssid(query, i, ssid);
+    } else {
+      ++pending;
+    }
+  }
+
+  query->issuing_connections = true;
+  query->conn_pending = pending;
+  for (int i = 0; i < query->num_conns; ++i) {
+    if (connection_cache_lookup(self, query->conn_paths[i]) != NULL) {
+      continue;
+    }
     query->conn_calls[i] = (nm_call_t){.self = self, .index = i};
     call_async(self,
                dbus_message_new_method_call(
@@ -1050,6 +1125,7 @@ static void on_connection_settings_reply(DBusPendingCall* pending, void* user_da
     } else {
       char ssid[NETWORK_SSID_SIZE] = {0};
       if (wifi_settings_extract_ssid(reply, ssid)) {
+        connection_cache_store(self, query->conn_paths[call->index], ssid);
         wifi_apply_connection_ssid(query, call->index, ssid);
       }
     }

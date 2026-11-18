@@ -46,6 +46,14 @@ typedef struct {
   int index;
 } nm_call_t;
 
+// The SSID of a NetworkManager connection profile. Profiles are immutable until NetworkManager
+// signals a change, so they are cached between WiFi list refreshes.
+typedef struct {
+  char path[NM_PATH_SIZE];
+  char ssid[NETWORK_SSID_SIZE];
+  bool valid;
+} nm_connection_cache_t;
+
 typedef enum {
   NM_STATUS_OBJECT_PROPERTIES,
   NM_STATUS_DEVICE_PROPERTIES,
@@ -132,6 +140,7 @@ struct network_s {
 
   nm_device_t nm_devices[NM_MAX_DEVICES];  // Cached device paths and types.
   int nm_num_devices;
+  nm_connection_cache_t nm_connections[NM_WIFI_MAX_CONNECTIONS];  // Cached profile SSIDs.
   char lan_ac_path[NM_PATH_SIZE];  // Active connection path that lan_conn_path was resolved from.
 
   nm_status_query_t nm_status;
