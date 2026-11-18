@@ -458,7 +458,7 @@ static void handle_managed_objects(bluetooth_t* self, DBusMessage* reply) {
 static void on_managed_objects_reply(DBusPendingCall* pending, void* user_data) {
   (void)user_data;
   bluetooth_t* self = s_instance;
-  DBusMessage* reply = dbus_pending_call_steal_reply(pending);
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
   if (self != NULL) {
     self->refresh_pending = false;
     if (reply != NULL) {
@@ -480,7 +480,9 @@ static bool send_async(bluetooth_t* self,
                        DBusPendingCallNotifyFunction notify,
                        void* user_data,
                        DBusFreeFunction free_user_data) {
-  dbus_message_set_auto_start(msg, FALSE);
+  if (msg != NULL) {
+    dbus_message_set_auto_start(msg, FALSE);
+  }
   return dbus_source_call(&self->bus, msg, timeout_ms, notify, user_data, free_user_data);
 }
 
@@ -616,7 +618,7 @@ static const dbus_source_desc_t BUS_DESC = {
 static void on_request_reply(DBusPendingCall* pending, void* user_data) {
   const char* path = (const char*)user_data;
   bluetooth_t* self = s_instance;
-  DBusMessage* reply = dbus_pending_call_steal_reply(pending);
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
   if (reply != NULL) {
     // The requests do not return anything, so a reply with a string is an error message.
     const char* text = NULL;
@@ -638,7 +640,7 @@ static void on_request_reply(DBusPendingCall* pending, void* user_data) {
 static void on_power_on_reply(DBusPendingCall* pending, void* user_data) {
   (void)user_data;
   bluetooth_t* self = s_instance;
-  DBusMessage* reply = dbus_pending_call_steal_reply(pending);
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
   const bool failed = reply == NULL || dbus_message_get_type(reply) == DBUS_MESSAGE_TYPE_ERROR;
   if (reply != NULL) {
     const char* text = NULL;
@@ -664,7 +666,7 @@ static void on_power_on_reply(DBusPendingCall* pending, void* user_data) {
 static void on_start_discovery_reply(DBusPendingCall* pending, void* user_data) {
   (void)user_data;
   bluetooth_t* self = s_instance;
-  DBusMessage* reply = dbus_pending_call_steal_reply(pending);
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
   const bool failed = reply == NULL || dbus_message_get_type(reply) == DBUS_MESSAGE_TYPE_ERROR;
   if (failed) {
     LOG_DBG("StartDiscovery failed: %s",
@@ -819,24 +821,8 @@ void bluetooth_set_powered(bluetooth_t* self, bool powered) {
     unblock_rfkill();
   }
 
-  DBusMessage* msg = dbus_message_new_method_call(
-      BLUEZ_BUS_NAME, self->adapter_path, DBUS_INTERFACE_PROPERTIES, "Set");
-  if (msg == NULL) {
-    return;
-  }
-  const char* prop = "Powered";
-  const dbus_bool_t value = powered ? TRUE : FALSE;
-  DBusMessageIter args;
-  DBusMessageIter variant;
-  dbus_message_iter_init_append(msg, &args);
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&BLUEZ_ADAPTER_IFACE) ||
-      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&prop) ||
-      !dbus_message_iter_open_container(&args, DBUS_TYPE_VARIANT, "b", &variant) ||
-      !dbus_message_iter_append_basic(&variant, DBUS_TYPE_BOOLEAN, &value) ||
-      !dbus_message_iter_close_container(&args, &variant)) {
-    dbus_message_unref(msg);
-    return;
-  }
+  DBusMessage* msg = dbus_source_properties_set_bool(
+      BLUEZ_BUS_NAME, self->adapter_path, BLUEZ_ADAPTER_IFACE, "Powered", powered);
   // Turning the adapter on takes a while, so it is reported as being turned on right away (see
   // bluetooth_state_t::powering_on).
   if (self->power_on_pending && !powered) {
