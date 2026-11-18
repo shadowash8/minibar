@@ -480,9 +480,20 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   // Create the menu.
   self->menu_items = menu_items_create(4 + self->app_count);
   if (self->menu_items != NULL) {
-    // Add the quick-search menu item at the top.
+    // The launcher and about go at the top/bottom depending on top/bottom bar placement.
+    const bool swap_order = (self->base.cfg->bar_position == BAR_POSITION_BOTTOM) ? true : false;
+    const char* top_item_caption = swap_order ? _("About...") : _("Launch...");
+    menu_action_t top_item_action =
+        swap_order ? launch_widget_action_about : launch_widget_action_search;
+    menu_symbol_t top_item_symbol = swap_order ? MENU_SYMBOL_NONE : MENU_SYMBOL_SEARCH;
+    const char* bottom_item_caption = swap_order ? _("Launch...") : _("About...");
+    menu_action_t bottom_item_action =
+        swap_order ? launch_widget_action_search : launch_widget_action_about;
+    menu_symbol_t bottom_item_symbol = swap_order ? MENU_SYMBOL_SEARCH : MENU_SYMBOL_NONE;
+
+    // Add the top menu item.
     menu_items_append(
-        self->menu_items, _("Launch..."), launch_widget_action_search, NULL, MENU_SYMBOL_SEARCH);
+        self->menu_items, top_item_caption, top_item_action, NULL, top_item_symbol);
     menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
 
     // Add all the found applications to the menu.
@@ -493,12 +504,12 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
       menu_items_set_icon(self->menu_items, self->menu_items->size - 1, app->icon);
     }
 
-    // Add the about menu item at the bottom.
+    // Add the bottom memu item.
     if (self->app_count > 0) {
       menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
     }
     menu_items_append(
-        self->menu_items, _("About..."), launch_widget_action_about, NULL, MENU_SYMBOL_NONE);
+        self->menu_items, bottom_item_caption, bottom_item_action, NULL, bottom_item_symbol);
   }
 
   return self->menu_items;
