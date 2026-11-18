@@ -389,7 +389,10 @@ static void reconcile_devices(network_t* self, DBusMessageIter* paths) {
 //-------------------------------------------------------------------------------------------------
 
 static void on_status_reply(DBusPendingCall* pending, void* user_data);
+static void on_device_status_reply(DBusPendingCall* pending, void* user_data);
 static void on_wifi_reply(DBusPendingCall* pending, void* user_data);
+static void on_ap_reply(DBusPendingCall* pending, void* user_data);
+static void on_connection_settings_reply(DBusPendingCall* pending, void* user_data);
 
 static void status_next(network_t* self);
 
@@ -488,6 +491,26 @@ static void status_advance(network_t* self) {
   status_next(self);
 }
 
+// Query all devices at once. They are independent, so this saves one round trip per device.
+static void status_start_devices(network_t* self) {
+  nm_status_query_t* query = &self->nm_status;
+  if (self->nm_num_devices == 0) {
+    status_advance(self);
+    return;
+  }
+
+  query->device_pending = self->nm_num_devices;
+  for (int i = 0; i < self->nm_num_devices; ++i) {
+    query->device_calls[i] = (nm_call_t){.self = self, .index = i};
+    call_async(self,
+               dbus_source_properties_get_all(
+                   NM_BUS_NAME, self->nm_devices[i].path, NM_DEVICE_IFACE),
+               on_device_status_reply,
+               &query->device_calls[i],
+               NULL);
+  }
+}
+
 static void status_next(network_t* self) {
   nm_status_query_t* query = &self->nm_status;
   switch (query->step) {
@@ -500,16 +523,7 @@ static void status_next(network_t* self) {
       break;
 
     case NM_STATUS_DEVICE_PROPERTIES:
-      if (query->device_index >= self->nm_num_devices) {
-        status_advance(self);
-        break;
-      }
-      call_async(self,
-                 dbus_source_properties_get_all(
-                     NM_BUS_NAME, self->nm_devices[query->device_index].path, NM_DEVICE_IFACE),
-                 on_status_reply,
-                 self,
-                 NULL);
+      status_start_devices(self);
       break;
 
     case NM_STATUS_WIRELESS_PROPERTIES:
@@ -573,12 +587,12 @@ static void parse_nm_properties(network_t* self, DBusMessageIter* args) {
   }
 }
 
-static void parse_device_properties(network_t* self, DBusMessageIter* args) {
+static void parse_device_properties(network_t* self, int device_index, DBusMessageIter* args) {
   nm_status_query_t* query = &self->nm_status;
-  if (query->device_index >= self->nm_num_devices) {
+  if (device_index < 0 || device_index >= self->nm_num_devices) {
     return;
   }
-  nm_device_t* dev = &self->nm_devices[query->device_index];
+  nm_device_t* dev = &self->nm_devices[device_index];
 
   DBusMessageIter value;
   uint32_t type = 0;
@@ -646,6 +660,33 @@ static void parse_device_properties(network_t* self, DBusMessageIter* args) {
   }
 }
 
+static void on_device_status_reply(DBusPendingCall* pending, void* user_data) {
+  nm_call_t* call = (nm_call_t*)user_data;
+  network_t* self = call->self;
+  nm_status_query_t* query = &self->nm_status;
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
+
+  if (query->pending && self->bus.conn != NULL &&
+      query->step == NM_STATUS_DEVICE_PROPERTIES) {
+    if (reply_ok(reply)) {
+      DBusMessageIter args;
+      if (dbus_message_iter_init(reply, &args)) {
+        parse_device_properties(self, call->index, &args);
+      }
+    } else {
+      dbus_source_log_reply_error(reply, "NetworkManager device query");
+    }
+
+    if (query->device_pending > 0 && --query->device_pending == 0) {
+      status_advance(self);
+    }
+  }
+
+  if (reply != NULL) {
+    dbus_message_unref(reply);
+  }
+}
+
 static void on_status_reply(DBusPendingCall* pending, void* user_data) {
   network_t* self = (network_t*)user_data;
   DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
@@ -660,12 +701,7 @@ static void on_status_reply(DBusPendingCall* pending, void* user_data) {
       status_fail(self, reply);
     } else {
       dbus_source_log_reply_error(reply, "NetworkManager status query");
-      if (query->step == NM_STATUS_DEVICE_PROPERTIES) {
-        ++query->device_index;
-        status_next(self);
-      } else {
-        status_advance(self);
-      }
+      status_advance(self);
     }
   } else {
     DBusMessageIter args;
@@ -675,15 +711,11 @@ static void on_status_reply(DBusPendingCall* pending, void* user_data) {
       switch (query->step) {
         case NM_STATUS_OBJECT_PROPERTIES:
           parse_nm_properties(self, &args);
-          query->device_index = 0;
           status_advance(self);
           break;
 
         case NM_STATUS_DEVICE_PROPERTIES:
-          parse_device_properties(self, &args);
-          ++query->device_index;
-          status_next(self);
-          break;
+          break;  // Device replies are handled by on_device_status_reply().
 
         case NM_STATUS_WIRELESS_PROPERTIES: {
           DBusMessageIter value;
@@ -814,19 +846,68 @@ static void wifi_step_failed(network_t* self, DBusMessage* reply) {
       query->pending = false;
       break;
 
-    case NM_WIFI_AP_PROPERTIES:
-      ++query->ap_index;
-      wifi_next(self);
-      break;
-
     case NM_WIFI_CONNECTIONS:
       wifi_finish(self);
       break;
 
+    case NM_WIFI_AP_PROPERTIES:
     case NM_WIFI_CONNECTION_SETTINGS:
-      ++query->conn_index;
-      wifi_next(self);
-      break;
+      break;  // Handled by their own reply callbacks.
+  }
+}
+
+// Query all access points at once. They are independent, so this saves one round trip per AP.
+static void wifi_start_ap_queries(network_t* self) {
+  nm_wifi_query_t* query = &self->nm_wifi;
+  if (query->num_aps == 0) {
+    query->step = NM_WIFI_CONNECTIONS;
+    wifi_next(self);
+    return;
+  }
+
+  query->ap_pending = query->num_aps;
+  for (int i = 0; i < query->num_aps; ++i) {
+    query->ap_calls[i] = (nm_call_t){.self = self, .index = i};
+    call_async(self,
+               dbus_source_properties_get_all(NM_BUS_NAME, query->ap_paths[i], NM_AP_IFACE),
+               on_ap_reply,
+               &query->ap_calls[i],
+               NULL);
+  }
+}
+
+static void wifi_apply_connection_ssid(nm_wifi_query_t* query, int conn_index, const char* ssid) {
+  if (ssid == NULL || ssid[0] == '\0') {
+    return;
+  }
+  for (int i = 0; i < query->num_collected; ++i) {
+    if (query->aps[i].conn_path[0] == '\0' && strcmp(query->aps[i].ssid, ssid) == 0) {
+      snprintf(query->aps[i].conn_path,
+               sizeof(query->aps[i].conn_path),
+               "%s",
+               query->conn_paths[conn_index]);
+    }
+  }
+}
+
+// Query all connection settings at once. They are independent, so this saves one round trip per
+// connection profile.
+static void wifi_start_connection_queries(network_t* self) {
+  nm_wifi_query_t* query = &self->nm_wifi;
+  query->issuing_connections = true;
+  query->conn_pending = query->num_conns;
+  for (int i = 0; i < query->num_conns; ++i) {
+    query->conn_calls[i] = (nm_call_t){.self = self, .index = i};
+    call_async(self,
+               dbus_message_new_method_call(
+                   NM_BUS_NAME, query->conn_paths[i], NM_SETTINGS_CONN_IFACE, "GetSettings"),
+               on_connection_settings_reply,
+               &query->conn_calls[i],
+               NULL);
+  }
+  query->issuing_connections = false;
+  if (query->conn_pending == 0) {
+    wifi_finish(self);
   }
 }
 
@@ -864,17 +945,7 @@ static void wifi_next(network_t* self) {
       break;
 
     case NM_WIFI_AP_PROPERTIES:
-      if (query->ap_index >= query->num_aps) {
-        query->step = NM_WIFI_CONNECTIONS;
-        wifi_next(self);
-        break;
-      }
-      call_async(self,
-                 dbus_source_properties_get_all(
-                     NM_BUS_NAME, query->ap_paths[query->ap_index], NM_AP_IFACE),
-                 on_wifi_reply,
-                 self,
-                 NULL);
+      wifi_start_ap_queries(self);
       break;
 
     case NM_WIFI_CONNECTIONS:
@@ -887,18 +958,7 @@ static void wifi_next(network_t* self) {
       break;
 
     case NM_WIFI_CONNECTION_SETTINGS:
-      if (query->conn_index >= query->num_conns) {
-        wifi_finish(self);
-        break;
-      }
-      call_async(self,
-                 dbus_message_new_method_call(NM_BUS_NAME,
-                                              query->conn_paths[query->conn_index],
-                                              NM_SETTINGS_CONN_IFACE,
-                                              "GetSettings"),
-                 on_wifi_reply,
-                 self,
-                 NULL);
+      wifi_start_connection_queries(self);
       break;
   }
 }
@@ -919,6 +979,89 @@ static bool wifi_settings_extract_ssid(DBusMessage* reply, char ssid_str[NETWORK
     return false;
   }
   return dbus_source_variant_get_bytes(&ssid, ssid_str, NETWORK_SSID_SIZE);
+}
+
+static void on_ap_reply(DBusPendingCall* pending, void* user_data) {
+  nm_call_t* call = (nm_call_t*)user_data;
+  network_t* self = call->self;
+  nm_wifi_query_t* query = &self->nm_wifi;
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
+
+  if (query->pending && self->bus.conn != NULL && query->step == NM_WIFI_AP_PROPERTIES) {
+    if (!reply_ok(reply)) {
+      dbus_source_log_reply_error(reply, "NetworkManager access point query");
+    } else {
+      DBusMessageIter args;
+      if (dbus_message_iter_init(reply, &args)) {
+        const char* path = query->ap_paths[call->index];
+        char ssid[NETWORK_SSID_SIZE] = {0};
+        int strength = 0;
+        uint32_t flags = 0;
+        uint32_t wpa_flags = 0;
+        uint32_t rsn_flags = 0;
+        DBusMessageIter value;
+        uint32_t v = 0;
+
+        if (dbus_source_property_value(&args, "Ssid", &value)) {
+          (void)dbus_source_variant_get_bytes(&value, ssid, sizeof(ssid));
+        }
+        if (dbus_source_property_value(&args, "Strength", &value) &&
+            dbus_source_variant_get_uint32(&value, &v)) {
+          strength = (int)v;
+        }
+        if (dbus_source_property_value(&args, "Flags", &value)) {
+          (void)dbus_source_variant_get_uint32(&value, &flags);
+        }
+        if (dbus_source_property_value(&args, "WpaFlags", &value)) {
+          (void)dbus_source_variant_get_uint32(&value, &wpa_flags);
+        }
+        if (dbus_source_property_value(&args, "RsnFlags", &value)) {
+          (void)dbus_source_variant_get_uint32(&value, &rsn_flags);
+        }
+
+        const bool open =
+            ((flags & NM_802_11_AP_FLAGS_PRIVACY) == 0) && (wpa_flags == 0) && (rsn_flags == 0);
+        const bool connected =
+            query->active_ap_path[0] != '\0' && strcmp(path, query->active_ap_path) == 0;
+        wifi_networks_add(query->aps, &query->num_collected, ssid, path, strength, connected, open);
+      }
+    }
+
+    if (query->ap_pending > 0 && --query->ap_pending == 0) {
+      query->step = NM_WIFI_CONNECTIONS;
+      wifi_next(self);
+    }
+  }
+
+  if (reply != NULL) {
+    dbus_message_unref(reply);
+  }
+}
+
+static void on_connection_settings_reply(DBusPendingCall* pending, void* user_data) {
+  nm_call_t* call = (nm_call_t*)user_data;
+  network_t* self = call->self;
+  nm_wifi_query_t* query = &self->nm_wifi;
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
+
+  if (query->pending && self->bus.conn != NULL && query->step == NM_WIFI_CONNECTION_SETTINGS) {
+    if (!reply_ok(reply)) {
+      dbus_source_log_reply_error(reply, "NetworkManager connection settings query");
+    } else {
+      char ssid[NETWORK_SSID_SIZE] = {0};
+      if (wifi_settings_extract_ssid(reply, ssid)) {
+        wifi_apply_connection_ssid(query, call->index, ssid);
+      }
+    }
+
+    if (query->conn_pending > 0 && --query->conn_pending == 0 && !query->issuing_connections) {
+      wifi_finish(self);
+    }
+  }
+
+  if (reply != NULL) {
+    dbus_message_unref(reply);
+  }
 }
 
 static void on_wifi_reply(DBusPendingCall* pending, void* user_data) {
@@ -959,50 +1102,13 @@ static void on_wifi_reply(DBusPendingCall* pending, void* user_data) {
               }
             }
           }
-          query->ap_index = 0;
           query->step = NM_WIFI_AP_PROPERTIES;
           wifi_next(self);
           break;
         }
 
-        case NM_WIFI_AP_PROPERTIES: {
-          const char* path = query->ap_paths[query->ap_index];
-          char ssid[NETWORK_SSID_SIZE] = {0};
-          int strength = 0;
-          uint32_t flags = 0;
-          uint32_t wpa_flags = 0;
-          uint32_t rsn_flags = 0;
-          DBusMessageIter value;
-          uint32_t v = 0;
-
-          if (dbus_source_property_value(&args, "Ssid", &value)) {
-            (void)dbus_source_variant_get_bytes(&value, ssid, sizeof(ssid));
-          }
-          if (dbus_source_property_value(&args, "Strength", &value) &&
-              dbus_source_variant_get_uint32(&value, &v)) {
-            strength = (int)v;
-          }
-          if (dbus_source_property_value(&args, "Flags", &value)) {
-            (void)dbus_source_variant_get_uint32(&value, &flags);
-          }
-          if (dbus_source_property_value(&args, "WpaFlags", &value)) {
-            (void)dbus_source_variant_get_uint32(&value, &wpa_flags);
-          }
-          if (dbus_source_property_value(&args, "RsnFlags", &value)) {
-            (void)dbus_source_variant_get_uint32(&value, &rsn_flags);
-          }
-
-          const bool open =
-              ((flags & NM_802_11_AP_FLAGS_PRIVACY) == 0) && (wpa_flags == 0) && (rsn_flags == 0);
-          const bool connected =
-              query->active_ap_path[0] != '\0' && strcmp(path, query->active_ap_path) == 0;
-          wifi_networks_add(
-              query->aps, &query->num_collected, ssid, path, strength, connected, open);
-
-          ++query->ap_index;
-          wifi_next(self);
-          break;
-        }
+        case NM_WIFI_AP_PROPERTIES:
+          break;  // Handled by on_ap_reply().
 
         case NM_WIFI_CONNECTIONS: {
           query->num_conns = 0;
@@ -1020,28 +1126,13 @@ static void on_wifi_reply(DBusPendingCall* pending, void* user_data) {
               }
             }
           }
-          query->conn_index = 0;
           query->step = NM_WIFI_CONNECTION_SETTINGS;
           wifi_next(self);
           break;
         }
 
-        case NM_WIFI_CONNECTION_SETTINGS: {
-          char ssid[NETWORK_SSID_SIZE] = {0};
-          if (wifi_settings_extract_ssid(reply, ssid) && ssid[0] != '\0') {
-            for (int i = 0; i < query->num_collected; ++i) {
-              if (query->aps[i].conn_path[0] == '\0' && strcmp(query->aps[i].ssid, ssid) == 0) {
-                snprintf(query->aps[i].conn_path,
-                         sizeof(query->aps[i].conn_path),
-                         "%s",
-                         query->conn_paths[query->conn_index]);
-              }
-            }
-          }
-          ++query->conn_index;
-          wifi_next(self);
-          break;
-        }
+        case NM_WIFI_CONNECTION_SETTINGS:
+          break;  // Handled by on_connection_settings_reply().
       }
     }
   }

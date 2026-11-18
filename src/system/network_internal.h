@@ -40,6 +40,12 @@ typedef struct {
   uint32_t type;  // NM_DEVICE_TYPE_*, or 0 if not known yet.
 } nm_device_t;
 
+// The context of one reply in a pipelined query.
+typedef struct {
+  network_t* self;
+  int index;
+} nm_call_t;
+
 typedef enum {
   NM_STATUS_OBJECT_PROPERTIES,
   NM_STATUS_DEVICE_PROPERTIES,
@@ -69,7 +75,8 @@ typedef struct {
 typedef struct {
   bool pending;
   nm_status_step_t step;
-  int device_index;
+  int device_pending;  // The number of device queries that are still in flight.
+  nm_call_t device_calls[NM_MAX_DEVICES];
   network_status_t status;
   uint64_t control_generation;  // Only this generation can confirm a pending control request.
   bool wireless_enabled;
@@ -99,11 +106,14 @@ typedef struct {
   char ap_paths[NM_WIFI_MAX_APS][NM_PATH_SIZE];
   network_wifi_t aps[NM_WIFI_MAX_APS];
   int num_aps;        // Number of AP paths in ap_paths.
-  int ap_index;       // Index of the next AP path to query.
+  int ap_pending;     // The number of AP queries that are still in flight.
+  nm_call_t ap_calls[NM_WIFI_MAX_APS];
   int num_collected;  // Number of unique networks in aps.
   char conn_paths[NM_WIFI_MAX_CONNECTIONS][NM_PATH_SIZE];
   int num_conns;
-  int conn_index;
+  int conn_pending;  // The number of connection settings queries that are still in flight.
+  bool issuing_connections;
+  nm_call_t conn_calls[NM_WIFI_MAX_CONNECTIONS];
 } nm_wifi_query_t;
 #endif
 
