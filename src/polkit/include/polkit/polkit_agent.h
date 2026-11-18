@@ -59,15 +59,17 @@ typedef struct {
   void (*close)(void* user_data);
 } polkit_agent_callbacks_t;
 
-/// @brief Create a polkit authentication agent and register it with the polkit authority.
+/// @brief Create a polkit authentication agent.
 ///
 /// The agent registers its D-Bus connection, and the authentication helper connection while an
 /// authentication is in progress, as event sources (see base/fd_watch.h), so incoming messages are
 /// handled from the main loop. There can only be one agent.
+///
+/// The connection is opened here, but the login session and the registration with the polkit
+/// authority are resolved asynchronously from the main loop (see polkit_agent_process()).
 /// @param callbacks The user interaction callbacks (copied). All callbacks must be set.
 /// @param user_data User data passed to the callbacks.
-/// @returns A new agent, or NULL if the agent could not be registered (e.g. because another
-/// agent is already registered for the session).
+/// @returns A new agent, or NULL if the system bus is unavailable.
 polkit_agent_t* polkit_agent_create(const polkit_agent_callbacks_t* callbacks, void* user_data);
 
 /// @brief Unregister and destroy the agent.
@@ -88,10 +90,10 @@ void polkit_agent_respond(polkit_agent_t* self, const char* response);
 /// @param self The agent.
 void polkit_agent_cancel(polkit_agent_t* self);
 
-/// @brief Start queued requests and dispatch buffered D-Bus messages.
+/// @brief Handle what is driven by time, and start queued requests.
 ///
-/// Call once per main loop iteration, before polling (messages may have been buffered by
-/// libdbus without the file descriptor becoming readable).
+/// Call once per main loop iteration, before polling. This drives the asynchronous registration
+/// and the timeouts of pending requests.
 /// @param self The agent (may be NULL).
 void polkit_agent_process(polkit_agent_t* self);
 

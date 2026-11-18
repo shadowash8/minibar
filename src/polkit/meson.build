@@ -4,6 +4,7 @@
 
 minibar_polkit_deps = [
   minibar_base_dep,
+  minibar_system_dep,
   dbus_dep]
 
 minibar_polkit_inc = include_directories('include')

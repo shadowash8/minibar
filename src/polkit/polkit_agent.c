@@ -24,6 +24,7 @@
 #include <pwd.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
@@ -31,7 +32,9 @@
 
 #include <base/fd_watch.h>
 #include <base/i18n.h>
+#include <base/time_utils.h>
 #include <polkit/polkit_helper.h>
+#include <system/dbus_source.h>
 
 #define LOG_MODULE "polkit_agent"
 #define LOG_ENABLE_DBG 0
@@ -45,11 +48,26 @@ static const char* AGENT_PATH = "/org/minibar/PolicyKit1/AuthenticationAgent";
 static const char* ERROR_CANCELLED = "org.freedesktop.PolicyKit1.Error.Cancelled";
 static const char* ERROR_FAILED = "org.freedesktop.PolicyKit1.Error.Failed";
 
-// Timeout for blocking D-Bus calls (milliseconds).
+// Timeout for D-Bus method calls (milliseconds).
 static const int DBUS_CALL_TIMEOUT = 5000;
+
+// Time between attempts to connect to the system bus (milliseconds).
+static const uint32_t RECONNECT_INTERVAL_MS = 5000;
 
 // Number of authentication attempts before giving up.
 static const int MAX_ATTEMPTS = 3;
+
+// The longest logind session object path that is kept during the setup.
+#define SESSION_PATH_SIZE 256
+
+// The steps of the asynchronous setup (see start_init()).
+typedef enum {
+  INIT_NONE,
+  INIT_SESSION,
+  INIT_SESSION_ID,
+  INIT_REGISTER,
+  INIT_OWNER,
+} init_step_t;
 
 typedef struct request_s {
   struct request_s* next;
@@ -66,9 +84,12 @@ enum request_result_t {
 };
 
 struct polkit_agent_s {
-  DBusConnection* conn;
+  dbus_source_t bus;
   char* session_id;
   char* authority_owner;  // Unique bus name of the polkit authority.
+  bool registered;        // The agent is registered with the authority.
+  init_step_t init_step;  // The setup call that is pending.
+  char session_path[SESSION_PATH_SIZE];
 
   polkit_agent_callbacks_t cb;
   void* user_data;
@@ -78,44 +99,27 @@ struct polkit_agent_s {
   polkit_helper_t* helper;
   int attempts;
 
-  int dbus_watch_fd;    // The watched D-Bus connection file descriptor (-1 if none).
+  bool destroying;
   int helper_watch_fd;  // The watched helper file descriptor (-1 if none).
 };
 
-static void agent_dispatch_dbus(polkit_agent_t* self);
 static void agent_dispatch_helper(polkit_agent_t* self);
+static void agent_drop_requests(polkit_agent_t* self, bool reply);
+
+static DBusHandlerResult agent_handle_message(DBusConnection* conn,
+                                              DBusMessage* msg,
+                                              void* user_data);
+
+static const DBusObjectPathVTable AGENT_VTABLE = {
+    .message_function = &agent_handle_message,
+};
 
 //-------------------------------------------------------------------------------------------------
 // Event sources (see base/fd_watch.h).
 //-------------------------------------------------------------------------------------------------
 
-static void on_dbus_readable(void* user_data) {
-  agent_dispatch_dbus((polkit_agent_t*)user_data);
-}
-
 static void on_helper_readable(void* user_data) {
   agent_dispatch_helper((polkit_agent_t*)user_data);
-}
-
-static void agent_watch_dbus(polkit_agent_t* self) {
-  int fd = -1;
-  if (dbus_connection_get_unix_fd(self->conn, &fd) && fd >= 0) {
-    fd_watch_add(fd, on_dbus_readable, self);
-    self->dbus_watch_fd = fd;
-  }
-}
-
-// Close the D-Bus connection (if any).
-static void agent_disconnect(polkit_agent_t* self) {
-  if (self->dbus_watch_fd >= 0) {
-    fd_watch_remove(self->dbus_watch_fd);
-    self->dbus_watch_fd = -1;
-  }
-  if (self->conn != NULL) {
-    dbus_connection_close(self->conn);
-    dbus_connection_unref(self->conn);
-    self->conn = NULL;
-  }
 }
 
 static void agent_destroy_helper(polkit_agent_t* self) {
@@ -131,119 +135,20 @@ static void agent_destroy_helper(polkit_agent_t* self) {
 // D-Bus helpers.
 //-------------------------------------------------------------------------------------------------
 
-static DBusMessage* call_blocking(DBusConnection* conn, DBusMessage* msg) {
-  DBusError err;
-  dbus_error_init(&err);
-  DBusMessage* reply =
-      dbus_connection_send_with_reply_and_block(conn, msg, DBUS_CALL_TIMEOUT, &err);
-  if (dbus_error_is_set(&err)) {
-    LOG_WARN("D-Bus call failed: %s", err.message);
-    dbus_error_free(&err);
-    reply = NULL;
-  }
-  dbus_message_unref(msg);
-  return reply;
-}
-
-static char* get_name_owner(DBusConnection* conn, const char* name) {
-  DBusMessage* msg = dbus_message_new_method_call(
-      "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner");
-  if (msg == NULL) {
-    return NULL;
-  }
-  if (!dbus_message_append_args(msg, DBUS_TYPE_STRING, &name, DBUS_TYPE_INVALID)) {
-    dbus_message_unref(msg);
-    return NULL;
-  }
-
-  DBusMessage* reply = call_blocking(conn, msg);
-  if (reply == NULL) {
-    return NULL;
-  }
-
-  char* result = NULL;
-  const char* owner = NULL;
-  if (dbus_message_get_args(reply, NULL, DBUS_TYPE_STRING, &owner, DBUS_TYPE_INVALID)) {
-    result = strdup(owner);
-  }
-  dbus_message_unref(reply);
-  return result;
-}
-
-// Read a string property via org.freedesktop.DBus.Properties.Get.
-static char* get_string_property(DBusConnection* conn,
-                                 const char* dest,
-                                 const char* path,
-                                 const char* iface,
-                                 const char* prop) {
-  DBusMessage* msg =
-      dbus_message_new_method_call(dest, path, "org.freedesktop.DBus.Properties", "Get");
-  if (msg == NULL) {
-    return NULL;
-  }
-  if (!dbus_message_append_args(
-          msg, DBUS_TYPE_STRING, &iface, DBUS_TYPE_STRING, &prop, DBUS_TYPE_INVALID)) {
-    dbus_message_unref(msg);
-    return NULL;
-  }
-
-  DBusMessage* reply = call_blocking(conn, msg);
-  if (reply == NULL) {
-    return NULL;
-  }
-
-  char* result = NULL;
+// Parse a string that is wrapped in a variant (e.g. a Properties.Get reply).
+static char* parse_string_variant(DBusMessage* reply) {
   DBusMessageIter iter;
   DBusMessageIter variant;
-  if (dbus_message_iter_init(reply, &iter) &&
-      dbus_message_iter_get_arg_type(&iter) == DBUS_TYPE_VARIANT) {
-    dbus_message_iter_recurse(&iter, &variant);
-    if (dbus_message_iter_get_arg_type(&variant) == DBUS_TYPE_STRING) {
-      const char* value = NULL;
-      dbus_message_iter_get_basic(&variant, (void*)&value);
-      result = strdup(value);
-    }
+  if (!dbus_message_iter_init(reply, &iter) ||
+      dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_VARIANT) {
+    return NULL;
   }
-  dbus_message_unref(reply);
-  return result;
-}
-
-// Determine the logind session ID that the agent should be registered for.
-static char* get_session_id(DBusConnection* conn) {
-  // The "auto" session is the session of the caller, or the user's display session if the caller
-  // does not belong to a session (e.g. when started from a systemd user service). This matches
-  // how polkit resolves the session of a process.
-  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.login1",
-                                                  "/org/freedesktop/login1",
-                                                  "org.freedesktop.login1.Manager",
-                                                  "GetSession");
-  if (msg != NULL) {
-    const char* session = "auto";
-    if (dbus_message_append_args(msg, DBUS_TYPE_STRING, &session, DBUS_TYPE_INVALID)) {
-      DBusMessage* reply = call_blocking(conn, msg);
-      if (reply != NULL) {
-        const char* path = NULL;
-        char* session_id = NULL;
-        if (dbus_message_get_args(reply, NULL, DBUS_TYPE_OBJECT_PATH, &path, DBUS_TYPE_INVALID)) {
-          session_id = get_string_property(
-              conn, "org.freedesktop.login1", path, "org.freedesktop.login1.Session", "Id");
-        }
-        dbus_message_unref(reply);
-        if (session_id != NULL) {
-          return session_id;
-        }
-      }
-    } else {
-      dbus_message_unref(msg);
-    }
+  dbus_message_iter_recurse(&iter, &variant);
+  const char* value = NULL;
+  if (!dbus_source_variant_get_string(&variant, &value)) {
+    return NULL;
   }
-
-  const char* env = getenv("XDG_SESSION_ID");
-  if (env != NULL && env[0] != 0) {
-    return strdup(env);
-  }
-
-  return NULL;
+  return strdup(value);
 }
 
 // Append a polkit subject of the form ("unix-session", {"session-id": <session_id>}).
@@ -268,7 +173,14 @@ static bool append_session_subject(DBusMessageIter* args, const char* session_id
          dbus_message_iter_close_container(args, &subject);
 }
 
-static bool register_agent(DBusConnection* conn, const char* session_id) {
+static void on_init_reply(DBusPendingCall* pending, void* user_data);
+
+// Register the agent once the session is known.
+static bool send_register_agent(polkit_agent_t* self) {
+  if (self->session_id == NULL) {
+    return false;
+  }
+
   DBusMessage* msg = dbus_message_new_method_call(POLKIT_BUS_NAME,
                                                   POLKIT_AUTHORITY_PATH,
                                                   POLKIT_AUTHORITY_IFACE,
@@ -284,22 +196,175 @@ static bool register_agent(DBusConnection* conn, const char* session_id) {
 
   DBusMessageIter args;
   dbus_message_iter_init_append(msg, &args);
-  if (!append_session_subject(&args, session_id) ||
+  if (!append_session_subject(&args, self->session_id) ||
       !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&locale) ||
       !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&AGENT_PATH)) {
     dbus_message_unref(msg);
     return false;
   }
 
-  DBusMessage* reply = call_blocking(conn, msg);
-  if (reply == NULL) {
-    return false;
-  }
-  dbus_message_unref(reply);
-  return true;
+  self->init_step = INIT_REGISTER;
+  return dbus_source_call(&self->bus, msg, DBUS_CALL_TIMEOUT, on_init_reply, self, NULL);
 }
 
-static void unregister_agent(DBusConnection* conn, const char* session_id) {
+static bool send_get_name_owner(polkit_agent_t* self) {
+  DBusMessage* msg = dbus_message_new_method_call(
+      "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner");
+  if (msg == NULL) {
+    return false;
+  }
+
+  const char* name = POLKIT_BUS_NAME;
+  if (!dbus_message_append_args(msg, DBUS_TYPE_STRING, &name, DBUS_TYPE_INVALID)) {
+    dbus_message_unref(msg);
+    return false;
+  }
+
+  self->init_step = INIT_OWNER;
+  return dbus_source_call(&self->bus, msg, DBUS_CALL_TIMEOUT, on_init_reply, self, NULL);
+}
+
+static bool send_get_session_id(polkit_agent_t* self) {
+  DBusMessage* msg = dbus_source_properties_get("org.freedesktop.login1",
+                                                self->session_path,
+                                                "org.freedesktop.login1.Session",
+                                                "Id");
+  if (msg == NULL) {
+    return false;
+  }
+
+  self->init_step = INIT_SESSION_ID;
+  return dbus_source_call(&self->bus, msg, DBUS_CALL_TIMEOUT, on_init_reply, self, NULL);
+}
+
+// Determine the logind session ID that the agent should be registered for.
+static bool send_get_session(polkit_agent_t* self) {
+  // The "auto" session is the session of the caller, or the user's display session if the caller
+  // does not belong to a session (e.g. when started from a systemd user service). This matches
+  // how polkit resolves the session of a process.
+  DBusMessage* msg = dbus_message_new_method_call("org.freedesktop.login1",
+                                                  "/org/freedesktop/login1",
+                                                  "org.freedesktop.login1.Manager",
+                                                  "GetSession");
+  if (msg == NULL) {
+    return false;
+  }
+
+  const char* session = "auto";
+  if (!dbus_message_append_args(msg, DBUS_TYPE_STRING, &session, DBUS_TYPE_INVALID)) {
+    dbus_message_unref(msg);
+    return false;
+  }
+
+  self->init_step = INIT_SESSION;
+  return dbus_source_call(&self->bus, msg, DBUS_CALL_TIMEOUT, on_init_reply, self, NULL);
+}
+
+// Fall back to the session that is in the environment when logind can not tell us.
+static bool use_env_session(polkit_agent_t* self) {
+  const char* env = getenv("XDG_SESSION_ID");
+  if (env == NULL || env[0] == '\0') {
+    return false;
+  }
+
+  char* session_id = strdup(env);
+  if (session_id == NULL) {
+    return false;
+  }
+
+  free(self->session_id);
+  self->session_id = session_id;
+  return send_register_agent(self);
+}
+
+static void on_init_reply(DBusPendingCall* pending, void* user_data) {
+  polkit_agent_t* self = (polkit_agent_t*)user_data;
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
+  const init_step_t step = self->init_step;
+  self->init_step = INIT_NONE;
+
+  if (self->bus.conn == NULL) {
+    // The connection was closed. The setup is restarted on the next connection.
+  } else if (reply == NULL || dbus_message_get_type(reply) == DBUS_MESSAGE_TYPE_ERROR) {
+    dbus_source_log_reply_error(reply, "polkit agent setup");
+    if (step == INIT_SESSION || step == INIT_SESSION_ID) {
+      if (!use_env_session(self)) {
+        LOG_WARN("unable to determine the login session; polkit agent disabled");
+      }
+    } else if (step == INIT_REGISTER) {
+      LOG_WARN("failed to register as polkit authentication agent for session %s",
+               self->session_id != NULL ? self->session_id : "(unknown)");
+      free(self->session_id);
+      self->session_id = NULL;  // Do not unregister.
+    } else if (step == INIT_OWNER) {
+      LOG_WARN("unable to determine the polkit authority owner");
+    }
+  } else if (step == INIT_SESSION) {
+    const char* path = NULL;
+    if (dbus_message_get_args(reply, NULL, DBUS_TYPE_OBJECT_PATH, &path, DBUS_TYPE_INVALID) &&
+        path != NULL && strlen(path) < sizeof(self->session_path)) {
+      snprintf(self->session_path, sizeof(self->session_path), "%s", path);
+      // Note: A send failure runs on_init_reply() for INIT_SESSION_ID synchronously, which may
+      // already have started the fallback.
+      if (!send_get_session_id(self) && self->init_step == INIT_NONE &&
+          !use_env_session(self)) {
+        LOG_WARN("unable to determine the login session; polkit agent disabled");
+      }
+    } else if (!use_env_session(self)) {
+      LOG_WARN("unable to determine the login session; polkit agent disabled");
+    }
+  } else if (step == INIT_SESSION_ID) {
+    char* session_id = parse_string_variant(reply);
+    if (session_id != NULL) {
+      free(self->session_id);
+      self->session_id = session_id;
+      if (!send_register_agent(self)) {
+        LOG_WARN("failed to register as polkit authentication agent for session %s",
+                 self->session_id != NULL ? self->session_id : "(unknown)");
+      }
+    } else if (!use_env_session(self)) {
+      LOG_WARN("unable to determine the login session; polkit agent disabled");
+    }
+  } else if (step == INIT_REGISTER) {
+    self->registered = true;
+    LOG_INFO("registered as polkit authentication agent for session %s", self->session_id);
+    if (!send_get_name_owner(self)) {
+      LOG_WARN("unable to determine the polkit authority owner");
+    }
+  } else if (step == INIT_OWNER) {
+    const char* owner = NULL;
+    if (dbus_message_get_args(reply, NULL, DBUS_TYPE_STRING, &owner, DBUS_TYPE_INVALID) &&
+        owner != NULL) {
+      free(self->authority_owner);
+      self->authority_owner = strdup(owner);
+      if (self->authority_owner == NULL) {
+        LOG_WARN("unable to determine the polkit authority owner");
+      }
+    } else {
+      LOG_WARN("unable to determine the polkit authority owner");
+    }
+  }
+
+  if (reply != NULL) {
+    dbus_message_unref(reply);
+  }
+}
+
+static void start_init(polkit_agent_t* self) {
+  self->init_step = INIT_NONE;
+  self->registered = false;
+  free(self->authority_owner);
+  self->authority_owner = NULL;
+  free(self->session_id);
+  self->session_id = NULL;
+  self->session_path[0] = '\0';
+
+  if (!send_get_session(self)) {
+    LOG_WARN("unable to start the polkit agent setup");
+  }
+}
+
+static void send_unregister_agent(polkit_agent_t* self) {
   DBusMessage* msg = dbus_message_new_method_call(POLKIT_BUS_NAME,
                                                   POLKIT_AUTHORITY_PATH,
                                                   POLKIT_AUTHORITY_IFACE,
@@ -310,20 +375,23 @@ static void unregister_agent(DBusConnection* conn, const char* session_id) {
 
   DBusMessageIter args;
   dbus_message_iter_init_append(msg, &args);
-  if (!append_session_subject(&args, session_id) ||
+  if (!append_session_subject(&args, self->session_id) ||
       !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&AGENT_PATH)) {
     dbus_message_unref(msg);
     return;
   }
 
-  DBusMessage* reply = call_blocking(conn, msg);
-  if (reply != NULL) {
-    dbus_message_unref(reply);
+  if (!dbus_source_send(&self->bus, msg)) {
+    LOG_WARN("failed to unregister as polkit authentication agent");
   }
 }
 
 static void send_reply(DBusConnection* conn, DBusMessage* reply) {
   if (reply == NULL) {
+    return;
+  }
+  if (conn == NULL) {
+    dbus_message_unref(reply);
     return;
   }
   if (!dbus_connection_send(conn, reply, NULL)) {
@@ -368,14 +436,14 @@ static void request_free(request_t* req) {
 static void request_reply(polkit_agent_t* self, request_t* req, enum request_result_t result) {
   switch (result) {
     case REQUEST_SUCCESS:
-      reply_empty(self->conn, req->msg);
+      reply_empty(self->bus.conn, req->msg);
       break;
     case REQUEST_CANCELLED:
-      reply_error(self->conn, req->msg, ERROR_CANCELLED, "Authentication was cancelled");
+      reply_error(self->bus.conn, req->msg, ERROR_CANCELLED, "Authentication was cancelled");
       break;
     case REQUEST_FAILED:
     default:
-      reply_failed(self->conn, req->msg);
+      reply_failed(self->bus.conn, req->msg);
       break;
   }
 }
@@ -488,7 +556,7 @@ static bool pick_identity(DBusMessageIter* identities, uid_t* uid_out) {
 
 static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) {
   if (!dbus_message_has_signature(msg, "sssa{ss}sa(sa{sv})")) {
-    reply_failed(self->conn, msg);
+    reply_failed(self->bus.conn, msg);
     return;
   }
 
@@ -511,19 +579,19 @@ static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) 
 
   uid_t uid = 0;
   if (!pick_identity(&iter, &uid)) {
-    reply_failed(self->conn, msg);
+    reply_failed(self->bus.conn, msg);
     return;
   }
 
   const struct passwd* pw = getpwuid(uid);
   if (pw == NULL || pw->pw_name == NULL) {
-    reply_failed(self->conn, msg);
+    reply_failed(self->bus.conn, msg);
     return;
   }
 
   request_t* req = (request_t*)calloc(1, sizeof(request_t));
   if (req == NULL) {
-    reply_failed(self->conn, msg);
+    reply_failed(self->bus.conn, msg);
     return;
   }
   req->cookie = strdup(cookie);
@@ -531,7 +599,7 @@ static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) 
   req->username = strdup(pw->pw_name);
   if (req->cookie == NULL || req->message == NULL || req->username == NULL) {
     request_free(req);
-    reply_failed(self->conn, msg);
+    reply_failed(self->bus.conn, msg);
     return;
   }
   req->msg = dbus_message_ref(msg);
@@ -549,10 +617,10 @@ static void handle_begin_authentication(polkit_agent_t* self, DBusMessage* msg) 
 static void handle_cancel_authentication(polkit_agent_t* self, DBusMessage* msg) {
   const char* cookie = NULL;
   if (!dbus_message_get_args(msg, NULL, DBUS_TYPE_STRING, &cookie, DBUS_TYPE_INVALID)) {
-    reply_failed(self->conn, msg);
+    reply_failed(self->bus.conn, msg);
     return;
   }
-  reply_empty(self->conn, msg);
+  reply_empty(self->bus.conn, msg);
 
   LOG_DBG("authentication cancelled by polkit");
 
@@ -592,7 +660,7 @@ static DBusHandlerResult agent_handle_message(DBusConnection* conn,
   if (sender == NULL || self->authority_owner == NULL ||
       strcmp(sender, self->authority_owner) != 0) {
     LOG_WARN("rejecting polkit agent request from %s", sender != NULL ? sender : "(unknown)");
-    reply_error(self->conn, msg, DBUS_ERROR_ACCESS_DENIED, "Access denied");
+    reply_error(self->bus.conn, msg, DBUS_ERROR_ACCESS_DENIED, "Access denied");
     return DBUS_HANDLER_RESULT_HANDLED;
   }
 
@@ -602,15 +670,6 @@ static DBusHandlerResult agent_handle_message(DBusConnection* conn,
     handle_cancel_authentication(self, msg);
   }
   return DBUS_HANDLER_RESULT_HANDLED;
-}
-
-static const DBusObjectPathVTable AGENT_VTABLE = {
-    .message_function = &agent_handle_message,
-};
-
-static void agent_dispatch_pending(polkit_agent_t* self) {
-  while (self->conn != NULL && dbus_connection_dispatch(self->conn) == DBUS_DISPATCH_DATA_REMAINS) {
-  }
 }
 
 // Drop all requests, optionally replying "cancelled" to polkit.
@@ -628,6 +687,59 @@ static void agent_drop_requests(polkit_agent_t* self, bool reply) {
 }
 
 //-------------------------------------------------------------------------------------------------
+// Connection handling (see system/dbus_source.h).
+//-------------------------------------------------------------------------------------------------
+
+// The agent only handles the method calls that are sent to its object path.
+static DBusHandlerResult on_message(DBusConnection* conn, DBusMessage* msg, void* user_data) {
+  (void)conn;
+  (void)msg;
+  (void)user_data;
+  return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
+}
+
+static void on_connected(void* user_data) {
+  polkit_agent_t* self = (polkit_agent_t*)user_data;
+
+  if (!dbus_connection_register_object_path(self->bus.conn, AGENT_PATH, &AGENT_VTABLE, self)) {
+    LOG_ERR("failed to register the polkit agent object");
+    return;
+  }
+
+  // The session and the authority are resolved asynchronously.
+  start_init(self);
+}
+
+static void on_disconnected(void* user_data) {
+  polkit_agent_t* self = (polkit_agent_t*)user_data;
+
+  if (!self->destroying) {
+    LOG_WARN("disconnected from the system bus; polkit agent disabled");
+  }
+
+  // Drop all requests (they can not be replied to anyway).
+  const bool was_active = self->active;
+  agent_drop_requests(self, false);
+  self->registered = false;
+  self->init_step = INIT_NONE;
+  free(self->session_id);
+  self->session_id = NULL;
+  free(self->authority_owner);
+  self->authority_owner = NULL;
+  if (was_active) {
+    self->cb.close(self->user_data);
+  }
+}
+
+static const dbus_source_desc_t BUS_DESC = {
+    .bus_type = DBUS_BUS_SYSTEM,
+    .filter = on_message,
+    .on_connected = on_connected,
+    .on_disconnected = on_disconnected,
+    .retry_interval_ms = RECONNECT_INTERVAL_MS,
+};
+
+//-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
@@ -643,51 +755,17 @@ polkit_agent_t* polkit_agent_create(const polkit_agent_callbacks_t* callbacks, v
   }
   self->cb = *callbacks;
   self->user_data = user_data;
-  self->dbus_watch_fd = -1;
   self->helper_watch_fd = -1;
+  dbus_source_init(&self->bus, &BUS_DESC, self);
 
-  // Use a private connection, so that other users of the shared system bus connection (which
-  // use blocking calls) never dispatch messages that are meant for the agent.
-  DBusError err;
-  dbus_error_init(&err);
-  self->conn = dbus_bus_get_private(DBUS_BUS_SYSTEM, &err);
-  if (self->conn == NULL) {
-    LOG_WARN("failed to connect to the system bus: %s", err.message);
-    dbus_error_free(&err);
-    free(self);
-    return NULL;
-  }
-  dbus_connection_set_exit_on_disconnect(self->conn, FALSE);
-
-  self->session_id = get_session_id(self->conn);
-  if (self->session_id == NULL) {
-    LOG_WARN("unable to determine the login session; polkit agent disabled");
+  // Connect now, so that a missing system bus is reported to the caller. The rest of the setup
+  // runs asynchronously once the main loop is running.
+  dbus_source_update(&self->bus, time_now_ms());
+  if (self->bus.conn == NULL) {
+    LOG_WARN("failed to connect to the system bus");
     polkit_agent_destroy(self);
     return NULL;
   }
-
-  if (!dbus_connection_register_object_path(self->conn, AGENT_PATH, &AGENT_VTABLE, self)) {
-    LOG_ERR("failed to register the polkit agent object");
-    polkit_agent_destroy(self);
-    return NULL;
-  }
-
-  if (!register_agent(self->conn, self->session_id)) {
-    LOG_WARN("failed to register as polkit authentication agent for session %s", self->session_id);
-    free(self->session_id);
-    self->session_id = NULL;  // Do not unregister.
-    polkit_agent_destroy(self);
-    return NULL;
-  }
-
-  self->authority_owner = get_name_owner(self->conn, POLKIT_BUS_NAME);
-
-  LOG_INFO("registered as polkit authentication agent for session %s", self->session_id);
-
-  agent_watch_dbus(self);
-
-  // Requests may have been queued during the blocking calls.
-  agent_dispatch_pending(self);
 
   return self;
 }
@@ -697,39 +775,19 @@ void polkit_agent_destroy(polkit_agent_t* self) {
     return;
   }
 
-  agent_drop_requests(self, self->conn != NULL);
+  agent_drop_requests(self, self->bus.conn != NULL);
 
-  if (self->conn != NULL) {
-    if (self->session_id != NULL) {
-      unregister_agent(self->conn, self->session_id);
-    }
-    dbus_connection_unregister_object_path(self->conn, AGENT_PATH);
+  if (self->bus.conn != NULL && self->registered && self->session_id != NULL) {
+    send_unregister_agent(self);
   }
-  agent_disconnect(self);
+
+  // The object path registration is owned by the connection.
+  self->destroying = true;
+  dbus_source_close(&self->bus);
 
   free(self->session_id);
   free(self->authority_owner);
   free(self);
-}
-
-static void agent_dispatch_dbus(polkit_agent_t* self) {
-  if (self->conn == NULL) {
-    return;
-  }
-
-  if (!dbus_connection_read_write(self->conn, 0)) {
-    LOG_WARN("disconnected from the system bus; polkit agent disabled");
-    // Drop all requests (they can not be replied to anyway).
-    const bool was_active = self->active;
-    agent_drop_requests(self, false);
-    agent_disconnect(self);
-    if (was_active) {
-      self->cb.close(self->user_data);
-    }
-    return;
-  }
-
-  agent_dispatch_pending(self);
 }
 
 static void agent_dispatch_helper(polkit_agent_t* self) {
@@ -797,6 +855,6 @@ void polkit_agent_process(polkit_agent_t* self) {
   if (self == NULL) {
     return;
   }
+  dbus_source_update(&self->bus, time_now_ms());
   agent_start_next(self);
-  agent_dispatch_pending(self);
 }
