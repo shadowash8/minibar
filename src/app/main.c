@@ -1222,7 +1222,6 @@ int main(int argc, char* const* argv) {
   while (true) {
 #ifdef HAS_DBUS
     polkit_agent_process(s_polkit_agent);
-    notify_server_process(s_notify_server);
 #endif
 
     // Update and redraw the bars, now that all events have been handled. This is also where the

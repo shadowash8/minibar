@@ -85,8 +85,6 @@ static const char* INTROSPECTION_XML = DBUS_INTROSPECT_1_0_XML_DOCTYPE_DECL_NODE
 struct notify_server_s {
   dbus_source_t bus;
   notify_store_t* store;
-  bool object_registered;
-  bool enabled;
   bool destroying;
 };
 
@@ -350,19 +348,8 @@ static const notify_listener_t STORE_LISTENER = {
     .action = &on_action_invoked,
 };
 
-static void on_connected(void* user_data) {
-  notify_server_t* self = (notify_server_t*)user_data;
-  self->object_registered =
-      dbus_connection_register_object_path(self->bus.conn, NOTIFY_PATH, &SERVER_VTABLE, self);
-  if (!self->object_registered) {
-    LOG_ERR("failed to register the notification server object");
-  }
-}
-
 static void on_disconnected(void* user_data) {
   notify_server_t* self = (notify_server_t*)user_data;
-  self->object_registered = false;
-  self->enabled = false;
   if (!self->destroying) {
     LOG_WARN("disconnected from the session bus; notification server disabled");
   }
@@ -370,7 +357,6 @@ static void on_disconnected(void* user_data) {
 
 static const dbus_source_desc_t BUS_DESC = {
     .bus_type = DBUS_BUS_SESSION,
-    .on_connected = on_connected,
     .on_disconnected = on_disconnected,
     .retry_interval_ms = RECONNECT_INTERVAL_MS,
 };
@@ -393,7 +379,8 @@ notify_server_t* notify_server_create(void) {
     notify_server_destroy(self);
     return NULL;
   }
-  if (!self->object_registered) {
+  if (!dbus_connection_register_object_path(self->bus.conn, NOTIFY_PATH, &SERVER_VTABLE, self)) {
+    LOG_ERR("failed to register the notification server object");
     notify_server_destroy(self);
     return NULL;
   }
@@ -416,7 +403,6 @@ notify_server_t* notify_server_create(void) {
   }
 
   notify_store_set_listener(self->store, &STORE_LISTENER, self);
-  self->enabled = true;
 
   LOG_INFO("notification server started");
 
@@ -438,12 +424,4 @@ void notify_server_destroy(notify_server_t* self) {
 
 notify_store_t* notify_server_get_store(const notify_server_t* self) {
   return self != NULL ? self->store : NULL;
-}
-
-void notify_server_process(notify_server_t* self) {
-  if (self == NULL || !self->enabled) {
-    return;
-  }
-  dbus_source_update(&self->bus, time_now_ms());
-  dbus_source_dispatch(&self->bus);
 }
