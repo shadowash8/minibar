@@ -20,6 +20,7 @@
 #include <minitest.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <dbus/dbus.h>
@@ -83,6 +84,27 @@ static DBusMessage* create_properties(void) {
 
   dbus_message_iter_close_container(&args, &dict);
   return msg;
+}
+
+static bool properties_changed(network_t* self,
+                               const char* path,
+                               const char* iface,
+                               const char* key) {
+  DBusMessage* msg = dbus_message_new_signal(path, "org.test.Interface", "PropertiesChanged");
+  DBusMessageIter args;
+  dbus_message_iter_init_append(msg, &args);
+  dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &iface);
+  DBusMessageIter dict;
+  dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "{sv}", &dict);
+  if (key != NULL) {
+    uint32_t value = 1;
+    append_variant(&dict, key, "u", &value);
+  }
+  dbus_message_iter_close_container(&args, &dict);
+
+  const bool result = network_nm_properties_changed(self, msg);
+  dbus_message_unref(msg);
+  return result;
 }
 
 TEST_MAIN("network_nm") {
@@ -236,42 +258,87 @@ TEST_MAIN("network_nm") {
     CHECK_EQ_INT(network_nm_lan_link(UNMANAGED, true, NM_CONNECTION_NONE, true), NETWORK_LINK_OFF);
   }
 
-  TEST_CASE("changes of the NetworkManager object are status changes") {
-    CHECK_EQ_BOOL(network_nm_is_status_change(NM, NM_IFACE, ""), true);
-    CHECK_EQ_BOOL(network_nm_is_status_change(NM, NM_IFACE ".Other", ""), false);
+  TEST_CASE("only the status properties of the NetworkManager object trigger a query") {
+    network_t self = {0};
+    CHECK_EQ_BOOL(properties_changed(&self, NM, NM_IFACE, "Devices"), true);
+    CHECK_EQ_BOOL(properties_changed(&self, NM, NM_IFACE, "Connectivity"), true);
+    CHECK_EQ_BOOL(properties_changed(&self, NM, NM_IFACE, "WirelessEnabled"), true);
+    CHECK_EQ_BOOL(properties_changed(&self, NM, NM_IFACE, "State"), false);
+    CHECK_EQ_BOOL(properties_changed(&self, NM, NM_IFACE ".Other", "Devices"), false);
   }
 
-  TEST_CASE("changes of the devices are status changes") {
-    CHECK_EQ_BOOL(network_nm_is_status_change(NM "/Devices/2", NM_IFACE ".Device", ""), true);
-    CHECK_EQ_BOOL(network_nm_is_status_change(NM "/Devices/2", NM_IFACE ".Device.Wired", ""), true);
-    CHECK_EQ_BOOL(network_nm_is_status_change(NM "/Devices/3", NM_IFACE ".Device.Wireless", ""),
+  TEST_CASE("only the status properties of the devices trigger a query") {
+    network_t self = {0};
+    CHECK_EQ_BOOL(properties_changed(&self, NM "/Devices/2", NM_IFACE ".Device", "DeviceType"),
                   true);
-  }
-
-  TEST_CASE("the traffic statistics of the devices are ignored") {
-    CHECK_EQ_BOOL(network_nm_is_status_change(NM "/Devices/2", NM_IFACE ".Device.Statistics", ""),
-                  false);
-  }
-
-  TEST_CASE("only the active access point is a status change") {
-    CHECK_EQ_BOOL(network_nm_is_status_change(AP, NM_IFACE ".AccessPoint", AP), true);
-    CHECK_EQ_BOOL(network_nm_is_status_change(AP, NM_IFACE ".AccessPoint", NM "/AccessPoint/8"),
-                  false);
-    CHECK_EQ_BOOL(network_nm_is_status_change(AP, NM_IFACE ".AccessPoint", ""), false);
-    CHECK_EQ_BOOL(network_nm_is_status_change(AP, NM_IFACE ".AccessPoint", NULL), false);
-  }
-
-  TEST_CASE("other objects are ignored") {
+    CHECK_EQ_BOOL(properties_changed(&self, NM "/Devices/2", NM_IFACE ".Device", "State"), true);
+    CHECK_EQ_BOOL(properties_changed(&self, NM "/Devices/2", NM_IFACE ".Device", "Autoconnect"),
+                  true);
+    CHECK_EQ_BOOL(properties_changed(&self, NM "/Devices/2", NM_IFACE ".Device", "Ip4Config"),
+                  true);
     CHECK_EQ_BOOL(
-        network_nm_is_status_change(NM "/ActiveConnection/1", NM_IFACE ".Connection.Active", ""),
+        properties_changed(&self, NM "/Devices/2", NM_IFACE ".Device", "ActiveConnection"), true);
+    CHECK_EQ_BOOL(properties_changed(&self, NM "/Devices/2", NM_IFACE ".Device", "Managed"), false);
+
+    CHECK_EQ_BOOL(properties_changed(&self, NM "/Devices/2", NM_IFACE ".Device.Wired", "Carrier"),
+                  false);
+    CHECK_EQ_BOOL(
+        properties_changed(&self, NM "/Devices/2", NM_IFACE ".Device.Statistics", "RxBytes"),
         false);
+
+    CHECK_EQ_BOOL(properties_changed(
+                      &self, NM "/Devices/3", NM_IFACE ".Device.Wireless", "ActiveAccessPoint"),
+                  true);
     CHECK_EQ_BOOL(
-        network_nm_is_status_change(NM "/Settings/4", NM_IFACE ".Settings.Connection", ""), false);
-    CHECK_EQ_BOOL(network_nm_is_status_change(NM "/DevicesX", NM_IFACE ".Device", ""), false);
+        properties_changed(&self, NM "/Devices/3", NM_IFACE ".Device.Wireless", "Bitrate"), false);
+    CHECK_EQ_BOOL(
+        properties_changed(&self, NM "/Devices/3", NM_IFACE ".Device.Wireless", "AccessPoints"),
+        false);
+
+    CHECK_EQ_BOOL(properties_changed(&self, NM "/DevicesX", NM_IFACE ".Device", "State"), false);
   }
 
-  TEST_CASE("missing arguments are ignored") {
-    CHECK_EQ_BOOL(network_nm_is_status_change(NULL, NM_IFACE, ""), false);
-    CHECK_EQ_BOOL(network_nm_is_status_change(NM, NULL, ""), false);
+  TEST_CASE("the strength and SSID of the active access point are applied directly") {
+    network_t self = {0};
+    snprintf(self.active_ap_path, sizeof(self.active_ap_path), "%s", AP);
+    self.raw_status.strength = -1;
+
+    DBusMessage* msg = dbus_message_new_signal(AP, "org.test.Interface", "PropertiesChanged");
+    DBusMessageIter args;
+    dbus_message_iter_init_append(msg, &args);
+    const char* iface = NM_IFACE ".AccessPoint";
+    dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &iface);
+    DBusMessageIter dict;
+    dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "{sv}", &dict);
+    unsigned char strength = 42;
+    append_variant(&dict, "Strength", "y", &strength);
+    append_bytes(&dict, "Ssid", "my-wifi", 7);
+    dbus_message_iter_close_container(&args, &dict);
+
+    CHECK_EQ_BOOL(network_nm_properties_changed(&self, msg), false);
+    CHECK_EQ_INT(self.raw_status.strength, 42);
+    CHECK_EQ_STR(self.raw_status.ssid, "my-wifi");
+
+    // The properties of another access point are ignored.
+    dbus_message_set_path(msg, NM "/AccessPoint/8");
+    self.raw_status.strength = -1;
+    CHECK_EQ_BOOL(network_nm_properties_changed(&self, msg), false);
+    CHECK_EQ_INT(self.raw_status.strength, -1);
+
+    dbus_message_unref(msg);
+  }
+
+  TEST_CASE("other objects and malformed signals are ignored") {
+    network_t self = {0};
+    CHECK_EQ_BOOL(properties_changed(
+                      &self, NM "/ActiveConnection/1", NM_IFACE ".Connection.Active", "StateFlags"),
+                  false);
+    CHECK_EQ_BOOL(
+        properties_changed(&self, NM "/Settings/4", NM_IFACE ".Settings.Connection", "Ssid"),
+        false);
+
+    DBusMessage* msg = dbus_message_new_signal(NM, "org.test.Interface", "PropertiesChanged");
+    CHECK_EQ_BOOL(network_nm_properties_changed(&self, msg), false);
+    dbus_message_unref(msg);
   }
 }

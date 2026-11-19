@@ -211,11 +211,11 @@ network_link_t network_nm_lan_link(uint32_t state,
                                    nm_connection_kind_t connection,
                                    bool ip4_configured);
 
-// Check if a PropertiesChanged signal is about a property that the network status depends on.
-//  path           - The object that the signal is from.
-//  iface          - The interface that the changed properties belong to.
-//  active_ap_path - The access point that we are connected to ("" if none).
-bool network_nm_is_status_change(const char* path, const char* iface, const char* active_ap_path);
+// Handle a PropertiesChanged signal: update the cached status in place where possible (the signal
+// strength and the SSID of the active access point), and report whether the change requires a full
+// status query.
+//  msg - The PropertiesChanged signal.
+bool network_nm_properties_changed(network_t* self, DBusMessage* msg);
 
 // Start an asynchronous status query. The result is written into self->raw_status when the query
 // completes. If NetworkManager is unavailable, fall back to the kernel backend right away.

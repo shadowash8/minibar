@@ -98,25 +98,68 @@ static const char* const NM_MATCH_RULES[] = {
 };
 #define NUM_NM_MATCH_RULES ((int)(sizeof(NM_MATCH_RULES) / sizeof(NM_MATCH_RULES[0])))
 
-bool network_nm_is_status_change(const char* path, const char* iface, const char* active_ap_path) {
+bool network_nm_properties_changed(network_t* self, DBusMessage* msg) {
+  // The first argument is the name of the interface that the properties belong to, and the second
+  // one is the dictionary of changed properties.
+  DBusMessageIter args;
+  const char* iface = NULL;
+  if (!dbus_message_iter_init(msg, &args) ||
+      dbus_message_iter_get_arg_type(&args) != DBUS_TYPE_STRING) {
+    return false;
+  }
+  dbus_message_iter_get_basic(&args, (void*)&iface);
+  if (!dbus_message_iter_next(&args) || dbus_message_iter_get_arg_type(&args) != DBUS_TYPE_ARRAY) {
+    return false;
+  }
+
+  const char* path = dbus_message_get_path(msg);
   if (path == NULL || iface == NULL) {
+    return false;
+  }
+
+  DBusMessageIter changed = args;
+  DBusMessageIter value;
+
+  // The active access point: the signal strength and the SSID change often, so they are applied
+  // directly. All other access points are ignored.
+  if (strcmp(iface, NM_AP_IFACE) == 0 && strcmp(path, self->active_ap_path) == 0) {
+    uint32_t strength = 0;
+    if (dbus_source_property_value(&changed, "Strength", &value) &&
+        dbus_source_variant_get_uint32(&value, &strength)) {
+      self->raw_status.strength = (int)strength;
+    }
+    if (dbus_source_property_value(&changed, "Ssid", &value)) {
+      (void)dbus_source_variant_get_bytes(
+          &value, self->raw_status.ssid, sizeof(self->raw_status.ssid));
+    }
     return false;
   }
 
   // The NetworkManager object: device list, connectivity and the WiFi radio state.
   if (strcmp(path, NM_OBJECT_PATH) == 0) {
-    return strcmp(iface, NM_IFACE) == 0;
+    return strcmp(iface, NM_IFACE) == 0 &&
+           (dbus_source_dict_value(&changed, "Devices", &value) ||
+            dbus_source_dict_value(&changed, "Connectivity", &value) ||
+            dbus_source_dict_value(&changed, "WirelessEnabled", &value));
   }
 
   // The devices: state, active connection, IP configuration and active access point. Other
-  // interfaces (e.g. the traffic statistics, that may change several times per second) are ignored.
+  // interfaces (e.g. the traffic statistics, that may change several times per second) and
+  // properties (e.g. the bitrate) are ignored.
   if (strncmp(path, NM_DEVICES_PATH_PREFIX, strlen(NM_DEVICES_PATH_PREFIX)) == 0) {
-    return strcmp(iface, NM_DEVICE_IFACE) == 0 || strcmp(iface, NM_WIRELESS_IFACE) == 0 ||
-           strcmp(iface, "org.freedesktop.NetworkManager.Device.Wired") == 0;
+    if (strcmp(iface, NM_DEVICE_IFACE) == 0) {
+      return dbus_source_dict_value(&changed, "DeviceType", &value) ||
+             dbus_source_dict_value(&changed, "State", &value) ||
+             dbus_source_dict_value(&changed, "Autoconnect", &value) ||
+             dbus_source_dict_value(&changed, "Ip4Config", &value) ||
+             dbus_source_dict_value(&changed, "ActiveConnection", &value);
+    }
+    if (strcmp(iface, NM_WIRELESS_IFACE) == 0) {
+      return dbus_source_dict_value(&changed, "ActiveAccessPoint", &value);
+    }
   }
 
-  // The active access point: signal strength and SSID. All other access points are ignored.
-  return active_ap_path != NULL && active_ap_path[0] != '\0' && strcmp(path, active_ap_path) == 0;
+  return false;
 }
 
 static void fallback_to_rtnetlink(network_t* self) {
@@ -194,13 +237,6 @@ static DBusHandlerResult on_message(DBusConnection* conn, DBusMessage* msg, void
     // The device list is refreshed from the Devices property on the next status query.
     self->nm_dirty = true;
   } else if (dbus_message_is_signal(msg, DBUS_INTERFACE_PROPERTIES, "PropertiesChanged")) {
-    // The first argument is the name of the interface that the properties belong to.
-    const char* iface = NULL;
-    DBusMessageIter args;
-    if (dbus_message_iter_init(msg, &args) &&
-        dbus_message_iter_get_arg_type(&args) == DBUS_TYPE_STRING) {
-      dbus_message_iter_get_basic(&args, (void*)&iface);
-    }
     const char* path = dbus_message_get_path(msg);
     const size_t settings_len = strlen(NM_SETTINGS_PATH);
     const bool settings_path =
@@ -210,7 +246,7 @@ static DBusHandlerResult on_message(DBusConnection* conn, DBusMessage* msg, void
     if (settings_path) {
       // A connection profile changed. Its cached SSID must be refreshed.
       clear_connection_cache(self);
-    } else if (network_nm_is_status_change(path, iface, self->active_ap_path)) {
+    } else if (network_nm_properties_changed(self, msg)) {
       self->nm_dirty = true;
     }
   } else if (dbus_message_is_signal(msg, NM_SETTINGS_IFACE, "NewConnection") ||
