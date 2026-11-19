@@ -1,5 +1,118 @@
 # Integration
 
+## Compositor integration
+
+minibar works with any Wayland compositor that supports the `wlr-layer-shell-unstable-v1` and
+`viewporter` protocols. The integration is the same for all of them:
+
+1. Start `minibar` when the compositor starts, instead of the bar or panel that the compositor
+   starts by default (if any).
+2. Optionally bind keys to `minibar --toggle <ui-item>` (see
+   [Controlling minibar](#controlling-minibar)).
+
+A polkit agent (e.g. `polkit-gnome` or `hyprpolkitagent`) or a notification daemon (e.g. `mako` or
+`dunst`) does not have to be started, since minibar provides both.
+
+Compositors that support layer rules can match the minibar surfaces by their layer-shell
+namespaces: `minibar` (the bar), `minibar-menu`, `minibar-launcher`, `minibar-dialog` and
+`minibar-cover` (the layer that dims the screen behind a dialog or the launcher).
+
+The sections below show minimal examples for some compositors. The key bindings are only
+suggestions. Please refer to the official documentation of your compositor for more accurate
+and up to date information.
+
+### Hyprland integration
+
+Add the following to `~/.config/hypr/hyprland.conf`:
+
+```ini
+exec-once = minibar
+
+# Open the quick-launch dialog with Super+D, and the launch menu by tapping the Super key.
+bind = SUPER, D, exec, minibar --toggle launcher
+bindr = SUPER, SUPER_L, exec, minibar --toggle launch-menu
+```
+
+Remove other `exec-once` lines that start a bar (e.g. `waybar`).
+
+### labwc integration
+
+Start minibar from `~/.config/labwc/autostart`, which is a shell script, so the command must be
+run in the background:
+
+```sh
+minibar >/dev/null 2>&1 &
+```
+
+Add key bindings to the `<keyboard>` section of `~/.config/labwc/rc.xml`:
+
+```xml
+<keyboard>
+  <default />
+  <!-- Open the quick-launch dialog by tapping the Super key. -->
+  <keybind key="Super_L" onRelease="yes">
+    <action name="Execute" command="minibar --toggle launcher" />
+  </keybind>
+  <!-- Open the session menu with Super+Escape. -->
+  <keybind key="W-Escape">
+    <action name="Execute" command="minibar --toggle session-menu" />
+  </keybind>
+</keyboard>
+```
+
+Run `labwc --reconfigure` to apply changes to `rc.xml`. The `autostart` file is only read when
+labwc starts.
+
+### Sway integration
+
+Add the following to `~/.config/sway/config`, and remove the `bar { ... }` block (which starts
+swaybar):
+
+```
+exec minibar
+
+# Open the quick-launch dialog with Mod+D, and the session menu with Mod+Shift+E.
+bindsym $mod+d exec minibar --toggle launcher
+bindsym $mod+Shift+e exec minibar --toggle session-menu
+```
+
+The default Sway configuration already binds these keys (to the menu program and to the exit
+prompt), so replace those bindings.
+
+### river integration
+
+This applies to river 0.3 (river-classic), which is configured with `riverctl` from the
+`~/.config/river/init` script. Add the following to it, before the line that starts the layout
+generator (e.g. `rivertile`):
+
+```sh
+# Open the quick-launch dialog with Super+D, and the session menu with Super+Shift+E.
+riverctl map normal Super D spawn 'minibar --toggle launcher'
+riverctl map normal Super+Shift E spawn 'minibar --toggle session-menu'
+
+riverctl spawn minibar
+```
+
+### Wayfire integration
+
+Add the following to `~/.config/wayfire.ini`:
+
+```ini
+[autostart]
+bar = minibar
+# Do not start wf-panel, wf-dock and wf-background.
+autostart_wf_shell = false
+
+[command]
+# Open the quick-launch dialog with Super+D.
+binding_launcher = <super> KEY_D
+command_launcher = minibar --toggle launcher
+```
+
+The `command` and `autostart` plugins must be enabled (they are listed in `plugins` in the `[core]`
+section by default). With `autostart_wf_shell = false`, a wallpaper program such as `wf-background`
+has to be started with its own entry in `[autostart]` if it is wanted.
+
 ## Controlling minibar
 
 Passing `--toggle <ui-item>` sends a command to the running instance, asking it to toggle a UI
@@ -86,115 +199,3 @@ for certain operatoins), without a separate agent such as `polkit-gnome` or `lxp
 
 If another agent is already registered for the session, minibar leaves it in charge. The agent
 can be disabled in the [configuration](config.md).
-
-## Compositor integration
-
-minibar works with any Wayland compositor that supports the `wlr-layer-shell-unstable-v1` and
-`viewporter` protocols. The integration is the same for all of them:
-
-1. Start `minibar` when the compositor starts, instead of the bar or panel that the compositor
-   starts by default (if any).
-2. Optionally bind keys to `minibar --toggle <ui-item>` (see
-   [Controlling minibar](#controlling-minibar)).
-
-A polkit agent (e.g. `polkit-gnome` or `hyprpolkitagent`) or a notification daemon (e.g. `mako` or
-`dunst`) does not have to be started, since minibar provides both.
-
-Compositors that support layer rules can match the minibar surfaces by their layer-shell
-namespaces: `minibar` (the bar), `minibar-menu`, `minibar-launcher`, `minibar-dialog` and
-`minibar-cover` (the layer that dims the screen behind a dialog or the launcher).
-
-The sections below show minimal examples for some compositors. The key bindings are only
-suggestions.
-
-## Hyprland integration
-
-Add the following to `~/.config/hypr/hyprland.conf`:
-
-```ini
-exec-once = minibar
-
-# Open the quick-launch dialog with Super+D, and the launch menu by tapping the Super key.
-bind = SUPER, D, exec, minibar --toggle launcher
-bindr = SUPER, SUPER_L, exec, minibar --toggle launch-menu
-```
-
-Remove other `exec-once` lines that start a bar (e.g. `waybar`).
-
-## labwc integration
-
-Start minibar from `~/.config/labwc/autostart`, which is a shell script, so the command must be
-run in the background:
-
-```sh
-minibar >/dev/null 2>&1 &
-```
-
-Add key bindings to the `<keyboard>` section of `~/.config/labwc/rc.xml`:
-
-```xml
-<keyboard>
-  <default />
-  <!-- Open the quick-launch dialog by tapping the Super key. -->
-  <keybind key="Super_L" onRelease="yes">
-    <action name="Execute" command="minibar --toggle launcher" />
-  </keybind>
-  <!-- Open the session menu with Super+Escape. -->
-  <keybind key="W-Escape">
-    <action name="Execute" command="minibar --toggle session-menu" />
-  </keybind>
-</keyboard>
-```
-
-Run `labwc --reconfigure` to apply changes to `rc.xml`. The `autostart` file is only read when
-labwc starts.
-
-## Sway integration
-
-Add the following to `~/.config/sway/config`, and remove the `bar { ... }` block (which starts
-swaybar):
-
-```
-exec minibar
-
-# Open the quick-launch dialog with Mod+D, and the session menu with Mod+Shift+E.
-bindsym $mod+d exec minibar --toggle launcher
-bindsym $mod+Shift+e exec minibar --toggle session-menu
-```
-
-The default Sway configuration already binds these keys (to the menu program and to the exit
-prompt), so replace those bindings.
-
-## river integration
-
-This applies to river 0.3 (river-classic), which is configured with `riverctl` from the
-`~/.config/river/init` script. Add the following to it, before the line that starts the layout
-generator (e.g. `rivertile`):
-
-```sh
-# Open the quick-launch dialog with Super+D, and the session menu with Super+Shift+E.
-riverctl map normal Super D spawn 'minibar --toggle launcher'
-riverctl map normal Super+Shift E spawn 'minibar --toggle session-menu'
-
-riverctl spawn minibar
-```
-
-## Wayfire integration
-
-Add the following to `~/.config/wayfire.ini`:
-
-```ini
-[autostart]
-bar = minibar
-# Do not start wf-panel, wf-dock and wf-background.
-autostart_wf_shell = false
-
-[command]
-# Open the quick-launch dialog with Super+D.
-binding_launcher = <super> KEY_D
-command_launcher = minibar --toggle launcher
-```
-
-The `command` and `autostart` plugins must be enabled (they are listed in `plugins` in the `[core]`
-section by default). With `autostart_wf_shell = false`, a wallpaper program such as `wf-background`
-has to be started with its own entry in `[autostart]` if it is wanted.

@@ -15,7 +15,7 @@ minibar is perfect for resource constrained systems, yet powerful enough for ser
 * Battery status and performance profile selection (e.g. power saving).
 * Clock and calendar view.
 * Built-in notification server.
-* Built-in Polkit authorization agent.
+* Built-in Polkit authentication agent.
 * A useful "About" dialog with system information.
 * Stylish, opinionated, simple, yet configurable theme (e.g. top/bottom placement, colors, font, size).
 * Localized to 20 languages (including RTL locales).
@@ -28,6 +28,11 @@ minibar is perfect for resource constrained systems, yet powerful enough for ser
 ## Installation
 
 See [installation](doc/installation.md) for information about building and installing minibar.
+
+## Integration
+
+See [integration](doc/integration.md) for information about integrating minibar with Wayland
+compositors and tools.
 
 ## Usage
 
@@ -50,11 +55,6 @@ quick-launch dialog that searches among all installed programs as you type.
 ## Configuration
 
 See [config](doc/config.md) for the configuration reference.
-
-## Integration
-
-See [integration](doc/integration.md) for information about integrating minibar with Wayland
-compositors and tools.
 
 ## License
 
