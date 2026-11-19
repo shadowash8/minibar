@@ -49,6 +49,9 @@ typedef enum {
   MENU_SYMBOL_CHECK,     ///< An item that is selected.
   MENU_SYMBOL_SEARCH,    ///< A search icon (magnifying glass).
   MENU_SYMBOL_LOCK,      ///< A lock icon (padlock).
+  MENU_SYMBOL_SUSPEND,   ///< A suspend icon (circle with a pause symbol).
+  MENU_SYMBOL_RESTART,   ///< A restart icon (circular arrow).
+  MENU_SYMBOL_POWER,     ///< A power off icon.
   MENU_SYMBOL_COUNT,     ///< Number of symbols (including MENU_SYMBOL_NONE).
 } menu_symbol_t;
 

@@ -21,6 +21,7 @@
 #include <gfx/mask.h>
 
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -292,6 +293,96 @@ mask_t* make_power_icon(int width, int height) {
 
       // Closest distance.
       const float d = fminf(d_line, d_circle);
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      const float c = clamp((thickness + 0.5F) - d);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
+
+mask_t* make_restart_icon(int width, int height) {
+  // Create the icon object.
+  mask_t* icon = mask_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size. The icon is a clockwise circular arrow: an
+  // arc with a 90 degree gap to the right, with an arrow head at the upper end of the arc.
+  const float SQRT2_INV = 0.707106781186547524400844F;
+  const int cx = width >> 1;
+  const int cy = height >> 1;
+  const float r = 0.36F * (float)height;
+  const float thickness = 0.05F * (float)height;
+
+  // The arrow head is a triangle: its base is centered on the upper end of the arc (along the
+  // radius), and its tip is in the clockwise tangent direction (down and to the right).
+  const float head_x = (float)cx + (SQRT2_INV * r);
+  const float head_y = (float)cy - (SQRT2_INV * r);
+  const float head_half_w = 0.22F * (float)height;
+  const float head_len = 0.28F * (float)height;
+  const float head_edge_len = sqrtf((head_half_w * head_half_w) + (head_len * head_len));
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // Distance to the arc (rotated 90 degrees clockwise, so that the gap is to the right).
+      const float d_arc = sdf_arc_inv90(cx + (y - cy), cy - (x - cx), cx, cy, r);
+
+      // Signed distance to the arrow head (negative inside), using coordinates along the tangent
+      // (u) and the radius (v) of the arc end.
+      const float dx = (float)x - head_x;
+      const float dy = (float)y - head_y;
+      const float u = SQRT2_INV * (dx + dy);
+      const float v = SQRT2_INV * (dx - dy);
+      const float d_edge =
+          ((fabsf(v) * head_len) + (u * head_half_w) - (head_half_w * head_len)) / head_edge_len;
+      const float d_head = fmaxf(-u, d_edge);
+
+      // Convert the distances to a gray scale value, based on the shape thickness.
+      // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across
+      // different icon size.
+      const float c = fmaxf(clamp((thickness + 0.5F) - d_arc), clamp(0.5F - d_head));
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
+
+mask_t* make_suspend_icon(int width, int height) {
+  // Create the icon object.
+  mask_t* icon = mask_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size. The icon is a circular ring with a pause
+  // symbol (two vertical bars) in the middle.
+  const float cx = 0.5F * (float)(width - 1);
+  const float cy = 0.5F * (float)(height - 1);
+  const float r = 0.45F * (float)height;
+  const float thickness = 0.05F * (float)height;
+  const float bar_dx = 0.13F * (float)height;
+  const float bar_dy = 0.16F * (float)height;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts.
+      const float d_ring = fabsf(sdf_disc(x, y, cx, cy, r));
+      const float d_bar1 = sdf_line(x, y, cx - bar_dx, cy - bar_dy, cx - bar_dx, cy + bar_dy);
+      const float d_bar2 = sdf_line(x, y, cx + bar_dx, cy - bar_dy, cx + bar_dx, cy + bar_dy);
+      const float d = fminf(d_ring, fminf(d_bar1, d_bar2));
 
       // Convert the distance to a gray scale value, based on the shape thickness.
       // Note: We add 0.5 to offset the edge to gray scale 128. This gives correct thickness across

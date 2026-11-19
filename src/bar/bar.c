@@ -282,6 +282,9 @@ static void bar_refresh_menu_symbol_masks(bar_t* self) {
   self->menu_symbol_masks[MENU_SYMBOL_CHECK] = make_check_icon(h, h);
   self->menu_symbol_masks[MENU_SYMBOL_SEARCH] = make_search_icon(h, h);
   self->menu_symbol_masks[MENU_SYMBOL_LOCK] = make_lock_icon(h, h);
+  self->menu_symbol_masks[MENU_SYMBOL_SUSPEND] = make_suspend_icon(h, h);
+  self->menu_symbol_masks[MENU_SYMBOL_RESTART] = make_restart_icon(h, h);
+  self->menu_symbol_masks[MENU_SYMBOL_POWER] = make_power_icon(h, h);
 }
 
 // (Re)create the shared icon theme and the menu icon cache from the current menu font size.

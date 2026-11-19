@@ -290,11 +290,11 @@ static const menu_items_t* session_widget_get_menu_items(widget_t* base) {
   }
 #ifdef HAS_DBUS
   menu_items_append(
-      self->menu_items, _("Suspend"), session_widget_action_suspend, NULL, MENU_SYMBOL_NONE);
+      self->menu_items, _("Suspend"), session_widget_action_suspend, NULL, MENU_SYMBOL_SUSPEND);
   menu_items_append(
-      self->menu_items, _("Restart..."), session_widget_action_restart, NULL, MENU_SYMBOL_NONE);
+      self->menu_items, _("Restart..."), session_widget_action_restart, NULL, MENU_SYMBOL_RESTART);
   menu_items_append(
-      self->menu_items, _("Power Off..."), session_widget_action_poweroff, NULL, MENU_SYMBOL_NONE);
+      self->menu_items, _("Power Off..."), session_widget_action_poweroff, NULL, MENU_SYMBOL_POWER);
   menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
 #endif
   menu_items_append(

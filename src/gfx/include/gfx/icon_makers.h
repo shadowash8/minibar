@@ -52,6 +52,18 @@ mask_t* make_wifi_icon(int width, int height, int num_bars, icon_style_t style);
 /// @returns an icon (or NULL on failure).
 mask_t* make_power_icon(int width, int height);
 
+/// @brief Make a restart icon (a clockwise circular arrow).
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @returns an icon (or NULL on failure).
+mask_t* make_restart_icon(int width, int height);
+
+/// @brief Make a suspend icon (a circle with a pause symbol).
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @returns an icon (or NULL on failure).
+mask_t* make_suspend_icon(int width, int height);
+
 /// @brief Make a disc icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
