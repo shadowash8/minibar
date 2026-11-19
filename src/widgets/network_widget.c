@@ -326,15 +326,20 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
         mask = self->masks[MASK_WIFI_STRENGTH_3];
         break;
     }
-  } else if (status->wifi_present) {
-    // WiFi is present but not connected: greyed out if the radio is off, otherwise a slash.
-    mask = status->wifi_enabled ? self->masks[MASK_WIFI_DISCONNECTED] : self->masks[MASK_WIFI_OFF];
+  } else if (status->lan_present && status->lan_enabled) {
+    // LAN is enabled but not connected.
+    mask = self->masks[MASK_NETWORK_DISCONNECTED];
+  } else if (status->wifi_present && status->wifi_enabled) {
+    // WiFi is enabled but not connected.
+    mask = self->masks[MASK_WIFI_DISCONNECTED];
   } else if (status->lan_present) {
-    // LAN is present but not connected: greyed out if the adapter is off, otherwise a slash.
-    mask = status->lan_enabled ? self->masks[MASK_NETWORK_DISCONNECTED]
-                               : self->masks[MASK_NETWORK_OFF];
+    // LAN is present but off.
+    mask = self->masks[MASK_NETWORK_OFF];
+  } else if (status->wifi_present) {
+    // WiFi is present but off.
+    mask = self->masks[MASK_WIFI_OFF];
   } else {
-    // We probably do not know the hardware state.
+    // We probably do not know the hardware state - show as off.
     mask = self->masks[MASK_NETWORK_OFF];
   }
 
