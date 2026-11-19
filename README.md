@@ -8,12 +8,13 @@ minibar is perfect for resource constrained systems, yet powerful enough for ser
 ## Features
 
 * Fast type-to-find program launcher and a customizable program menu.
-* Session control (log out, reboot, etc).
-* Audio volume status and control.
-* Network connectivity status and control.
-* Bluetooth status and control.
-* Battery status and performance profile selection (e.g. power saving).
-* Clock and calendar view.
+* Several widgets:
+  - Session control (log out, reboot, etc).
+  - Audio volume status and control.
+  - Network connectivity status and control.
+  - Bluetooth status and control.
+  - Battery status and performance profile selection (e.g. power saving).
+  - Clock and calendar view.
 * Built-in notification server.
 * Built-in Polkit authentication agent.
 * A useful "About" dialog with system information.
@@ -22,7 +23,7 @@ minibar is perfect for resource constrained systems, yet powerful enough for ser
 * Fast and responsive user interface.
 * Minimal RAM, CPU and disk footprint:
   - RAM usage is about 10-20 MB.
-  - Idle CPU usage typically less than 0.01% even on low end systems.
+  - Idle CPU usage is typically less than 0.01% even on low end systems.
   - The full binary is only about 300 KB, with minimal dependencies.
 
 ## Installation
