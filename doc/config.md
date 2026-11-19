@@ -164,14 +164,14 @@ launcher.
 |-----|------|---------|-------------|
 | `color_charging` | color | `44ff44ff` | Widget color when the battery is charging. |
 | `color_low` | color | `ff8866ff` | Widget color when the battery charge is low. |
-| `show_percent` | boolean | `true` | Show the battery charge percentage. |
+| `show_percent` | boolean | `false` | Show the battery charge percentage. |
 
 ### `[network]`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `color_no_internet` | color | `bb9980ff` | Widget color when connected but internet is unreachable. |
-| `show_ssid` | boolean | `true` | Show the Wi-Fi SSID next to the network icon. |
+| `show_ssid` | boolean | `false` | Show the Wi-Fi SSID next to the network icon. |
 | `tool` | string | *(auto)* | Command launched by the widget's "Network Settings..." menu (e.g. `nm-connection-editor`). Supports arguments. If empty, a fallback list is tried (nm-connection-editor, connman-gtk, etc). |
 
 ### `[audio]`
