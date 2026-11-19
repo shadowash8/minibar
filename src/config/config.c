@@ -65,7 +65,7 @@ static const bool DEFAULT_AUDIO_SHOW_PERCENT = false;
 static const bool DEFAULT_AUDIO_CUE = true;
 static const char* DEFAULT_AUDIO_TOOL = "";
 static const char* DEFAULT_BLUETOOTH_TOOL = "";
-static const char* DEFAULT_POWER_LOCK_TOOL = "";
+static const char* DEFAULT_SESSION_LOCK_TOOL = "";
 static const int DEFAULT_LAUNCHER_VISIBLE_ROWS = 8;
 static const int DEFAULT_LAUNCHER_MAX_RESULTS = 16;
 static const int DEFAULT_LAUNCHER_ICON_SIZE = 300;
@@ -471,9 +471,9 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
     } else if (ini_is_key(ini, "bluetooth.tool")) {
       free((void*)self->bluetooth_tool);
       self->bluetooth_tool = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "power.lock_tool")) {
-      free((void*)self->power_lock_tool);
-      self->power_lock_tool = strdup(ini_as_str(ini));
+    } else if (ini_is_key(ini, "session.lock_tool")) {
+      free((void*)self->session_lock_tool);
+      self->session_lock_tool = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "launch.menu")) {
       free((void*)self->launch_menu);
       self->launch_menu = strdup(ini_as_str(ini));
@@ -555,7 +555,7 @@ static void free_config_strings(config_t* self) {
   free((void*)self->network_tool);
   free((void*)self->audio_tool);
   free((void*)self->bluetooth_tool);
-  free((void*)self->power_lock_tool);
+  free((void*)self->session_lock_tool);
   free((void*)self->launch_menu);
 }
 
@@ -593,7 +593,7 @@ static void load_config_inplace(config_t* self) {
   self->audio_cue = DEFAULT_AUDIO_CUE;
   self->audio_tool = strdup(DEFAULT_AUDIO_TOOL);
   self->bluetooth_tool = strdup(DEFAULT_BLUETOOTH_TOOL);
-  self->power_lock_tool = strdup(DEFAULT_POWER_LOCK_TOOL);
+  self->session_lock_tool = strdup(DEFAULT_SESSION_LOCK_TOOL);
   self->launch_menu = strdup(DEFAULT_LAUNCH_MENU);
   self->launcher_visible_rows = DEFAULT_LAUNCHER_VISIBLE_ROWS;
   self->launcher_max_results = DEFAULT_LAUNCHER_MAX_RESULTS;

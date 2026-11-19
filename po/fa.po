@@ -43,35 +43,35 @@ msgstr "صرفه‌جویی در انرژی"
 msgid "Calendar..."
 msgstr "تقویم..."
 
-#: src/widgets/power_widget.c:322
+#: src/widgets/session_widget.c:322
 msgid "Restart system?"
 msgstr "راه‌اندازی دوباره سیستم؟"
 
-#: src/widgets/power_widget.c:329
+#: src/widgets/session_widget.c:329
 msgid "Power off system?"
 msgstr "خاموش کردن سیستم؟"
 
-#: src/widgets/power_widget.c:337
+#: src/widgets/session_widget.c:337
 msgid "Log out?"
 msgstr "خروج؟"
 
-#: src/widgets/power_widget.c:443
+#: src/widgets/session_widget.c:443
 msgid "Lock Screen"
 msgstr "صفحه قفل"
 
-#: src/widgets/power_widget.c:450
+#: src/widgets/session_widget.c:450
 msgid "Suspend"
 msgstr "تعلیق"
 
-#: src/widgets/power_widget.c:452
+#: src/widgets/session_widget.c:452
 msgid "Restart..."
 msgstr "راه‌اندازی دوباره..."
 
-#: src/widgets/power_widget.c:454
+#: src/widgets/session_widget.c:454
 msgid "Power Off..."
 msgstr "خاموش کردن..."
 
-#: src/widgets/power_widget.c:457
+#: src/widgets/session_widget.c:457
 msgid "Log Out..."
 msgstr "خروج..."
 

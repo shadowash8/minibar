@@ -43,35 +43,35 @@ msgstr "পাওয়ার সেভার"
 msgid "Calendar..."
 msgstr "ক্যালেন্ডার..."
 
-#: src/widgets/power_widget.c:322
+#: src/widgets/session_widget.c:322
 msgid "Restart system?"
 msgstr "সিস্টেম রিস্টার্ট করবেন?"
 
-#: src/widgets/power_widget.c:329
+#: src/widgets/session_widget.c:329
 msgid "Power off system?"
 msgstr "সিস্টেম পাওয়ার বন্ধ করবেন?"
 
-#: src/widgets/power_widget.c:337
+#: src/widgets/session_widget.c:337
 msgid "Log out?"
 msgstr "লগআউট করবেন?"
 
-#: src/widgets/power_widget.c:443
+#: src/widgets/session_widget.c:443
 msgid "Lock Screen"
 msgstr "পর্দা লক করুন"
 
-#: src/widgets/power_widget.c:450
+#: src/widgets/session_widget.c:450
 msgid "Suspend"
 msgstr "সাসপেন্ড"
 
-#: src/widgets/power_widget.c:452
+#: src/widgets/session_widget.c:452
 msgid "Restart..."
 msgstr "রিস্টার্ট করুন..."
 
-#: src/widgets/power_widget.c:454
+#: src/widgets/session_widget.c:454
 msgid "Power Off..."
 msgstr "পাওয়ার বন্ধ করুন..."
 
-#: src/widgets/power_widget.c:457
+#: src/widgets/session_widget.c:457
 msgid "Log Out..."
 msgstr "লগআউট..."
 

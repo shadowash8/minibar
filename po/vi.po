@@ -43,35 +43,35 @@ msgstr "Tiết kiệm điện"
 msgid "Calendar..."
 msgstr "Lịch..."
 
-#: src/widgets/power_widget.c:322
+#: src/widgets/session_widget.c:322
 msgid "Restart system?"
 msgstr "Khởi động lại hệ thống?"
 
-#: src/widgets/power_widget.c:329
+#: src/widgets/session_widget.c:329
 msgid "Power off system?"
 msgstr "Tắt máy hệ thống?"
 
-#: src/widgets/power_widget.c:337
+#: src/widgets/session_widget.c:337
 msgid "Log out?"
 msgstr "Đăng xuất?"
 
-#: src/widgets/power_widget.c:443
+#: src/widgets/session_widget.c:443
 msgid "Lock Screen"
 msgstr "Khoá Màn hình"
 
-#: src/widgets/power_widget.c:450
+#: src/widgets/session_widget.c:450
 msgid "Suspend"
 msgstr "Tạm dừng"
 
-#: src/widgets/power_widget.c:452
+#: src/widgets/session_widget.c:452
 msgid "Restart..."
 msgstr "Khởi động lại..."
 
-#: src/widgets/power_widget.c:454
+#: src/widgets/session_widget.c:454
 msgid "Power Off..."
 msgstr "Tắt máy..."
 
-#: src/widgets/power_widget.c:457
+#: src/widgets/session_widget.c:457
 msgid "Log Out..."
 msgstr "Đăng xuất..."
 

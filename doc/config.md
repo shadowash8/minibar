@@ -145,7 +145,7 @@ launcher.
 | `color_bg2` | color | `282220f8` | Bottom color of the vertical background gradient. |
 | `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |
 | `color_focus` | color | `554433ff` | Highlight color of the hovered menu item or focused dialog button, and the frame color of text fields and dialog buttons. |
-| `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a power confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
+| `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a session confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
 | `corner_radius` | integer | `60` | Corner radius in percent of the popup text height. `0` disables rounded corners. |
 
 ### `[clock]`
@@ -190,7 +190,7 @@ and BlueZ.
 |-----|------|---------|-------------|
 | `tool` | string | *(auto)* | Command launched by the widget's "Bluetooth Settings..." menu (e.g. `blueman-manager`). Supports arguments. If empty, a fallback list is tried (blueman-manager, blueberry, etc). |
 
-### `[power]`
+### `[session]`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|

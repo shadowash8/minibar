@@ -53,7 +53,7 @@ item: if the item is open it is closed, otherwise it is opened ready for keyboar
 - `network-menu`: the network menu.
 - `bluetooth-menu`: the bluetooth menu (only while there is a bluetooth adapter).
 - `audio-menu`: the audio volume menu (only while an audio backend is available).
-- `power-menu`: the power/session menu.
+- `session-menu`: the session menu.
 - `launcher`: the quick-launch dialog.
 
 If no instance is running, the command does nothing and minibar exits successfully. This is
@@ -69,7 +69,7 @@ The configuration is reloaded automatically when the user configuration file cha
 also be requested with `minibar --reconfigure`, or by sending `SIGHUP` to the running instance
 (e.g. `pkill -HUP minibar`).
 
-To enable the "Lock Screen" option in the power widget menu, install a wayland screen look tool
+To enable the "Lock Screen" option in the session widget menu, install a wayland screen look tool
 such as `swaylock` or `waylock`. If minibar does not automatically find your tool of preference,
 you can configure which lock tool to use in the [configuration](doc/config.md).
 

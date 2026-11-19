@@ -43,35 +43,35 @@ msgstr "پاراستنی وزە"
 msgid "Calendar..."
 msgstr "ساڵنامە..."
 
-#: src/widgets/power_widget.c:322
+#: src/widgets/session_widget.c:322
 msgid "Restart system?"
 msgstr "سیستەم دووبارە پێبکەمەوە؟"
 
-#: src/widgets/power_widget.c:329
+#: src/widgets/session_widget.c:329
 msgid "Power off system?"
 msgstr "سیستەم بیکوژێنەوە؟"
 
-#: src/widgets/power_widget.c:337
+#: src/widgets/session_widget.c:337
 msgid "Log out?"
 msgstr "بچمە دەرەوە؟"
 
-#: src/widgets/power_widget.c:443
+#: src/widgets/session_widget.c:443
 msgid "Lock Screen"
 msgstr "پەردەی بەکلیلکراو"
 
-#: src/widgets/power_widget.c:450
+#: src/widgets/session_widget.c:450
 msgid "Suspend"
 msgstr "ڕاگرتن"
 
-#: src/widgets/power_widget.c:452
+#: src/widgets/session_widget.c:452
 msgid "Restart..."
 msgstr "دووبارە پێکردنەوە..."
 
-#: src/widgets/power_widget.c:454
+#: src/widgets/session_widget.c:454
 msgid "Power Off..."
 msgstr "بیکوژێنەوە..."
 
-#: src/widgets/power_widget.c:457
+#: src/widgets/session_widget.c:457
 msgid "Log Out..."
 msgstr "دەرچوون..."
 

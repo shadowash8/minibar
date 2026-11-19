@@ -17,7 +17,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#include <widgets/power_widget.h>
+#include <widgets/session_widget.h>
 
 #include <signal.h>
 #include <stdbool.h>
@@ -42,7 +42,7 @@
 #include <ui/menu_items.h>
 #include <ui/widget.h>
 
-#define LOG_MODULE "power_widget"
+#define LOG_MODULE "session_widget"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
 
@@ -52,7 +52,7 @@ typedef struct {
   char* lock_tool;
   menu_items_t* menu_items;
   logind_t* logind;
-} power_widget_t;
+} session_widget_t;
 
 //-------------------------------------------------------------------------------------------------
 // Configuration.
@@ -71,13 +71,13 @@ static char* resolve_lock_tool(const config_t* cfg) {
       "waylock",
       NULL,
   };
-  return sys_find_tool(cfg->power_lock_tool, candidates);
+  return sys_find_tool(cfg->session_lock_tool, candidates);
 }
 
 /// @brief Menu action: launch the network config tool.
-static void power_widget_action_lock_screen(widget_t* base, void* user_data) {
+static void session_widget_action_lock_screen(widget_t* base, void* user_data) {
   (void)user_data;
-  power_widget_t* self = (power_widget_t*)base;
+  session_widget_t* self = (session_widget_t*)base;
   if (self == NULL || self->lock_tool == NULL) {
     return;
   }
@@ -89,7 +89,7 @@ static void power_widget_action_lock_screen(widget_t* base, void* user_data) {
 // Menu actions.
 //-------------------------------------------------------------------------------------------------
 
-static void power_widget_logout(power_widget_t* self) {
+static void session_widget_logout(session_widget_t* self) {
   // Graceful: ask the compositor to exit, which ends the session.
   pid_t compositor_pid = 0;
   if (wayland_compositor_pid(&compositor_pid)) {
@@ -108,24 +108,24 @@ static void power_widget_logout(power_widget_t* self) {
   LOG_ERR("logout: all methods failed");
 }
 
-static void power_widget_do_logout(power_widget_t* self) {
-  power_widget_logout(self);
+static void session_widget_do_logout(session_widget_t* self) {
+  session_widget_logout(self);
 }
 
 #ifdef HAS_DBUS
-static void power_widget_action_suspend(widget_t* base, void* user_data) {
+static void session_widget_action_suspend(widget_t* base, void* user_data) {
   (void)user_data;
-  power_widget_t* self = (power_widget_t*)base;
+  session_widget_t* self = (session_widget_t*)base;
   if (self != NULL) {
     logind_suspend(self->logind);
   }
 }
 
-static void power_widget_do_restart(power_widget_t* self) {
+static void session_widget_do_restart(session_widget_t* self) {
   logind_reboot(self->logind);
 }
 
-static void power_widget_do_poweroff(power_widget_t* self) {
+static void session_widget_do_poweroff(session_widget_t* self) {
   logind_power_off(self->logind);
 }
 
@@ -134,7 +134,7 @@ static void restart_dialog_cb(void* user_data, enum dialog_response_t response) 
     return;
   }
   widget_t* base = (widget_t*)user_data;
-  power_widget_do_restart((power_widget_t*)base);
+  session_widget_do_restart((session_widget_t*)base);
 }
 
 static void poweroff_dialog_cb(void* user_data, enum dialog_response_t response) {
@@ -142,7 +142,7 @@ static void poweroff_dialog_cb(void* user_data, enum dialog_response_t response)
     return;
   }
   widget_t* base = (widget_t*)user_data;
-  power_widget_do_poweroff((power_widget_t*)base);
+  session_widget_do_poweroff((session_widget_t*)base);
 }
 #endif
 
@@ -151,17 +151,17 @@ static void logout_dialog_cb(void* user_data, enum dialog_response_t response) {
     return;
   }
   widget_t* base = (widget_t*)user_data;
-  power_widget_do_logout((power_widget_t*)base);
+  session_widget_do_logout((session_widget_t*)base);
 }
 
 #ifdef HAS_DBUS
-static void power_widget_action_restart(widget_t* base, void* user_data) {
+static void session_widget_action_restart(widget_t* base, void* user_data) {
   (void)user_data;
   base->dialog_factory.open(
       &base->dialog_factory, DIALOG_KIND_OK_CANCEL, _("Restart system?"), restart_dialog_cb, base);
 }
 
-static void power_widget_action_poweroff(widget_t* base, void* user_data) {
+static void session_widget_action_poweroff(widget_t* base, void* user_data) {
   (void)user_data;
   base->dialog_factory.open(&base->dialog_factory,
                             DIALOG_KIND_OK_CANCEL,
@@ -171,7 +171,7 @@ static void power_widget_action_poweroff(widget_t* base, void* user_data) {
 }
 #endif
 
-static void power_widget_action_logout(widget_t* base, void* user_data) {
+static void session_widget_action_logout(widget_t* base, void* user_data) {
   (void)user_data;
   base->dialog_factory.open(
       &base->dialog_factory, DIALOG_KIND_OK_CANCEL, _("Log out?"), logout_dialog_cb, base);
@@ -181,7 +181,7 @@ static void power_widget_action_logout(widget_t* base, void* user_data) {
 // Graphics rendering logic.
 //-------------------------------------------------------------------------------------------------
 
-static void power_widget_refresh_masks(power_widget_t* self, int img_height) {
+static void session_widget_refresh_masks(session_widget_t* self, int img_height) {
   if (self == NULL) {
     return;
   }
@@ -203,8 +203,8 @@ static void power_widget_refresh_masks(power_widget_t* self, int img_height) {
 // Interface implementation.
 //-------------------------------------------------------------------------------------------------
 
-static void power_widget_destroy(widget_t* base) {
-  power_widget_t* self = (power_widget_t*)base;
+static void session_widget_destroy(widget_t* base) {
+  session_widget_t* self = (session_widget_t*)base;
   if (self == NULL) {
     return;
   }
@@ -215,25 +215,25 @@ static void power_widget_destroy(widget_t* base) {
 
   free(self);
 
-  LOG_INFO("power widget destroyed");
+  LOG_INFO("session widget destroyed");
 }
 
-static void power_widget_update(widget_t* base, uint64_t now_ms) {
+static void session_widget_update(widget_t* base, uint64_t now_ms) {
   // The logind service handles its own connection, retries and replies.
-  power_widget_t* self = (power_widget_t*)base;
+  session_widget_t* self = (session_widget_t*)base;
   if (self != NULL) {
     logind_update(self->logind, now_ms);
   }
 }
 
-static uint64_t power_widget_visual_hash(widget_t* base) {
-  // The power widget has no state that affects how it is drawn.
+static uint64_t session_widget_visual_hash(widget_t* base) {
+  // The session widget has no state that affects how it is drawn.
   (void)base;
   return 0;
 }
 
-static bool power_widget_draw(widget_t* base, image_t* img, int x_pos) {
-  power_widget_t* self = (power_widget_t*)base;
+static bool session_widget_draw(widget_t* base, image_t* img, int x_pos) {
+  session_widget_t* self = (session_widget_t*)base;
 
   self->base.x1 = self->base.x2 = -1;
   self->base.clickable = false;
@@ -243,7 +243,7 @@ static bool power_widget_draw(widget_t* base, image_t* img, int x_pos) {
   }
 
   // Re-generate masks if necessary (typically done on first call).
-  power_widget_refresh_masks(self, img->height);
+  session_widget_refresh_masks(self, img->height);
 
   // Update the visual rightmost position of the widget.
   self->base.x2 = x_pos;
@@ -264,8 +264,8 @@ static bool power_widget_draw(widget_t* base, image_t* img, int x_pos) {
   return true;
 }
 
-static const menu_items_t* power_widget_get_menu_items(widget_t* base) {
-  power_widget_t* self = (power_widget_t*)base;
+static const menu_items_t* session_widget_get_menu_items(widget_t* base) {
+  session_widget_t* self = (session_widget_t*)base;
   if (self == NULL) {
     return NULL;
   }
@@ -283,22 +283,22 @@ static const menu_items_t* power_widget_get_menu_items(widget_t* base) {
   if (self->lock_tool != NULL && self->lock_tool[0] != 0) {
     menu_items_append(self->menu_items,
                       _("Lock Screen"),
-                      power_widget_action_lock_screen,
+                      session_widget_action_lock_screen,
                       NULL,
                       MENU_SYMBOL_LOCK);
     menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
   }
 #ifdef HAS_DBUS
   menu_items_append(
-      self->menu_items, _("Suspend"), power_widget_action_suspend, NULL, MENU_SYMBOL_NONE);
+      self->menu_items, _("Suspend"), session_widget_action_suspend, NULL, MENU_SYMBOL_NONE);
   menu_items_append(
-      self->menu_items, _("Restart..."), power_widget_action_restart, NULL, MENU_SYMBOL_NONE);
+      self->menu_items, _("Restart..."), session_widget_action_restart, NULL, MENU_SYMBOL_NONE);
   menu_items_append(
-      self->menu_items, _("Power Off..."), power_widget_action_poweroff, NULL, MENU_SYMBOL_NONE);
+      self->menu_items, _("Power Off..."), session_widget_action_poweroff, NULL, MENU_SYMBOL_NONE);
   menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
 #endif
   menu_items_append(
-      self->menu_items, _("Log Out..."), power_widget_action_logout, NULL, MENU_SYMBOL_NONE);
+      self->menu_items, _("Log Out..."), session_widget_action_logout, NULL, MENU_SYMBOL_NONE);
 
   return self->menu_items;
 }
@@ -307,21 +307,21 @@ static const menu_items_t* power_widget_get_menu_items(widget_t* base) {
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-widget_t* power_widget_create(const config_t* cfg,
-                              text_renderer_t* txt,
-                              enum widget_cluster_t cluster) {
-  power_widget_t* self = (power_widget_t*)malloc(sizeof(power_widget_t));
+widget_t* session_widget_create(const config_t* cfg,
+                                text_renderer_t* txt,
+                                enum widget_cluster_t cluster) {
+  session_widget_t* self = (session_widget_t*)malloc(sizeof(session_widget_t));
   if (self == NULL) {
     return NULL;
   }
-  *self = (power_widget_t){
+  *self = (session_widget_t){
       .base =
           (widget_t){
-              .destroy = power_widget_destroy,
-              .update = power_widget_update,
-              .draw = power_widget_draw,
-              .visual_hash = power_widget_visual_hash,
-              .get_menu_items = power_widget_get_menu_items,
+              .destroy = session_widget_destroy,
+              .update = session_widget_update,
+              .draw = session_widget_draw,
+              .visual_hash = session_widget_visual_hash,
+              .get_menu_items = session_widget_get_menu_items,
               .cfg = cfg,
               .txt = txt,
               .cluster = cluster,
@@ -330,7 +330,7 @@ widget_t* power_widget_create(const config_t* cfg,
 
   self->logind = logind_create();
 
-  LOG_INFO("power widget created");
+  LOG_INFO("session widget created");
 
   return (widget_t*)self;
 }

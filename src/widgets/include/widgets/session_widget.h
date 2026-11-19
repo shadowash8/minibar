@@ -17,18 +17,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
 
-#ifndef MINIBAR_WIDGETS_POWER_WIDGET_H_
-#define MINIBAR_WIDGETS_POWER_WIDGET_H_
+#ifndef MINIBAR_WIDGETS_SESSION_WIDGET_H_
+#define MINIBAR_WIDGETS_SESSION_WIDGET_H_
 
 #include <ui/widget.h>
 
-/// @brief Create a power status widget.
+/// @brief Create a session widget.
 /// @param cfg Application configuration.
 /// @param txt Shared text renderer.
 /// @param cluster The cluster to which the widget belongs.
 /// @returns A pointer to the new widget, or NULL on failure.
-widget_t* power_widget_create(const config_t* cfg,
-                              text_renderer_t* txt,
-                              enum widget_cluster_t cluster);
+widget_t* session_widget_create(const config_t* cfg,
+                                text_renderer_t* txt,
+                                enum widget_cluster_t cluster);
 
-#endif  // MINIBAR_WIDGETS_POWER_WIDGET_H_
+#endif  // MINIBAR_WIDGETS_SESSION_WIDGET_H_

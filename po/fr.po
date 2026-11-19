@@ -43,35 +43,35 @@ msgstr "Économie d'énergie"
 msgid "Calendar..."
 msgstr "Calendrier..."
 
-#: src/widgets/power_widget.c:322
+#: src/widgets/session_widget.c:322
 msgid "Restart system?"
 msgstr "Redémarrer le système ?"
 
-#: src/widgets/power_widget.c:329
+#: src/widgets/session_widget.c:329
 msgid "Power off system?"
 msgstr "Éteindre le système ?"
 
-#: src/widgets/power_widget.c:337
+#: src/widgets/session_widget.c:337
 msgid "Log out?"
 msgstr "Fermer la session ?"
 
-#: src/widgets/power_widget.c:443
+#: src/widgets/session_widget.c:443
 msgid "Lock Screen"
 msgstr "Verrouiller l’écran"
 
-#: src/widgets/power_widget.c:450
+#: src/widgets/session_widget.c:450
 msgid "Suspend"
 msgstr "Mettre en veille"
 
-#: src/widgets/power_widget.c:452
+#: src/widgets/session_widget.c:452
 msgid "Restart..."
 msgstr "Redémarrer..."
 
-#: src/widgets/power_widget.c:454
+#: src/widgets/session_widget.c:454
 msgid "Power Off..."
 msgstr "Éteindre..."
 
-#: src/widgets/power_widget.c:457
+#: src/widgets/session_widget.c:457
 msgid "Log Out..."
 msgstr "Fermer la session..."
 

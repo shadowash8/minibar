@@ -63,7 +63,7 @@ typedef struct config_s {
   bool audio_cue;                      ///< Play a cue when the volume changes ("audio.cue").
   const char* audio_tool;              ///< Volume control tool command ("audio.tool").
   const char* bluetooth_tool;          ///< Bluetooth config tool command ("bluetooth.tool").
-  const char* power_lock_tool;         ///< Screen lock tool command ("power.lock_tool").
+  const char* session_lock_tool;       ///< Screen lock tool command ("session.lock_tool").
   const char* launch_menu;             ///< Launch menu definition ("launch.menu").
   int launcher_visible_rows;   ///< Launcher number of visible rows ("launcher.visible_rows").
   int launcher_max_results;    ///< Launcher max number of search results ("launcher.max_results").

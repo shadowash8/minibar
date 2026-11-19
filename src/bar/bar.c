@@ -55,7 +55,7 @@
 #include <widgets/launch_widget.h>
 #include <widgets/network_widget.h>
 #include <widgets/notify_widget.h>
-#include <widgets/power_widget.h>
+#include <widgets/session_widget.h>
 
 #define LOG_MODULE "bar"
 #define LOG_ENABLE_DBG 0
@@ -66,7 +66,7 @@
 enum bar_widget_t {
   BAR_LAUNCH_WIDGET = 0,
   BAR_CLOCK_WIDGET,
-  BAR_POWER_WIDGET,
+  BAR_SESSION_WIDGET,
   BAR_BATTERY_WIDGET,
   BAR_AUDIO_WIDGET,
   BAR_NETWORK_WIDGET,
@@ -352,7 +352,8 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   };
   self->widgets[BAR_CLOCK_WIDGET] =
       clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
-  self->widgets[BAR_POWER_WIDGET] = power_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[BAR_SESSION_WIDGET] =
+      session_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[BAR_BATTERY_WIDGET] =
       battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[BAR_AUDIO_WIDGET] = audio_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
@@ -1174,8 +1175,8 @@ void bar_open_item(bar_t* self, enum bar_item_t item) {
     case BAR_ITEM_AUDIO_MENU:
       widget = self->widgets[BAR_AUDIO_WIDGET];
       break;
-    case BAR_ITEM_POWER_MENU:
-      widget = self->widgets[BAR_POWER_WIDGET];
+    case BAR_ITEM_SESSION_MENU:
+      widget = self->widgets[BAR_SESSION_WIDGET];
       break;
     case BAR_ITEM_LAUNCHER:
       if (self->widgets[BAR_LAUNCH_WIDGET] == NULL) {
@@ -1225,8 +1226,8 @@ bool bar_close_item(bar_t* self, enum bar_item_t item) {
     case BAR_ITEM_AUDIO_MENU:
       widget = self->widgets[BAR_AUDIO_WIDGET];
       break;
-    case BAR_ITEM_POWER_MENU:
-      widget = self->widgets[BAR_POWER_WIDGET];
+    case BAR_ITEM_SESSION_MENU:
+      widget = self->widgets[BAR_SESSION_WIDGET];
       break;
     case BAR_ITEM_LAUNCHER:
       if (self->launcher == NULL) {

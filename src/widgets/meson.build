@@ -27,7 +27,7 @@ minibar_widgets_lib = static_library(
     'launch_widget.c',
     'network_widget.c',
     'notify_widget.c',
-    'power_widget.c',
+    'session_widget.c',
   ),
   include_directories: minibar_widgets_inc,
   dependencies: minibar_widgets_deps,
