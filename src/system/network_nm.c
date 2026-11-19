@@ -553,11 +553,27 @@ static void status_advance(network_t* self) {
   status_next(self);
 }
 
-// Query all devices at once. They are independent, so this saves one round trip per device.
-static void status_start_devices(network_t* self) {
+// A device that is not an Ethernet or WiFi device (e.g. loopback or a WiFi P2P device) does not
+// contribute to the status. Its type is immutable, so it only has to be queried until it is known.
+static bool device_is_relevant(const nm_device_t* dev) {
+  return dev->type == 0 || dev->type == NM_DEVICE_TYPE_ETHERNET || dev->type == NM_DEVICE_TYPE_WIFI;
+}
+
+// Query all relevant devices at once. They are independent, so this saves one round trip per
+// device.
+static int status_start_devices(network_t* self) {
   nm_status_query_t* query = &self->nm_status;
-  query->device_pending = self->nm_num_devices;
+  query->device_pending = 0;
   for (int i = 0; i < self->nm_num_devices; ++i) {
+    if (device_is_relevant(&self->nm_devices[i])) {
+      ++query->device_pending;
+    }
+  }
+
+  for (int i = 0; i < self->nm_num_devices; ++i) {
+    if (!device_is_relevant(&self->nm_devices[i])) {
+      continue;
+    }
     query->device_calls[i] = (nm_call_t){.self = self, .index = i};
     call_async(
         self,
@@ -566,6 +582,7 @@ static void status_start_devices(network_t* self) {
         &query->device_calls[i],
         NULL);
   }
+  return query->device_pending;
 }
 
 // Query the active connections of the wired devices at once, to learn their kind. Returns the
@@ -609,12 +626,11 @@ static void status_next(network_t* self) {
         return;
 
       case NM_STATUS_DEVICE_PROPERTIES:
-        if (self->nm_num_devices > 0) {
-          status_start_devices(self);
-          return;
+        if (status_start_devices(self) == 0) {
+          ++query->step;
+          break;
         }
-        ++query->step;
-        break;
+        return;
 
       case NM_STATUS_WIRELESS_PROPERTIES:
         if (query->wifi_dev_path[0] == '\0') {
