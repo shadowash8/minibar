@@ -11,7 +11,8 @@ exists there). Keys defined in the user configuration override the system config
 The user configuration file is monitored for changes, and the configuration is automatically
 reloaded when the file is modified, replaced or removed.
 
-Unrecognized keys are ignored (a warning is logged).
+A configuration reload can also be requested with `minibar --reconfigure`, or by sending `SIGHUP`
+to the running instance (e.g. `pkill -HUP minibar`).
 
 ## INI file format
 
@@ -27,7 +28,9 @@ The file uses a simple INI syntax:
   stripped. Quoted string values do **not** support line continuation — a `\` inside quotes is
   treated as a literal character.
 
-## Color format
+Unrecognized keys are ignored (a warning is logged).
+
+### Color format
 
 Color values are hexadecimal strings encoding an RGBA color. The `0x`/`0X` prefix is accepted but
 optional. The following lengths are supported:
@@ -39,7 +42,7 @@ optional. The following lengths are supported:
 | 6 hex digits | RRGGBB (alpha = `ff`) | `eaeaea` → `#eaeaeaff` |
 | 8 hex digits | RRGGBBAA | `eaeaeaff` |
 
-## Boolean format
+### Boolean format
 
 Boolean values accept `true`, `yes`, `on`, or `1` (case-insensitive) as **true**. Any other value
 is treated as **false**.
@@ -311,6 +314,7 @@ color_fg      = e0e0e0
 color_focus   = 2a2a4e
 
 [popup]
+scale         = 120
 color_bg1     = f0f0f0f0
 color_bg2     = fafafafa
 color_fg      = 3d3d3d
