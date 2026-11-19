@@ -1266,6 +1266,11 @@ void network_nm_refresh_wifi_networks(network_t* self) {
   if (self->bus.conn == NULL) {
     return;
   }
+  if (self->status.wifi <= NETWORK_LINK_OFF) {
+    // There is nothing to list while the WiFi radio is off. Avoid scanning and querying access
+    // points (e.g. when the menu is still open after the radio was turned off).
+    return;
+  }
   if (self->nm_wifi.pending) {
     self->nm_wifi.again = true;
     return;
