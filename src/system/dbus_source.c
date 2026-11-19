@@ -254,8 +254,8 @@ DBusMessage* dbus_source_properties_get(const char* destination,
 
   DBusMessageIter args;
   dbus_message_iter_init_append(msg, &args);
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &iface) ||
-      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &property)) {
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&iface) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&property)) {
     dbus_message_unref(msg);
     return NULL;
   }
@@ -273,7 +273,7 @@ DBusMessage* dbus_source_properties_get_all(const char* destination,
 
   DBusMessageIter args;
   dbus_message_iter_init_append(msg, &args);
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &iface)) {
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&iface)) {
     dbus_message_unref(msg);
     return NULL;
   }
@@ -296,8 +296,8 @@ static DBusMessage* properties_set(const char* destination,
   DBusMessageIter args;
   dbus_message_iter_init_append(msg, &args);
   DBusMessageIter var;
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &iface) ||
-      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &property) ||
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&iface) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&property) ||
       !dbus_message_iter_open_container(&args, DBUS_TYPE_VARIANT, signature, &var) ||
       !dbus_message_iter_append_basic(&var, type, value) ||
       !dbus_message_iter_close_container(&args, &var)) {
@@ -321,7 +321,7 @@ DBusMessage* dbus_source_properties_set_string(const char* destination,
                                                const char* iface,
                                                const char* property,
                                                const char* value) {
-  return properties_set(destination, path, iface, property, DBUS_TYPE_STRING, &value);
+  return properties_set(destination, path, iface, property, DBUS_TYPE_STRING, (const void*)&value);
 }
 
 bool dbus_source_dict_value(DBusMessageIter* dict, const char* key, DBusMessageIter* value) {

@@ -381,7 +381,8 @@ static const char* result_display_name(const desktop_entry_t* entry, char* buffe
 }
 
 static bool is_word_separator(const char c) {
-  return is_whitespace(c) || c == '-' || c == '_';
+  // Note: The end of a string is never a separator.
+  return c != 0 && (is_whitespace(c) || c == '-' || c == '_');
 }
 
 // Check if a command line command is similar to the corresponding application name. E.g. "File
@@ -394,9 +395,15 @@ static bool is_command_similar_to_name(const char* a, const char* b) {
     while (is_word_separator(*b)) {
       ++b;
     }
-    if (to_lower(*a++) != to_lower(*b++)) {
+    if (*a == 0 || *b == 0) {
+      // Do not step past the end of a string that ends with word separators.
+      break;
+    }
+    if (to_lower(*a) != to_lower(*b)) {
       return false;
     }
+    ++a;
+    ++b;
   }
   return (*a == 0) && (*b == 0);
 }

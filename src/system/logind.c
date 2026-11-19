@@ -231,7 +231,7 @@ bool logind_terminate_session(logind_t* self) {
   DBusMessageIter args;
   dbus_message_iter_init_append(msg, &args);
   const char* session = "auto";
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &session)) {
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&session)) {
     dbus_message_unref(msg);
     return false;
   }

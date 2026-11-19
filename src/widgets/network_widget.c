@@ -331,12 +331,11 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   } else if (status->wifi == NETWORK_LINK_DISCONNECTED) {
     // WiFi is on but not connected.
     mask = self->masks[MASK_WIFI_DISCONNECTED];
-  } else if (status->lan == NETWORK_LINK_OFF) {
-    mask = self->masks[MASK_NETWORK_OFF];
-  } else if (status->wifi == NETWORK_LINK_OFF) {
+  } else if (status->wifi == NETWORK_LINK_OFF && status->lan != NETWORK_LINK_OFF) {
+    // There is only WiFi, and it is off.
     mask = self->masks[MASK_WIFI_OFF];
   } else {
-    // We probably do not know the hardware state - show as off.
+    // LAN is off, or we do not know the hardware state - show as off.
     mask = self->masks[MASK_NETWORK_OFF];
   }
 

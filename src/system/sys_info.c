@@ -705,7 +705,7 @@ typedef nvmlReturn_t (*nvmlDeviceGetMemoryInfo_fn)(nvmlDevice_t, nvmlMemory_t*);
 static void load_symbol(void* lib, const char* name, void* function_pointer, size_t pointer_size) {
   void* symbol = dlsym(lib, name);
   if (symbol && pointer_size == sizeof symbol) {
-    memcpy(function_pointer, &symbol, pointer_size);
+    memcpy(function_pointer, (const void*)&symbol, pointer_size);
   }
 }
 
@@ -724,15 +724,18 @@ static uint64_t nvidia_vram_size(void) {
   nvmlDeviceGetMemoryInfo_fn nvmlDeviceGetMemoryInfo = NULL;
 
   // Load symbols.
-  load_symbol(lib, "nvmlInit_v2", &nvmlInit_v2, sizeof nvmlInit_v2);
-  load_symbol(lib, "nvmlShutdown", &nvmlShutdown, sizeof nvmlShutdown);
-  load_symbol(lib, "nvmlDeviceGetCount_v2", &nvmlDeviceGetCount_v2, sizeof nvmlDeviceGetCount_v2);
+  load_symbol(lib, "nvmlInit_v2", (void*)&nvmlInit_v2, sizeof nvmlInit_v2);
+  load_symbol(lib, "nvmlShutdown", (void*)&nvmlShutdown, sizeof nvmlShutdown);
+  load_symbol(
+      lib, "nvmlDeviceGetCount_v2", (void*)&nvmlDeviceGetCount_v2, sizeof nvmlDeviceGetCount_v2);
   load_symbol(lib,
               "nvmlDeviceGetHandleByIndex_v2",
-              &nvmlDeviceGetHandleByIndex_v2,
+              (void*)&nvmlDeviceGetHandleByIndex_v2,
               sizeof nvmlDeviceGetHandleByIndex_v2);
-  load_symbol(
-      lib, "nvmlDeviceGetMemoryInfo", &nvmlDeviceGetMemoryInfo, sizeof nvmlDeviceGetMemoryInfo);
+  load_symbol(lib,
+              "nvmlDeviceGetMemoryInfo",
+              (void*)&nvmlDeviceGetMemoryInfo,
+              sizeof nvmlDeviceGetMemoryInfo);
   if (nvmlInit_v2 == NULL || nvmlShutdown == NULL || nvmlDeviceGetCount_v2 == NULL ||
       nvmlDeviceGetHandleByIndex_v2 == NULL || nvmlDeviceGetMemoryInfo == NULL) {
     dlclose(lib);

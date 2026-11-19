@@ -158,7 +158,7 @@ static void connection_cache_store(network_t* self, const char* path, const char
     // There are more profiles than cache slots. Replace one of them deterministically.
     unsigned hash = 0;
     for (const char* p = path; *p != '\0'; ++p) {
-      hash = hash * 31U + (unsigned char)*p;
+      hash = (hash * 31U) + (unsigned char)*p;
     }
     free_slot = (int)(hash % NM_WIFI_MAX_CONNECTIONS);
   }
@@ -790,8 +790,11 @@ static void on_device_status_reply(DBusPendingCall* pending, void* user_data) {
       }
     }
 
-    if (query->device_pending > 0 && --query->device_pending == 0) {
-      status_advance(self);
+    if (query->device_pending > 0) {
+      --query->device_pending;
+      if (query->device_pending == 0) {
+        status_advance(self);
+      }
     }
   }
 
@@ -1165,9 +1168,12 @@ static void on_ap_reply(DBusPendingCall* pending, void* user_data) {
       }
     }
 
-    if (query->ap_pending > 0 && --query->ap_pending == 0) {
-      query->step = NM_WIFI_CONNECTIONS;
-      wifi_next(self);
+    if (query->ap_pending > 0) {
+      --query->ap_pending;
+      if (query->ap_pending == 0) {
+        query->step = NM_WIFI_CONNECTIONS;
+        wifi_next(self);
+      }
     }
   }
 
@@ -1193,8 +1199,11 @@ static void on_connection_settings_reply(DBusPendingCall* pending, void* user_da
       }
     }
 
-    if (query->conn_pending > 0 && --query->conn_pending == 0 && !query->issuing_connections) {
-      wifi_finish(self);
+    if (query->conn_pending > 0) {
+      --query->conn_pending;
+      if (query->conn_pending == 0 && !query->issuing_connections) {
+        wifi_finish(self);
+      }
     }
   }
 
@@ -1332,9 +1341,9 @@ static bool request_connection_activation(network_t* self,
 
   DBusMessageIter args;
   dbus_message_iter_init_append(msg, &args);
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_OBJECT_PATH, &conn_path) ||
-      !dbus_message_iter_append_basic(&args, DBUS_TYPE_OBJECT_PATH, &dev_path) ||
-      !dbus_message_iter_append_basic(&args, DBUS_TYPE_OBJECT_PATH, &ap_path)) {
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_OBJECT_PATH, (const void*)&conn_path) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_OBJECT_PATH, (const void*)&dev_path) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_OBJECT_PATH, (const void*)&ap_path)) {
     dbus_message_unref(msg);
     return false;
   }
@@ -1361,8 +1370,8 @@ static bool request_activate_open_network(network_t* self,
     return false;
   }
 
-  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_OBJECT_PATH, &dev_path) ||
-      !dbus_message_iter_append_basic(&args, DBUS_TYPE_OBJECT_PATH, &ap_path)) {
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_OBJECT_PATH, (const void*)&dev_path) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_OBJECT_PATH, (const void*)&ap_path)) {
     dbus_message_unref(msg);
     return false;
   }
@@ -1377,13 +1386,13 @@ static bool request_activate_open_network(network_t* self,
   const char* persist_key = "persist";
   const char* persist_value = "volatile";
   if (!dbus_message_iter_open_container(&options, DBUS_TYPE_DICT_ENTRY, NULL, &entry) ||
-      !dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &persist_key)) {
+      !dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, (const void*)&persist_key)) {
     dbus_message_unref(msg);
     return false;
   }
   DBusMessageIter var;
   if (!dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, "s", &var) ||
-      !dbus_message_iter_append_basic(&var, DBUS_TYPE_STRING, &persist_value)) {
+      !dbus_message_iter_append_basic(&var, DBUS_TYPE_STRING, (const void*)&persist_value)) {
     dbus_message_unref(msg);
     return false;
   }
