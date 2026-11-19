@@ -153,8 +153,8 @@ TEST_MAIN("network_nm") {
   TEST_CASE("pending control requests override the reported status") {
     network_t self = {0};
     network_status_t status = {
-        .wifi_enabled = true,
-        .lan_enabled = true,
+        .lan = NETWORK_LINK_CONNECTED,
+        .wifi = NETWORK_LINK_DISCONNECTED,
     };
 
     self.nm_control = (nm_control_t){
@@ -163,24 +163,77 @@ TEST_MAIN("network_nm") {
         .value = false,
     };
     network_nm_apply_control(&self, &status);
-    CHECK_EQ_BOOL(status.lan_enabled, false);
-    CHECK_EQ_BOOL(status.wifi_enabled, true);
+    CHECK_EQ_INT(status.lan, NETWORK_LINK_OFF);
+    CHECK_EQ_INT(status.wifi, NETWORK_LINK_DISCONNECTED);
 
-    status.lan_enabled = true;
+    status.lan = NETWORK_LINK_CONNECTED;
     self.nm_control = (nm_control_t){
         .pending = true,
         .target = NM_CONTROL_WIFI,
         .value = false,
     };
     network_nm_apply_control(&self, &status);
-    CHECK_EQ_BOOL(status.lan_enabled, true);
-    CHECK_EQ_BOOL(status.wifi_enabled, false);
+    CHECK_EQ_INT(status.lan, NETWORK_LINK_CONNECTED);
+    CHECK_EQ_INT(status.wifi, NETWORK_LINK_OFF);
+
+    // Turning on a link that is off shows it as on, but not connected yet.
+    self.nm_control.value = true;
+    network_nm_apply_control(&self, &status);
+    CHECK_EQ_INT(status.wifi, NETWORK_LINK_DISCONNECTED);
+
+    // The state of a link that already is as requested is kept.
+    status.wifi = NETWORK_LINK_CONNECTED;
+    network_nm_apply_control(&self, &status);
+    CHECK_EQ_INT(status.wifi, NETWORK_LINK_CONNECTED);
+
+    // A link that does not exist can not be turned on.
+    status.wifi = NETWORK_LINK_ABSENT;
+    network_nm_apply_control(&self, &status);
+    CHECK_EQ_INT(status.wifi, NETWORK_LINK_ABSENT);
 
     self.nm_control.pending = false;
-    status.lan_enabled = status.wifi_enabled = true;
+    status.lan = status.wifi = NETWORK_LINK_OFF;
     network_nm_apply_control(&self, &status);
-    CHECK_EQ_BOOL(status.lan_enabled, true);
-    CHECK_EQ_BOOL(status.wifi_enabled, true);
+    CHECK_EQ_INT(status.lan, NETWORK_LINK_OFF);
+    CHECK_EQ_INT(status.wifi, NETWORK_LINK_OFF);
+  }
+
+  TEST_CASE("the wired link follows the device state and the autoconnect property") {
+    // NetworkManager device states.
+    enum { UNMANAGED = 10, UNAVAILABLE = 20, DISCONNECTED = 30, CONFIG = 50, ACTIVATED = 100 };
+
+    // Connected, and still getting an IP configuration.
+    CHECK_EQ_INT(network_nm_lan_link(ACTIVATED, true, NM_CONNECTION_MANAGED, true),
+                 NETWORK_LINK_CONNECTED);
+    CHECK_EQ_INT(network_nm_lan_link(ACTIVATED, true, NM_CONNECTION_MANAGED, false),
+                 NETWORK_LINK_DISCONNECTED);
+    CHECK_EQ_INT(network_nm_lan_link(CONFIG, true, NM_CONNECTION_MANAGED, false),
+                 NETWORK_LINK_DISCONNECTED);
+
+    // The cable is unplugged: the link is on, but not connected.
+    CHECK_EQ_INT(network_nm_lan_link(UNAVAILABLE, true, NM_CONNECTION_NONE, false),
+                 NETWORK_LINK_DISCONNECTED);
+
+    // Turned off by the user, with the cable plugged in and unplugged.
+    CHECK_EQ_INT(network_nm_lan_link(DISCONNECTED, false, NM_CONNECTION_NONE, false),
+                 NETWORK_LINK_OFF);
+    CHECK_EQ_INT(network_nm_lan_link(UNAVAILABLE, false, NM_CONNECTION_NONE, false),
+                 NETWORK_LINK_OFF);
+
+    // Turned off, and the cable was plugged in: NetworkManager shows an external connection.
+    CHECK_EQ_INT(network_nm_lan_link(ACTIVATED, false, NM_CONNECTION_EXTERNAL, true),
+                 NETWORK_LINK_OFF);
+
+    // An interface that is configured by someone else, and that has not been turned off.
+    CHECK_EQ_INT(network_nm_lan_link(ACTIVATED, true, NM_CONNECTION_EXTERNAL, true),
+                 NETWORK_LINK_CONNECTED);
+
+    // A connected device that may not connect by itself is still connected.
+    CHECK_EQ_INT(network_nm_lan_link(ACTIVATED, false, NM_CONNECTION_MANAGED, true),
+                 NETWORK_LINK_CONNECTED);
+
+    // A device that is not managed by NetworkManager.
+    CHECK_EQ_INT(network_nm_lan_link(UNMANAGED, true, NM_CONNECTION_NONE, true), NETWORK_LINK_OFF);
   }
 
   TEST_CASE("changes of the NetworkManager object are status changes") {

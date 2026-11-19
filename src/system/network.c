@@ -264,7 +264,8 @@ static network_status_t resolve_status(network_t* self, uint64_t now_ms) {
 
   // Fallback: If connectivity is UNKNOWN but a device has IP config, determine internet
   // connectivity with a background job that tries to access the internet.
-  if (status.internet_status == NETWORK_INTERNET_UNKNOWN && (status.lan_conn || status.wifi_conn)) {
+  if (status.internet_status == NETWORK_INTERNET_UNKNOWN &&
+      (status.lan == NETWORK_LINK_CONNECTED || status.wifi == NETWORK_LINK_CONNECTED)) {
     // We have a network connection, but we still don't know if it's full internet connectivity.
     status.internet_status = NETWORK_INTERNET_LIMITED;
 
@@ -342,8 +343,9 @@ static bool status_events(const network_t* self, uint32_t* refresh_interval_ms) 
 #ifdef HAS_RTNETLINK
   if (self->rtnl_fd >= 0) {
     dirty = self->rtnl_dirty;
-    *refresh_interval_ms =
-        self->raw_status.wifi_up ? WIFI_REFRESH_INTERVAL_MS : SAFETY_REFRESH_INTERVAL_MS;
+    *refresh_interval_ms = self->raw_status.wifi == NETWORK_LINK_CONNECTED
+                               ? WIFI_REFRESH_INTERVAL_MS
+                               : SAFETY_REFRESH_INTERVAL_MS;
   }
 #endif
 #ifdef HAS_DBUS
@@ -390,7 +392,7 @@ const network_status_t* network_get_status(const network_t* self) {
 
 bool network_can_control_wifi(const network_t* self) {
 #ifdef HAS_DBUS
-  return self->bus.conn != NULL && self->status.wifi_present;
+  return self->bus.conn != NULL && self->status.wifi > NETWORK_LINK_ABSENT;
 #else
   (void)self;
   return false;
@@ -399,7 +401,7 @@ bool network_can_control_wifi(const network_t* self) {
 
 bool network_can_control_lan(const network_t* self) {
 #ifdef HAS_DBUS
-  return self->bus.conn != NULL && self->status.lan_present;
+  return self->bus.conn != NULL && self->status.lan > NETWORK_LINK_ABSENT;
 #else
   (void)self;
   return false;

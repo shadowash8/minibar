@@ -16,6 +16,7 @@
 // DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //-------------------------------------------------------------------------------------------------
+
 #ifndef MINIBAR_NETWORK_INTERNAL_H_
 #define MINIBAR_NETWORK_INTERNAL_H_
 
@@ -34,10 +35,26 @@
 #define NM_WIFI_MAX_APS 64
 #define NM_WIFI_MAX_CONNECTIONS 32
 
-// A NetworkManager device with a cached (immutable) path and type.
+// The kind of the active connection of a NetworkManager device.
+typedef enum {
+  NM_CONNECTION_NONE,      // The device has no active connection.
+  NM_CONNECTION_MANAGED,   // The connection was activated by NetworkManager (or not known yet).
+  NM_CONNECTION_EXTERNAL,  // NetworkManager only mirrors an interface that someone else has
+                           // configured (e.g. a link-local address that the kernel has assigned).
+} nm_connection_kind_t;
+
+// A NetworkManager device. The path and the type are immutable. The other fields mirror the
+// properties of the device, and are refreshed by every status query.
 typedef struct {
   char path[NM_PATH_SIZE];
-  uint32_t type;  // NM_DEVICE_TYPE_*, or 0 if not known yet.
+  uint32_t type;        // NM_DEVICE_TYPE_*, or 0 if not known yet.
+  uint32_t state;       // NM_DEVICE_STATE_*, or 0 if not known.
+  bool autoconnect;     // The device may connect by itself (false when turned off by the user).
+  bool ip4_configured;  // The device has an IPv4 configuration.
+  nm_connection_kind_t connection;     // The kind of the active connection.
+  char connection_path[NM_PATH_SIZE];  // The active connection ("" if none).
+  char profile_path[NM_PATH_SIZE];     // The latest connection profile of ours ("" if none).
+  network_link_t link;  // The state of the link (of the latest completed status query).
 } nm_device_t;
 
 // The context of one reply in a pipelined query.
@@ -83,18 +100,13 @@ typedef struct {
 typedef struct {
   bool pending;
   nm_status_step_t step;
-  int device_pending;  // The number of device queries that are still in flight.
+  int device_pending;  // The number of per-device queries that are still in flight.
   nm_call_t device_calls[NM_MAX_DEVICES];
   network_status_t status;
   uint64_t control_generation;  // Only this generation can confirm a pending control request.
   bool wireless_enabled;
   char wifi_dev_path[NM_PATH_SIZE];
   char ap_path[NM_PATH_SIZE];
-  char ac_path[NM_PATH_SIZE];
-  bool lan_dev_active;
-  bool lan_dev_seen;
-  char lan_dev_path[NM_PATH_SIZE];
-  char first_lan_dev_path[NM_PATH_SIZE];
 } nm_status_query_t;
 
 typedef enum {
@@ -113,8 +125,8 @@ typedef struct {
   char active_ap_path[NM_PATH_SIZE];
   char ap_paths[NM_WIFI_MAX_APS][NM_PATH_SIZE];
   network_wifi_t aps[NM_WIFI_MAX_APS];
-  int num_aps;        // Number of AP paths in ap_paths.
-  int ap_pending;     // The number of AP queries that are still in flight.
+  int num_aps;     // Number of AP paths in ap_paths.
+  int ap_pending;  // The number of AP queries that are still in flight.
   nm_call_t ap_calls[NM_WIFI_MAX_APS];
   int num_collected;  // Number of unique networks in aps.
   char conn_paths[NM_WIFI_MAX_CONNECTIONS][NM_PATH_SIZE];
@@ -141,7 +153,6 @@ struct network_s {
   nm_device_t nm_devices[NM_MAX_DEVICES];  // Cached device paths and types.
   int nm_num_devices;
   nm_connection_cache_t nm_connections[NM_WIFI_MAX_CONNECTIONS];  // Cached profile SSIDs.
-  char lan_ac_path[NM_PATH_SIZE];  // Active connection path that lan_conn_path was resolved from.
 
   nm_status_query_t nm_status;
   nm_control_t nm_control;
@@ -166,9 +177,7 @@ struct network_s {
   network_wifi_t wifi_networks[NETWORK_MAX_WIFI_NETWORKS];
   int num_wifi_networks;
   throttle_t wifi_scan;
-  char wifi_dev_path[256];
-  char lan_dev_path[256];   // Object path of the wired (Ethernet) device.
-  char lan_conn_path[256];  // Last active connection path on the wired device.
+  char wifi_dev_path[256];  // Object path of the WiFi device ("" if none).
 };
 
 #ifdef HAS_DBUS
@@ -188,6 +197,19 @@ void network_nm_update(network_t* self, uint64_t now_ms);
 // Apply the value of a pending control request to a status that is about to be reported. This keeps
 // the user-visible state stable until NetworkManager has confirmed the change.
 void network_nm_apply_control(const network_t* self, network_status_t* status);
+
+// Get the state of the link of a wired device from the properties of the device. Whether the user
+// has turned the link off is told by the autoconnect property: NetworkManager clears it when the
+// device is disconnected on request, and it stays cleared when the cable is unplugged or plugged
+// in.
+//  state          - The state of the device (NM_DEVICE_STATE_*).
+//  autoconnect    - The device may connect by itself.
+//  connection     - The kind of the active connection of the device.
+//  ip4_configured - The device has an IPv4 configuration.
+network_link_t network_nm_lan_link(uint32_t state,
+                                   bool autoconnect,
+                                   nm_connection_kind_t connection,
+                                   bool ip4_configured);
 
 // Check if a PropertiesChanged signal is about a property that the network status depends on.
 //  path           - The object that the signal is from.

@@ -38,20 +38,26 @@ typedef enum {
   NETWORK_INTERNET_UNKNOWN,  ///< The connectivity is not known.
 } network_internet_t;
 
+/// @brief The state of a kind of network link (wired or WiFi).
+///
+/// The states are ordered: a link is on if its state is greater than NETWORK_LINK_OFF, and with
+/// several devices of the same kind the state of the link is the greatest state of the devices.
+typedef enum {
+  NETWORK_LINK_UNKNOWN,       ///< The state is not known (yet).
+  NETWORK_LINK_ABSENT,        ///< There is no such device.
+  NETWORK_LINK_OFF,           ///< The link is turned off.
+  NETWORK_LINK_DISCONNECTED,  ///< The link is on, but not connected (e.g. the cable is unplugged,
+                              ///< no network is in range or it is connecting).
+  NETWORK_LINK_CONNECTED,     ///< The link is connected (it has an IP configuration).
+} network_link_t;
+
 /// @brief The network status.
 typedef struct {
   int strength;                        ///< WiFi signal strength in percent (-1 if not known).
   network_internet_t internet_status;  ///< The internet connectivity.
   char ssid[NETWORK_SSID_SIZE];        ///< The SSID of the connected WiFi network (may be empty).
-  bool lan_up;                         ///< A wired device is active.
-  bool wifi_up;                        ///< A WiFi device is active.
-  bool lan_conn;                       ///< A wired device has an IP configuration.
-  bool wifi_conn;                      ///< A WiFi device has an IP configuration.
-  bool presence_known;                 ///< True if the presence flags below are reliable.
-  bool wifi_present;                   ///< A WiFi device exists.
-  bool wifi_enabled;                   ///< The WiFi radio is enabled.
-  bool lan_present;                    ///< A wired (Ethernet) device exists.
-  bool lan_enabled;                    ///< The wired device has an active connection.
+  network_link_t lan;                  ///< The state of the wired (Ethernet) link.
+  network_link_t wifi;                 ///< The state of the WiFi link.
 } network_status_t;
 
 /// @brief A WiFi network that is in range.
@@ -117,8 +123,11 @@ bool network_can_control_lan(const network_t* self);
 void network_set_wifi_enabled(network_t* self, bool enabled);
 
 /// @brief Turn the wired connection on or off.
+///
+/// This applies to all wired devices. A wired link that is off stays off when its cable is
+/// plugged in, and a link that is on connects by itself.
 /// @param self The network monitor instance.
-/// @param enabled true to activate a connection on the wired device, false to disconnect it.
+/// @param enabled true to turn the wired link on, false to disconnect it and keep it off.
 void network_set_lan_enabled(network_t* self, bool enabled);
 
 /// @brief Refresh the list of WiFi networks that are in range.

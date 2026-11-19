@@ -121,7 +121,8 @@ static void network_widget_action_toggle_wifi(widget_t* base, void* user_data) {
   if (self == NULL) {
     return;
   }
-  network_set_wifi_enabled(self->network, !network_get_status(self->network)->wifi_enabled);
+  network_set_wifi_enabled(self->network,
+                           network_get_status(self->network)->wifi <= NETWORK_LINK_OFF);
 }
 
 /// @brief Menu action: toggle the wired (Ethernet) connection on/off.
@@ -131,7 +132,8 @@ static void network_widget_action_toggle_lan(widget_t* base, void* user_data) {
   if (self == NULL) {
     return;
   }
-  network_set_lan_enabled(self->network, !network_get_status(self->network)->lan_enabled);
+  network_set_lan_enabled(self->network,
+                          network_get_status(self->network)->lan <= NETWORK_LINK_OFF);
 }
 
 /// @brief Menu action: connect to a WiFi network.
@@ -253,13 +255,9 @@ static uint64_t network_widget_visual_hash(widget_t* base) {
   const network_status_t* status = network_get_status(self->network);
 
   uint64_t h = hash_combine_int(0, status->internet_status);
-  h = hash_combine_bool(h, status->presence_known);
-  h = hash_combine_bool(h, status->lan_present);
-  h = hash_combine_bool(h, status->wifi_present);
-  h = hash_combine_bool(h, status->wifi_enabled);
-  h = hash_combine_bool(h, status->lan_conn);
-  h = hash_combine_bool(h, status->wifi_conn);
-  if (!status->lan_conn && status->wifi_conn) {
+  h = hash_combine_int(h, status->lan);
+  h = hash_combine_int(h, status->wifi);
+  if (status->lan != NETWORK_LINK_CONNECTED && status->wifi == NETWORK_LINK_CONNECTED) {
     h = hash_combine_int(h, network_widget_strength_level(status->strength));
     if (self->base.cfg->network_show_ssid) {
       h = hash_combine_str(h, status->ssid);
@@ -286,7 +284,7 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   const network_status_t* status = network_get_status(self->network);
 
   // Hide the widget when we know that there is no network hardware (same as bluetooth).
-  if (status->presence_known && !status->lan_present && !status->wifi_present) {
+  if (status->lan == NETWORK_LINK_ABSENT && status->wifi == NETWORK_LINK_ABSENT) {
     return false;
   }
 
@@ -294,7 +292,8 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   network_widget_refresh_masks(self, img->height);
 
   // Pick a text color based on connectivity status.
-  const bool connected = status->lan_conn || status->wifi_conn;
+  const bool connected =
+      status->lan == NETWORK_LINK_CONNECTED || status->wifi == NETWORK_LINK_CONNECTED;
   const bool no_internet = connected && (status->internet_status == NETWORK_INTERNET_LIMITED ||
                                          status->internet_status == NETWORK_INTERNET_PORTAL);
   const uint32_t color =
@@ -303,9 +302,9 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   char net_str[128];
   net_str[0] = 0;
   mask_t* mask = NULL;
-  if (status->lan_conn) {
+  if (status->lan == NETWORK_LINK_CONNECTED) {
     mask = self->masks[MASK_NETWORK_CONNECTED];
-  } else if (status->wifi_conn) {
+  } else if (status->wifi == NETWORK_LINK_CONNECTED) {
     // Show the SSID name.
     if (self->base.cfg->network_show_ssid) {
       snprintf(net_str, sizeof(net_str), "%s", status->ssid);
@@ -326,17 +325,15 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
         mask = self->masks[MASK_WIFI_STRENGTH_3];
         break;
     }
-  } else if (status->lan_present && status->lan_enabled) {
-    // LAN is enabled but not connected.
+  } else if (status->lan == NETWORK_LINK_DISCONNECTED) {
+    // LAN is on but not connected.
     mask = self->masks[MASK_NETWORK_DISCONNECTED];
-  } else if (status->wifi_present && status->wifi_enabled) {
-    // WiFi is enabled but not connected.
+  } else if (status->wifi == NETWORK_LINK_DISCONNECTED) {
+    // WiFi is on but not connected.
     mask = self->masks[MASK_WIFI_DISCONNECTED];
-  } else if (status->lan_present) {
-    // LAN is present but off.
+  } else if (status->lan == NETWORK_LINK_OFF) {
     mask = self->masks[MASK_NETWORK_OFF];
-  } else if (status->wifi_present) {
-    // WiFi is present but off.
+  } else if (status->wifi == NETWORK_LINK_OFF) {
     mask = self->masks[MASK_WIFI_OFF];
   } else {
     // We probably do not know the hardware state - show as off.
@@ -424,7 +421,7 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                       _("Wired"),
                       network_widget_action_toggle_lan,
                       NULL,
-                      status->lan_enabled ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
+                      status->lan > NETWORK_LINK_OFF ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
     menu_items_set_behavior(
         self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
     any = true;
@@ -435,7 +432,7 @@ static const menu_items_t* network_widget_get_menu_items(widget_t* base) {
                       _("WiFi"),
                       network_widget_action_toggle_wifi,
                       NULL,
-                      status->wifi_enabled ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
+                      status->wifi > NETWORK_LINK_OFF ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
     menu_items_set_behavior(
         self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
     any = true;

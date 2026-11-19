@@ -265,34 +265,28 @@ bool network_rtnetlink_get_status(network_status_t* status) {
 
   close(fd);
 
+  // The state of a link is the greatest state of its interfaces.
+  status->lan = NETWORK_LINK_ABSENT;
+  status->wifi = NETWORK_LINK_ABSENT;
   for (int i = 0; i < n_ifaces; i++) {
-    // Track device presence even when the interface is down.
+    network_link_t* link = NULL;
     if (ifaces[i].is_wifi) {
-      status->wifi_present = true;
-      if (ifaces[i].up) {
-        status->wifi_enabled = true;
-      }
+      link = &status->wifi;
     } else if (ifaces[i].is_physical) {
-      status->lan_present = true;
-    }
-
-    if (!ifaces[i].running) {
+      link = &status->lan;
+    } else {
       continue;
     }
-    if (ifaces[i].is_wifi) {
-      status->wifi_up = true;
-      if (has_addr[i]) {
-        status->wifi_conn = true;
-      }
-    } else if (ifaces[i].is_physical) {
-      status->lan_up = true;
-      if (has_addr[i]) {
-        status->lan_conn = true;
-      }
+    network_link_t iface_link = NETWORK_LINK_OFF;
+    if (ifaces[i].running && has_addr[i]) {
+      iface_link = NETWORK_LINK_CONNECTED;
+    } else if (ifaces[i].up) {
+      iface_link = NETWORK_LINK_DISCONNECTED;
+    }
+    if (iface_link > *link) {
+      *link = iface_link;
     }
   }
-
-  status->presence_known = true;
 
   // Get WiFi SSID and signal via ioctl for connected WiFi interfaces.
   for (int i = 0; i < n_ifaces; i++) {

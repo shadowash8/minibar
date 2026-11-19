@@ -46,7 +46,12 @@
 #define NM_DEVICE_TYPE_WIFI 2
 
 // NM DeviceState
+#define NM_DEVICE_STATE_UNMANAGED 10
+#define NM_DEVICE_STATE_UNAVAILABLE 20
 #define NM_DEVICE_STATE_ACTIVATED 100
+
+// NM ActivationStateFlags
+#define NM_ACTIVATION_STATE_FLAG_EXTERNAL 0x80
 
 // NM ConnectivityState
 #define NM_CONNECTIVITY_UNKNOWN 0
@@ -171,9 +176,6 @@ static void clear_connection_cache(network_t* self) {
 static void clear_cached_devices(network_t* self) {
   self->nm_num_devices = 0;
   self->wifi_dev_path[0] = '\0';
-  self->lan_dev_path[0] = '\0';
-  self->lan_conn_path[0] = '\0';
-  self->lan_ac_path[0] = '\0';
   self->active_ap_path[0] = '\0';
   clear_connection_cache(self);
 }
@@ -216,6 +218,16 @@ static DBusHandlerResult on_message(DBusConnection* conn, DBusMessage* msg, void
              dbus_message_is_signal(msg, NM_SETTINGS_CONN_IFACE, "Updated") ||
              dbus_message_is_signal(msg, NM_SETTINGS_CONN_IFACE, "Removed")) {
     clear_connection_cache(self);
+
+    // Forget a removed connection profile, so that no device tries to activate it.
+    const char* path = dbus_message_get_path(msg);
+    if (path != NULL && dbus_message_is_signal(msg, NM_SETTINGS_CONN_IFACE, "Removed")) {
+      for (int i = 0; i < self->nm_num_devices; ++i) {
+        if (strcmp(self->nm_devices[i].profile_path, path) == 0) {
+          self->nm_devices[i].profile_path[0] = '\0';
+        }
+      }
+    }
   }
   return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
 }
@@ -269,19 +281,38 @@ void network_nm_update(network_t* self, uint64_t now_ms) {
 
 void network_nm_apply_control(const network_t* self, network_status_t* status) {
   const nm_control_t* control = &self->nm_control;
-  if (!control->pending) {
+  if (!control->pending || control->target == NM_CONTROL_NONE) {
     return;
   }
-  switch (control->target) {
-    case NM_CONTROL_WIFI:
-      status->wifi_enabled = control->value;
-      break;
-    case NM_CONTROL_LAN:
-      status->lan_enabled = control->value;
-      break;
-    case NM_CONTROL_NONE:
-      break;
+  network_link_t* link = control->target == NM_CONTROL_WIFI ? &status->wifi : &status->lan;
+  if (control->value && *link == NETWORK_LINK_OFF) {
+    *link = NETWORK_LINK_DISCONNECTED;
+  } else if (!control->value && *link > NETWORK_LINK_OFF) {
+    *link = NETWORK_LINK_OFF;
   }
+}
+
+network_link_t network_nm_lan_link(uint32_t state,
+                                   bool autoconnect,
+                                   nm_connection_kind_t connection,
+                                   bool ip4_configured) {
+  // A device that NetworkManager does not manage can not be turned on.
+  if (state <= NM_DEVICE_STATE_UNMANAGED) {
+    return NETWORK_LINK_OFF;
+  }
+
+  // An external connection of a device that has been turned off is not a connection of ours: it
+  // shows up when the cable is plugged in to a device that has been disconnected.
+  const bool connection_counts =
+      connection == NM_CONNECTION_MANAGED || (connection == NM_CONNECTION_EXTERNAL && autoconnect);
+  if (connection_counts) {
+    return (state == NM_DEVICE_STATE_ACTIVATED && ip4_configured) ? NETWORK_LINK_CONNECTED
+                                                                  : NETWORK_LINK_DISCONNECTED;
+  }
+
+  // The device has no connection: either it is waiting for one (e.g. the cable is unplugged), or
+  // it has been turned off.
+  return autoconnect ? NETWORK_LINK_DISCONNECTED : NETWORK_LINK_OFF;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -303,9 +334,7 @@ static bool reply_ok(DBusMessage* reply) {
 
 typedef struct {
   network_t* self;
-  nm_control_target_t target;
-  bool value;
-  uint64_t generation;
+  uint64_t generation;  // The control request that this call belongs to (0 if none).
 } nm_control_request_t;
 
 static void on_control_reply(DBusPendingCall* pending, void* user_data) {
@@ -315,7 +344,7 @@ static void on_control_reply(DBusPendingCall* pending, void* user_data) {
   bool ok = reply_ok(reply);
   dbus_source_log_reply_error(reply, "NetworkManager request");
 
-  if (request->target != NM_CONTROL_NONE && self->nm_control.generation == request->generation) {
+  if (request->generation != 0 && self->nm_control.generation == request->generation) {
     // Keep the optimistic state until a subsequent query confirms it. A failed request cannot
     // succeed later, so drop the override right away.
     if (!ok) {
@@ -452,27 +481,43 @@ static void reconcile_devices(network_t* self, DBusMessageIter* paths) {
 
 static void on_status_reply(DBusPendingCall* pending, void* user_data);
 static void on_device_status_reply(DBusPendingCall* pending, void* user_data);
+static void on_connection_status_reply(DBusPendingCall* pending, void* user_data);
 static void on_wifi_reply(DBusPendingCall* pending, void* user_data);
 static void on_ap_reply(DBusPendingCall* pending, void* user_data);
 static void on_connection_settings_reply(DBusPendingCall* pending, void* user_data);
 
 static void status_next(network_t* self);
 
+static network_link_t max_link(network_link_t a, network_link_t b) {
+  return a > b ? a : b;
+}
+
 static void status_finish(network_t* self) {
   nm_status_query_t* query = &self->nm_status;
-  query->status.presence_known = true;
-  if (query->status.wifi_present) {
-    query->status.wifi_enabled = query->wireless_enabled;
-  }
+  network_status_t* status = &query->status;
 
-  if (query->lan_dev_active) {
-    snprintf(self->lan_dev_path, sizeof(self->lan_dev_path), "%s", query->lan_dev_path);
-  } else if (!query->lan_dev_seen && query->first_lan_dev_path[0] != '\0') {
-    // No device has an active connection: fall back to the first Ethernet device that we saw.
-    snprintf(self->lan_dev_path, sizeof(self->lan_dev_path), "%s", query->first_lan_dev_path);
+  // The state of a link is the greatest state of its devices.
+  status->lan = NETWORK_LINK_ABSENT;
+  status->wifi = NETWORK_LINK_ABSENT;
+  for (int i = 0; i < self->nm_num_devices; ++i) {
+    nm_device_t* dev = &self->nm_devices[i];
+    const bool connected = dev->state == NM_DEVICE_STATE_ACTIVATED && dev->ip4_configured;
+    if (dev->type == NM_DEVICE_TYPE_ETHERNET) {
+      dev->link =
+          network_nm_lan_link(dev->state, dev->autoconnect, dev->connection, dev->ip4_configured);
+      status->lan = max_link(status->lan, dev->link);
+    } else if (dev->type == NM_DEVICE_TYPE_WIFI) {
+      // All WiFi devices are turned on and off with the WiFi radio.
+      dev->link = NETWORK_LINK_OFF;
+      if (query->wireless_enabled) {
+        dev->link = connected ? NETWORK_LINK_CONNECTED : NETWORK_LINK_DISCONNECTED;
+      }
+      status->wifi = max_link(status->wifi, dev->link);
+    }
   }
+  snprintf(self->wifi_dev_path, sizeof(self->wifi_dev_path), "%s", query->wifi_dev_path);
 
-  self->raw_status = query->status;
+  self->raw_status = *status;
   self->nm_tracked = true;
   query->pending = false;
 
@@ -480,18 +525,8 @@ static void status_finish(network_t* self) {
   // value. This prevents a stale reply from briefly reverting the user's choice.
   nm_control_t* control = &self->nm_control;
   if (control->pending && control->generation == query->control_generation) {
-    bool confirmed = false;
-    switch (control->target) {
-      case NM_CONTROL_WIFI:
-        confirmed = query->status.wifi_enabled == control->value;
-        break;
-      case NM_CONTROL_LAN:
-        confirmed = query->status.lan_enabled == control->value;
-        break;
-      case NM_CONTROL_NONE:
-        break;
-    }
-    if (confirmed) {
+    const network_link_t link = control->target == NM_CONTROL_WIFI ? status->wifi : status->lan;
+    if ((link > NETWORK_LINK_OFF) == control->value) {
       control->pending = false;
     } else {
       // NetworkManager may still be applying the change. Ask for another query (throttled).
@@ -533,6 +568,32 @@ static void status_start_devices(network_t* self) {
   }
 }
 
+// Query the active connections of the wired devices at once, to learn their kind. Returns the
+// number of queries.
+static int status_start_connections(network_t* self) {
+  nm_status_query_t* query = &self->nm_status;
+  query->device_pending = 0;
+  for (int i = 0; i < self->nm_num_devices; ++i) {
+    const nm_device_t* dev = &self->nm_devices[i];
+    if (dev->type == NM_DEVICE_TYPE_ETHERNET && dev->connection != NM_CONNECTION_NONE) {
+      ++query->device_pending;
+    }
+  }
+  for (int i = 0; i < self->nm_num_devices; ++i) {
+    const nm_device_t* dev = &self->nm_devices[i];
+    if (dev->type == NM_DEVICE_TYPE_ETHERNET && dev->connection != NM_CONNECTION_NONE) {
+      query->device_calls[i] = (nm_call_t){.self = self, .index = i};
+      call_async(
+          self,
+          dbus_source_properties_get_all(NM_BUS_NAME, dev->connection_path, NM_ACTIVE_CONN_IFACE),
+          on_connection_status_reply,
+          &query->device_calls[i],
+          NULL);
+    }
+  }
+  return query->device_pending;
+}
+
 // Query all properties of a NetworkManager object, and continue with the status query.
 static void status_query(network_t* self, const char* path, const char* iface) {
   call_async(
@@ -572,11 +633,9 @@ static void status_next(network_t* self) {
         return;
 
       case NM_STATUS_ACTIVE_CONNECTION_PROPERTIES:
-        if (query->ac_path[0] == '\0') {
+        if (status_start_connections(self) == 0) {
           status_finish(self);
-          return;
         }
-        status_query(self, query->ac_path, NM_ACTIVE_CONN_IFACE);
         return;
     }
   }
@@ -616,6 +675,11 @@ static void parse_nm_properties(network_t* self, DBusMessageIter* args) {
   }
 }
 
+static bool variant_get_object(DBusMessageIter* value, const char** path) {
+  return dbus_source_variant_get_object_path(value, path) && *path != NULL && (*path)[0] != '\0' &&
+         strcmp(*path, "/") != 0;
+}
+
 static void parse_device_properties(network_t* self, int device_index, DBusMessageIter* args) {
   nm_status_query_t* query = &self->nm_status;
   if (device_index < 0 || device_index >= self->nm_num_devices) {
@@ -625,67 +689,82 @@ static void parse_device_properties(network_t* self, int device_index, DBusMessa
 
   DBusMessageIter value;
   uint32_t type = 0;
-  uint32_t state = 0;
   if (dbus_source_property_value(args, "DeviceType", &value) &&
       dbus_source_variant_get_uint32(&value, &type) && type != 0) {
     // Learn the immutable type of a new device.
     dev->type = type;
   }
-  uint32_t dev_type = type != 0 ? type : dev->type;
+
+  dev->state = 0;
   if (dbus_source_property_value(args, "State", &value)) {
-    (void)dbus_source_variant_get_uint32(&value, &state);
+    (void)dbus_source_variant_get_uint32(&value, &dev->state);
+  }
+  dev->autoconnect = true;
+  if (dbus_source_property_value(args, "Autoconnect", &value)) {
+    (void)dbus_source_variant_get_bool(&value, &dev->autoconnect);
+  }
+  const char* path = NULL;
+  dev->ip4_configured =
+      dbus_source_property_value(args, "Ip4Config", &value) && variant_get_object(&value, &path);
+
+  // The kind of the active connection is refined by the active connection query.
+  path = NULL;
+  if (dbus_source_property_value(args, "ActiveConnection", &value) &&
+      variant_get_object(&value, &path)) {
+    if (strcmp(dev->connection_path, path) != 0) {
+      snprintf(dev->connection_path, sizeof(dev->connection_path), "%s", path);
+      dev->connection = NM_CONNECTION_MANAGED;
+    }
+  } else {
+    dev->connection_path[0] = '\0';
+    dev->connection = NM_CONNECTION_NONE;
   }
 
-  char ac_path[NM_PATH_SIZE] = "";
-  char ip4_path[NM_PATH_SIZE] = "";
-  if (dbus_source_property_value(args, "ActiveConnection", &value)) {
-    const char* path = NULL;
-    if (dbus_source_variant_get_object_path(&value, &path) && path != NULL && path[0] != '\0' &&
-        strcmp(path, "/") != 0) {
-      snprintf(ac_path, sizeof(ac_path), "%s", path);
-    }
+  if (dev->type == NM_DEVICE_TYPE_WIFI && query->wifi_dev_path[0] == '\0') {
+    snprintf(query->wifi_dev_path, sizeof(query->wifi_dev_path), "%s", dev->path);
   }
-  if (dbus_source_property_value(args, "Ip4Config", &value)) {
-    const char* path = NULL;
-    if (dbus_source_variant_get_object_path(&value, &path) && path != NULL && path[0] != '\0' &&
-        strcmp(path, "/") != 0) {
-      snprintf(ip4_path, sizeof(ip4_path), "%s", path);
-    }
-  }
-  const bool ip4_configured = ip4_path[0] != '\0';
+}
 
-  if (dev_type == NM_DEVICE_TYPE_ETHERNET) {
-    query->status.lan_present = true;
-    if (query->first_lan_dev_path[0] == '\0') {
-      snprintf(query->first_lan_dev_path, sizeof(query->first_lan_dev_path), "%s", dev->path);
-    }
-    if (strcmp(self->lan_dev_path, dev->path) == 0) {
-      query->lan_dev_seen = true;
-    }
-    if (ac_path[0] != '\0') {
-      query->status.lan_enabled = true;
-      if (!query->lan_dev_active) {
-        // This is the device that the wired toggle acts on.
-        query->lan_dev_active = true;
-        snprintf(query->lan_dev_path, sizeof(query->lan_dev_path), "%s", dev->path);
-        if (strcmp(ac_path, self->lan_ac_path) != 0) {
-          snprintf(query->ac_path, sizeof(query->ac_path), "%s", ac_path);
+static void on_connection_status_reply(DBusPendingCall* pending, void* user_data) {
+  nm_call_t* call = (nm_call_t*)user_data;
+  network_t* self = call->self;
+  nm_status_query_t* query = &self->nm_status;
+  DBusMessage* reply = pending != NULL ? dbus_pending_call_steal_reply(pending) : NULL;
+
+  if (query->pending && self->bus.conn != NULL &&
+      query->step == NM_STATUS_ACTIVE_CONNECTION_PROPERTIES) {
+    // Note: The connection may be gone by now, in which case its kind is left as it is.
+    DBusMessageIter args;
+    DBusMessageIter value;
+    uint32_t state_flags = 0;
+    if (reply_ok(reply) && dbus_message_iter_init(reply, &args) && call->index >= 0 &&
+        call->index < self->nm_num_devices &&
+        dbus_source_property_value(&args, "StateFlags", &value) &&
+        dbus_source_variant_get_uint32(&value, &state_flags)) {
+      nm_device_t* dev = &self->nm_devices[call->index];
+      const char* path = NULL;
+      if ((state_flags & NM_ACTIVATION_STATE_FLAG_EXTERNAL) != 0) {
+        dev->connection = NM_CONNECTION_EXTERNAL;
+      } else {
+        dev->connection = NM_CONNECTION_MANAGED;
+
+        // Remember the connection profile, for turning the device on again. The profile of an
+        // external connection is of no use: it is temporary and has no network configuration.
+        if (dbus_source_property_value(&args, "Connection", &value) &&
+            variant_get_object(&value, &path)) {
+          snprintf(dev->profile_path, sizeof(dev->profile_path), "%s", path);
         }
       }
     }
-    if (state == NM_DEVICE_STATE_ACTIVATED) {
-      query->status.lan_up = true;
-      query->status.lan_conn = ip4_configured;
+
+    --query->device_pending;
+    if (query->device_pending == 0) {
+      status_finish(self);
     }
-  } else if (dev_type == NM_DEVICE_TYPE_WIFI) {
-    query->status.wifi_present = true;
-    if (query->wifi_dev_path[0] == '\0') {
-      snprintf(query->wifi_dev_path, sizeof(query->wifi_dev_path), "%s", dev->path);
-    }
-    if (state == NM_DEVICE_STATE_ACTIVATED) {
-      query->status.wifi_up = true;
-      query->status.wifi_conn = ip4_configured;
-    }
+  }
+
+  if (reply != NULL) {
+    dbus_message_unref(reply);
   }
 }
 
@@ -703,6 +782,12 @@ static void on_device_status_reply(DBusPendingCall* pending, void* user_data) {
       }
     } else {
       dbus_source_log_reply_error(reply, "NetworkManager device query");
+      if (call->index >= 0 && call->index < self->nm_num_devices) {
+        // The device is probably gone: it does not add to the status.
+        self->nm_devices[call->index].state = 0;
+        self->nm_devices[call->index].connection = NM_CONNECTION_NONE;
+        self->nm_devices[call->index].connection_path[0] = '\0';
+      }
     }
 
     if (query->device_pending > 0 && --query->device_pending == 0) {
@@ -743,7 +828,7 @@ static void on_status_reply(DBusPendingCall* pending, void* user_data) {
           break;
 
         case NM_STATUS_DEVICE_PROPERTIES:
-          break;  // Device replies are handled by on_device_status_reply().
+          break;  // Handled by on_device_status_reply().
 
         case NM_STATUS_WIRELESS_PROPERTIES: {
           DBusMessageIter value;
@@ -774,18 +859,8 @@ static void on_status_reply(DBusPendingCall* pending, void* user_data) {
           break;
         }
 
-        case NM_STATUS_ACTIVE_CONNECTION_PROPERTIES: {
-          DBusMessageIter value;
-          const char* path = NULL;
-          if (dbus_source_property_value(&args, "Connection", &value) &&
-              dbus_source_variant_get_object_path(&value, &path) && path != NULL &&
-              path[0] != '\0') {
-            snprintf(self->lan_conn_path, sizeof(self->lan_conn_path), "%s", path);
-            snprintf(self->lan_ac_path, sizeof(self->lan_ac_path), "%s", query->ac_path);
-          }
-          status_advance(self);
-          break;
-        }
+        case NM_STATUS_ACTIVE_CONNECTION_PROPERTIES:
+          break;  // Handled by on_connection_status_reply().
       }
     }
   }
@@ -1209,10 +1284,25 @@ void network_nm_refresh_wifi_networks(network_t* self) {
 // kept until NetworkManager confirms it.
 //-------------------------------------------------------------------------------------------------
 
-static bool control_call(network_t* self,
-                         DBusMessage* msg,
-                         nm_control_target_t target,
-                         bool value) {
+// Start a control request: the requested state is reported right away, and until a status query
+// that was started after the request confirms it. Returns the generation of the request, which
+// ties its calls to it.
+static uint64_t control_begin(network_t* self, nm_control_target_t target, bool value) {
+  const uint64_t generation = self->nm_control.generation + 1;
+  self->nm_control = (nm_control_t){
+      .pending = true,
+      .target = target,
+      .value = value,
+      .generation = generation,
+      .deadline_ms = time_now_ms() + CONTROL_CONFIRM_TIMEOUT_MS,
+  };
+  network_nm_apply_control(self, &self->status);
+  return generation;
+}
+
+// Send a request to NetworkManager. A call that belongs to a control request (generation != 0)
+// drops the request if it fails.
+static bool control_call(network_t* self, DBusMessage* msg, uint64_t generation) {
   if (msg == NULL) {
     return false;
   }
@@ -1222,32 +1312,10 @@ static bool control_call(network_t* self,
     dbus_message_unref(msg);
     return false;
   }
-
   *request = (nm_control_request_t){
       .self = self,
-      .target = target,
-      .value = value,
+      .generation = generation,
   };
-
-  if (target != NM_CONTROL_NONE) {
-    request->generation = ++self->nm_control.generation;
-    self->nm_control = (nm_control_t){
-        .pending = true,
-        .target = target,
-        .value = value,
-        .generation = request->generation,
-        .deadline_ms = time_now_ms() + CONTROL_CONFIRM_TIMEOUT_MS,
-    };
-
-    // Make the user interaction immediate. The value is masked into every reported status until a
-    // query that was started after this request confirms it.
-    if (target == NM_CONTROL_WIFI) {
-      self->status.wifi_enabled = value;
-    } else {
-      self->status.lan_enabled = value;
-    }
-  }
-
   return call_async(self, msg, on_control_reply, request, free);
 }
 
@@ -1255,8 +1323,7 @@ static bool request_connection_activation(network_t* self,
                                           const char* conn_path,
                                           const char* dev_path,
                                           const char* ap_path,
-                                          nm_control_target_t target,
-                                          bool value) {
+                                          uint64_t generation) {
   DBusMessage* msg =
       dbus_message_new_method_call(NM_BUS_NAME, NM_OBJECT_PATH, NM_IFACE, "ActivateConnection");
   if (msg == NULL) {
@@ -1271,14 +1338,12 @@ static bool request_connection_activation(network_t* self,
     dbus_message_unref(msg);
     return false;
   }
-  return control_call(self, msg, target, value);
+  return control_call(self, msg, generation);
 }
 
 static bool request_activate_open_network(network_t* self,
                                           const char* dev_path,
-                                          const char* ap_path,
-                                          nm_control_target_t target,
-                                          bool value) {
+                                          const char* ap_path) {
   DBusMessage* msg = dbus_message_new_method_call(
       NM_BUS_NAME, NM_OBJECT_PATH, NM_IFACE, "AddAndActivateConnection2");
   if (msg == NULL) {
@@ -1326,7 +1391,7 @@ static bool request_activate_open_network(network_t* self,
   dbus_message_iter_close_container(&options, &entry);
   dbus_message_iter_close_container(&args, &options);
 
-  return control_call(self, msg, target, value);
+  return control_call(self, msg, 0);
 }
 
 void network_nm_set_wifi_enabled(network_t* self, bool enabled) {
@@ -1335,24 +1400,59 @@ void network_nm_set_wifi_enabled(network_t* self, bool enabled) {
   }
   DBusMessage* msg = dbus_source_properties_set_bool(
       NM_BUS_NAME, NM_OBJECT_PATH, NM_IFACE, "WirelessEnabled", enabled);
-  (void)control_call(self, msg, NM_CONTROL_WIFI, enabled);
+  (void)control_call(self, msg, control_begin(self, NM_CONTROL_WIFI, enabled));
 }
 
 void network_nm_set_lan_enabled(network_t* self, bool enabled) {
-  if (self->bus.conn == NULL || self->lan_dev_path[0] == '\0') {
+  if (self->bus.conn == NULL) {
     return;
   }
-  if (!enabled) {
-    DBusMessage* msg = dbus_message_new_method_call(
-        NM_BUS_NAME, self->lan_dev_path, NM_DEVICE_IFACE, "Disconnect");
-    (void)control_call(self, msg, NM_CONTROL_LAN, false);
-  } else {
-    // Re-activate a connection on the device. Prefer the last known profile, otherwise let
-    // NetworkManager pick the best connection for the device by passing "/" (NetworkManager picks
-    // the best connection to activate for the given path).
-    const char* conn_path = self->lan_conn_path[0] != '\0' ? self->lan_conn_path : "/";
-    (void)request_connection_activation(
-        self, conn_path, self->lan_dev_path, "/", NM_CONTROL_LAN, true);
+
+  // The request applies to all wired devices that NetworkManager manages (like the WiFi radio
+  // state applies to all WiFi devices).
+  uint64_t generation = 0;
+  for (int i = 0; i < self->nm_num_devices; ++i) {
+    const nm_device_t* dev = &self->nm_devices[i];
+    if (dev->type != NM_DEVICE_TYPE_ETHERNET || dev->state <= NM_DEVICE_STATE_UNMANAGED ||
+        (dev->link > NETWORK_LINK_OFF) == enabled) {
+      continue;
+    }
+    if (generation == 0) {
+      generation = control_begin(self, NM_CONTROL_LAN, enabled);
+    }
+
+    if (!enabled && dev->connection != NM_CONNECTION_NONE) {
+      // Disconnecting the device also stops it from connecting by itself.
+      (void)control_call(
+          self,
+          dbus_message_new_method_call(NM_BUS_NAME, dev->path, NM_DEVICE_IFACE, "Disconnect"),
+          generation);
+    } else if (!enabled || dev->state == NM_DEVICE_STATE_UNAVAILABLE) {
+      // There is nothing to disconnect, or no carrier to connect with (the cable is unplugged):
+      // control whether the device connects by itself, e.g. when the cable is plugged in.
+      (void)control_call(self,
+                         dbus_source_properties_set_bool(
+                             NM_BUS_NAME, dev->path, NM_DEVICE_IFACE, "Autoconnect", enabled),
+                         generation);
+    } else if (dev->connection == NM_CONNECTION_EXTERNAL && dev->profile_path[0] == '\0') {
+      // We do not know which connection profile to activate, and NetworkManager would pick the
+      // (useless) profile of the external connection. Drop the external connection, and let the
+      // device connect by itself.
+      (void)control_call(
+          self,
+          dbus_message_new_method_call(NM_BUS_NAME, dev->path, NM_DEVICE_IFACE, "Disconnect"),
+          generation);
+      (void)control_call(self,
+                         dbus_source_properties_set_bool(
+                             NM_BUS_NAME, dev->path, NM_DEVICE_IFACE, "Autoconnect", true),
+                         generation);
+    } else {
+      // Activate the connection profile that the device used the last time. If it is not known,
+      // NetworkManager picks the best profile for the device ("/"). This also lets the device
+      // connect by itself again, and replaces an external connection.
+      const char* profile_path = dev->profile_path[0] != '\0' ? dev->profile_path : "/";
+      (void)request_connection_activation(self, profile_path, dev->path, "/", generation);
+    }
   }
 }
 
@@ -1364,10 +1464,9 @@ void network_nm_connect_wifi(network_t* self, const network_wifi_t* network) {
 
   if (network->conn_path[0] != '\0') {
     // Connect using the saved connection profile (credentials are stored by NetworkManager).
-    (void)request_connection_activation(
-        self, network->conn_path, self->wifi_dev_path, ap_path, NM_CONTROL_NONE, false);
+    (void)request_connection_activation(self, network->conn_path, self->wifi_dev_path, ap_path, 0);
   } else if (network->open) {
     // Open network: connect with a transient (volatile) connection.
-    (void)request_activate_open_network(self, self->wifi_dev_path, ap_path, NM_CONTROL_NONE, false);
+    (void)request_activate_open_network(self, self->wifi_dev_path, ap_path);
   }
 }
