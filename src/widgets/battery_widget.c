@@ -22,20 +22,16 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdlib.h>
-#ifdef __linux__
-#include <dirent.h>
 #include <stdio.h>
-#include <string.h>
-#endif  // __linux__
+#include <stdlib.h>
 
 #include <base/hash_utils.h>
 #include <base/i18n.h>
-#include <base/string_utils.h>
 #include <base/wake.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
+#include <system/battery.h>
 #include <system/performance_profile.h>
 #include <text/text_renderer.h>
 #include <ui/menu_items.h>
@@ -45,27 +41,13 @@
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
 
-#ifdef __linux__
-#define POWER_SUPPLY_DIR "/sys/class/power_supply"
-#define SYSFS_PATH_MAX 256
-#endif
-
-typedef struct {
-  bool present;   // true if a battery was detected
-  bool charging;  // true when status is "Charging" or "Full"
-  int percent;    // charge level 0-100 (valid only when present == true)
-} battery_status_t;
-
 typedef struct {
   widget_t base;
-#ifdef __linux__
-  char path[SYSFS_PATH_MAX];  // sysfs directory for the battery, or "" if none found
-#endif
-  battery_status_t status;
+  battery_t* battery;
+  battery_status_t status;  // The battery status, picked up in update().
   performance_profile_t* profile;
   menu_items_t* menu_items;
   performance_profile_level_t menu_levels[PERFORMANCE_PROFILE_COUNT];  // Stable action data.
-  uint64_t next_poll_ms;  // Time of the next battery status read.
   bool charge_blink_state;
 } battery_widget_t;
 
@@ -73,13 +55,11 @@ typedef struct {
 // Configuration.
 //-------------------------------------------------------------------------------------------------
 
-#define PERCENT_LOW 20                   // Percentage below which the battery is considered low.
-#define ICON_SPACING_PERC 10             // Spacing between icon and text (% of the image height).
-#define ICON_HEIGHT_PERC 40              // Height of the icon (% of the image height).
-#define ICON_WIDTH_PERC 200              // Width of the icon (% of the icon height).
-#define CHARGE_BLINK_INTERVAL_MS 2500    // Icon blink period when charging (ms).
-#define BATTERY_POLL_INTERVAL_MS 2000    // Battery status poll interval (ms).
-#define BATTERY_PROBE_INTERVAL_MS 30000  // Poll interval when there is no battery (ms).
+#define PERCENT_LOW 20                 // Percentage below which the battery is considered low.
+#define ICON_SPACING_PERC 10           // Spacing between icon and text (% of the image height).
+#define ICON_HEIGHT_PERC 40            // Height of the icon (% of the image height).
+#define ICON_WIDTH_PERC 200            // Width of the icon (% of the icon height).
+#define CHARGE_BLINK_INTERVAL_MS 2500  // Icon blink period when charging (ms).
 
 enum blink_kind_t {
   BLINK_NONE = 0,
@@ -90,74 +70,6 @@ enum blink_kind_t {
 //-------------------------------------------------------------------------------------------------
 // Helpers.
 //-------------------------------------------------------------------------------------------------
-
-#ifdef __linux__
-
-// Reads the first line of a sysfs file into buf (up to buf_size bytes, NUL-terminated).
-// Returns true on success.
-static bool read_sysfs_file(const char* dir, const char* filename, char* buf, size_t buf_size) {
-  char path[SYSFS_PATH_MAX];
-  if (snprintf(path, sizeof(path), "%s/%s", dir, filename) >= (int)sizeof(path)) {
-    return false;
-  }
-
-  FILE* f = fopen(path, "r");
-  if (f == NULL) {
-    return false;
-  }
-
-  bool ok = (fgets(buf, (int)buf_size, f) != NULL);
-  fclose(f);
-
-  if (ok) {
-    // Strip trailing newline.
-    size_t len = strlen(buf);
-    if (len > 0 && buf[len - 1] == '\n') {
-      buf[len - 1] = 0;
-    }
-  }
-
-  return ok;
-}
-
-#endif  // __linux__
-
-static battery_status_t get_battery_status(battery_widget_t* self) {
-  battery_status_t status = {.present = false, .charging = false, .percent = 0};
-
-#ifdef __linux__
-  if (self->path[0] == 0) {
-    return status;
-  }
-
-  // Check whether the battery is physically present.
-  char buf[32];
-  if (read_sysfs_file(self->path, "present", buf, sizeof(buf))) {
-    if (strcmp(buf, "1") == 0) {
-      status.present = true;
-    }
-  }
-
-  // Read charge percentage.
-  if (read_sysfs_file(self->path, "capacity", buf, sizeof(buf))) {
-    int32_t cap = 0;
-    (void)string_to_int32(buf, &cap, NULL);
-    if (cap < 0) {
-      cap = 0;
-    } else if (cap > 100) {
-      cap = 100;
-    }
-    status.percent = (int)cap;
-  }
-
-  // Determine charging state.
-  if (read_sysfs_file(self->path, "status", buf, sizeof(buf))) {
-    status.charging = (strcmp(buf, "Charging") == 0 || strcmp(buf, "Full") == 0);
-  }
-#endif  // __linux__
-
-  return status;
-}
 
 static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t color, int* right) {
   // Calculate battery icon size based on the image height.
@@ -258,6 +170,7 @@ static void battery_widget_destroy(widget_t* base) {
     return;
   }
 
+  battery_destroy(self->battery);
   performance_profile_destroy(self->profile);
   menu_items_destroy(self->menu_items);
   free(self);
@@ -271,14 +184,8 @@ static void battery_widget_update(widget_t* base, uint64_t now_ms) {
     return;
   }
 
-  // Read the battery status (sysfs) now and then. Without a battery we only look for one to
-  // appear.
-  if (now_ms >= self->next_poll_ms) {
-    self->status = get_battery_status(self);
-    self->next_poll_ms =
-        now_ms + (self->status.present ? BATTERY_POLL_INTERVAL_MS : BATTERY_PROBE_INTERVAL_MS);
-  }
-  wake_at(self->next_poll_ms);
+  battery_update(self->battery, now_ms);
+  self->status = *battery_get_status(self->battery);
 
   performance_profile_update(self->profile, now_ms);
 
@@ -420,41 +327,14 @@ widget_t* battery_widget_create(const config_t* cfg,
                                  .cluster = cluster,
                              }};
 
+  self->battery = battery_create();
   self->profile = performance_profile_create();
-  if (self->profile == NULL) {
+  if (self->battery == NULL || self->profile == NULL) {
+    battery_destroy(self->battery);
+    performance_profile_destroy(self->profile);
     free(self);
     return NULL;
   }
-
-#ifdef __linux__
-  self->path[0] = 0;
-
-  DIR* dir = opendir(POWER_SUPPLY_DIR);
-  if (dir == NULL) {
-    LOG_WARN("could not open " POWER_SUPPLY_DIR);
-    return (widget_t*)self;
-  }
-
-  struct dirent* entry;
-  while ((entry = readdir(dir)) != NULL) {
-    if (strncmp(entry->d_name, "BAT", 3) == 0) {
-      if (snprintf(self->path, sizeof(self->path), "%s/%s", POWER_SUPPLY_DIR, entry->d_name) >=
-          (int)sizeof(self->path)) {
-        self->path[0] = 0;
-        LOG_WARN("battery sysfs path too long, ignoring");
-      } else {
-        LOG_DBG("found battery at %s", self->path);
-      }
-      break;
-    }
-  }
-
-  closedir(dir);
-
-  if (self->path[0] == 0) {
-    LOG_WARN("no battery found in " POWER_SUPPLY_DIR);
-  }
-#endif  // __linux__
 
   LOG_INFO("battery widget created");
 
