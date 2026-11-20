@@ -3,6 +3,10 @@
 A lightweight and minimalist status bar and program launcher application for Wayland compositors
 implementing the layer-shell protocol (most wlroots-based compositors, including Sway, labwc, etc).
 
+[![Screenshot of minibar with the launch menu open](doc/screenshot-1.webp)](doc/screenshots.md)
+
+*[More screenshots](doc/screenshots.md)*
+
 minibar is perfect for resource constrained systems, yet powerful enough for serious daily use.
 
 ## Features
