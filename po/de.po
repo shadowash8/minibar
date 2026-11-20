@@ -123,6 +123,10 @@ msgstr "OK"
 msgid "Close"
 msgstr "Schließen"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "belegt"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "Computer"

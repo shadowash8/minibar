@@ -123,6 +123,10 @@ msgstr "سمه"
 msgid "Close"
 msgstr "بندول"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "کارول شوی"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "کمپیوټر"

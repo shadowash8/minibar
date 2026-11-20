@@ -428,16 +428,24 @@ static int info_add_system_rows(dialog_t* self, text_renderer_t* txt, const sys_
   }
   char cpu[INFO_VALUE_SIZE] = "";
   if (sys->cpu_model != NULL && sys->arch != NULL) {
-    snprintf(cpu, sizeof(cpu), "%s%s (%s)", sys->cpu_model, cpu_count, sys->arch);
+    snprintf(cpu, sizeof(cpu), "%s%s  (%s)", sys->cpu_model, cpu_count, sys->arch);
   } else if (sys->cpu_model != NULL || sys->arch != NULL) {
     const char* name = sys->cpu_model != NULL ? sys->cpu_model : sys->arch;
     snprintf(cpu, sizeof(cpu), "%s%s", name, cpu_count);
   }
 
   // Memory is given in binary units and disk capacity in decimal units, as is customary.
-  char ram[32] = "";
+  char ram[64] = "";
   if (sys->ram_bytes > 0U) {
-    human_size_bin(sys->ram_bytes, ram, sizeof(ram));
+    char ram_total[32] = "";
+    human_size_bin(sys->ram_bytes, ram_total, sizeof(ram_total));
+    if (sys->ram_used_bytes > 0U) {
+      char ram_used[32] = "";
+      human_size_bin(sys->ram_used_bytes, ram_used, sizeof(ram_used));
+      snprintf(ram, sizeof(ram), "%s  (%s %s)", ram_total, ram_used, _("used"));
+    } else {
+      snprintf(ram, sizeof(ram), "%s", ram_total);
+    }
   }
   char disk[32] = "";
   if (sys->disk_bytes > 0) {
@@ -449,7 +457,7 @@ static int info_add_system_rows(dialog_t* self, text_renderer_t* txt, const sys_
   if (sys->gpu != NULL && sys->gpu_vram_bytes > 0U) {
     char vram[32] = "";
     human_size_bin(sys->gpu_vram_bytes, vram, sizeof(vram));
-    snprintf(gpu, sizeof(gpu), "%s (%s)", sys->gpu, vram);
+    snprintf(gpu, sizeof(gpu), "%s  (%s)", sys->gpu, vram);
   } else if (sys->gpu != NULL) {
     snprintf(gpu, sizeof(gpu), "%s", sys->gpu);
   }

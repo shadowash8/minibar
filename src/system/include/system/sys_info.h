@@ -33,6 +33,7 @@ typedef struct {
   char* cpu_model;          ///< The processor model (e.g. "AMD Ryzen 9 3950X").
   int cpu_count;            ///< The number of online logical processors.
   uint64_t ram_bytes;       ///< The amount of installed memory (bytes).
+  uint64_t ram_used_bytes;  ///< The amount of memory currently in use (bytes).
   uint64_t disk_bytes;      ///< The total capacity of all fixed disks (bytes).
   char* gpu;                ///< The graphics card (e.g. "AMD Radeon RX 7600").
   uint64_t gpu_vram_bytes;  ///< Amount of installed VRAM (zero if not detected).

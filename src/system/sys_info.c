@@ -371,6 +371,62 @@ static uint64_t query_ram_bytes(void) {
   return 0;
 }
 
+static uint64_t query_ram_used_bytes(void) {
+  FILE* file = fopen("/proc/meminfo", "re");
+  if (file == NULL) {
+    return 0;
+  }
+
+  enum {
+    RAM_TOTAL,
+    RAM_AVAILABLE,
+    RAM_FREE,
+    RAM_BUFFERS,
+    RAM_CACHED,
+    RAM_RECLAIMABLE,
+    RAM_NUM_VALUES,
+  };
+  static const char* const KEYS[RAM_NUM_VALUES] = {
+      [RAM_TOTAL] = "MemTotal:",
+      [RAM_AVAILABLE] = "MemAvailable:",
+      [RAM_FREE] = "MemFree:",
+      [RAM_BUFFERS] = "Buffers:",
+      [RAM_CACHED] = "Cached:",
+      [RAM_RECLAIMABLE] = "SReclaimable:",
+  };
+  uint64_t values[RAM_NUM_VALUES] = {0};
+
+  char line[LINE_SIZE];
+  while (fgets(line, sizeof(line), file) != NULL) {
+    for (size_t i = 0; i < RAM_NUM_VALUES; ++i) {
+      if (!str_starts_with(line, KEYS[i])) {
+        continue;
+      }
+      int64_t kib = 0;
+      if (string_to_int64(line + strlen(KEYS[i]), &kib, NULL) && kib > 0) {
+        values[i] = (uint64_t)kib;
+      }
+      break;
+    }
+  }
+  fclose(file);
+
+  if (values[RAM_TOTAL] == 0) {
+    return 0;
+  }
+
+  // We use RAM_AVAILABLE when available (the kernel’s estimate of how much RAM could be used to
+  // start new applications without swapping), otherwise fall back to a more custom approximation
+  // (similar to what the Linux tool "free" does).
+  const uint64_t available =
+      (values[RAM_AVAILABLE] > 0U)
+          ? values[RAM_AVAILABLE]
+          : (values[RAM_FREE] + values[RAM_BUFFERS] + values[RAM_CACHED] + values[RAM_RECLAIMABLE]);
+  const uint64_t used_kib = values[RAM_TOTAL] > available ? values[RAM_TOTAL] - available : 0;
+
+  return used_kib * 1024U;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Disks.
 //-------------------------------------------------------------------------------------------------
@@ -800,6 +856,7 @@ sys_info_t* sys_info_query(void) {
   const long cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
   info->cpu_count = cpu_count > 0 ? (int)cpu_count : 0;
   info->ram_bytes = query_ram_bytes();
+  info->ram_used_bytes = query_ram_used_bytes();
   info->disk_bytes = query_disk_bytes();
   info->gpu = query_gpu();
   info->gpu_vram_bytes = video_memory_size();

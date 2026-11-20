@@ -123,6 +123,10 @@ msgstr "OK"
 msgid "Close"
 msgstr "Đóng"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "đã dùng"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "Máy tính"

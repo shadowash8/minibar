@@ -123,6 +123,10 @@ msgstr "ٹھیک"
 msgid "Close"
 msgstr "بند کریں"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "استعمال شدہ"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "کمپیوٹر"

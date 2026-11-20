@@ -123,6 +123,10 @@ msgstr "确定"
 msgid "Close"
 msgstr "关闭"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "已用"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "计算机"

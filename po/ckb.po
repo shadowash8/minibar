@@ -123,6 +123,10 @@ msgstr "باشە"
 msgid "Close"
 msgstr "داخستن"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "بەکارهێنراو"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "کۆمپیوتەر"

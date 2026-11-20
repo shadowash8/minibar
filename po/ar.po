@@ -123,6 +123,10 @@ msgstr "موافق"
 msgid "Close"
 msgstr "إغلاق"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "مستخدم"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "الحاسوب"

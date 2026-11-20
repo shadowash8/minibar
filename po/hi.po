@@ -123,6 +123,10 @@ msgstr "ठीक"
 msgid "Close"
 msgstr "बंद करें"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "प्रयुक्त"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "कंप्यूटर"

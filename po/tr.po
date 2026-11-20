@@ -123,6 +123,10 @@ msgstr "Tamam"
 msgid "Close"
 msgstr "Kapat"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "kullanılan"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "Bilgisayar"

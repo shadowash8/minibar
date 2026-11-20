@@ -123,6 +123,10 @@ msgstr "تأیید"
 msgid "Close"
 msgstr "بستن"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "استفاده‌شده"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "رایانه"

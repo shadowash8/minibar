@@ -123,6 +123,10 @@ msgstr "ঠিক আছে"
 msgid "Close"
 msgstr "বন্ধ করুন"
 
+#: src/dialog/dialog.c:445
+msgid "used"
+msgstr "ব্যবহৃত"
+
 #: src/dialog/dialog.c:405
 msgid "Computer"
 msgstr "কম্পিউটার"
