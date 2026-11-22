@@ -48,6 +48,8 @@ typedef struct config_s {
   uint32_t popup_color_cover;          ///< Color of the popup cover ("popup.color_cover").
   int popup_corner_radius;             ///< Popup corner radius in percent of the popup font size
                                        ///< ("popup.corner_radius").
+  bool workspace_enabled;              ///< Show the workspace indicator ("workspace.enabled").
+  int workspace_scale;                 ///< Indicator scale in percent ("workspace.scale").
   const char* clock_date_fmt;          ///< strftime format string for the clock ("clock.date_fmt").
   const char* clock_tool;              ///< Calendar tool command ("clock.tool").
   uint32_t battery_color_charging;     ///< Battery charging color ("battery.color_charging").

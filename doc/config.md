@@ -151,6 +151,15 @@ launcher.
 | `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a session confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
 | `corner_radius` | integer | `60` | Corner radius in percent of the popup text height. `0` disables rounded corners. |
 
+### `[workspace]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | boolean | `false` | Show the workspace indicator to the right of the launch widget. |
+| `scale` | int | 70 | Scale factor for the workspace indicator, in percent. |
+
+The workspace indicator requires a compositor that supports `ext-workspace-v1` (see [Compositor integration](integration.md#workspace-indicator-support)).
+
 ### `[clock]`
 
 | Key | Type | Default | Description |

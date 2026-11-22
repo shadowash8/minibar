@@ -51,6 +51,8 @@ static const uint32_t DEFAULT_POPUP_COLOR_FG = 0xeeeeeeffU;
 static const uint32_t DEFAULT_POPUP_COLOR_FOCUS = 0x554433ff;
 static const uint32_t DEFAULT_POPUP_COLOR_COVER = 0x00000080;
 static const int DEFAULT_POPUP_CORNER_RADIUS = 60;
+static const bool DEFAULT_WORKSPACE_ENABLED = false;
+static const int DEFAULT_WORKSPACE_SCALE = 70;
 static const char* DEFAULT_CLOCK_DATE_FMT = "%x %H:%M";
 static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
 static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
@@ -438,6 +440,10 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->popup_color_cover = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "popup.corner_radius")) {
       self->popup_corner_radius = ini_as_int(ini);
+    } else if (ini_is_key(ini, "workspace.enabled")) {
+      self->workspace_enabled = ini_as_bool(ini);
+    } else if (ini_is_key(ini, "workspace.scale")) {
+      self->workspace_scale = ini_as_int(ini);
     } else if (ini_is_key(ini, "clock.date_fmt")) {
       free((void*)self->clock_date_fmt);
       self->clock_date_fmt = strdup(ini_as_str(ini));
@@ -579,6 +585,8 @@ static void load_config_inplace(config_t* self) {
   self->popup_color_focus = DEFAULT_POPUP_COLOR_FOCUS;
   self->popup_color_cover = DEFAULT_POPUP_COLOR_COVER;
   self->popup_corner_radius = DEFAULT_POPUP_CORNER_RADIUS;
+  self->workspace_enabled = DEFAULT_WORKSPACE_ENABLED;
+  self->workspace_scale = DEFAULT_WORKSPACE_SCALE;
   self->clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT);
   self->clock_tool = strdup(DEFAULT_CLOCK_TOOL);
   self->battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING;
