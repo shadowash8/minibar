@@ -131,8 +131,8 @@ struct widget_s {
   ///
   /// The bar only redraws when the combined hash of all widgets changes, so the hash must cover
   /// every piece of widget state that affects the output of draw(): visible text, icon selection,
-  /// colors, visibility, and the inputs of x1/x2/clickable. Configuration-derived values that are
-  /// refreshed by reconfigure() need not be included (the bar invalidates on reconfiguration).
+  /// colors, visibility, and the inputs of x1/x2, mouse_x/mouse_y and has_menu. Values refreshed
+  /// by reconfigure() need not be included (the bar invalidates on reconfiguration).
   /// Must be cheap: it is called once per frame (see base/hash_utils.h).
   /// @param self Widget instance.
   /// @returns the visual hash.
@@ -166,6 +166,16 @@ struct widget_s {
   /// @param selected True when the widget becomes selected, false when it is deselected.
   void (*on_selected)(widget_t* self, bool selected);
 
+  /// @brief Handle a left-button click on the widget (optional, NULL if not implemented).
+  ///
+  /// Coordinates are relative to the widget's bounding box: x=0 at x1, and y=0 at the top of the
+  /// bar.
+  /// @param self Widget instance.
+  /// @param x Pointer x-coordinate relative to the widget.
+  /// @param y Pointer y-coordinate relative to the top of the bar.
+  /// @returns true if the click was consumed (no menu should be opened for the widget).
+  bool (*on_click)(widget_t* self, int x, int y);
+
   /// @brief Handle text typed while the widget's menu is open (optional, NULL if not implemented).
   /// @param self Widget instance.
   /// @param text The typed UTF-8 text (non-empty).
@@ -194,6 +204,10 @@ struct widget_s {
   // Provided by the widget to the bar (updated by draw()).
   int x1;  ///< The leftmost extent of the widget.
   int x2;  ///< The rightmost extent of the widget.
+
+  // Provided by the bar (updated on pointer events).
+  int mouse_x;  ///< Pointer x relative to x1 (negative when the pointer is to the left of x1).
+  int mouse_y;  ///< Pointer y relative to the top of the bar, or -1 if not over this widget.
 
   /// @brief true if the widget can display a menu when clicked.
   ///

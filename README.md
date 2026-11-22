@@ -49,7 +49,8 @@ open a menu with various options (e.g. selecting a network to connect to).
 Widgets and options only appear on systems that suppor them, so for instance the battery widget
 is only available on systems with a battery (typically laptops).
 
-Hint: Scrolling the mouse wheel over the audio widget changes the volume.
+Hint: Scrolling the mouse wheel over the audio widget changes the volume, and scrolling it over
+the workspace indicator changes the active workspace.
 
 ### Launching programs
 

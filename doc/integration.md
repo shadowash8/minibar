@@ -113,6 +113,15 @@ The `command` and `autostart` plugins must be enabled (they are listed in `plugi
 section by default). With `autostart_wf_shell = false`, a wallpaper program such as `wf-background`
 has to be started with its own entry in `[autostart]` if it is wanted.
 
+### Workspace indicator support
+
+The optional workspace indicator (see `workspace.enabled` in the
+[configuration](config.md#workspace)) uses the `ext-workspace-v1` protocol, which is supported
+by recent versions of Hyprland, labwc, Sway and Wayfire (with ext-workspace plugin).
+
+Compositors with dynamic workspaces only report existing workspaces, so the number of rectangles
+changes as workspaces are created and removed.
+
 ## Controlling minibar
 
 Passing `--toggle <ui-item>` sends a command to the running instance, asking it to toggle a UI

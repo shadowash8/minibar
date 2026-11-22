@@ -56,6 +56,7 @@
 #include <widgets/network_widget.h>
 #include <widgets/notify_widget.h>
 #include <widgets/session_widget.h>
+#include <widgets/workspace_widget.h>
 
 #define LOG_MODULE "bar"
 #define LOG_ENABLE_DBG 0
@@ -65,6 +66,7 @@
 // NOTE: Widgets are laid out in this order within each cluster.
 enum bar_widget_t {
   BAR_LAUNCH_WIDGET = 0,
+  BAR_WORKSPACE_WIDGET,
   BAR_CLOCK_WIDGET,
   BAR_SESSION_WIDGET,
   BAR_BATTERY_WIDGET,
@@ -353,6 +355,8 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
       .open = &bar_open_launcher_via_factory,
       .context = self,
   };
+  self->widgets[BAR_WORKSPACE_WIDGET] = workspace_widget_create(self->cfg, WIDGET_CLUSTER_LEFT);
+  workspace_widget_set_output(self->widgets[BAR_WORKSPACE_WIDGET], self->output);
   self->widgets[BAR_CLOCK_WIDGET] =
       clock_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER);
   self->widgets[BAR_SESSION_WIDGET] =
@@ -551,19 +555,24 @@ void bar_set_output(bar_t* self, struct wl_output* output, int width, int height
   self->output_width = width;
   self->output_height = height;
 
+  // The workspace indicator shows the workspaces of the bar's output.
+  if (self->widgets[BAR_WORKSPACE_WIDGET] != NULL) {
+    workspace_widget_set_output(self->widgets[BAR_WORKSPACE_WIDGET], output);
+  }
+
   // The launcher geometry depends on the output dimensions.
   if (changed) {
     bar_close_launcher(self);
   }
 }
 
-// Get the index of the clickable widget under the given x-position, or -1 if there is none. The
-// hit test uses the widget geometry from the last draw.
-static int bar_hovered_widget_index(const bar_t* self, int x) {
+// Get the index of the widget under the given x-position, or -1 if there is none. The hit test uses
+// the widget geometry from the last draw. Widgets that did not draw anything are never hit.
+static int bar_widget_index_at_pos(const bar_t* self, int x) {
   const int sensitivity_pad = (self->height * WIDGET_SPACING_PERC + 100) / 200;
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     const widget_t* widget = self->widgets[k];
-    if (widget == NULL || !widget->has_menu) {
+    if (widget == NULL || widget->x1 < 0 || widget->x2 < widget->x1) {
       continue;
     }
     if ((widget->x1 - sensitivity_pad) <= x && x < (widget->x2 + sensitivity_pad)) {
@@ -571,6 +580,26 @@ static int bar_hovered_widget_index(const bar_t* self, int x) {
     }
   }
   return -1;
+}
+
+// The generic bar highlight follows menu widgets only. Other widgets can implement their own
+// hover visuals by hashing their widget-local mouse coordinates.
+static int bar_hovered_widget_index(const bar_t* self, int x) {
+  const int k = bar_widget_index_at_pos(self, x);
+  return (k >= 0 && self->widgets[k]->has_menu) ? k : -1;
+}
+
+// Make widget-local mouse coordinates available to widgets that draw their own hover state.
+static void bar_update_widget_mouse(bar_t* self) {
+  const bool inside = self->focused && self->mouse_y >= 0 && self->mouse_y < self->height;
+  const int hit = inside ? bar_widget_index_at_pos(self, self->mouse_x) : -1;
+  for (int k = 0; k < NUM_WIDGETS; ++k) {
+    widget_t* widget = self->widgets[k];
+    if (widget != NULL) {
+      widget->mouse_x = (k == hit) ? (self->mouse_x - widget->x1) : -1;
+      widget->mouse_y = (k == hit) ? self->mouse_y : -1;
+    }
+  }
 }
 
 // Track which widget is selected (hovered) and notify widgets about selection changes, so that
@@ -612,6 +641,9 @@ void bar_update(bar_t* self) {
       widget->update(widget, now);
     }
   }
+
+  // Make the pointer position available to widgets that draw their own hover state.
+  bar_update_widget_mouse(self);
 
   // Notify widgets when the selected (hovered) widget changes.
   bar_update_selected_widget(self);
@@ -1036,6 +1068,7 @@ void bar_pointer_enter(bar_t* self) {
     return;
   }
   self->focused = true;
+  bar_update_widget_mouse(self);
 }
 
 void bar_pointer_leave(bar_t* self) {
@@ -1043,6 +1076,7 @@ void bar_pointer_leave(bar_t* self) {
     return;
   }
   self->focused = false;
+  bar_update_widget_mouse(self);
 }
 
 void bar_pointer_move(bar_t* self, int x, int y) {
@@ -1051,6 +1085,33 @@ void bar_pointer_move(bar_t* self, int x, int y) {
   }
   self->mouse_x = x;
   self->mouse_y = y;
+  bar_update_widget_mouse(self);
+}
+
+void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
+  if (self == NULL || !press) {
+    return;
+  }
+
+  const int k = bar_widget_index_at_pos(self, self->mouse_x);
+  widget_t* clicked = (k >= 0) ? self->widgets[k] : NULL;
+
+  widget_t* closed_widget = NULL;
+  if (bar_has_menu(self)) {
+    closed_widget = bar_widget_for_active_menu(self);
+    bar_close_menu(self);
+  }
+
+  // A widget-specific action takes precedence over opening that widget's menu.
+  if (button == MOUSE_BTN_LEFT && clicked != NULL && clicked->on_click != NULL &&
+      clicked->on_click(clicked, clicked->mouse_x, clicked->mouse_y)) {
+    return;
+  }
+
+  // Clicking a widget opens its menu, unless the click just closed that menu.
+  if (clicked != NULL && clicked != closed_widget && clicked->has_menu) {
+    bar_open_menu(self, clicked);
+  }
 }
 
 void bar_pointer_scroll(bar_t* self, int x, int steps) {
@@ -1059,11 +1120,10 @@ void bar_pointer_scroll(bar_t* self, int x, int steps) {
   }
 
   // Forward the scroll event to the widget under the pointer (if it handles scrolling).
-  widget_t* widget = bar_widget_at_pos(self, x);
-  if (widget == NULL || widget->on_scroll == NULL) {
-    return;
+  const int k = bar_widget_index_at_pos(self, x);
+  if (k >= 0 && self->widgets[k]->on_scroll != NULL) {
+    self->widgets[k]->on_scroll(self->widgets[k], steps);
   }
-  widget->on_scroll(widget, steps);
 }
 
 void bar_key(bar_t* self, const key_event_t* event) {
@@ -1143,14 +1203,6 @@ widget_t* bar_widget_for_active_menu(bar_t* self) {
     return NULL;
   }
   return menu_get_widget(self->menu);
-}
-
-widget_t* bar_widget_at_pos(bar_t* self, int x) {
-  if (self == NULL) {
-    return NULL;
-  }
-  const int k = bar_hovered_widget_index(self, x);
-  return (k >= 0) ? self->widgets[k] : NULL;
 }
 
 void bar_open_item(bar_t* self, enum bar_item_t item) {

@@ -52,6 +52,7 @@
 #include <input/key_repeat.h>
 #include <input/keyboard.h>
 #include <system/ipc.h>
+#include <system/workspace.h>
 #include <text/text_renderer.h>
 #include <ui/widget.h>
 #include <version.h>
@@ -407,20 +408,8 @@ static void pointer_handle_button(void* data,
       }
     }
   } else {
-    // Clicking the bar closes an open menu (dialogs and the launcher cover the bar).
-    widget_t* closed_widget = NULL;
-    if (press && bar_has_menu(bar)) {
-      closed_widget = bar_widget_for_active_menu(bar);
-      bar_close_menu(bar);
-    }
-
-    // Clicking a widget opens its menu, unless the click just closed that menu.
-    if (press) {
-      widget_t* clicked = bar_widget_at_pos(bar, s_last_mouse_x);
-      if (clicked != NULL && clicked != closed_widget) {
-        bar_open_menu(bar, clicked);
-      }
-    }
+    // Widget click actions, menu management and open/close behavior are handled by the bar.
+    bar_pointer_click(bar, button_id, press);
   }
 
   if (had_launcher && !bar_has_launcher(bar)) {
@@ -866,7 +855,8 @@ static void handle_global(void* data,
 
 static void handle_global_remove(void* data, struct wl_registry* registry, uint32_t name) {
   (void)data;
-  workspace_handle_global_remove(registry, name);
+  (void)registry;
+  workspace_handle_global_remove(name);
   output_manager_handle_output_remove(s_output_mgr, name);
 }
 
@@ -1174,6 +1164,10 @@ int main(int argc, char* const* argv) {
     goto out;
   }
 
+  // Bind the workspace manager before the initial roundtrip, so that it is available together
+  // with the other globals.
+  workspace_init();
+
   wl_registry_add_listener(s_registry, &registry_listener, NULL);
   wl_display_roundtrip(s_display);
 
@@ -1363,6 +1357,7 @@ out:
   if (s_compositor != NULL) {
     wl_compositor_destroy(s_compositor);
   }
+  workspace_destroy();
   if (s_registry != NULL) {
     wl_registry_destroy(s_registry);
   }

@@ -151,6 +151,15 @@ void bar_pointer_leave(bar_t* self);
 /// @param y Pointer y-coordinate relative to the surface.
 void bar_pointer_move(bar_t* self, int x, int y);
 
+/// @brief Called when a mouse button is pressed or released over the bar surface.
+///
+/// Left-button clicks are forwarded to the widget under the pointer. A widget action takes
+/// precedence over opening its menu.
+/// @param self The bar instance.
+/// @param button The mouse button id.
+/// @param press true for press, false for release.
+void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
+
 /// @brief Called when the pointer scrolls (e.g. the mouse wheel) over the bar surface.
 /// @param self The bar instance.
 /// @param x Pointer x-coordinate relative to the surface.
@@ -166,12 +175,6 @@ void bar_key(bar_t* self, const key_event_t* event);
 /// @param self The bar instance.
 /// @returns A pointer to the widget for the currently open menu, or NULL.
 widget_t* bar_widget_for_active_menu(bar_t* self);
-
-/// @brief Find the clickable widget at a given x-position.
-/// @param self The bar instance.
-/// @param x Pointer x-coordinate relative to the surface.
-/// @returns A pointer to the widget at the given position, or NULL.
-widget_t* bar_widget_at_pos(bar_t* self, int x);
 
 /// @brief Open a UI item, ready for keyboard navigation.
 /// @param self The bar instance (may be NULL).
