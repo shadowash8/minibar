@@ -154,7 +154,7 @@ static bool notify_widget_draw(widget_t* base, image_t* img, int x_pos) {
   }
 
   self->base.x1 = self->base.x2 = -1;
-  self->base.clickable = false;
+  self->base.has_menu = false;
 
   // The widget is only visible when there are notifications.
   if (notify_store_count(self->store) == 0) {
@@ -195,7 +195,7 @@ static bool notify_widget_draw(widget_t* base, image_t* img, int x_pos) {
   }
 
   self->base.x2 = x_pos;
-  self->base.clickable = true;
+  self->base.has_menu = true;
 
   return true;
 }

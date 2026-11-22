@@ -413,7 +413,7 @@ static bool clock_widget_draw(widget_t* base, image_t* img, int x_pos) {
   }
 
   self->base.x1 = self->base.x2 = -1;
-  self->base.clickable = true;
+  self->base.has_menu = true;
 
   // Draw the text centered at the given position.
   int y_pos = widget_text_base_y_pos((widget_t*)self, img);

@@ -256,7 +256,7 @@ static bool launch_widget_draw(widget_t* base, image_t* img, int x_pos) {
   launch_widget_t* self = (launch_widget_t*)base;
 
   self->base.x1 = self->base.x2 = -1;
-  self->base.clickable = false;
+  self->base.has_menu = false;
 
   if (self == NULL || img == NULL) {
     return false;
@@ -273,7 +273,7 @@ static bool launch_widget_draw(widget_t* base, image_t* img, int x_pos) {
   }
 
   self->base.x2 = x_pos;
-  self->base.clickable = true;
+  self->base.has_menu = true;
 
   return true;
 }
@@ -492,8 +492,7 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
     menu_symbol_t bottom_item_symbol = swap_order ? MENU_SYMBOL_SEARCH : MENU_SYMBOL_NONE;
 
     // Add the top menu item.
-    menu_items_append(
-        self->menu_items, top_item_caption, top_item_action, NULL, top_item_symbol);
+    menu_items_append(self->menu_items, top_item_caption, top_item_action, NULL, top_item_symbol);
     menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
 
     // Add all the found applications to the menu.

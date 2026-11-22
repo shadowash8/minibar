@@ -218,7 +218,7 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
   battery_widget_t* self = (battery_widget_t*)base;
 
   self->base.x1 = self->base.x2 = -1;
-  self->base.clickable = false;
+  self->base.has_menu = false;
 
   if (self == NULL || img == NULL) {
     return false;
@@ -230,7 +230,7 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
   }
 
   // The menu is only available when a performance profile daemon is present.
-  self->base.clickable = battery_widget_has_profile_menu(self);
+  self->base.has_menu = battery_widget_has_profile_menu(self);
 
   // Update the visual rightmost position of the widget.
   self->base.x2 = x_pos;

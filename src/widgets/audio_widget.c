@@ -409,7 +409,7 @@ static bool audio_widget_draw(widget_t* base, image_t* img, int x_pos) {
   audio_widget_t* self = (audio_widget_t*)base;
 
   self->base.x1 = self->base.x2 = -1;
-  self->base.clickable = false;
+  self->base.has_menu = false;
 
   if (self == NULL || img == NULL) {
     return false;
@@ -449,7 +449,7 @@ static bool audio_widget_draw(widget_t* base, image_t* img, int x_pos) {
 
   // Update the visual leftmost position of the widget.
   self->base.x1 = x_pos;
-  self->base.clickable = true;
+  self->base.has_menu = true;
 
   return true;
 }

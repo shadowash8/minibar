@@ -195,11 +195,11 @@ struct widget_s {
   int x1;  ///< The leftmost extent of the widget.
   int x2;  ///< The rightmost extent of the widget.
 
-  /// @brief true if the widget can currently be hovered and clicked.
+  /// @brief true if the widget can display a menu when clicked.
   ///
-  /// Clicking a widget opens its menu, so a clickable widget must implement get_menu_items() and
-  /// return menu items (a widget without a menu is never clickable).
-  bool clickable;
+  /// A widget that advertises that it has a menu must implement get_menu_items() and return menu
+  /// items. Clicking a widget with a menu opens its menu.
+  bool has_menu;
 };
 
 /// @brief Compute the y baseline for vertically centered text within an image.

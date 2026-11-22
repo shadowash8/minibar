@@ -275,7 +275,7 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   network_widget_t* self = (network_widget_t*)base;
 
   self->base.x1 = self->base.x2 = -1;
-  self->base.clickable = false;
+  self->base.has_menu = false;
 
   if (self == NULL || img == NULL) {
     return false;
@@ -362,8 +362,8 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
   // Update the visual leftmost position of the widget.
   self->base.x1 = x_pos;
 
-  self->base.clickable = (self->click_tool != NULL) || network_can_control_wifi(self->network) ||
-                         network_can_control_lan(self->network);
+  self->base.has_menu = (self->click_tool != NULL) || network_can_control_wifi(self->network) ||
+                        network_can_control_lan(self->network);
 
   return true;
 }

@@ -563,7 +563,7 @@ static int bar_hovered_widget_index(const bar_t* self, int x) {
   const int sensitivity_pad = (self->height * WIDGET_SPACING_PERC + 100) / 200;
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     const widget_t* widget = self->widgets[k];
-    if (widget == NULL || !widget->clickable) {
+    if (widget == NULL || !widget->has_menu) {
       continue;
     }
     if ((widget->x1 - sensitivity_pad) <= x && x < (widget->x2 + sensitivity_pad)) {

@@ -180,7 +180,7 @@ static bool bluetooth_widget_draw(widget_t* base, image_t* img, int x_pos) {
   bluetooth_widget_t* self = (bluetooth_widget_t*)base;
 
   self->base.x1 = self->base.x2 = -1;
-  self->base.clickable = false;
+  self->base.has_menu = false;
 
   // The widget is only shown when there is a bluetooth adapter.
   const bluetooth_state_t* state = bluetooth_get_state(self->bluetooth);
@@ -202,7 +202,7 @@ static bool bluetooth_widget_draw(widget_t* base, image_t* img, int x_pos) {
   self->base.x1 = x_pos;
 
   // The menu always has at least the on/off item.
-  self->base.clickable = true;
+  self->base.has_menu = true;
 
   return true;
 }

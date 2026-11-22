@@ -236,7 +236,7 @@ static bool session_widget_draw(widget_t* base, image_t* img, int x_pos) {
   session_widget_t* self = (session_widget_t*)base;
 
   self->base.x1 = self->base.x2 = -1;
-  self->base.clickable = false;
+  self->base.has_menu = false;
 
   if (self == NULL || img == NULL) {
     return false;
@@ -259,7 +259,7 @@ static bool session_widget_draw(widget_t* base, image_t* img, int x_pos) {
   self->base.x1 = x_pos;
 
   // This widget is clickable.
-  self->base.clickable = true;
+  self->base.has_menu = true;
 
   return true;
 }
