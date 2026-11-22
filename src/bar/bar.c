@@ -1178,6 +1178,9 @@ void bar_open_item(bar_t* self, enum bar_item_t item) {
     case BAR_ITEM_AUDIO_MENU:
       widget = self->widgets[BAR_AUDIO_WIDGET];
       break;
+    case BAR_ITEM_BATTERY_MENU:
+      widget = self->widgets[BAR_BATTERY_WIDGET];
+      break;
     case BAR_ITEM_SESSION_MENU:
       widget = self->widgets[BAR_SESSION_WIDGET];
       break;
@@ -1228,6 +1231,9 @@ bool bar_close_item(bar_t* self, enum bar_item_t item) {
       break;
     case BAR_ITEM_AUDIO_MENU:
       widget = self->widgets[BAR_AUDIO_WIDGET];
+      break;
+    case BAR_ITEM_BATTERY_MENU:
+      widget = self->widgets[BAR_BATTERY_WIDGET];
       break;
     case BAR_ITEM_SESSION_MENU:
       widget = self->widgets[BAR_SESSION_WIDGET];

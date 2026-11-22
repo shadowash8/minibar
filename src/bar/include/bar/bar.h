@@ -59,6 +59,7 @@ enum bar_item_t {
   BAR_ITEM_NETWORK_MENU,     ///< The network widget's menu.
   BAR_ITEM_BLUETOOTH_MENU,   ///< The bluetooth widget's menu.
   BAR_ITEM_AUDIO_MENU,       ///< The audio widget's menu.
+  BAR_ITEM_BATTERY_MENU,     ///< The battery widget's menu.
   BAR_ITEM_SESSION_MENU,     ///< The session widget's menu.
   BAR_ITEM_LAUNCHER,         ///< The quick-launch dialog.
 };

@@ -125,6 +125,7 @@ item: if the item is open it is closed, otherwise it is opened ready for keyboar
 - `network-menu`: the network menu.
 - `bluetooth-menu`: the bluetooth menu (only while there is a bluetooth adapter).
 - `audio-menu`: the audio volume menu (only while an audio backend is available).
+- `battery-menu`: the battery menu (only while there is a battery present).
 - `session-menu`: the session menu.
 - `launcher`: the quick-launch dialog.
 

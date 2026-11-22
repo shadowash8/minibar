@@ -911,6 +911,7 @@ static const struct {
     {"network-menu", BAR_ITEM_NETWORK_MENU},
     {"bluetooth-menu", BAR_ITEM_BLUETOOTH_MENU},
     {"audio-menu", BAR_ITEM_AUDIO_MENU},
+    {"battery-menu", BAR_ITEM_BATTERY_MENU},
     {"session-menu", BAR_ITEM_SESSION_MENU},
     {"launcher", BAR_ITEM_LAUNCHER},
 };
