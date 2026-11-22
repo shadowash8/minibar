@@ -2,7 +2,12 @@
 # System integration.
 #------------------------------------------------------------------------------
 
-minibar_system_deps = [minibar_base_dep, minibar_sound_dep]
+minibar_system_deps = [
+  minibar_base_dep,
+  minibar_sound_dep,
+  tllist_dep,
+  wayland_client_dep,
+  wayland_proto_dep]
 
 # Select which audio mixer solution to use. PulseAudio takes precedence over
 # PipeWire, since it uses slightly less memory.
@@ -63,6 +68,7 @@ minibar_system_lib = static_library(
     'sys_utils.c',
     'wall_clock.c',
     'wayland_peer.c',
+    'workspace.c',
   ),
   include_directories: minibar_system_inc,
   dependencies: minibar_system_deps,

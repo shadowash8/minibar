@@ -184,6 +184,14 @@ test_sound_makers = executable(
 )
 test('test sound makers', test_sound_makers)
 
+test_workspace = executable(
+  'test_workspace',
+  'test_workspace.c',
+  include_directories: include_directories('../src/system'),
+  dependencies: [minitest_dep, minibar_system_dep],
+)
+test('test workspace', test_workspace)
+
 test_slider = executable(
   'test_slider',
   'test_slider.c',

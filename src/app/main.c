@@ -789,6 +789,7 @@ static void handle_global(void* data,
                           const char* interface,
                           uint32_t version) {
   (void)data;
+  workspace_handle_global(registry, name, interface, version);
   if (strcmp(interface, wl_compositor_interface.name) == 0) {
     const uint32_t required = 4;
     if (!verify_iface_version(interface, version, required)) {
@@ -865,7 +866,7 @@ static void handle_global(void* data,
 
 static void handle_global_remove(void* data, struct wl_registry* registry, uint32_t name) {
   (void)data;
-  (void)registry;
+  workspace_handle_global_remove(registry, name);
   output_manager_handle_output_remove(s_output_mgr, name);
 }
 
