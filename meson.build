@@ -172,6 +172,7 @@ wayland_protocols_pkgdatadir = wayland_protocols_dep.get_variable('pkgdatadir')
 wayland_proto_headers = []
 wayland_proto_src = []
 foreach protocol : [
+    'external/ext-workspace-v1.xml',
     'external/wlr-layer-shell-unstable-v1.xml',
     'external/wlr-output-management-unstable-v1.xml',
     wayland_protocols_pkgdatadir + '/stable/viewporter/viewporter.xml',
