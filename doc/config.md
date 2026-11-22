@@ -155,7 +155,7 @@ launcher.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `date_fmt` | string | `%c` | [`strftime(3)`](https://man7.org/linux/man-pages/man3/strftime.3.html) format string controlling how the date and time are displayed. |
+| `date_fmt` | string | `%x %H:%M` | [`strftime(3)`](https://man7.org/linux/man-pages/man3/strftime.3.html) format string controlling how the date and time are displayed. |
 | `tool` | string | *(auto)* | Command launched by the "Calendar..." item of the calendar popup that opens when the clock is clicked (e.g. `foot -e calcurse`). Supports arguments. If empty, a fallback list is tried (gnome-calendar, merkuro-calendar, etc). |
 
 ### `[battery]`
