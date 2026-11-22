@@ -80,7 +80,7 @@ struct bar_s {
   struct notify_store_s* notifications;  // Notification store (may be NULL).
   widget_t* widgets[NUM_WIDGETS];        // All widgets, indexed by enum bar_widget_t.
   text_renderer_t* txt;                  // FreeType text renderer for the bar.
-  text_renderer_t* menu_txt;             // FreeType text renderer for menus.
+  text_renderer_t* popup_txt;            // FreeType text renderer for popups (menus, dialogs).
   char* font_name;                       // Name of the font used by the text renderers.
   struct wl_output* output;              // The output the bar is shown on.
   mask_t* focus_left_mask;
@@ -190,7 +190,7 @@ static void bar_open_about_dialog(bar_t* self) {
                                      self->shm,
                                      self->output_width / 2,
                                      self->output_height / 2,
-                                     self->menu_txt,
+                                     self->popup_txt,
                                      self->cfg);
   bar_end_popup(self);
 }
@@ -223,7 +223,7 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
                                self->shm,
                                self->output_width / 2,
                                self->output_height / 2,
-                               self->menu_txt,
+                               self->popup_txt,
                                self->cfg,
                                kind,
                                question,
@@ -327,10 +327,10 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
     return;
   }
 
-  // Create/recreate menu text renderer.
+  // Create/recreate popup text renderer.
   const int menu_font_size = bar_menu_font_size(self);
-  text_renderer_destroy(self->menu_txt);
-  self->menu_txt = text_renderer_create(self->cfg->bar_font, menu_font_size);
+  text_renderer_destroy(self->popup_txt);
+  self->popup_txt = text_renderer_create(self->cfg->bar_font, menu_font_size);
 
   // Remember which font the renderers were created from.
   free(self->font_name);
@@ -519,7 +519,7 @@ void bar_destroy(bar_t* self) {
   }
 
   text_renderer_destroy(self->txt);
-  text_renderer_destroy(self->menu_txt);
+  text_renderer_destroy(self->popup_txt);
   mask_destroy(self->focus_left_mask);
   mask_destroy(self->focus_right_mask);
   for (int i = 0; i < MENU_SYMBOL_COUNT; ++i) {
@@ -746,7 +746,7 @@ void bar_open_menu(bar_t* self, widget_t* widget) {
                            self->shm,
                            widget,
                            self->output_width,
-                           self->menu_txt,
+                           self->popup_txt,
                            self->cfg,
                            (const mask_t* const*)self->menu_symbol_masks,
                            self->menu_icons);
@@ -844,7 +844,7 @@ void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* i
                                    self->output_width,
                                    self->output_height,
                                    self->unscaled_height,
-                                   self->menu_txt,
+                                   self->popup_txt,
                                    self->cfg,
                                    self->menu_icon_theme,
                                    db,
@@ -948,7 +948,7 @@ bool bar_open_password_dialog(bar_t* self,
                                         self->shm,
                                         self->output_width / 2,
                                         self->output_height / 2,
-                                        self->menu_txt,
+                                        self->popup_txt,
                                         self->cfg,
                                         message,
                                         username,
