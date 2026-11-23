@@ -18,6 +18,7 @@ minibar is perfect for resource constrained systems, yet powerful enough for ser
   - Network connectivity status and control.
   - Bluetooth status and control.
   - Battery status and performance profile selection (e.g. power saving).
+  - Workspace indicator and switching.
   - Clock and calendar view.
 * Built-in notification server.
 * Built-in Polkit authentication agent.
@@ -50,7 +51,8 @@ Widgets and options only appear on systems that suppor them, so for instance the
 is only available on systems with a battery (typically laptops).
 
 Hint: Scrolling the mouse wheel over the audio widget changes the volume, and scrolling it over
-the workspace indicator changes the active workspace.
+the workspace indicator changes the active workspace. Clicking a rectangle in the workspace
+indicator activates that workspace.
 
 ### Launching programs
 
