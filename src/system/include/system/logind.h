@@ -64,4 +64,22 @@ void logind_power_off(logind_t* self);
 /// @returns true if the request was started.
 bool logind_terminate_session(logind_t* self);
 
+/// @brief Check if there is a connection to the system bus.
+///
+/// The connection is made by logind_update(). Without it no request can be issued.
+/// @param self The logind controller instance (may be NULL).
+/// @returns true if requests can be sent.
+bool logind_is_connected(const logind_t* self);
+
+/// @brief Set the brightness of a backlight device.
+///
+/// logind sets the brightness with the privileges of the session, so no write access to the
+/// device is needed. The request is asynchronous: a request that logind rejects (e.g. when the
+/// session is not active) is only logged.
+/// @param self The logind controller instance (may be NULL).
+/// @param device The name of the device (as found in /sys/class/backlight).
+/// @param value The new brightness, in the range of the device (0 to its max_brightness).
+/// @returns true if the request was sent.
+bool logind_set_brightness(logind_t* self, const char* device, uint32_t value);
+
 #endif  // MINIBAR_LOGIND_H_

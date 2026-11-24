@@ -38,6 +38,9 @@ static const char* LOGIND_OBJECT_PATH = "/org/freedesktop/login1";
 static const char* LOGIND_MANAGER_IFACE = "org.freedesktop.login1.Manager";
 static const char* LOGIND_SESSION_IFACE = "org.freedesktop.login1.Session";
 
+// The session that the caller belongs to.
+static const char* LOGIND_OWN_SESSION_PATH = "/org/freedesktop/login1/session/auto";
+
 #define RETRY_INTERVAL_MS 5000  // Time between attempts to connect to the system bus.
 
 static logind_t* s_instance;
@@ -90,6 +93,18 @@ static void on_session_reply(DBusPendingCall* pending, void* user_data) {
     self->terminate_pending = false;
   }
 
+  if (reply != NULL) {
+    dbus_message_unref(reply);
+  }
+}
+
+static void on_set_brightness_reply(DBusPendingCall* pending, void* user_data) {
+  (void)user_data;
+  if (pending == NULL) {
+    return;
+  }
+  DBusMessage* reply = dbus_pending_call_steal_reply(pending);
+  dbus_source_log_reply_error(reply, "logind brightness request");
   if (reply != NULL) {
     dbus_message_unref(reply);
   }
@@ -245,6 +260,48 @@ bool logind_terminate_session(logind_t* self) {
   return ok;
 #else
   (void)self;
+  return false;
+#endif
+}
+
+bool logind_is_connected(const logind_t* self) {
+#ifdef HAS_DBUS
+  return self != NULL && self->bus.conn != NULL;
+#else
+  (void)self;
+  return false;
+#endif
+}
+
+bool logind_set_brightness(logind_t* self, const char* device, uint32_t value) {
+#ifdef HAS_DBUS
+  if (self == NULL || self->bus.conn == NULL) {
+    return false;
+  }
+
+  DBusMessage* msg = dbus_message_new_method_call(
+      LOGIND_BUS_NAME, LOGIND_OWN_SESSION_PATH, LOGIND_SESSION_IFACE, "SetBrightness");
+  if (msg == NULL) {
+    return false;
+  }
+
+  DBusMessageIter args;
+  dbus_message_iter_init_append(msg, &args);
+  const char* subsystem = "backlight";
+  if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&subsystem) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, (const void*)&device) ||
+      !dbus_message_iter_append_basic(&args, DBUS_TYPE_UINT32, &value)) {
+    dbus_message_unref(msg);
+    return false;
+  }
+
+  // The reply is only used for logging a rejected request.
+  return dbus_source_call(
+      &self->bus, msg, DBUS_TIMEOUT_USE_DEFAULT, on_set_brightness_reply, NULL, NULL);
+#else
+  (void)self;
+  (void)device;
+  (void)value;
   return false;
 #endif
 }
