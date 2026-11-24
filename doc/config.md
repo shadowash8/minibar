@@ -160,6 +160,16 @@ launcher.
 
 The workspace indicator requires a compositor that supports `ext-workspace-v1` (see [Compositor integration](integration.md#workspace-indicator-support)).
 
+### `[brightness]`
+
+The brightness widget is shown when the system has a backlight with a readable brightness
+attribute (e.g. a laptop).
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `step` | integer | `5` | Brightness change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the brightness slider in the widget menu (wheel, left/right keys). |
+| `show_percent` | boolean | `false` | Show the brightness percentage next to the sun icon. |
+
 ### `[clock]`
 
 | Key | Type | Default | Description |

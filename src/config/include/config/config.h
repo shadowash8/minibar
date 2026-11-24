@@ -50,6 +50,9 @@ typedef struct config_s {
                                        ///< ("popup.corner_radius").
   bool workspace_enabled;              ///< Show the workspace indicator ("workspace.enabled").
   int workspace_scale;                 ///< Indicator scale in percent ("workspace.scale").
+  int brightness_step;                 ///< Brightness step in percent ("brightness.step").
+  bool brightness_show_percent;        ///< Show the brightness percentage
+                                       ///< ("brightness.show_percent").
   const char* clock_date_fmt;          ///< strftime format string for the clock ("clock.date_fmt").
   const char* clock_tool;              ///< Calendar tool command ("clock.tool").
   uint32_t battery_color_charging;     ///< Battery charging color ("battery.color_charging").
