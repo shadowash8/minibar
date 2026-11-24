@@ -125,6 +125,17 @@ mask_t* make_bell_icon(int width, int height);
 /// @returns an icon (or NULL on failure).
 mask_t* make_speaker_icon(int width, int height, int num_waves, icon_style_t style);
 
+/// @brief Make a brightness (sun) icon.
+///
+/// The icon is a circle with eight rays radiating outwards. Level 0 has an empty (outlined) circle,
+/// level 1 has the left half of the circle filled, and level 2 has a fully filled circle. The
+/// levels map to the brightness percentage of the widget (see the brightness widget).
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @param level The brightness level (0-2).
+/// @returns an icon (or NULL on failure).
+mask_t* make_brightness_icon(int width, int height, int level);
+
 /// @brief Make a bluetooth icon.
 ///
 /// The icon is a stylized bind rune that consists of five strokes.

@@ -802,6 +802,84 @@ mask_t* make_speaker_icon(int width, int height, int num_waves, icon_style_t sty
   return icon;
 }
 
+mask_t* make_brightness_icon(int width, int height, int level) {
+  if (level < 0) {
+    level = 0;
+  } else if (level > 2) {
+    level = 2;
+  }
+
+  // Create the icon object.
+  mask_t* icon = mask_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size. The icon is an outlined circle (or a solid
+  // disc at the highest level) with eight rays radiating outwards at 45 degree intervals.
+  const float h = (float)height;
+  const float cx = 0.5F * (float)(width - 1);
+  const float cy = 0.5F * (h - 1.0F);
+  const float r = 0.22F * h;
+  const float outline_thickness = 0.036F * h;
+  const float ray_r1 = 0.35F * h;
+  const float ray_r2 = 0.45F * h;
+  const float ray_thickness = 0.036F * h;
+
+  // Pre-calculate the ray end points.
+  const int NUM_RAYS = 8;
+  const float ANGLE_STEP = 0.78539816339744830962F;  // Pi / 4.
+  float ray_x1[NUM_RAYS];
+  float ray_y1[NUM_RAYS];
+  float ray_x2[NUM_RAYS];
+  float ray_y2[NUM_RAYS];
+  for (int k = 0; k < NUM_RAYS; ++k) {
+    const float angle = (float)k * ANGLE_STEP;
+    const float dx = cosf(angle);
+    const float dy = sinf(angle);
+    ray_x1[k] = cx + (dx * ray_r1);
+    ray_y1[k] = cy + (dy * ray_r1);
+    ray_x2[k] = cx + (dx * ray_r2);
+    ray_y2[k] = cy + (dy * ray_r2);
+  }
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // The rays.
+      float d_rays = 1.0e20F;
+      for (int k = 0; k < NUM_RAYS; ++k) {
+        d_rays = fminf(d_rays, sdf_line(x, y, ray_x1[k], ray_y1[k], ray_x2[k], ray_y2[k]));
+      }
+      const float c_rays = clamp((ray_thickness + 0.5F) - d_rays);
+
+      // The circle outline is used for the two lower levels, while the highest level is a solid
+      // disc of the same radius.
+      const float d_disc = sdf_disc(x, y, cx, cy, r);
+      float c_outline = 0.0F;
+      if (level < 2) {
+        c_outline = clamp((outline_thickness + 0.5F) - fabsf(d_disc));
+      }
+
+      // The circle fill: none, the left half, or the entire disc.
+      const float disc_cov = clamp(0.5F - d_disc);
+      float c_fill = 0.0F;
+      if (level == 1) {
+        c_fill = disc_cov * clamp((cx + 0.5F) - (float)x);
+      } else if (level == 2) {
+        c_fill = disc_cov;
+      }
+
+      const float c = fmaxf(c_rays, fmaxf(c_outline, c_fill));
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
+
 mask_t* make_bluetooth_icon(int width, int height, icon_style_t style) {
   // Create the icon object.
   mask_t* icon = mask_create(width, height);
