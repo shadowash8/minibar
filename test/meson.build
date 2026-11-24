@@ -152,6 +152,15 @@ test_wake = executable(
 )
 test('test wake', test_wake)
 
+# Tests a function of the uevent source that is private to the system module.
+test_uevent = executable(
+  'test_uevent',
+  'test_uevent.c',
+  include_directories: include_directories('../src/system'),
+  dependencies: [minitest_dep, minibar_system_dep],
+)
+test('test uevent', test_uevent)
+
 test_job = executable(
   'test_job',
   'test_job.c',

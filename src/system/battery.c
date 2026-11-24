@@ -25,18 +25,14 @@
 #include <stdlib.h>
 #ifdef __linux__
 #include <dirent.h>
-#include <errno.h>
 #include <fcntl.h>
-#include <linux/netlink.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
 #endif  // __linux__
 
 #ifdef __linux__
-#include <base/fd_watch.h>
 #include <base/string_utils.h>
 #include <base/wake.h>
 #endif  // __linux__
@@ -44,6 +40,8 @@
 #define LOG_MODULE "battery"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
+
+#include "uevent.h"
 
 #ifdef __linux__
 
@@ -56,16 +54,13 @@
 // firmware does not report (e.g. a slowly changing charge level).
 #define REFRESH_INTERVAL_MS 30000
 
-// The kernel uevent multicast group.
-#define UEVENT_GROUP_KERNEL 1U
-
 #endif  // __linux__
 
 struct battery_s {
   int ref_count;
   battery_status_t status;
 #ifdef __linux__
-  int uevent_fd;             // Kernel uevent socket, or -1 if not available.
+  bool have_uevents;         // True if the kernel tells us about power supply events.
   int capacity_fd;           // The "capacity" attribute of the battery, or -1 if no battery.
   int status_fd;             // The "status" attribute of the battery, or -1 if no battery.
   bool refresh_pending;      // True if the status shall be read in the next update.
@@ -178,7 +173,7 @@ static void refresh(battery_t* self, uint64_t now_ms) {
   self->status = status;
 
   // Without a battery we rely on the kernel to tell us when one appears (if it can).
-  const bool need_timer = have_battery || self->uevent_fd < 0;
+  const bool need_timer = have_battery || !self->have_uevents;
   self->next_refresh_ms = need_timer ? now_ms + REFRESH_INTERVAL_MS : 0;
 
   LOG_DBG("present=%d charging=%d percent=%d", status.present, status.charging, status.percent);
@@ -188,61 +183,9 @@ static void refresh(battery_t* self, uint64_t now_ms) {
 // Kernel uevents.
 //-------------------------------------------------------------------------------------------------
 
-// Check whether a uevent message ("action@devpath\0KEY=value\0...") is about a power supply.
-static bool is_power_supply_event(const char* msg, size_t len) {
-  static const char key[] = "SUBSYSTEM=power_supply";
-  size_t pos = 0;
-  while (pos < len) {
-    const char* field = &msg[pos];
-    const size_t field_len = strnlen(field, len - pos);
-    if (field_len == sizeof(key) - 1 && memcmp(field, key, field_len) == 0) {
-      return true;
-    }
-    pos += field_len + 1;
-  }
-  return false;
-}
-
 static void on_uevent(void* user_data) {
   battery_t* self = (battery_t*)user_data;
-
-  // Drain the socket. Several events usually come in a burst (e.g. both the AC adapter and the
-  // battery report a change when the power is connected), and they all lead to a single refresh.
-  for (;;) {
-    char buf[4096];
-    struct sockaddr_nl sender = {0};
-    socklen_t sender_len = sizeof(sender);
-    const ssize_t len =
-        recvfrom(self->uevent_fd, buf, sizeof(buf), 0, (struct sockaddr*)&sender, &sender_len);
-    if (len < 0) {
-      if (errno == ENOBUFS) {
-        // Events were lost, so we can not tell whether any of them was relevant.
-        self->refresh_pending = true;
-        continue;
-      }
-      break;
-    }
-    const bool from_kernel = sender_len == sizeof(sender) && sender.nl_pid == 0;
-    if (from_kernel && is_power_supply_event(buf, (size_t)len)) {
-      self->refresh_pending = true;
-    }
-  }
-}
-
-static int open_uevent_socket(void) {
-  const int fd =
-      socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT);
-  if (fd < 0) {
-    LOG_WARN("could not create a uevent socket: %s", strerror(errno));
-    return -1;
-  }
-  struct sockaddr_nl addr = {.nl_family = AF_NETLINK, .nl_groups = UEVENT_GROUP_KERNEL};
-  if (bind(fd, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
-    LOG_WARN("could not bind the uevent socket: %s", strerror(errno));
-    close(fd);
-    return -1;
-  }
-  return fd;
+  self->refresh_pending = true;
 }
 
 #endif  // __linux__
@@ -260,10 +203,7 @@ battery_t* battery_create(void) {
 #ifdef __linux__
     s_instance->capacity_fd = -1;
     s_instance->status_fd = -1;
-    s_instance->uevent_fd = open_uevent_socket();
-    if (s_instance->uevent_fd >= 0) {
-      fd_watch_add(s_instance->uevent_fd, on_uevent, s_instance);
-    }
+    s_instance->have_uevents = uevent_subscribe("power_supply", on_uevent, s_instance);
     s_instance->refresh_pending = true;
 #endif
   }
@@ -277,10 +217,7 @@ void battery_destroy(battery_t* self) {
   }
   s_instance = NULL;
 #ifdef __linux__
-  if (self->uevent_fd >= 0) {
-    fd_watch_remove(self->uevent_fd);
-    close(self->uevent_fd);
-  }
+  uevent_unsubscribe(on_uevent, self);
   close_battery(self);
 #endif
   free(self);

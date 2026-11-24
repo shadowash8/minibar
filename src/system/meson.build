@@ -66,6 +66,7 @@ minibar_system_lib = static_library(
     'logind.c',
     'sys_info.c',
     'sys_utils.c',
+    'uevent.c',
     'wall_clock.c',
     'wayland_peer.c',
     'workspace.c',
