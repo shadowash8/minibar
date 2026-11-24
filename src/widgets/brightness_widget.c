@@ -62,6 +62,10 @@ typedef struct {
 #define BRIGHTNESS_LEVEL_LOW 33  // At or above this percentage the icon is half filled.
 #define BRIGHTNESS_LEVEL_MID 67  // At or above this percentage the icon is fully filled.
 
+// The range of the brightness slidder.
+#define MIN_BRIGHTNESS_SLIDER_PERC 1    // Minimum brightness slider value (%).
+#define MAX_BRIGHTNESS_SLIDER_PERC 100  // Maximum brightness slider value (%).
+
 //-------------------------------------------------------------------------------------------------
 // Helpers.
 //-------------------------------------------------------------------------------------------------
@@ -247,8 +251,8 @@ static const menu_items_t* brightness_widget_get_menu_items(widget_t* base) {
                            brightness_widget_action_set_percent,
                            NULL,
                            state->percent,
-                           0,
-                           100,
+                           MIN_BRIGHTNESS_SLIDER_PERC,
+                           MAX_BRIGHTNESS_SLIDER_PERC,
                            brightness_widget_step(self));
 
   return self->menu_items;

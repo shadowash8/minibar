@@ -367,8 +367,10 @@ bool brightness_set_percent(brightness_t* self, int percent) {
   if (self == NULL || !self->state.available) {
     return false;
   }
-  if (percent < 0) {
-    percent = 0;
+
+  // Note: We don't allow 0% since that might turn off the display - which complicates the UX.
+  if (percent < 1) {
+    percent = 1;
   } else if (percent > 100) {
     percent = 100;
   }
