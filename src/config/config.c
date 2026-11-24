@@ -53,30 +53,30 @@ static const uint32_t DEFAULT_POPUP_COLOR_COVER = 0x00000080;
 static const int DEFAULT_POPUP_CORNER_RADIUS = 60;
 static const bool DEFAULT_WORKSPACE_ENABLED = false;
 static const int DEFAULT_WORKSPACE_SCALE = 70;
+static const char* DEFAULT_CLOCK_DATE_FMT = "%x %H:%M";
+static const char* DEFAULT_CLOCK_TOOL = "";
+static const bool DEFAULT_NOTIFICATIONS_ENABLED = true;
+static const uint32_t DEFAULT_NOTIFICATIONS_COLOR_CRITICAL = 0xff8866ffU;
 static const int DEFAULT_BRIGHTNESS_STEP = 5;
 static const bool DEFAULT_BRIGHTNESS_SHOW_PERCENT = false;
-static const char* DEFAULT_CLOCK_DATE_FMT = "%x %H:%M";
-static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
-static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
-static const bool DEFAULT_BATTERY_SHOW_PERCENT = false;
-static const uint32_t DEFAULT_NETWORK_COLOR_NO_INTERNET = 0xbb9980ffU;
-static const bool DEFAULT_NETWORK_SHOW_SSID = false;
-static const char* DEFAULT_CLOCK_TOOL = "";
-static const char* DEFAULT_NETWORK_TOOL = "";
 static const int DEFAULT_AUDIO_STEP = 5;
 static const int DEFAULT_AUDIO_MAX_VOLUME = 100;
 static const bool DEFAULT_AUDIO_SHOW_PERCENT = false;
 static const bool DEFAULT_AUDIO_CUE = true;
 static const char* DEFAULT_AUDIO_TOOL = "";
 static const char* DEFAULT_BLUETOOTH_TOOL = "";
+static const uint32_t DEFAULT_NETWORK_COLOR_NO_INTERNET = 0xbb9980ffU;
+static const bool DEFAULT_NETWORK_SHOW_SSID = false;
+static const char* DEFAULT_NETWORK_TOOL = "";
+static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
+static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
+static const bool DEFAULT_BATTERY_SHOW_PERCENT = false;
 static const char* DEFAULT_SESSION_LOCK_TOOL = "";
 static const int DEFAULT_LAUNCHER_VISIBLE_ROWS = 8;
 static const int DEFAULT_LAUNCHER_MAX_RESULTS = 16;
 static const int DEFAULT_LAUNCHER_ICON_SIZE = 300;
 static const int DEFAULT_LAUNCHER_RECENT_APPS = 8;
 static const bool DEFAULT_POLKIT_AGENT = true;
-static const bool DEFAULT_NOTIFICATIONS_ENABLED = true;
-static const uint32_t DEFAULT_NOTIFICATIONS_COLOR_CRITICAL = 0xff8866ffU;
 
 // Opinionated list of apps, with a preference for lightweight yet feature rich alternatives.
 static const char* DEFAULT_LAUNCH_MENU =
@@ -442,33 +442,27 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->popup_color_cover = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "popup.corner_radius")) {
       self->popup_corner_radius = ini_as_int(ini);
+    } else if (ini_is_key(ini, "launch.menu")) {
+      free((void*)self->launch_menu);
+      self->launch_menu = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "workspace.enabled")) {
       self->workspace_enabled = ini_as_bool(ini);
     } else if (ini_is_key(ini, "workspace.scale")) {
       self->workspace_scale = ini_as_int(ini);
-    } else if (ini_is_key(ini, "brightness.step")) {
-      self->brightness_step = ini_as_int(ini);
-    } else if (ini_is_key(ini, "brightness.show_percent")) {
-      self->brightness_show_percent = ini_as_bool(ini);
     } else if (ini_is_key(ini, "clock.date_fmt")) {
       free((void*)self->clock_date_fmt);
       self->clock_date_fmt = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "clock.tool")) {
       free((void*)self->clock_tool);
       self->clock_tool = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "battery.color_charging")) {
-      self->battery_color_charging = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "battery.color_low")) {
-      self->battery_color_low = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "battery.show_percent")) {
-      self->battery_show_percent = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "network.color_no_internet")) {
-      self->network_color_no_internet = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "network.show_ssid")) {
-      self->network_show_ssid = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "network.tool")) {
-      free((void*)self->network_tool);
-      self->network_tool = strdup(ini_as_str(ini));
+    } else if (ini_is_key(ini, "notifications.enabled")) {
+      self->notifications_enabled = ini_as_bool(ini);
+    } else if (ini_is_key(ini, "notifications.color_critical")) {
+      self->notifications_color_critical = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "brightness.step")) {
+      self->brightness_step = ini_as_int(ini);
+    } else if (ini_is_key(ini, "brightness.show_percent")) {
+      self->brightness_show_percent = ini_as_bool(ini);
     } else if (ini_is_key(ini, "audio.step")) {
       self->audio_step = ini_as_int(ini);
     } else if (ini_is_key(ini, "audio.max_volume")) {
@@ -483,12 +477,22 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
     } else if (ini_is_key(ini, "bluetooth.tool")) {
       free((void*)self->bluetooth_tool);
       self->bluetooth_tool = strdup(ini_as_str(ini));
+    } else if (ini_is_key(ini, "network.color_no_internet")) {
+      self->network_color_no_internet = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "network.show_ssid")) {
+      self->network_show_ssid = ini_as_bool(ini);
+    } else if (ini_is_key(ini, "network.tool")) {
+      free((void*)self->network_tool);
+      self->network_tool = strdup(ini_as_str(ini));
+    } else if (ini_is_key(ini, "battery.color_charging")) {
+      self->battery_color_charging = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "battery.color_low")) {
+      self->battery_color_low = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "battery.show_percent")) {
+      self->battery_show_percent = ini_as_bool(ini);
     } else if (ini_is_key(ini, "session.lock_tool")) {
       free((void*)self->session_lock_tool);
       self->session_lock_tool = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "launch.menu")) {
-      free((void*)self->launch_menu);
-      self->launch_menu = strdup(ini_as_str(ini));
     } else if (ini_is_key(ini, "launcher.visible_rows")) {
       self->launcher_visible_rows = ini_as_int(ini);
     } else if (ini_is_key(ini, "launcher.max_results")) {
@@ -499,10 +503,6 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->launcher_recent_apps = ini_as_int(ini);
     } else if (ini_is_key(ini, "polkit.agent")) {
       self->polkit_agent = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "notifications.enabled")) {
-      self->notifications_enabled = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "notifications.color_critical")) {
-      self->notifications_color_critical = str_to_color(ini_as_str(ini));
     } else {
       LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
     }
@@ -591,33 +591,33 @@ static void load_config_inplace(config_t* self) {
   self->popup_color_focus = DEFAULT_POPUP_COLOR_FOCUS;
   self->popup_color_cover = DEFAULT_POPUP_COLOR_COVER;
   self->popup_corner_radius = DEFAULT_POPUP_CORNER_RADIUS;
+  self->launch_menu = strdup(DEFAULT_LAUNCH_MENU);
   self->workspace_enabled = DEFAULT_WORKSPACE_ENABLED;
   self->workspace_scale = DEFAULT_WORKSPACE_SCALE;
-  self->brightness_step = DEFAULT_BRIGHTNESS_STEP;
-  self->brightness_show_percent = DEFAULT_BRIGHTNESS_SHOW_PERCENT;
   self->clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT);
   self->clock_tool = strdup(DEFAULT_CLOCK_TOOL);
-  self->battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING;
-  self->battery_color_low = DEFAULT_BATTERY_COLOR_LOW;
-  self->battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT;
-  self->network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET;
-  self->network_show_ssid = DEFAULT_NETWORK_SHOW_SSID;
-  self->network_tool = strdup(DEFAULT_NETWORK_TOOL);
+  self->notifications_enabled = DEFAULT_NOTIFICATIONS_ENABLED;
+  self->notifications_color_critical = DEFAULT_NOTIFICATIONS_COLOR_CRITICAL;
+  self->brightness_step = DEFAULT_BRIGHTNESS_STEP;
+  self->brightness_show_percent = DEFAULT_BRIGHTNESS_SHOW_PERCENT;
   self->audio_step = DEFAULT_AUDIO_STEP;
   self->audio_max_volume = DEFAULT_AUDIO_MAX_VOLUME;
   self->audio_show_percent = DEFAULT_AUDIO_SHOW_PERCENT;
   self->audio_cue = DEFAULT_AUDIO_CUE;
   self->audio_tool = strdup(DEFAULT_AUDIO_TOOL);
   self->bluetooth_tool = strdup(DEFAULT_BLUETOOTH_TOOL);
+  self->network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET;
+  self->network_show_ssid = DEFAULT_NETWORK_SHOW_SSID;
+  self->network_tool = strdup(DEFAULT_NETWORK_TOOL);
+  self->battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING;
+  self->battery_color_low = DEFAULT_BATTERY_COLOR_LOW;
+  self->battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT;
   self->session_lock_tool = strdup(DEFAULT_SESSION_LOCK_TOOL);
-  self->launch_menu = strdup(DEFAULT_LAUNCH_MENU);
   self->launcher_visible_rows = DEFAULT_LAUNCHER_VISIBLE_ROWS;
   self->launcher_max_results = DEFAULT_LAUNCHER_MAX_RESULTS;
   self->launcher_icon_size = DEFAULT_LAUNCHER_ICON_SIZE;
   self->launcher_recent_apps = DEFAULT_LAUNCHER_RECENT_APPS;
   self->polkit_agent = DEFAULT_POLKIT_AGENT;
-  self->notifications_enabled = DEFAULT_NOTIFICATIONS_ENABLED;
-  self->notifications_color_critical = DEFAULT_NOTIFICATIONS_COLOR_CRITICAL;
 
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
   const char* system_config = find_system_config_file();

@@ -23,7 +23,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <wayland-client.h>
 
 #ifdef __GLIBC__
@@ -71,10 +70,10 @@ enum bar_widget_t {
   BAR_CLOCK_WIDGET,
   BAR_SESSION_WIDGET,
   BAR_BATTERY_WIDGET,
-  BAR_AUDIO_WIDGET,
-  BAR_BRIGHTNESS_WIDGET,
   BAR_NETWORK_WIDGET,
   BAR_BLUETOOTH_WIDGET,
+  BAR_AUDIO_WIDGET,
+  BAR_BRIGHTNESS_WIDGET,
   BAR_NOTIFY_WIDGET,
   NUM_WIDGETS
 };
@@ -365,13 +364,13 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
       session_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[BAR_BATTERY_WIDGET] =
       battery_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-  self->widgets[BAR_AUDIO_WIDGET] = audio_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
-  self->widgets[BAR_BRIGHTNESS_WIDGET] =
-      brightness_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[BAR_NETWORK_WIDGET] =
       network_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[BAR_BLUETOOTH_WIDGET] =
       bluetooth_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[BAR_AUDIO_WIDGET] = audio_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
+  self->widgets[BAR_BRIGHTNESS_WIDGET] =
+      brightness_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[BAR_NOTIFY_WIDGET] =
       notify_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER, self->notifications);
   for (int k = 0; k < NUM_WIDGETS; ++k) {
@@ -1225,17 +1224,17 @@ void bar_open_item(bar_t* self, enum bar_item_t item) {
     case BAR_ITEM_NOTIFY_MENU:
       widget = self->widgets[BAR_NOTIFY_WIDGET];
       break;
-    case BAR_ITEM_NETWORK_MENU:
-      widget = self->widgets[BAR_NETWORK_WIDGET];
-      break;
-    case BAR_ITEM_BLUETOOTH_MENU:
-      widget = self->widgets[BAR_BLUETOOTH_WIDGET];
+    case BAR_ITEM_BRIGHTNESS_MENU:
+      widget = self->widgets[BAR_BRIGHTNESS_WIDGET];
       break;
     case BAR_ITEM_AUDIO_MENU:
       widget = self->widgets[BAR_AUDIO_WIDGET];
       break;
-    case BAR_ITEM_BRIGHTNESS_MENU:
-      widget = self->widgets[BAR_BRIGHTNESS_WIDGET];
+    case BAR_ITEM_BLUETOOTH_MENU:
+      widget = self->widgets[BAR_BLUETOOTH_WIDGET];
+      break;
+    case BAR_ITEM_NETWORK_MENU:
+      widget = self->widgets[BAR_NETWORK_WIDGET];
       break;
     case BAR_ITEM_BATTERY_MENU:
       widget = self->widgets[BAR_BATTERY_WIDGET];
@@ -1282,17 +1281,17 @@ bool bar_close_item(bar_t* self, enum bar_item_t item) {
     case BAR_ITEM_NOTIFY_MENU:
       widget = self->widgets[BAR_NOTIFY_WIDGET];
       break;
-    case BAR_ITEM_NETWORK_MENU:
-      widget = self->widgets[BAR_NETWORK_WIDGET];
-      break;
-    case BAR_ITEM_BLUETOOTH_MENU:
-      widget = self->widgets[BAR_BLUETOOTH_WIDGET];
+    case BAR_ITEM_BRIGHTNESS_MENU:
+      widget = self->widgets[BAR_BRIGHTNESS_WIDGET];
       break;
     case BAR_ITEM_AUDIO_MENU:
       widget = self->widgets[BAR_AUDIO_WIDGET];
       break;
-    case BAR_ITEM_BRIGHTNESS_MENU:
-      widget = self->widgets[BAR_BRIGHTNESS_WIDGET];
+    case BAR_ITEM_BLUETOOTH_MENU:
+      widget = self->widgets[BAR_BLUETOOTH_WIDGET];
+      break;
+    case BAR_ITEM_NETWORK_MENU:
+      widget = self->widgets[BAR_NETWORK_WIDGET];
       break;
     case BAR_ITEM_BATTERY_MENU:
       widget = self->widgets[BAR_BATTERY_WIDGET];

@@ -89,7 +89,134 @@ look in other applications.
 | `color_fg` | color | `eeeeeeff` | Foreground color used for all text in the bar. |
 | `color_focus` | color | `443328ff` | Highlight color drawn behind a clickable widget when hovered by the mouse. |
 
-#### Font specification
+### `[popup]`
+
+These settings are used for popup menus, dialogs (including the authentication dialog) and the
+launcher.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `scale` | integer | `100` | Scale factor for popups, in percent. |
+| `color_bg1` | color | `22201cf8` | Top color of the vertical background gradient. |
+| `color_bg2` | color | `282220f8` | Bottom color of the vertical background gradient. |
+| `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |
+| `color_focus` | color | `554433ff` | Highlight color of the hovered menu item or focused dialog button, and the frame color of text fields and dialog buttons. |
+| `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a session confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
+| `corner_radius` | integer | `60` | Corner radius in percent of the popup text height. `0` disables rounded corners. |
+
+### `[launch]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `menu` | string | *(curated set)* | Comma-separated list of launch menu entries (see below). |
+
+### `[workspace]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | boolean | `false` | Show the workspace indicator to the right of the launch widget. |
+| `scale` | int | 70 | Scale factor for the workspace indicator, in percent. |
+
+The workspace indicator requires a compositor that supports `ext-workspace-v1` (see [Compositor integration](integration.md#workspace-indicator-support)).
+
+### `[clock]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `date_fmt` | string | `%x %H:%M` | [`strftime(3)`](https://man7.org/linux/man-pages/man3/strftime.3.html) format string controlling how the date and time are displayed. |
+| `tool` | string | *(auto)* | Command launched by the "Calendar..." item of the calendar popup that opens when the clock is clicked (e.g. `foot -e calcurse`). Supports arguments. If empty, a fallback list is tried (gnome-calendar, merkuro-calendar, etc). |
+
+### `[notifications]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | boolean | `true` | Act as the desktop notification daemon. |
+| `color_critical` | color | `ff8866ff` | Bell color while there is an unread critical notification. |
+
+The notification daemon implements `org.freedesktop.Notifications`. A bell with the number of
+unread notifications is shown to the right of the clock while there are notifications; click it to
+list them. Clicking a notification invokes its default action (e.g. the sending application shows
+the message) and dismisses it. Transient notifications (e.g. volume change notifications) are not
+listed, and notifications with the same stack tag (`x-canonical-private-synchronous` or
+`x-dunst-stack-tag` hint) replace each other. Ignored (logged) if another notification daemon is
+already running. Requires D-Bus support.
+
+### `[brightness]`
+
+The brightness widget is shown when the system has a backlight with a readable brightness
+attribute (e.g. a laptop).
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `step` | integer | `5` | Brightness change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the brightness slider in the widget menu (wheel, left/right keys). |
+| `show_percent` | boolean | `false` | Show the brightness percentage next to the sun icon. |
+
+### `[audio]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `step` | integer | `5` | Volume change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the volume sliders in the widget menu (wheel, left/right keys). |
+| `max_volume` | integer | `100` | Highest volume (in percent) that the widget sets, for the output and the input. |
+| `show_percent` | boolean | `false` | Show the volume percentage next to the speaker icon. |
+| `cue` | boolean | `true` | Play a short audible cue when the output volume is changed from the widget. |
+| `tool` | string | *(auto)* | Command launched by the widget's "Sound Settings..." menu (e.g. `pavucontrol`). Supports arguments. If empty, a fallback list is tried (pavucontrol, pwvucontrol, etc). |
+
+### `[bluetooth]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `tool` | string | *(auto)* | Command launched by the widget's "Bluetooth Settings..." menu (e.g. `blueman-manager`). Supports arguments. If empty, a fallback list is tried (blueman-manager, blueberry, etc). |
+
+The bluetooth widget is only shown when there is a bluetooth adapter. It requires D-Bus support
+and BlueZ.
+
+### `[network]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `color_no_internet` | color | `bb9980ff` | Widget color when connected but internet is unreachable. |
+| `show_ssid` | boolean | `false` | Show the Wi-Fi SSID next to the network icon. |
+| `tool` | string | *(auto)* | Command launched by the widget's "Network Settings..." menu (e.g. `nm-connection-editor`). Supports arguments. If empty, a fallback list is tried (nm-connection-editor, connman-gtk, etc). |
+
+### `[battery]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `color_charging` | color | `44ff44ff` | Widget color when the battery is charging. |
+| `color_low` | color | `ff8866ff` | Widget color when the battery charge is low. |
+| `show_percent` | boolean | `false` | Show the battery charge percentage. |
+
+The battery widget is only shown when there is a battery.
+
+### `[session]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `lock_tool` | string | *(auto)* | Command launched by the widget's "Lock Screen" menu (e.g. `swaylock --color 404040`). Supports arguments. If empty, a fallback list is tried (swaylock, waylock, etc). |
+
+### `[launcher]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `visible_rows` | int | 8 | Number of search result rows to display. |
+| `max_results` | int | 16 | Maximum number of search results. |
+| `icon_size` | int | 300 | Icon size in percent of the icon caption text height. |
+| `recent_apps` | int | 8 | Number of icons for the most frequently and recently launched applications (`0` hides the row). |
+
+Below the search results, the launcher shows the name of the selected search result or recent
+application, followed by the command that it runs and how it is packaged (if it is a Flatpak or
+Snap application), for example `Terminal (ptyxis)` or `Firefox (firefox, Snap)`. This helps telling
+applications with the same name apart.
+
+The program launch history keeping track of recently lauched apps is kept in `$XDG_STATE_HOME/minibar/launch_history` (default `~/.local/state/minibar/launch_history`)
+
+### `[polkit]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `agent` | boolean | `true` | Act as the [polkit](https://github.com/polkit-org/polkit) authentication agent for the login session, so that e.g. `pkexec` can ask for a password. Ignored (a warning is logged) if another agent is already registered for the session. Requires D-Bus support. Read at startup only. |
+
+### Font specification
 
 The `font` value is a prioritized list of font items separated by `|`. Each item is a source
 followed by optional, `:`-separated attributes:
@@ -135,120 +262,6 @@ font = Fira Code:110% | monospace
 font = Noto Serif:italic | serif
 font = /usr/share/fonts/TTF/MyFont.ttf:bold:115% | sans
 ```
-
-### `[popup]`
-
-These settings are used for popup menus, dialogs (including the authentication dialog) and the
-launcher.
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `scale` | integer | `100` | Scale factor for popups, in percent. |
-| `color_bg1` | color | `22201cf8` | Top color of the vertical background gradient. |
-| `color_bg2` | color | `282220f8` | Bottom color of the vertical background gradient. |
-| `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |
-| `color_focus` | color | `554433ff` | Highlight color of the hovered menu item or focused dialog button, and the frame color of text fields and dialog buttons. |
-| `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a session confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
-| `corner_radius` | integer | `60` | Corner radius in percent of the popup text height. `0` disables rounded corners. |
-
-### `[workspace]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `enabled` | boolean | `false` | Show the workspace indicator to the right of the launch widget. |
-| `scale` | int | 70 | Scale factor for the workspace indicator, in percent. |
-
-The workspace indicator requires a compositor that supports `ext-workspace-v1` (see [Compositor integration](integration.md#workspace-indicator-support)).
-
-### `[brightness]`
-
-The brightness widget is shown when the system has a backlight with a readable brightness
-attribute (e.g. a laptop).
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `step` | integer | `5` | Brightness change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the brightness slider in the widget menu (wheel, left/right keys). |
-| `show_percent` | boolean | `false` | Show the brightness percentage next to the sun icon. |
-
-### `[clock]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `date_fmt` | string | `%x %H:%M` | [`strftime(3)`](https://man7.org/linux/man-pages/man3/strftime.3.html) format string controlling how the date and time are displayed. |
-| `tool` | string | *(auto)* | Command launched by the "Calendar..." item of the calendar popup that opens when the clock is clicked (e.g. `foot -e calcurse`). Supports arguments. If empty, a fallback list is tried (gnome-calendar, merkuro-calendar, etc). |
-
-### `[battery]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `color_charging` | color | `44ff44ff` | Widget color when the battery is charging. |
-| `color_low` | color | `ff8866ff` | Widget color when the battery charge is low. |
-| `show_percent` | boolean | `false` | Show the battery charge percentage. |
-
-### `[network]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `color_no_internet` | color | `bb9980ff` | Widget color when connected but internet is unreachable. |
-| `show_ssid` | boolean | `false` | Show the Wi-Fi SSID next to the network icon. |
-| `tool` | string | *(auto)* | Command launched by the widget's "Network Settings..." menu (e.g. `nm-connection-editor`). Supports arguments. If empty, a fallback list is tried (nm-connection-editor, connman-gtk, etc). |
-
-### `[audio]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `step` | integer | `5` | Volume change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the volume sliders in the widget menu (wheel, left/right keys). |
-| `max_volume` | integer | `100` | Highest volume (in percent) that the widget sets, for the output and the input. |
-| `show_percent` | boolean | `false` | Show the volume percentage next to the speaker icon. |
-| `cue` | boolean | `true` | Play a short audible cue when the output volume is changed from the widget. |
-| `tool` | string | *(auto)* | Command launched by the widget's "Sound Settings..." menu (e.g. `pavucontrol`). Supports arguments. If empty, a fallback list is tried (pavucontrol, pwvucontrol, etc). |
-
-### `[bluetooth]`
-
-The bluetooth widget is only shown when there is a bluetooth adapter. It requires D-Bus support
-and BlueZ.
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `tool` | string | *(auto)* | Command launched by the widget's "Bluetooth Settings..." menu (e.g. `blueman-manager`). Supports arguments. If empty, a fallback list is tried (blueman-manager, blueberry, etc). |
-
-### `[session]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `lock_tool` | string | *(auto)* | Command launched by the widget's "Lock Screen" menu (e.g. `swaylock --color 404040`). Supports arguments. If empty, a fallback list is tried (swaylock, waylock, etc). |
-
-### `[launch]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `menu` | string | *(curated set)* | Comma-separated list of launch menu entries (see below). |
-
-### `[launcher]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `visible_rows` | int | 8 | Number of search result rows to display. |
-| `max_results` | int | 16 | Maximum number of search results. |
-| `icon_size` | int | 300 | Icon size in percent of the icon caption text height. |
-| `recent_apps` | int | 8 | Number of icons for the most frequently and recently launched applications (`0` hides the row). |
-
-Below the search results, the launcher shows the name of the selected search result or recent application, followed by the command that it runs and how it is packaged (if it is a Flatpak or Snap application), for example `Terminal (ptyxis)` or `Firefox (firefox, Snap)`. This helps telling applications with the same name apart.
-
-The program launch history keeping track of recently lauched apps is kept in `$XDG_STATE_HOME/minibar/launch_history` (default `~/.local/state/minibar/launch_history`)
-
-### `[polkit]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `agent` | boolean | `true` | Act as the [polkit](https://github.com/polkit-org/polkit) authentication agent for the login session, so that e.g. `pkexec` can ask for a password. Ignored (a warning is logged) if another agent is already registered for the session. Requires D-Bus support. Read at startup only. |
-
-### `[notifications]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `enabled` | boolean | `true` | Act as the desktop notification daemon (`org.freedesktop.Notifications`), so that e.g. `notify-send` works. A bell with the number of unread notifications is shown to the right of the clock while there are notifications; click it to list them. Clicking a notification invokes its default action (e.g. the sending application shows the message) and dismisses it. Transient notifications (e.g. volume change notifications) are not listed, and notifications with the same stack tag (`x-canonical-private-synchronous` or `x-dunst-stack-tag` hint) replace each other. Ignored (logged) if another notification daemon is already running. Requires D-Bus support. Read at startup only. |
-| `color_critical` | color | `ff8866ff` | Bell color while there is an unread critical notification. |
 
 ### `launch.menu` syntax
 
@@ -341,8 +354,19 @@ color_focus   = d8d8d8
 color_cover   = 00000060
 corner_radius = 50
 
+[launch]
+menu = firefox.desktop | chromium.desktop, \
+       kitty.desktop | Alacritty.desktop, \
+       pcmanfm.desktop, \
+       -, \
+       foot htop:Process Monitor
+
 [clock]
 date_fmt      = %a %Y-%m-%d  %H:%M
+
+[notifications]
+enabled            = true
+color_critical     = ff5555
 
 [battery]
 color_charging = 50fa7b
@@ -355,15 +379,4 @@ show_ssid          = true
 
 [polkit]
 agent              = true
-
-[notifications]
-enabled            = true
-color_critical     = ff5555
-
-[launch]
-menu = firefox.desktop | chromium.desktop, \
-       kitty.desktop | Alacritty.desktop, \
-       pcmanfm.desktop, \
-       -, \
-       foot htop:Process Monitor
 ```
