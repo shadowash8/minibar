@@ -15,6 +15,7 @@ minibar is perfect for resource constrained systems, yet powerful enough for ser
 * Several widgets:
   - Session control (log out, reboot, etc).
   - Audio volume status and control.
+  - Brightness status and control.
   - Network connectivity status and control.
   - Bluetooth status and control.
   - Battery status and performance profile selection (e.g. power saving).
@@ -50,9 +51,9 @@ open a menu with various options (e.g. selecting a network to connect to).
 Widgets and options only appear on systems that suppor them, so for instance the battery widget
 is only available on systems with a battery (typically laptops).
 
-Hint: Scrolling the mouse wheel over the audio widget changes the volume, and scrolling it over
-the workspace indicator changes the active workspace. Clicking a rectangle in the workspace
-indicator activates that workspace.
+Hint: Scrolling the mouse wheel over the audio and brightness widgets changes the volume and the
+screen brightness, and scrolling it over the workspace indicator changes the active workspace.
+Clicking a rectangle in the workspace indicator activates that workspace.
 
 ### Launching programs
 

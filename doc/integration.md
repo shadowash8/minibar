@@ -134,6 +134,7 @@ item: if the item is open it is closed, otherwise it is opened ready for keyboar
 - `network-menu`: the network menu.
 - `bluetooth-menu`: the bluetooth menu (only while there is a bluetooth adapter).
 - `audio-menu`: the audio volume menu (only while an audio backend is available).
+- `brightness-menu`: the brightness menu (only while the brightness can be changed).
 - `battery-menu`: the battery menu (only while there is a battery present).
 - `session-menu`: the session menu.
 - `launcher`: the quick-launch dialog.
@@ -191,7 +192,7 @@ The following services are used over D-Bus (when minibar is built with D-Bus sup
 |---------|----------|
 | NetworkManager | The WiFi network list, network control and internet connectivity status. Without it, the network widget only shows the wired and WiFi connection status. |
 | BlueZ | The bluetooth widget. |
-| systemd-logind (or elogind) | "Suspend", "Restart..." and "Power Off..." in the session menu (they do nothing without it), and as a fallback for "Log Out...", which normally asks the compositor to exit. |
+| systemd-logind (or elogind) | "Suspend", "Restart..." and "Power Off..." in the session menu (they do nothing without it), as a fallback for "Log Out...", which normally asks the compositor to exit, and for changing the screen brightness in the brightness widget (without logind, the backlight's sysfs attribute is written instead, which requires write access to it). |
 | power-profiles-daemon (or another provider of `net.hadess.PowerProfiles`, such as TLP 1.9 or tuned-ppd) | The performance profile selection in the battery widget menu. |
 | polkit | The authentication agent, see [Polkit authentication](#polkit-authentication). |
 
