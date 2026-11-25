@@ -112,7 +112,6 @@ static void session_widget_do_logout(session_widget_t* self) {
   session_widget_logout(self);
 }
 
-#ifdef HAS_DBUS
 static void session_widget_action_suspend(widget_t* base, void* user_data) {
   (void)user_data;
   session_widget_t* self = (session_widget_t*)base;
@@ -144,7 +143,6 @@ static void poweroff_dialog_cb(void* user_data, enum dialog_response_t response)
   widget_t* base = (widget_t*)user_data;
   session_widget_do_poweroff((session_widget_t*)base);
 }
-#endif
 
 static void logout_dialog_cb(void* user_data, enum dialog_response_t response) {
   if (response != DIALOG_RESPONSE_OK) {
@@ -154,7 +152,6 @@ static void logout_dialog_cb(void* user_data, enum dialog_response_t response) {
   session_widget_do_logout((session_widget_t*)base);
 }
 
-#ifdef HAS_DBUS
 static void session_widget_action_restart(widget_t* base, void* user_data) {
   (void)user_data;
   base->dialog_factory.open(
@@ -169,7 +166,6 @@ static void session_widget_action_poweroff(widget_t* base, void* user_data) {
                             poweroff_dialog_cb,
                             base);
 }
-#endif
 
 static void session_widget_action_logout(widget_t* base, void* user_data) {
   (void)user_data;
@@ -288,15 +284,21 @@ static const menu_items_t* session_widget_get_menu_items(widget_t* base) {
                       MENU_SYMBOL_LOCK);
     menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
   }
-#ifdef HAS_DBUS
-  menu_items_append(
-      self->menu_items, _("Suspend"), session_widget_action_suspend, NULL, MENU_SYMBOL_SUSPEND);
-  menu_items_append(
-      self->menu_items, _("Restart..."), session_widget_action_restart, NULL, MENU_SYMBOL_RESTART);
-  menu_items_append(
-      self->menu_items, _("Power Off..."), session_widget_action_poweroff, NULL, MENU_SYMBOL_POWER);
-  menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
-#endif
+  if (logind_has_power_actions(self->logind)) {
+    menu_items_append(
+        self->menu_items, _("Suspend"), session_widget_action_suspend, NULL, MENU_SYMBOL_SUSPEND);
+    menu_items_append(self->menu_items,
+                      _("Restart..."),
+                      session_widget_action_restart,
+                      NULL,
+                      MENU_SYMBOL_RESTART);
+    menu_items_append(self->menu_items,
+                      _("Power Off..."),
+                      session_widget_action_poweroff,
+                      NULL,
+                      MENU_SYMBOL_POWER);
+    menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
+  }
   menu_items_append(
       self->menu_items, _("Log Out..."), session_widget_action_logout, NULL, MENU_SYMBOL_NONE);
 

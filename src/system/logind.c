@@ -23,9 +23,11 @@
 #include <dbus/dbus.h>
 #include <system/dbus_source.h>
 #endif
+#include <stdio.h>
 #include <stdlib.h>
 
 #include <base/time_utils.h>
+#include <system/sys_utils.h>
 
 #define LOG_MODULE "logind"
 #define LOG_ENABLE_DBG 0
@@ -42,8 +44,10 @@ static const char* LOGIND_SESSION_IFACE = "org.freedesktop.login1.Session";
 static const char* LOGIND_OWN_SESSION_PATH = "/org/freedesktop/login1/session/auto";
 
 #define RETRY_INTERVAL_MS 5000  // Time between attempts to connect to the system bus.
-
-static logind_t* s_instance;
+#else
+// Without D-Bus, the logind requests are made with command-line tools. With systemd, the power
+// actions are provided by systemctl, and with elogind by loginctl.
+static const char* const POWER_TOOLS[] = {"systemctl", "loginctl"};
 #endif
 
 struct logind_s {
@@ -51,8 +55,13 @@ struct logind_s {
 #ifdef HAS_DBUS
   dbus_source_t bus;
   bool terminate_pending;
+#else
+  const char* power_tool;  // The tool for the power actions (NULL if none was found).
+  bool has_loginctl;       // loginctl is used for terminating the session.
 #endif
 };
+
+static logind_t* s_instance;
 
 #ifdef HAS_DBUS
 
@@ -153,35 +162,66 @@ static const dbus_source_desc_t BUS_DESC = {
     .retry_interval_ms = RETRY_INTERVAL_MS,
 };
 
+#else  // HAS_DBUS
+
+static bool is_session_id_char(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
+         c == '-';
+}
+
+static bool run_tool(const char* tool, const char* args) {
+  if (tool == NULL) {
+    LOG_WARN("no tool found, cannot request: %s", args);
+    return false;
+  }
+  char cmd[128];
+  const int len = snprintf(cmd, sizeof(cmd), "%s --no-ask-password %s", tool, args);
+  if (len < 0 || (size_t)len >= sizeof(cmd)) {
+    return false;
+  }
+  sys_launch_program(cmd, NULL, true);
+  return true;
+}
+
+static void power_action(const logind_t* self, const char* args) {
+  if (self != NULL) {
+    (void)run_tool(self->power_tool, args);
+  }
+}
+
 #endif  // HAS_DBUS
 
 logind_t* logind_create(void) {
-#ifdef HAS_DBUS
   if (s_instance == NULL) {
     s_instance = (logind_t*)calloc(1, sizeof(logind_t));
     if (s_instance == NULL) {
       return NULL;
     }
+#ifdef HAS_DBUS
     dbus_source_init(&s_instance->bus, &BUS_DESC, s_instance);
+#else
+    for (size_t i = 0; i < sizeof(POWER_TOOLS) / sizeof(POWER_TOOLS[0]); ++i) {
+      if (sys_find_on_path(POWER_TOOLS[i])) {
+        s_instance->power_tool = POWER_TOOLS[i];
+        break;
+      }
+    }
+    s_instance->has_loginctl = sys_find_on_path("loginctl");
+#endif
   }
   ++s_instance->ref_count;
   return s_instance;
-#else
-  return NULL;
-#endif
 }
 
 void logind_destroy(logind_t* self) {
-#ifdef HAS_DBUS
   if (self == NULL || --self->ref_count > 0) {
     return;
   }
   s_instance = NULL;
+#ifdef HAS_DBUS
   dbus_source_close(&self->bus);
-  free(self);
-#else
-  (void)self;
 #endif
+  free(self);
 }
 
 void logind_update(logind_t* self, uint64_t now_ms) {
@@ -201,7 +241,7 @@ void logind_suspend(logind_t* self) {
     (void)request_action(self, "Suspend");
   }
 #else
-  (void)self;
+  power_action(self, "suspend");
 #endif
 }
 
@@ -211,7 +251,7 @@ void logind_reboot(logind_t* self) {
     (void)request_action(self, "Reboot");
   }
 #else
-  (void)self;
+  power_action(self, "reboot");
 #endif
 }
 
@@ -221,7 +261,7 @@ void logind_power_off(logind_t* self) {
     (void)request_action(self, "PowerOff");
   }
 #else
-  (void)self;
+  power_action(self, "poweroff");
 #endif
 }
 
@@ -259,8 +299,36 @@ bool logind_terminate_session(logind_t* self) {
   }
   return ok;
 #else
-  (void)self;
-  return false;
+  if (self == NULL || !self->has_loginctl) {
+    return false;
+  }
+
+  // loginctl needs the ID of the session, which is passed on to the session's processes.
+  const char* id = getenv("XDG_SESSION_ID");
+  if (id == NULL || id[0] == 0) {
+    LOG_WARN("XDG_SESSION_ID is not set, cannot terminate the session");
+    return false;
+  }
+  for (const char* c = id; *c != 0; ++c) {
+    if (!is_session_id_char(*c)) {
+      LOG_WARN("invalid XDG_SESSION_ID, cannot terminate the session");
+      return false;
+    }
+  }
+  char args[96];
+  const int len = snprintf(args, sizeof(args), "terminate-session %s", id);
+  if (len < 0 || (size_t)len >= sizeof(args)) {
+    return false;
+  }
+  return run_tool("loginctl", args);
+#endif
+}
+
+bool logind_has_power_actions(const logind_t* self) {
+#ifdef HAS_DBUS
+  return self != NULL;
+#else
+  return self != NULL && self->power_tool != NULL;
 #endif
 }
 

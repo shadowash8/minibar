@@ -194,6 +194,9 @@ The battery widget is only shown when there is a battery.
 |-----|------|---------|-------------|
 | `lock_tool` | string | *(auto)* | Command launched by the widget's "Lock Screen" menu (e.g. `swaylock --color 404040`). Supports arguments. If empty, a fallback list is tried (swaylock, waylock, etc). |
 
+Without D-Bus support, the "Suspend", "Restart" and "Power Off" menu items use `systemctl` (systemd)
+or `loginctl` (elogind), and are hidden if neither is installed.
+
 ### `[launcher]`
 
 | Key | Type | Default | Description |

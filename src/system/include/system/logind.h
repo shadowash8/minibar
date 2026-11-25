@@ -28,9 +28,11 @@ typedef struct logind_s logind_t;
 /// @brief Create a logind controller.
 ///
 /// All controllers share a single backend connection, so it is cheap to create several of them.
-/// The requests are issued asynchronously and never block the main thread.
+/// The requests are issued asynchronously and never block the main thread. Without D-Bus support,
+/// the requests are made with command-line tools instead: the power actions with systemctl
+/// (systemd) or loginctl (elogind), and the session termination with loginctl.
 ///
-/// @returns a logind controller instance, or NULL if D-Bus is unavailable.
+/// @returns a logind controller instance, or NULL on allocation failure.
 logind_t* logind_create(void);
 
 /// @brief Destroy a logind controller.
@@ -63,6 +65,13 @@ void logind_power_off(logind_t* self);
 /// @param self The logind controller instance.
 /// @returns true if the request was started.
 bool logind_terminate_session(logind_t* self);
+
+/// @brief Check if the system can be suspended, rebooted and powered off.
+///
+/// This is always possible with D-Bus support. Without it, it requires systemctl or loginctl.
+/// @param self The logind controller instance (may be NULL).
+/// @returns true if logind_suspend(), logind_reboot() and logind_power_off() can be used.
+bool logind_has_power_actions(const logind_t* self);
 
 /// @brief Check if there is a connection to the system bus.
 ///
