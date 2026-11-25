@@ -63,7 +63,6 @@ struct brightness_s {
   brightness_state_t state;
 #ifdef __linux__
   bool have_uevents;             // True if the kernel tells us about backlight events.
-  int actual_fd;                 // The "actual_brightness" attribute of the backlight, or -1.
   int brightness_fd;             // The "brightness" attribute of the backlight, or -1.
   bool writable;                 // True if the "brightness" attribute was opened for writing.
   int max_value;                 // The cached maximum brightness value.
@@ -120,10 +119,6 @@ static bool read_attribute_int(int fd, int* value) {
 }
 
 static void close_device(brightness_t* self) {
-  if (self->actual_fd >= 0) {
-    close(self->actual_fd);
-    self->actual_fd = -1;
-  }
   if (self->brightness_fd >= 0) {
     close(self->brightness_fd);
     self->brightness_fd = -1;
@@ -179,7 +174,6 @@ static bool open_device(brightness_t* self, const char* device) {
 
   self->brightness_fd = brightness_fd;
   self->writable = writable;
-  self->actual_fd = open_attribute(device, "actual_brightness", O_RDONLY);
   self->max_value = max_value;
   snprintf(self->device, sizeof(self->device), "%s", device);
 
@@ -224,11 +218,7 @@ static bool read_device(brightness_t* self) {
   }
 
   int value;
-  // Some drivers expose actual_brightness but fail to read it. Fall back to brightness in that case
-  // (as well as when the attribute is not present at all).
-  const bool have_value = (self->actual_fd >= 0 && read_attribute_int(self->actual_fd, &value)) ||
-                          read_attribute_int(self->brightness_fd, &value);
-  if (!have_value) {
+  if (!read_attribute_int(self->brightness_fd, &value)) {
     close_device(self);
     return false;
   }
@@ -305,7 +295,6 @@ brightness_t* brightness_create(void) {
     }
     s_instance->logind = logind_create();
 #ifdef __linux__
-    s_instance->actual_fd = -1;
     s_instance->brightness_fd = -1;
     s_instance->have_uevents = uevent_subscribe("backlight", on_uevent, s_instance);
     s_instance->refresh_pending = true;
