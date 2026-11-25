@@ -100,7 +100,7 @@ typedef struct menu_content_s {
   /// @param y Pointer y-coordinate.
   void (*click)(widget_t* self, int x, int y);
 
-  /// @brief Handle a navigation request (from the keyboard).
+  /// @brief Handle a navigation request (from the keyboard or the mouse wheel).
   /// @param self Widget instance.
   /// @param nav The requested navigation.
   void (*navigate)(widget_t* self, enum menu_content_nav_t nav);

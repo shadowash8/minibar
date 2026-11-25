@@ -118,6 +118,8 @@ menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, b
 /// @brief Called when the mouse wheel is scrolled over the menu surface.
 ///
 /// Scrolling over a slider item changes its value by its step per scroll step.
+/// Scrolling over the custom content (if any) navigates it: up to the previous page and down to
+/// the next page, one page per scroll step.
 /// @param self The menu instance.
 /// @param steps The number of scroll steps: positive when scrolling up (away from the user),
 /// negative when scrolling down.

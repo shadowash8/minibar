@@ -901,6 +901,16 @@ void menu_pointer_scroll(menu_t* self, int steps) {
   if (self == NULL || !self->mouse_inside || steps == 0) {
     return;
   }
+
+  // Scrolling over the custom content navigates it: up goes to the previous page, down to the next.
+  if (menu_pos_in_content(self, self->mouse_x, self->mouse_y)) {
+    const enum menu_content_nav_t nav = (steps > 0) ? MENU_CONTENT_NAV_PREV : MENU_CONTENT_NAV_NEXT;
+    for (int i = abs(steps); i > 0; --i) {
+      self->widget->menu_content->navigate(self->widget, nav);
+    }
+    return;
+  }
+
   const int item_idx = menu_item_index_at_pos(self, self->mouse_y);
   if (item_idx < 0) {
     return;
