@@ -19,6 +19,7 @@
 
 #include <gfx/image.h>
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -78,4 +79,38 @@ void image_destroy(image_t* self) {
     free(self->pixels);
   }
   free(self);
+}
+
+image_t image_view(const image_t* img, int x, int y, int width, int height) {
+  if (img == NULL || img->pixels == NULL) {
+    return (image_t){0};
+  }
+
+  // Clip the rectangle to the image.
+  int x2 = x + width;
+  int y2 = y + height;
+  if (x < 0) {
+    x = 0;
+  }
+  if (y < 0) {
+    y = 0;
+  }
+  if (x2 > img->width) {
+    x2 = img->width;
+  }
+  if (y2 > img->height) {
+    y2 = img->height;
+  }
+  if (x2 <= x || y2 <= y) {
+    return (image_t){.byte_stride = img->byte_stride, .pixels = img->pixels};
+  }
+
+  return (image_t){
+      .width = x2 - x,
+      .height = y2 - y,
+      .byte_stride = img->byte_stride,
+      .pixels =
+          img->pixels + ((ptrdiff_t)y * img->byte_stride) + ((ptrdiff_t)x * RGBA_BYTES_PER_PIXEL),
+      .pixels_are_owned = false,
+  };
 }

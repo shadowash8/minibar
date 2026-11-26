@@ -45,4 +45,20 @@ image_t* image_create(int width, int height, void* mem, int byte_stride);
 /// @param self The image to destroy.
 void image_destroy(image_t* self);
 
+/// @brief Get a view of a rectangular part of an image.
+///
+/// The view shares the pixels of the image, so drawing to the view draws to the image, clipped to
+/// the rectangle and with coordinates relative to its upper left corner. The view does not own
+/// anything: it must not be used after the image has been destroyed, and it must not be passed to
+/// image_destroy().
+///
+/// @param img The image.
+/// @param x The x coordinate of the upper left corner of the rectangle.
+/// @param y The y coordinate of the upper left corner of the rectangle.
+/// @param width The width of the rectangle.
+/// @param height The height of the rectangle.
+/// @returns the view. The rectangle is clipped to the image, and the view is empty (its width and
+/// height are zero) if nothing remains.
+image_t image_view(const image_t* img, int x, int y, int width, int height);
+
 #endif  // MINIBAR_GFX_IMAGE_H_

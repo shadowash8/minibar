@@ -62,14 +62,7 @@ void text_field_draw(text_renderer_t* txt,
   // A clipped sub-view over the area inside the border.
   const int inner_width = style->width - 2;
   const int inner_height = style->height - 2;
-  image_t field_img = {
-      .width = inner_width,
-      .height = inner_height,
-      .byte_stride = img->byte_stride,
-      .pixels = img->pixels + ((ptrdiff_t)(style->y + 1) * img->byte_stride) +
-                ((ptrdiff_t)(style->x + 1) * 4),
-      .pixels_are_owned = false,
-  };
+  image_t field_img = image_view(img, style->x + 1, style->y + 1, inner_width, inner_height);
 
   const int font_size = text_renderer_font_size(txt);
   const int baseline = (inner_height * 4 + font_size * 3) / 8;

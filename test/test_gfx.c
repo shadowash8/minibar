@@ -240,6 +240,68 @@ TEST_MAIN("gfx image drawing") {
     image_destroy(img);
   }
 
+  TEST_CASE("an image view draws to a part of the image") {
+    image_t* img = image_create(20, 10, NULL, 0);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    fill_image(img, 1, 2, 3, 4);
+    image_t view = image_view(img, 5, 2, 10, 6);
+    CHECK_EQ_INT(view.width, 10);
+    CHECK_EQ_INT(view.height, 6);
+    gfx_fill_rect(&view, -5, -5, 100, 100, 0x0a141eff);
+
+    // The view is filled, and nothing outside of it.
+    check_pixel(img, 5, 2, 30, 20, 10, 255);
+    check_pixel(img, 14, 7, 30, 20, 10, 255);
+    check_pixel(img, 4, 2, 1, 2, 3, 4);
+    check_pixel(img, 5, 1, 1, 2, 3, 4);
+    check_pixel(img, 15, 7, 1, 2, 3, 4);
+    check_pixel(img, 14, 8, 1, 2, 3, 4);
+
+    // Rounding the corners of the view leaves the corners of the image alone.
+    gfx_round_corners(&view, 3, GFX_CORNERS_ALL);
+    check_pixel(img, 5, 2, 0, 0, 0, 0);
+    check_pixel(img, 14, 7, 0, 0, 0, 0);
+    check_pixel(img, 9, 4, 30, 20, 10, 255);
+    check_pixel(img, 0, 0, 1, 2, 3, 4);
+    check_pixel(img, 19, 9, 1, 2, 3, 4);
+
+    image_destroy(img);
+  }
+
+  TEST_CASE("an image view is clipped to the image") {
+    image_t* img = image_create(8, 8, NULL, 0);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    fill_image(img, 1, 2, 3, 4);
+    image_t view = image_view(img, -2, 6, 5, 10);
+    CHECK_EQ_INT(view.width, 3);
+    CHECK_EQ_INT(view.height, 2);
+    gfx_fill_rect(&view, 0, 0, 100, 100, 0x0a141eff);
+    check_pixel(img, 0, 6, 30, 20, 10, 255);
+    check_pixel(img, 2, 7, 30, 20, 10, 255);
+    check_pixel(img, 3, 6, 1, 2, 3, 4);
+    check_pixel(img, 0, 5, 1, 2, 3, 4);
+
+    // A rectangle outside of the image gives an empty view, which can be drawn to.
+    view = image_view(img, 8, 0, 4, 4);
+    CHECK_EQ_INT(view.width, 0);
+    CHECK_EQ_INT(view.height, 0);
+    gfx_fill_rect(&view, 0, 0, 100, 100, 0x0a141eff);
+    gfx_fill_vertical_gradient(&view, 0x0a141eff, 0x0a141eff);
+    gfx_round_corners(&view, 2, GFX_CORNERS_ALL);
+    check_pixel(img, 7, 0, 1, 2, 3, 4);
+    CHECK_EQ_INT(image_view(NULL, 0, 0, 4, 4).width, 0);
+
+    image_destroy(img);
+  }
+
   TEST_CASE("round corners with zero radius is a no-op") {
     image_t* img = image_create(4, 4, NULL, 0);
     CHECK(img != NULL);
