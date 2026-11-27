@@ -3,6 +3,7 @@
 #------------------------------------------------------------------------------
 
 minibar_bar_deps = [
+  minibar_banner_dep,
   minibar_base_dep,
   minibar_config_dep,
   minibar_desktop_dep,

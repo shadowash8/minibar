@@ -339,6 +339,40 @@ void bar_dialog_set_focused(bar_t* self, bool focused);
 /// @returns true if the dialog has pointer focus.
 bool bar_dialog_is_focused(bar_t* self);
 
+/// @brief Check whether a surface is one of the notification banners (popups) of the bar.
+/// @param self The bar instance (may be NULL).
+/// @param surface The surface.
+/// @returns true if @p surface is a banner surface.
+bool bar_banners_own_surface(bar_t* self, struct wl_surface* surface);
+
+/// @brief Check whether the pointer is over a notification banner.
+/// @param self The bar instance (may be NULL).
+/// @returns true if a banner has pointer focus.
+bool bar_banners_have_pointer(bar_t* self);
+
+/// @brief Forward a pointer enter event to the notification banners.
+/// @param self The bar instance.
+/// @param surface The banner surface that the pointer entered.
+/// @param x The pointer x coordinate (surface local).
+/// @param y The pointer y coordinate (surface local).
+void bar_banners_pointer_enter(bar_t* self, struct wl_surface* surface, int x, int y);
+
+/// @brief Forward a pointer leave event to the notification banners.
+/// @param self The bar instance.
+void bar_banners_pointer_leave(bar_t* self);
+
+/// @brief Forward a pointer motion event to the notification banners.
+/// @param self The bar instance.
+/// @param x The pointer x coordinate (surface local).
+/// @param y The pointer y coordinate (surface local).
+void bar_banners_pointer_move(bar_t* self, int x, int y);
+
+/// @brief Forward a pointer button event to the notification banners.
+/// @param self The bar instance.
+/// @param button The button.
+/// @param press true if the button was pressed, false if it was released.
+void bar_banners_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
+
 /// @brief Open the launcher overlay.
 ///
 /// Closes any open popup first, and shows the cover (see bar_set_cover_callback()). The database is

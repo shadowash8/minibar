@@ -53,8 +53,11 @@ typedef struct config_s {
   const char* clock_date_fmt;        ///< strftime format string for the clock ("clock.date_fmt").
   const char* clock_tool;            ///< Calendar tool command ("clock.tool").
   bool notifications_enabled;        ///< Act as notification daemon ("notifications.enabled").
+  bool notifications_popups;         ///< Show new notifications as popups ("notifications.popups").
   uint32_t notifications_color_critical;  ///< Bell color for unread critical notifications
   ///< ("notifications.color_critical").
+  int notifications_timeout;           ///< Popup duration in seconds, 0 for no limit
+                                       ///< ("notifications.timeout").
   int brightness_step;                 ///< Brightness step in percent ("brightness.step").
   bool brightness_show_percent;        ///< Show the brightness percentage
                                        ///< ("brightness.show_percent").

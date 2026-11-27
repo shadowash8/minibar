@@ -206,16 +206,22 @@ static void handle_notify(notify_server_t* self, DBusMessage* msg) {
   info.has_default_action = has_default_action(&iter);
   dbus_message_iter_next(&iter);
   const hints_t hints = parse_hints(&iter);
+  dbus_message_iter_next(&iter);
+  dbus_int32_t expire_timeout = -1;
+  dbus_message_iter_get_basic(&iter, (void*)&expire_timeout);
   info.tag = hints.tag;
   info.urgency = hints.urgency;
   info.resident = hints.resident;
+  info.transient = hints.transient;
+  info.timeout_ms = expire_timeout < 0 ? -1 : (int)expire_timeout;
 
   LOG_DBG("notification from %s: %s", info.app_name, info.summary);
 
-  // Transient notifications are not stored, since there are no popups to show them in. They are
-  // reported as expired right away.
+  // Transient notifications are only shown as popups. If no popup is shown (e.g. while "do not
+  // disturb" is on), they are not stored, and they are reported as expired right away.
+  const bool dropped = hints.transient && !notify_store_shows_popups(self->store, info.urgency);
   dbus_uint32_t id = 0;
-  if (hints.transient) {
+  if (dropped) {
     id = replaces_id != 0 ? replaces_id : notify_store_new_id(self->store);
   } else {
     id = notify_store_add(self->store, replaces_id, &info);
@@ -231,7 +237,7 @@ static void handle_notify(notify_server_t* self, DBusMessage* msg) {
   }
   send_message(self, reply);
 
-  if (hints.transient && !notify_store_remove(self->store, id, NOTIFY_CLOSE_EXPIRED)) {
+  if (dropped && !notify_store_remove(self->store, id, NOTIFY_CLOSE_EXPIRED)) {
     emit_notification_closed(self, id, NOTIFY_CLOSE_EXPIRED);
   }
 }

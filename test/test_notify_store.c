@@ -283,6 +283,118 @@ static void test_new_id(void) {
   }
 }
 
+static void test_popups(void) {
+  TEST_CASE("New notifications are shown as popups") {
+    notify_store_t* store = notify_store_create();
+    CHECK_EQ_INT(notify_store_popup_count(store), 0);
+    const uint32_t id1 = add(store, 0, "app", "a", "", NOTIFY_URGENCY_NORMAL);
+    const uint32_t id2 = add(store, 0, "app", "b", "", NOTIFY_URGENCY_NORMAL);
+    CHECK_EQ_INT(notify_store_popup_count(store), 2);
+    CHECK_EQ_INT((int)notify_store_get_popup(store, 0)->id, (int)id2);
+    CHECK_EQ_INT((int)notify_store_get_popup(store, 1)->id, (int)id1);
+    CHECK(notify_store_get_popup(store, 2) == NULL);
+
+    // Ending a popup keeps the notification in the list.
+    notify_store_end_popup(store, id2);
+    CHECK_EQ_INT(notify_store_popup_count(store), 1);
+    CHECK_EQ_INT((int)notify_store_get_popup(store, 0)->id, (int)id1);
+    CHECK_EQ_INT(notify_store_count(store), 2);
+
+    // Replacing a notification shows it again, with a new revision.
+    const uint32_t revision = notify_store_get(store, 0)->revision;
+    (void)add(store, id2, "app", "b2", "", NOTIFY_URGENCY_NORMAL);
+    CHECK_EQ_INT(notify_store_popup_count(store), 2);
+    CHECK(notify_store_get_popup(store, 0)->revision != revision);
+
+    notify_store_end_popups(store);
+    CHECK_EQ_INT(notify_store_popup_count(store), 0);
+    CHECK_EQ_INT(notify_store_count(store), 2);
+
+    notify_store_destroy(store);
+  }
+
+  TEST_CASE("The number of popups is limited") {
+    notify_store_t* store = notify_store_create();
+    const uint32_t first = add(store, 0, "app", "first", "", NOTIFY_URGENCY_NORMAL);
+    for (int k = 0; k < NOTIFY_STORE_MAX_POPUPS; ++k) {
+      (void)add(store, 0, "app", "x", "", NOTIFY_URGENCY_NORMAL);
+    }
+    CHECK_EQ_INT(notify_store_popup_count(store), NOTIFY_STORE_MAX_POPUPS);
+    CHECK(!notify_store_get(store, NOTIFY_STORE_MAX_POPUPS)->popup);
+    CHECK_EQ_INT((int)notify_store_get(store, NOTIFY_STORE_MAX_POPUPS)->id, (int)first);
+    notify_store_destroy(store);
+  }
+}
+
+static void test_transient(void) {
+  TEST_CASE("Transient notifications are only shown as popups") {
+    listener_log_t log = {0};
+    notify_store_t* store = notify_store_create();
+    notify_store_set_listener(store, &LISTENER, &log);
+    const notify_info_t transient = {.summary = "transient", .transient = true};
+    (void)add(store, 0, "app", "listed", "", NOTIFY_URGENCY_CRITICAL);
+    const uint32_t id = notify_store_add(store, 0, &transient);
+    CHECK(id != 0);
+    CHECK_EQ_INT(notify_store_count(store), 1);
+    CHECK_EQ_INT(notify_store_unread(store), 1);
+    CHECK_EQ_STR(notify_store_get(store, 0)->summary, "listed");
+    CHECK_EQ_INT(notify_store_popup_count(store), 2);
+    CHECK_EQ_STR(notify_store_get_popup(store, 0)->summary, "transient");
+
+    // Clearing the list keeps the transient notification.
+    notify_store_clear(store);
+    CHECK_EQ_INT(log.count, 1);
+    CHECK_EQ_INT(notify_store_count(store), 0);
+    CHECK_EQ_INT(notify_store_popup_count(store), 1);
+
+    // When the popup ends, the transient notification expires.
+    notify_store_end_popup(store, id);
+    CHECK_EQ_INT(log.count, 2);
+    CHECK_EQ_INT((int)log.last_id, (int)id);
+    CHECK_EQ_INT((int)log.last_reason, NOTIFY_CLOSE_EXPIRED);
+    CHECK_EQ_INT(notify_store_popup_count(store), 0);
+
+    notify_store_destroy(store);
+  }
+}
+
+static void test_do_not_disturb(void) {
+  TEST_CASE("Do not disturb") {
+    notify_store_t* store = notify_store_create();
+    CHECK(!notify_store_do_not_disturb(store));
+    (void)add(store, 0, "app", "normal", "", NOTIFY_URGENCY_NORMAL);
+    (void)add(store, 0, "app", "critical", "", NOTIFY_URGENCY_CRITICAL);
+    CHECK_EQ_INT(notify_store_popup_count(store), 2);
+
+    // Turning it on ends the popups that are not critical.
+    const uint32_t generation = notify_store_generation(store);
+    notify_store_set_do_not_disturb(store, true);
+    CHECK(notify_store_do_not_disturb(store));
+    CHECK(notify_store_generation(store) != generation);
+    CHECK_EQ_INT(notify_store_popup_count(store), 1);
+    CHECK_EQ_STR(notify_store_get_popup(store, 0)->summary, "critical");
+
+    // Only critical notifications are shown as popups.
+    CHECK(!notify_store_shows_popups(store, NOTIFY_URGENCY_NORMAL));
+    CHECK(notify_store_shows_popups(store, NOTIFY_URGENCY_CRITICAL));
+    (void)add(store, 0, "app", "quiet", "", NOTIFY_URGENCY_NORMAL);
+    CHECK_EQ_INT(notify_store_popup_count(store), 1);
+    CHECK_EQ_INT(notify_store_count(store), 3);
+    CHECK_EQ_INT(notify_store_unread(store), 3);
+
+    notify_store_set_do_not_disturb(store, false);
+    CHECK(notify_store_shows_popups(store, NOTIFY_URGENCY_NORMAL));
+
+    // Without popups, no notification is shown as a popup.
+    notify_store_set_popups_enabled(store, false);
+    CHECK(!notify_store_shows_popups(store, NOTIFY_URGENCY_CRITICAL));
+    (void)add(store, 0, "app", "hidden", "", NOTIFY_URGENCY_CRITICAL);
+    CHECK_EQ_INT(notify_store_popup_count(store), 1);
+
+    notify_store_destroy(store);
+  }
+}
+
 TEST_MAIN("notify store") {
   test_add();
   test_replace();
@@ -293,4 +405,7 @@ TEST_MAIN("notify store") {
   test_stack_tag();
   test_activate();
   test_new_id();
+  test_popups();
+  test_transient();
+  test_do_not_disturb();
 }

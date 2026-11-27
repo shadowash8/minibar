@@ -617,7 +617,8 @@ static output_t* output_for_surface(output_manager_t* self, struct wl_surface* s
   return NULL;
 }
 
-// Map a Wayland surface (bar, menu, dialog or launcher) back to the bar that owns it.
+// Map a Wayland surface (bar, menu, dialog, launcher or notification banner) back to the bar that
+// owns it.
 static bar_t* bar_for_surface(output_manager_t* self, struct wl_surface* surface) {
   output_t* output = output_for_surface(self, surface);
   if (output != NULL) {
@@ -631,7 +632,8 @@ static bar_t* bar_for_surface(output_manager_t* self, struct wl_surface* surface
     }
     if ((bar_has_menu(bar) && surface == bar_menu_surface(bar)) ||
         (bar_has_dialog(bar) && surface == bar_dialog_surface(bar)) ||
-        (bar_has_launcher(bar) && surface == bar_launcher_surface(bar))) {
+        (bar_has_launcher(bar) && surface == bar_launcher_surface(bar)) ||
+        bar_banners_own_surface(bar, surface)) {
       return bar;
     }
   }
@@ -789,7 +791,7 @@ bar_t* output_manager_active_bar(output_manager_t* self) {
     tll_foreach(self->outputs, it) {
       if (it->item.bar != NULL &&
           (bar_menu_is_focused(it->item.bar) || bar_dialog_is_focused(it->item.bar) ||
-           bar_launcher_is_focused(it->item.bar))) {
+           bar_launcher_is_focused(it->item.bar) || bar_banners_have_pointer(it->item.bar))) {
         bar = it->item.bar;
         break;
       }

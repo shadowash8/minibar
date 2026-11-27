@@ -254,7 +254,7 @@ static void pointer_handle_enter(void* data,
     return;
   }
 
-  // Entered an overlay surface (menu, dialog or launcher).
+  // Entered an overlay surface (menu, dialog, launcher or notification banner).
   bar_t* bar = output_manager_bar_for_surface(s_output_mgr, surface);
   if (bar == NULL) {
     return;
@@ -272,6 +272,8 @@ static void pointer_handle_enter(void* data,
   } else if (bar_has_launcher(bar) && surface == bar_launcher_surface(bar)) {
     bar_launcher_set_focused(bar, true);
     bar_launcher_pointer_enter(bar, x, y);
+  } else if (bar_banners_own_surface(bar, surface)) {
+    bar_banners_pointer_enter(bar, surface, x, y);
   }
 }
 
@@ -314,6 +316,10 @@ static void pointer_handle_leave(void* data,
   else if (bar_has_launcher(bar) && bar_launcher_is_focused(bar)) {
     bar_launcher_pointer_leave(bar);
   }
+  // Leaving a notification banner.
+  else if (bar_banners_have_pointer(bar)) {
+    bar_banners_pointer_leave(bar);
+  }
 }
 
 static void pointer_handle_motion(void* data,
@@ -341,6 +347,8 @@ static void pointer_handle_motion(void* data,
     bar_menu_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
   } else if (bar_dialog_is_focused(bar)) {
     bar_dialog_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
+  } else if (bar_banners_have_pointer(bar)) {
+    bar_banners_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
   } else {
     bar_pointer_move(bar, s_last_mouse_x, s_last_mouse_y);
   }
@@ -407,6 +415,9 @@ static void pointer_handle_button(void* data,
         bar_close_dialog(bar);
       }
     }
+  } else if (bar_banners_have_pointer(bar)) {
+    // A notification banner was clicked.
+    bar_banners_pointer_click(bar, button_id, press);
   } else {
     // Widget click actions, menu management and open/close behavior are handled by the bar.
     bar_pointer_click(bar, button_id, press);
@@ -465,10 +476,11 @@ static void pointer_handle_frame(void* data, struct wl_pointer* pointer) {
     return;
   }
 
-  // The bar and the menu handle scrolling (not the launcher, dialogs or the cover).
+  // The bar and the menu handle scrolling (not the launcher, dialogs, notification banners or the
+  // cover).
   bar_t* bar = get_active_bar();
   if (bar == NULL || s_pointer_on_cover || bar_launcher_is_focused(bar) ||
-      bar_dialog_is_focused(bar)) {
+      bar_dialog_is_focused(bar) || bar_banners_have_pointer(bar)) {
     return;
   }
   if (bar_menu_is_focused(bar)) {

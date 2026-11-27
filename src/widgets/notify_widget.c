@@ -206,8 +206,9 @@ static const menu_items_t* notify_widget_get_menu_items(widget_t* base) {
     return NULL;
   }
 
-  // The notifications are considered read when they are shown in the menu.
+  // The notifications are considered read when they are shown in the menu, and their popups end.
   notify_store_mark_read(self->store);
+  notify_store_end_popups(self->store);
 
   menu_items_clear(self->menu_items);
   const int count = notify_store_count(self->store);

@@ -57,6 +57,8 @@ static const char* DEFAULT_CLOCK_DATE_FMT = "%x %H:%M";
 static const char* DEFAULT_CLOCK_TOOL = "";
 static const bool DEFAULT_NOTIFICATIONS_ENABLED = true;
 static const uint32_t DEFAULT_NOTIFICATIONS_COLOR_CRITICAL = 0xff8866ffU;
+static const bool DEFAULT_NOTIFICATIONS_POPUPS = true;
+static const int DEFAULT_NOTIFICATIONS_TIMEOUT = 5;
 static const int DEFAULT_BRIGHTNESS_STEP = 5;
 static const bool DEFAULT_BRIGHTNESS_SHOW_PERCENT = false;
 static const int DEFAULT_AUDIO_STEP = 5;
@@ -459,6 +461,10 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->notifications_enabled = ini_as_bool(ini);
     } else if (ini_is_key(ini, "notifications.color_critical")) {
       self->notifications_color_critical = str_to_color(ini_as_str(ini));
+    } else if (ini_is_key(ini, "notifications.popups")) {
+      self->notifications_popups = ini_as_bool(ini);
+    } else if (ini_is_key(ini, "notifications.timeout")) {
+      self->notifications_timeout = ini_as_int(ini);
     } else if (ini_is_key(ini, "brightness.step")) {
       self->brightness_step = ini_as_int(ini);
     } else if (ini_is_key(ini, "brightness.show_percent")) {
@@ -598,6 +604,8 @@ static void load_config_inplace(config_t* self) {
   self->clock_tool = strdup(DEFAULT_CLOCK_TOOL);
   self->notifications_enabled = DEFAULT_NOTIFICATIONS_ENABLED;
   self->notifications_color_critical = DEFAULT_NOTIFICATIONS_COLOR_CRITICAL;
+  self->notifications_popups = DEFAULT_NOTIFICATIONS_POPUPS;
+  self->notifications_timeout = DEFAULT_NOTIFICATIONS_TIMEOUT;
   self->brightness_step = DEFAULT_BRIGHTNESS_STEP;
   self->brightness_show_percent = DEFAULT_BRIGHTNESS_SHOW_PERCENT;
   self->audio_step = DEFAULT_AUDIO_STEP;

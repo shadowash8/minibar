@@ -29,6 +29,7 @@
 #include <malloc.h>
 #endif
 
+#include <banner/banner.h>
 #include <base/hash_utils.h>
 #include <base/string_utils.h>
 #include <base/time_utils.h>
@@ -42,6 +43,7 @@
 #include <input/events.h>
 #include <launcher/launcher.h>
 #include <menu/menu.h>
+#include <notify/notify_store.h>
 #include <text/text_renderer.h>
 #include <ui/dialog_factory.h>
 #include <ui/launcher_factory.h>
@@ -99,6 +101,7 @@ struct bar_s {
   menu_t* menu;
   dialog_t* dialog;
   launcher_t* launcher;
+  banners_t* banners;                   // Notification popups (NULL without notifications).
   bar_cover_callback_t cover_callback;  // Shows/hides the cover behind popups (may be NULL).
   void* cover_context;                  // Context for cover_callback.
 
@@ -430,6 +433,8 @@ bool bar_reconfigure(bar_t* self) {
   // Close any popup (its widgets are about to be refreshed/recreated).
   bar_close_popups(self);
 
+  notify_store_set_popups_enabled(self->notifications, self->cfg->notifications_popups);
+
   // A changed bar height affects the focus indicator masks.
   const bool height_changed = (self->unscaled_height != self->cfg->bar_height);
   if (height_changed) {
@@ -503,6 +508,12 @@ bar_t* bar_create(const config_t* cfg,
   // Create the widget focus masks (rounded edges).
   bar_refresh_focus_masks(self);
 
+  // Show new notifications as popups.
+  if (notifications != NULL) {
+    notify_store_set_popups_enabled(notifications, cfg->notifications_popups);
+    self->banners = banners_create(compositor, layer_shell, shm, cfg, notifications);
+  }
+
   return self;
 
 err:
@@ -516,6 +527,7 @@ void bar_destroy(bar_t* self) {
   }
 
   bar_close_popups(self);
+  banners_destroy(self->banners);
 
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     widget_t* widget = self->widgets[k];
@@ -650,6 +662,14 @@ void bar_update(bar_t* self) {
 
   // Notify widgets when the selected (hovered) widget changes.
   bar_update_selected_widget(self);
+
+  // Follow the notification popups (after the widgets, which may end them).
+  banners_update(self->banners,
+                 self->output,
+                 self->output_width,
+                 self->popup_txt,
+                 self->theme_generation,
+                 now);
 }
 
 bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
@@ -855,6 +875,42 @@ void bar_menu_set_focused(bar_t* self, bool focused) {
 
 bool bar_menu_is_focused(bar_t* self) {
   return self != NULL && self->menu_focused;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Notification banners.
+//-------------------------------------------------------------------------------------------------
+
+bool bar_banners_own_surface(bar_t* self, struct wl_surface* surface) {
+  return self != NULL && banners_owns_surface(self->banners, surface);
+}
+
+bool bar_banners_have_pointer(bar_t* self) {
+  return self != NULL && banners_has_pointer(self->banners);
+}
+
+void bar_banners_pointer_enter(bar_t* self, struct wl_surface* surface, int x, int y) {
+  if (self != NULL) {
+    banners_pointer_enter(self->banners, surface, x, y);
+  }
+}
+
+void bar_banners_pointer_leave(bar_t* self) {
+  if (self != NULL) {
+    banners_pointer_leave(self->banners);
+  }
+}
+
+void bar_banners_pointer_move(bar_t* self, int x, int y) {
+  if (self != NULL) {
+    banners_pointer_move(self->banners, x, y);
+  }
+}
+
+void bar_banners_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
+  if (self != NULL) {
+    banners_pointer_click(self->banners, button, press);
+  }
 }
 
 //-------------------------------------------------------------------------------------------------

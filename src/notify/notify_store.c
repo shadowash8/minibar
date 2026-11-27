@@ -22,6 +22,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 // Maximum length of a stored text (bytes). Longer texts are truncated.
 #define MAX_TEXT_LEN 1024
@@ -30,6 +31,10 @@ struct notify_store_s {
   notify_entry_t entries[NOTIFY_STORE_CAPACITY];  // Oldest first.
   int count;
   uint32_t next_id;
+  uint32_t next_revision;
+  uint32_t generation;
+  bool popups_disabled;
+  bool do_not_disturb;
   notify_listener_t listener;
   void* listener_user_data;
 };
@@ -75,8 +80,21 @@ static int find_tag_index(const notify_store_t* self, const char* tag) {
   return -1;
 }
 
+// Get the array index of the n:th newest entry that is listed (or a popup), or -1 if there is no
+// such entry.
+static int nth_newest_index(const notify_store_t* self, int n, bool popups) {
+  for (int k = self->count - 1; n >= 0 && k >= 0; --k) {
+    const notify_entry_t* entry = &self->entries[k];
+    if ((popups ? entry->popup : !entry->transient) && n-- == 0) {
+      return k;
+    }
+  }
+  return -1;
+}
+
 // Remove the entry at the given index (keeping the order of the remaining entries).
 static void remove_at(notify_store_t* self, int index) {
+  self->generation++;
   free_entry(&self->entries[index]);
   memmove(&self->entries[index],
           &self->entries[index + 1],
@@ -97,6 +115,21 @@ static uint32_t allocate_id(notify_store_t* self) {
     self->next_id++;
   } while (self->next_id == 0 || find_index(self, self->next_id) >= 0);
   return self->next_id;
+}
+
+// End the popup of the entry at the given index. A transient entry is removed.
+static void end_popup_at(notify_store_t* self, int index) {
+  notify_entry_t* entry = &self->entries[index];
+  if (!entry->popup) {
+    return;
+  }
+  entry->popup = false;
+  self->generation++;
+  if (entry->transient) {
+    const uint32_t id = entry->id;
+    remove_at(self, index);
+    notify_closed(self, id, NOTIFY_CLOSE_EXPIRED);
+  }
 }
 
 notify_store_t* notify_store_create(void) {
@@ -141,6 +174,11 @@ uint32_t notify_store_add(notify_store_t* self, uint32_t replaces_id, const noti
       .has_default_action = info->has_default_action,
       .resident = info->resident,
       .unread = true,
+      .transient = info->transient,
+      .popup = notify_store_shows_popups(self, info->urgency),
+      .timeout_ms = info->timeout_ms,
+      .time = (int64_t)time(NULL),
+      .revision = ++self->next_revision,
   };
   if (entry.app_name == NULL || entry.summary == NULL || entry.body == NULL || entry.tag == NULL) {
     free_entry(&entry);
@@ -167,9 +205,17 @@ uint32_t notify_store_add(notify_store_t* self, uint32_t replaces_id, const noti
   }
 
   self->entries[self->count++] = entry;
+  self->generation++;
 
   if (dropped_id != 0) {
     notify_closed(self, dropped_id, NOTIFY_CLOSE_EXPIRED);
+  }
+
+  // Limit the number of popups (the oldest popups end).
+  int index = nth_newest_index(self, NOTIFY_STORE_MAX_POPUPS, true);
+  while (index >= 0) {
+    end_popup_at(self, index);
+    index = nth_newest_index(self, NOTIFY_STORE_MAX_POPUPS, true);
   }
 
   return entry.id;
@@ -207,17 +253,31 @@ void notify_store_activate(notify_store_t* self, uint32_t id) {
 }
 
 void notify_store_clear(notify_store_t* self) {
-  if (self == NULL || self->count == 0) {
+  if (self == NULL) {
     return;
   }
+
+  // Remove the listed entries (keeping the transient ones), and report them afterwards.
   uint32_t ids[NOTIFY_STORE_CAPACITY];
-  const int count = self->count;
-  for (int k = 0; k < count; ++k) {
-    ids[k] = self->entries[k].id;
-    free_entry(&self->entries[k]);
+  int num_removed = 0;
+  int num_kept = 0;
+  for (int k = 0; k < self->count; ++k) {
+    if (self->entries[k].transient) {
+      self->entries[num_kept++] = self->entries[k];
+    } else {
+      ids[num_removed++] = self->entries[k].id;
+      free_entry(&self->entries[k]);
+    }
   }
-  self->count = 0;
-  for (int k = 0; k < count; ++k) {
+  for (int k = num_kept; k < self->count; ++k) {
+    self->entries[k] = (notify_entry_t){0};
+  }
+  self->count = num_kept;
+  if (num_removed == 0) {
+    return;
+  }
+  self->generation++;
+  for (int k = 0; k < num_removed; ++k) {
     notify_closed(self, ids[k], NOTIFY_CLOSE_DISMISSED);
   }
 }
@@ -227,34 +287,115 @@ void notify_store_mark_read(notify_store_t* self) {
     return;
   }
   for (int k = 0; k < self->count; ++k) {
-    self->entries[k].unread = false;
+    notify_entry_t* entry = &self->entries[k];
+    if (entry->unread && !entry->transient) {
+      entry->unread = false;
+      self->generation++;
+    }
   }
 }
 
 int notify_store_count(const notify_store_t* self) {
-  return self != NULL ? self->count : 0;
+  int count = 0;
+  for (int k = 0; self != NULL && k < self->count; ++k) {
+    count += self->entries[k].transient ? 0 : 1;
+  }
+  return count;
 }
 
 const notify_entry_t* notify_store_get(const notify_store_t* self, int index) {
-  if (self == NULL || index < 0 || index >= self->count) {
+  if (self == NULL || index < 0) {
     return NULL;
   }
-  return &self->entries[self->count - 1 - index];
+  const int k = nth_newest_index(self, index, false);
+  return k >= 0 ? &self->entries[k] : NULL;
 }
 
 int notify_store_unread(const notify_store_t* self) {
   int unread = 0;
   for (int k = 0; self != NULL && k < self->count; ++k) {
-    unread += self->entries[k].unread ? 1 : 0;
+    unread += (self->entries[k].unread && !self->entries[k].transient) ? 1 : 0;
   }
   return unread;
 }
 
 bool notify_store_unread_critical(const notify_store_t* self) {
   for (int k = 0; self != NULL && k < self->count; ++k) {
-    if (self->entries[k].unread && self->entries[k].urgency == NOTIFY_URGENCY_CRITICAL) {
+    const notify_entry_t* entry = &self->entries[k];
+    if (entry->unread && !entry->transient && entry->urgency == NOTIFY_URGENCY_CRITICAL) {
       return true;
     }
   }
   return false;
+}
+
+int notify_store_popup_count(const notify_store_t* self) {
+  int count = 0;
+  for (int k = 0; self != NULL && k < self->count; ++k) {
+    count += self->entries[k].popup ? 1 : 0;
+  }
+  return count;
+}
+
+const notify_entry_t* notify_store_get_popup(const notify_store_t* self, int index) {
+  if (self == NULL || index < 0) {
+    return NULL;
+  }
+  const int k = nth_newest_index(self, index, true);
+  return k >= 0 ? &self->entries[k] : NULL;
+}
+
+void notify_store_end_popup(notify_store_t* self, uint32_t id) {
+  if (self == NULL) {
+    return;
+  }
+  const int index = find_index(self, id);
+  if (index >= 0) {
+    end_popup_at(self, index);
+  }
+}
+
+void notify_store_end_popups(notify_store_t* self) {
+  if (self == NULL) {
+    return;
+  }
+  // Iterate from the newest entry, since ending a transient popup removes its entry.
+  for (int k = self->count - 1; k >= 0; --k) {
+    end_popup_at(self, k);
+  }
+}
+
+void notify_store_set_popups_enabled(notify_store_t* self, bool enabled) {
+  if (self != NULL && self->popups_disabled == enabled) {
+    self->popups_disabled = !enabled;
+    self->generation++;
+  }
+}
+
+void notify_store_set_do_not_disturb(notify_store_t* self, bool enabled) {
+  if (self == NULL || self->do_not_disturb == enabled) {
+    return;
+  }
+  self->do_not_disturb = enabled;
+  self->generation++;
+  if (enabled) {
+    for (int k = self->count - 1; k >= 0; --k) {
+      if (self->entries[k].urgency != NOTIFY_URGENCY_CRITICAL) {
+        end_popup_at(self, k);
+      }
+    }
+  }
+}
+
+bool notify_store_do_not_disturb(const notify_store_t* self) {
+  return self != NULL && self->do_not_disturb;
+}
+
+bool notify_store_shows_popups(const notify_store_t* self, enum notify_urgency_t urgency) {
+  return self != NULL && !self->popups_disabled &&
+         (!self->do_not_disturb || urgency == NOTIFY_URGENCY_CRITICAL);
+}
+
+uint32_t notify_store_generation(const notify_store_t* self) {
+  return self != NULL ? self->generation : 0;
 }

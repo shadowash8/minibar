@@ -19,6 +19,7 @@ endif
 subdir('ui')
 subdir('widgets')
 subdir('menu')
+subdir('banner')
 subdir('dialog')
 subdir('launcher')
 subdir('bar')
