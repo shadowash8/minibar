@@ -662,7 +662,7 @@ mask_t* make_lock_icon(int width, int height) {
   return icon;
 }
 
-mask_t* make_bell_icon(int width, int height) {
+mask_t* make_bell_icon(int width, int height, icon_style_t style) {
   // Create the icon object.
   mask_t* icon = mask_create(width, height);
   if (icon == NULL) {
@@ -684,6 +684,10 @@ mask_t* make_bell_icon(int width, int height) {
   const float knob_y2 = dome_cy - dome_r;
   const float clapper_cy = 0.88F * (float)height;
   const float clapper_r = 0.04F * (float)height;
+  const float slash_x1 = 0.1F * (float)width;
+  const float slash_x2 = 0.9F * (float)width;
+  const float slash_y1 = 0.92F * (float)height;
+  const float slash_y2 = 0.08F * (float)height;
 
   // Evaluate the shape for each pixel of the icon.
   for (int y = 0; y < height; ++y) {
@@ -696,11 +700,17 @@ mask_t* make_bell_icon(int width, int height) {
       const float d_rim = sdf_line(x, y, rim_x1, rim_y, rim_x2, rim_y);
       const float d_knob = sdf_line(x, y, cx, knob_y1, cx, knob_y2);
       const float d_clapper = fmaxf(sdf_disc(x, y, cx, clapper_cy, clapper_r), 0.0F);
-      const float d =
+      float d =
           fminf(fminf(fminf(d_dome, d_side1), fminf(d_side2, d_rim)), fminf(d_knob, d_clapper));
+      if (style == ICON_STYLE_OFF) {
+        d = fminf(d, sdf_line(x, y, slash_x1, slash_y1, slash_x2, slash_y2));
+      }
 
       // Convert the distance to a gray scale value, based on the shape thickness.
-      const float c = clamp((thickness + 0.5F) - d);
+      float c = clamp((thickness + 0.5F) - d);
+      if (style == ICON_STYLE_OFF) {
+        c *= ICON_DIM_FACTOR;
+      }
 
       *dst++ = (uint8_t)(255.0F * c);
     }

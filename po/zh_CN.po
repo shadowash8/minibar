@@ -111,9 +111,13 @@ msgstr "关于..."
 msgid "Clear all"
 msgstr "全部清除"
 
-#: src/widgets/notify_widget.c:272
+#: src/widgets/notify_widget.c:275
 msgid "No notifications"
 msgstr "没有通知"
+
+#: src/widgets/notify_widget.c:522
+msgid "Do not disturb"
+msgstr "勿扰模式"
 
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"

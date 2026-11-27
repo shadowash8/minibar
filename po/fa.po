@@ -111,9 +111,13 @@ msgstr "درباره..."
 msgid "Clear all"
 msgstr "پاک کردن همه"
 
-#: src/widgets/notify_widget.c:272
+#: src/widgets/notify_widget.c:275
 msgid "No notifications"
 msgstr "اعلانی وجود ندارد"
+
+#: src/widgets/notify_widget.c:522
+msgid "Do not disturb"
+msgstr "مزاحم نشوید"
 
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"

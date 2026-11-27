@@ -28,9 +28,10 @@ typedef struct notify_store_s notify_store_t;
 /// @brief Create a notifications widget.
 ///
 /// The widget shows a bell and the number of unread notifications, and its menu lists the
-/// notifications. Clicking a notification activates it (see notify_store_activate()). The widget is
-/// only visible when there are notifications. It is drawn left-aligned at the x position passed to
-/// draw() (i.e. it extends to the right).
+/// notifications. Clicking a notification activates it (see notify_store_activate()). The menu also
+/// turns "do not disturb" on and off (the bell is then dimmed), so the widget is always visible
+/// (with a store). It is drawn left-aligned at the x position passed to draw() (i.e. it extends to
+/// the right).
 /// @param cfg Application configuration.
 /// @param txt Shared text renderer.
 /// @param cluster The cluster to which the widget belongs.

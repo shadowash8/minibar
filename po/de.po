@@ -111,9 +111,13 @@ msgstr "Info..."
 msgid "Clear all"
 msgstr "Alle löschen"
 
-#: src/widgets/notify_widget.c:272
+#: src/widgets/notify_widget.c:275
 msgid "No notifications"
 msgstr "Keine Benachrichtigungen"
+
+#: src/widgets/notify_widget.c:522
+msgid "Do not disturb"
+msgstr "Nicht stören"
 
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"

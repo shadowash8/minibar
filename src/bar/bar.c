@@ -1319,7 +1319,7 @@ void bar_open_item(bar_t* self, enum bar_item_t item) {
   }
 
   // The menu is placed relative to the widget, so it can only be opened while the widget is shown
-  // (e.g. the notifications widget is hidden while there are no notifications).
+  // (e.g. the battery widget is hidden on systems without a battery).
   if (widget->x2 <= widget->x1) {
     LOG_INFO("toggle: widget not shown");
     return;

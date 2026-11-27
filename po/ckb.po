@@ -111,9 +111,13 @@ msgstr "دەربارە..."
 msgid "Clear all"
 msgstr "هەمووی بسڕەوە"
 
-#: src/widgets/notify_widget.c:272
+#: src/widgets/notify_widget.c:275
 msgid "No notifications"
 msgstr "هیچ ئاگادارکردنەوەیەک نییە"
+
+#: src/widgets/notify_widget.c:522
+msgid "Do not disturb"
+msgstr "بێزار مەکە"
 
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"

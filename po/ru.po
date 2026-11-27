@@ -111,9 +111,13 @@ msgstr "О программе..."
 msgid "Clear all"
 msgstr "Очистить все"
 
-#: src/widgets/notify_widget.c:272
+#: src/widgets/notify_widget.c:275
 msgid "No notifications"
 msgstr "Нет уведомлений"
+
+#: src/widgets/notify_widget.c:522
+msgid "Do not disturb"
+msgstr "Не беспокоить"
 
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"

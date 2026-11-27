@@ -111,9 +111,13 @@ msgstr "À propos..."
 msgid "Clear all"
 msgstr "Tout effacer"
 
-#: src/widgets/notify_widget.c:272
+#: src/widgets/notify_widget.c:275
 msgid "No notifications"
 msgstr "Aucune notification"
+
+#: src/widgets/notify_widget.c:522
+msgid "Do not disturb"
+msgstr "Ne pas déranger"
 
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"

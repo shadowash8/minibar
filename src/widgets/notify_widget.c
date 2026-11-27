@@ -50,13 +50,14 @@
 #define LIST_BODY_LINES 2     // Maximum number of body lines of a notification in the list.
 #define LIST_VISIBLE_CARDS 4  // The list is sized to show this many notifications (at most).
 
-// Menu items: a separator and "Clear all".
-#define MAX_MENU_ITEMS 2
+// Menu items: A separator, "Clear all", a separator and "Do not disturb".
+#define MAX_MENU_ITEMS 4
 
 typedef struct {
   widget_t base;
   notify_store_t* store;
-  mask_t* mask;
+  mask_t* mask;      // The bell.
+  mask_t* mask_dnd;  // The dimmed bell, while "do not disturb" is on.
   menu_items_t* menu_items;
 
   // The notification list (the custom content of the menu).
@@ -301,7 +302,7 @@ static void list_draw(widget_t* base,
     }
     notify_card_draw(txt, &view, &card, 0, top, width, LIST_BODY_LINES, &colors, close_button);
 
-    // Separator below the card (except at the bottom of the list, where the menu has one).
+    // Separator below the card, except for the last item.
     if (top + height < self->list_height) {
       gfx_fill_rect(&view, 0, top + height - 1, width, 1, color_dim);
     }
@@ -407,6 +408,12 @@ static void notify_widget_action_clear(widget_t* base, void* user_data) {
   notify_store_clear(self->store);
 }
 
+static void notify_widget_action_toggle_dnd(widget_t* base, void* user_data) {
+  (void)user_data;
+  notify_widget_t* self = (notify_widget_t*)base;
+  notify_store_set_do_not_disturb(self->store, !notify_store_do_not_disturb(self->store));
+}
+
 //-------------------------------------------------------------------------------------------------
 // Interface implementation.
 //-------------------------------------------------------------------------------------------------
@@ -418,6 +425,7 @@ static void notify_widget_destroy(widget_t* base) {
   }
 
   mask_destroy(self->mask);
+  mask_destroy(self->mask_dnd);
   menu_items_destroy(self->menu_items);
   free(self);
 
@@ -427,6 +435,7 @@ static void notify_widget_destroy(widget_t* base) {
 static uint64_t notify_widget_visual_hash(widget_t* base) {
   notify_widget_t* self = (notify_widget_t*)base;
   uint64_t h = hash_combine_bool(0, notify_store_count(self->store) > 0);
+  h = hash_combine_bool(h, notify_store_do_not_disturb(self->store));
   h = hash_combine_int(h, notify_store_unread(self->store));
   h = hash_combine_bool(h, notify_store_unread_critical(self->store));
   return h;
@@ -441,20 +450,26 @@ static bool notify_widget_draw(widget_t* base, image_t* img, int x_pos) {
   self->base.x1 = self->base.x2 = -1;
   self->base.has_menu = false;
 
-  // The widget is only visible when there are notifications.
-  if (notify_store_count(self->store) == 0) {
+  // The widget is always visible (its menu turns "do not disturb" on and off), unless there is no
+  // notification store.
+  if (self->store == NULL) {
     return false;
   }
+  const bool dnd = notify_store_do_not_disturb(self->store);
 
   // Re-generate the bell mask if necessary.
   const int mask_height = ((img->height * MASK_HEIGHT_PERC) + 50) / 100;
   if (self->mask != NULL && self->mask->height != mask_height) {
     mask_destroy(self->mask);
+    mask_destroy(self->mask_dnd);
     self->mask = NULL;
+    self->mask_dnd = NULL;
   }
   if (self->mask == NULL) {
-    self->mask = make_bell_icon(mask_height, mask_height);
+    self->mask = make_bell_icon(mask_height, mask_height, ICON_STYLE_ACTIVE);
+    self->mask_dnd = make_bell_icon(mask_height, mask_height, ICON_STYLE_OFF);
   }
+  const mask_t* mask = dnd ? self->mask_dnd : self->mask;
 
   const uint32_t color = notify_store_unread_critical(self->store)
                              ? self->base.cfg->notifications_color_critical
@@ -462,10 +477,10 @@ static bool notify_widget_draw(widget_t* base, image_t* img, int x_pos) {
 
   // Draw the bell, left-aligned at the provided x position.
   self->base.x1 = x_pos;
-  if (self->mask != NULL) {
-    const int y_pos = (img->height - self->mask->height) / 2;
-    gfx_draw_mask(img, x_pos, y_pos, self->mask, color);
-    x_pos += self->mask->width;
+  if (mask != NULL) {
+    const int y_pos = (img->height - mask->height) / 2;
+    gfx_draw_mask(img, x_pos, y_pos, mask, color);
+    x_pos += mask->width;
   }
 
   // Draw the number of unread notifications to the right of the bell.
@@ -495,13 +510,22 @@ static const menu_items_t* notify_widget_get_menu_items(widget_t* base) {
   notify_store_mark_read(self->store);
   notify_store_end_popups(self->store);
 
-  // The notifications are listed in the custom content, above the items.
+  // The notifications are listed in the custom content, above the items. "Clear all" belongs to the
+  // list, and the separator sets the "do not disturb" setting apart from it.
   menu_items_clear(self->menu_items);
   menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
   menu_items_append(
       self->menu_items, _("Clear all"), notify_widget_action_clear, NULL, MENU_SYMBOL_NONE);
   menu_items_set_enabled(
       self->menu_items, self->menu_items->size - 1, notify_store_count(self->store) > 0);
+  menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
+  menu_items_append(self->menu_items,
+                    _("Do not disturb"),
+                    notify_widget_action_toggle_dnd,
+                    NULL,
+                    notify_store_do_not_disturb(self->store) ? MENU_SYMBOL_ON : MENU_SYMBOL_OFF);
+  menu_items_set_behavior(
+      self->menu_items, self->menu_items->size - 1, MENU_ITEM_BEHAVIOR_STAY_OPEN);
 
   return self->menu_items;
 }

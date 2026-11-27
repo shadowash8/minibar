@@ -111,9 +111,13 @@ msgstr "Tentang..."
 msgid "Clear all"
 msgstr "Hapus semua"
 
-#: src/widgets/notify_widget.c:272
+#: src/widgets/notify_widget.c:275
 msgid "No notifications"
 msgstr "Tidak ada notifikasi"
+
+#: src/widgets/notify_widget.c:522
+msgid "Do not disturb"
+msgstr "Jangan ganggu"
 
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"

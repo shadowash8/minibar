@@ -111,9 +111,13 @@ msgstr "परिचय..."
 msgid "Clear all"
 msgstr "सभी साफ़ करें"
 
-#: src/widgets/notify_widget.c:272
+#: src/widgets/notify_widget.c:275
 msgid "No notifications"
 msgstr "कोई सूचना नहीं"
+
+#: src/widgets/notify_widget.c:522
+msgid "Do not disturb"
+msgstr "परेशान न करें"
 
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"

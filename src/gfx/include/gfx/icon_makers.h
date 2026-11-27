@@ -113,8 +113,9 @@ mask_t* make_lock_icon(int width, int height);
 /// @brief Make a bell icon (for notifications).
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).
+/// @param style Icon style (e.g. ICON_STYLE_OFF while "do not disturb" is on).
 /// @returns an icon (or NULL on failure).
-mask_t* make_bell_icon(int width, int height);
+mask_t* make_bell_icon(int width, int height, icon_style_t style);
 
 /// @brief Make a speaker (audio volume) icon.
 /// @param width Width of the icon (pixels). For best results this should be slightly larger than

@@ -111,9 +111,13 @@ msgstr "Giới thiệu..."
 msgid "Clear all"
 msgstr "Xóa tất cả"
 
-#: src/widgets/notify_widget.c:272
+#: src/widgets/notify_widget.c:275
 msgid "No notifications"
 msgstr "Không có thông báo"
+
+#: src/widgets/notify_widget.c:522
+msgid "Do not disturb"
+msgstr "Không làm phiền"
 
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"
