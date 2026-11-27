@@ -53,6 +53,10 @@ enum menu_content_nav_t {
 /// @brief Custom content that a widget draws at the top of its menu (above the menu items).
 ///
 /// Coordinates are in pixels relative to the top left corner of the content area.
+///
+/// The content may have focusable elements (see focus()). The keyboard focus then moves between the
+/// elements of the content and the menu items with the up and down keys, as if the elements were
+/// menu items above the other items.
 typedef struct menu_content_s {
   /// @brief Reset the content state (called when the menu is opened).
   /// @param self Widget instance.
@@ -98,12 +102,31 @@ typedef struct menu_content_s {
   /// @param self Widget instance.
   /// @param x Pointer x-coordinate.
   /// @param y Pointer y-coordinate.
-  void (*click)(widget_t* self, int x, int y);
+  /// @returns true if the menu should be closed.
+  bool (*click)(widget_t* self, int x, int y);
 
   /// @brief Handle a navigation request (from the keyboard or the mouse wheel).
   /// @param self Widget instance.
   /// @param nav The requested navigation.
   void (*navigate)(widget_t* self, enum menu_content_nav_t nav);
+
+  /// @brief Move the keyboard focus within the content (optional, NULL if the content has no
+  /// focusable elements).
+  ///
+  /// The focused element must be reflected by visual_hash().
+  /// @param self Widget instance.
+  /// @param direction 1 to move the focus down, -1 to move it up, or 0 to remove the focus from
+  /// the content. If no element has the focus, 1 focuses the first element and -1 the last one.
+  /// @returns true if the focus moved to an element, false if there is no element in that
+  /// direction (the focus is then unchanged) or the focus was removed.
+  bool (*focus)(widget_t* self, int direction);
+
+  /// @brief Activate the focused element (optional, NULL if the content has no focusable
+  /// elements).
+  /// @param self Widget instance.
+  /// @param remove true for the delete key (e.g. to remove the element), false for the enter key.
+  /// @returns true if the menu should be closed.
+  bool (*activate)(widget_t* self, bool remove);
 } menu_content_t;
 
 /// @brief Widget base class.

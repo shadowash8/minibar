@@ -326,13 +326,13 @@ static void calendar_navigate(widget_t* base, enum menu_content_nav_t nav) {
   }
 }
 
-static void calendar_click(widget_t* base, int x, int y) {
+static bool calendar_click(widget_t* base, int x, int y) {
   clock_widget_t* self = (clock_widget_t*)base;
 
   // Only the title row is clickable: the arrows change the month, and the title goes back to the
   // current month.
   if (y >= self->row_h) {
-    return;
+    return false;
   }
   const int mx = x - self->grid_x;
   const int col = (mx >= 0) ? (mx / self->cell_w) : -1;
@@ -343,6 +343,7 @@ static void calendar_click(widget_t* base, int x, int y) {
   } else {
     calendar_navigate(base, MENU_CONTENT_NAV_HOME);
   }
+  return false;
 }
 
 static const menu_content_t s_calendar = {

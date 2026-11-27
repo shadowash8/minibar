@@ -85,6 +85,7 @@ struct menu_s {
   bool mouse_inside;
   int selected_index;
   bool keyboard_selection;  // True if the selection was last moved with the keyboard.
+  bool content_focused;     // True if an element of the custom content has the keyboard focus.
   int drag_index;           // The slider item that is being dragged (-1 if none).
   slider_t* slider;         // Shared by all slider items.
 };
@@ -220,6 +221,20 @@ static bool menu_set_slider_value(menu_t* self, menu_item_t* item, int value) {
   item->value = value;
   item->slider_action(self->widget, item->user_data, value);
   return true;
+}
+
+// Check whether the custom content has focusable elements.
+static bool menu_content_focusable(const menu_t* self) {
+  const menu_content_t* content = self->widget->menu_content;
+  return content != NULL && content->focus != NULL && content->activate != NULL;
+}
+
+// Remove the keyboard focus from the custom content (if it has it).
+static void menu_blur_content(menu_t* self) {
+  if (self->content_focused) {
+    self->content_focused = false;
+    (void)self->widget->menu_content->focus(self->widget, 0);
+  }
 }
 
 // Check if a position (relative to the menu surface) is inside the custom content area.
@@ -805,6 +820,7 @@ void menu_pointer_enter(menu_t* self, int x, int y) {
   self->mouse_inside = true;
   // A slider drag cannot survive the pointer leaving the menu (the button release went elsewhere).
   self->drag_index = -1;
+  menu_blur_content(self);
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
   menu_set_selected_index(self, menu_item_index_at_pos(self, y));
@@ -849,6 +865,7 @@ void menu_pointer_move(menu_t* self, int x, int y) {
   self->mouse_x = x;
   self->mouse_y = y;
   self->mouse_inside = true;
+  menu_blur_content(self);
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
   menu_set_selected_index(self, menu_item_index_at_pos(self, y));
@@ -877,10 +894,13 @@ menu_activation_t menu_pointer_click(menu_t* self, enum mouse_button_t button, b
   }
 
   // Let the custom content handle clicks inside its area.
+  //
+  // Note: The click may destroy the menu, so do not touch `self` afterwards.
   if (menu_pos_in_content(self, self->mouse_x, self->mouse_y)) {
-    self->widget->menu_content->click(
-        self->widget, self->mouse_x - self->pad_x, self->mouse_y - self->pad_y);
-    return MENU_ACTIVATION_NONE;
+    return self->widget->menu_content->click(
+               self->widget, self->mouse_x - self->pad_x, self->mouse_y - self->pad_y)
+               ? MENU_ACTIVATION_CLOSE
+               : MENU_ACTIVATION_NONE;
   }
 
   // Determine which item was clicked and dispatch its action.
@@ -926,6 +946,12 @@ void menu_key_up(menu_t* self) {
     return;
   }
 
+  // Within the custom content, the content moves the focus (and keeps it at its first element).
+  if (self->content_focused) {
+    (void)self->widget->menu_content->focus(self->widget, -1);
+    return;
+  }
+
   // If nothing is selected yet, start past the end so that the last selectable item is selected.
   int start = self->selected_index < 0 ? self->items->size : self->selected_index;
   for (int i = start - 1; i >= 0; --i) {
@@ -935,10 +961,42 @@ void menu_key_up(menu_t* self) {
       return;
     }
   }
+
+  // Above the first item, the focus moves to the last element of the custom content.
+  if (menu_content_focusable(self) && self->widget->menu_content->focus(self->widget, -1)) {
+    self->content_focused = true;
+    self->keyboard_selection = true;
+    menu_set_selected_index(self, -1);
+  }
 }
 
 void menu_key_down(menu_t* self) {
   if (self == NULL) {
+    return;
+  }
+
+  // Within the custom content, the content moves the focus. Below its last element, the focus
+  // moves to the first selectable item (if there is one).
+  if (self->content_focused) {
+    if (self->widget->menu_content->focus(self->widget, 1)) {
+      return;
+    }
+    for (int i = 0; i < self->items->size; ++i) {
+      if (menu_item_is_selectable(&self->items->items[i])) {
+        menu_blur_content(self);
+        menu_set_selected_index(self, i);
+        self->keyboard_selection = true;
+        return;
+      }
+    }
+    return;
+  }
+
+  // If nothing is selected yet, the first element of the custom content gets the focus.
+  if (self->selected_index < 0 && menu_content_focusable(self) &&
+      self->widget->menu_content->focus(self->widget, 1)) {
+    self->content_focused = true;
+    self->keyboard_selection = true;
     return;
   }
 
@@ -955,7 +1013,16 @@ void menu_key_down(menu_t* self) {
 }
 
 menu_activation_t menu_key_activate(menu_t* self) {
-  if (self == NULL || self->selected_index < 0 || self->selected_index >= self->items->size) {
+  if (self == NULL) {
+    return MENU_ACTIVATION_NONE;
+  }
+
+  // Note: The activation may destroy the menu, so do not touch `self` afterwards.
+  if (self->content_focused) {
+    return self->widget->menu_content->activate(self->widget, false) ? MENU_ACTIVATION_CLOSE
+                                                                     : MENU_ACTIVATION_STAY_OPEN;
+  }
+  if (self->selected_index < 0 || self->selected_index >= self->items->size) {
     return MENU_ACTIVATION_NONE;
   }
 
@@ -966,6 +1033,15 @@ menu_activation_t menu_key_activate(menu_t* self) {
   }
 
   return menu_activate_item(self, item);
+}
+
+menu_activation_t menu_key_delete(menu_t* self) {
+  if (self == NULL || !self->content_focused) {
+    return MENU_ACTIVATION_NONE;
+  }
+  // Note: The activation may destroy the menu, so do not touch `self` afterwards.
+  return self->widget->menu_content->activate(self->widget, true) ? MENU_ACTIVATION_CLOSE
+                                                                  : MENU_ACTIVATION_STAY_OPEN;
 }
 
 bool menu_key_adjust(menu_t* self, int direction) {

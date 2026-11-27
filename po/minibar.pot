@@ -113,6 +113,10 @@ msgstr ""
 msgid "Clear all"
 msgstr ""
 
+#: src/widgets/notify_widget.c:272
+msgid "No notifications"
+msgstr ""
+
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"
 msgstr ""

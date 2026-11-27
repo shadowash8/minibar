@@ -1225,6 +1225,12 @@ void bar_key(bar_t* self, const key_event_t* event) {
     case KEY_CODE_ESCAPE:
       bar_close_menu(self);
       break;
+    case KEY_CODE_DELETE:
+      // Remove the focused element of the custom content (e.g. dismiss a notification).
+      if (menu_key_delete(self->menu) == MENU_ACTIVATION_CLOSE) {
+        bar_close_menu(self);
+      }
+      break;
     case KEY_CODE_LEFT:
       // A selected slider item takes the key, otherwise the custom content (e.g. the calendar).
       if (!menu_key_adjust(self->menu, -1)) {

@@ -111,6 +111,10 @@ msgstr "Hakkında..."
 msgid "Clear all"
 msgstr "Tümünü temizle"
 
+#: src/widgets/notify_widget.c:272
+msgid "No notifications"
+msgstr "Bildirim yok"
+
 #: src/dialog/dialog.c:488 src/dialog/dialog.c:532
 msgid "Cancel"
 msgstr "İptal"

@@ -147,6 +147,12 @@ void menu_key_down(menu_t* self);
 /// MENU_ACTIVATION_NONE if no selectable item was activated.
 menu_activation_t menu_key_activate(menu_t* self);
 
+/// @brief Handle the delete key: the focused element of the custom content (if any) is activated
+/// for removal (see menu_content_t::activate).
+/// @param self The menu (may be NULL).
+/// @returns What the menu should do afterwards.
+menu_activation_t menu_key_delete(menu_t* self);
+
 /// @brief Called when the left or right arrow key is pressed while the menu is open.
 ///
 /// Changes the value of the selected slider item (if any) by its step.
