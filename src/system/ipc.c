@@ -21,13 +21,13 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -44,14 +44,10 @@
 #define SOCK_SUFFIX ".sock"
 #define LOCK_SUFFIX ".lock"
 
-// How long to wait for a client to deliver its command after connecting (milliseconds). Clients
-// send immediately after connecting, so this normally returns without delay; the timeout only
-// guards against a client that connects and then stalls.
-#define READ_TIMEOUT_MS 200
-
 // IPC protocol version. Bump this whenever the set or format of commands changes incompatibly, so
-// that a client from a different minibar version is detected by a running instance.
-#define IPC_PROTOCOL_VERSION 1
+// that a client from a different minibar version is detected by a running instance. Version 2
+// sends each command as a datagram (version 1 used stream connections).
+#define IPC_PROTOCOL_VERSION 2
 
 // Every command line starts with this prefix, followed by the protocol version and a space.
 #define IPC_PREFIX "minibar-ipc/"
@@ -171,14 +167,23 @@ static void strip_version_prefix(char* cmd) {
   memmove(cmd, cmd + payload, strlen(cmd + payload) + 1);
 }
 
-// Create and bind a listening socket for path. Returns the fd, or -1 on failure. If the path is
-// already in use, *in_use is set to true (and no error is logged).
+// Create and bind the datagram socket that receives the commands for path. Returns the fd, or -1
+// on failure. If the path is already in use, *in_use is set to true (and no error is logged).
 static int create_listening_socket(const char* path, bool* in_use) {
   *in_use = false;
 
-  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+  int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
   if (fd < 0) {
     LOG_ERRNO("failed to create session socket");
+    return -1;
+  }
+
+  // Have the kernel attach the credentials of the sender to each received datagram, so that
+  // commands from other users can be rejected.
+  const int on = 1;
+  if (setsockopt(fd, SOL_SOCKET, SO_PASSCRED, &on, sizeof(on)) != 0) {
+    LOG_ERRNO("failed to enable credentials on session socket");
+    close(fd);
     return -1;
   }
 
@@ -202,19 +207,12 @@ static int create_listening_socket(const char* path, bool* in_use) {
     return -1;
   }
 
-  if (listen(fd, 16) != 0) {
-    LOG_ERRNO("failed to listen on session socket");
-    close(fd);
-    unlink(path);
-    return -1;
-  }
-
   return fd;
 }
 
-// Return true if a live process is accepting connections on path.
+// Return true if a live process owns the socket at path.
 static bool socket_is_live(const char* path) {
-  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+  int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
   if (fd < 0) {
     return false;
   }
@@ -226,8 +224,9 @@ static bool socket_is_live(const char* path) {
   if (connect(fd, (const struct sockaddr*)&addr, sizeof(addr)) == 0) {
     live = true;
   } else {
-    // ECONNREFUSED/ENOENT means the socket file is stale (nobody is listening). Any other error is
-    // treated conservatively as a live instance.
+    // ECONNREFUSED/ENOENT means the socket file is stale (nobody is listening). Any other error
+    // (e.g. EPROTOTYPE from an older instance with a stream socket) is treated conservatively as a
+    // live instance.
     live = (errno != ECONNREFUSED) && (errno != ENOENT);
   }
 
@@ -301,57 +300,65 @@ int ipc_listen(bool* already_running) {
   return fd;
 }
 
-int ipc_accept_command(int listen_fd, char* out, size_t out_size) {
-  if (out != NULL && out_size > 0) {
-    out[0] = '\0';
+int ipc_receive_command(int listen_fd, char* out, size_t out_size) {
+  if (out == NULL || out_size < 2) {
+    return -1;
   }
+  out[0] = '\0';
 
-  int client_fd = accept4(listen_fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
-  if (client_fd < 0) {
-    if (errno == EAGAIN) {
+  // Receive one datagram, with the credentials of the sender. The control buffer only has room
+  // for the credentials, so the kernel discards any file descriptors that a client tries to pass.
+  union {
+    struct cmsghdr header;
+    char buf[CMSG_SPACE(sizeof(struct ucred))];
+  } control;
+  struct iovec iov = {.iov_base = out, .iov_len = out_size - 1};
+  struct msghdr msg = {
+      .msg_iov = &iov,
+      .msg_iovlen = 1,
+      .msg_control = control.buf,
+      .msg_controllen = sizeof(control.buf),
+  };
+  ssize_t count = recvmsg(listen_fd, &msg, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
+  if (count < 0) {
+    if (errno == EAGAIN || errno == EINTR) {
       return 0;
     }
-    LOG_ERRNO("failed to accept session connection");
+    LOG_ERRNO("failed to receive session command");
     return -1;
   }
 
   // Only accept commands from the user that owns this instance (defense in depth, since the socket
   // is already only accessible by the owner).
-  struct ucred cred;
-  socklen_t cred_len = sizeof(cred);
-  if (getsockopt(client_fd, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) != 0 ||
-      cred_len != sizeof(cred) || cred.uid != getuid()) {
-    LOG_WARN("rejecting session connection from another user");
-    close(client_fd);
-    return 1;
-  }
-
-  if (out != NULL && out_size > 0) {
-    // Wait briefly for the client to deliver its command.
-    struct pollfd pfd = {.fd = client_fd, .events = POLLIN};
-    const int pret = poll(&pfd, 1, READ_TIMEOUT_MS);
-    if (pret > 0 && (pfd.revents & POLLIN)) {
-      ssize_t count = read(client_fd, out, out_size - 1);
-      if (count < 0) {
-        if (errno != EAGAIN) {
-          LOG_ERRNO("failed to read session command");
-        }
-        count = 0;
-      }
-      out[count] = '\0';
-
-      // Strip any trailing newline/carriage return.
-      size_t len = (size_t)count;
-      while (len > 0 && (out[len - 1] == '\n' || out[len - 1] == '\r')) {
-        out[--len] = '\0';
-      }
-
-      sanitize_command(out, len);
-      strip_version_prefix(out);
+  bool from_owner = false;
+  for (struct cmsghdr* cmsg = CMSG_FIRSTHDR(&msg); cmsg != NULL; cmsg = CMSG_NXTHDR(&msg, cmsg)) {
+    if (cmsg->cmsg_level == SOL_SOCKET && cmsg->cmsg_type == SCM_CREDENTIALS &&
+        cmsg->cmsg_len == CMSG_LEN(sizeof(struct ucred))) {
+      struct ucred cred;
+      memcpy(&cred, CMSG_DATA(cmsg), sizeof(cred));
+      from_owner = (cred.uid == getuid());
     }
   }
+  if (!from_owner || (msg.msg_flags & MSG_TRUNC) != 0) {
+    // The datagram has been received into out: clear it, so that it yields an empty command.
+    out[0] = '\0';
+    if (!from_owner) {
+      LOG_WARN("rejecting session command from another user");
+    } else {
+      LOG_WARN("ignoring session command that is too long");
+    }
+    return 1;
+  }
+  out[count] = '\0';
 
-  close(client_fd);
+  // Strip any trailing newline/carriage return.
+  size_t len = (size_t)count;
+  while (len > 0 && (out[len - 1] == '\n' || out[len - 1] == '\r')) {
+    out[--len] = '\0';
+  }
+
+  sanitize_command(out, len);
+  strip_version_prefix(out);
   return 1;
 }
 
@@ -365,7 +372,7 @@ int ipc_send_command(const char* command) {
     return -1;
   }
 
-  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
   if (fd < 0) {
     LOG_ERRNO("failed to create session socket");
     return -1;
@@ -375,32 +382,32 @@ int ipc_send_command(const char* command) {
   snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path);
 
   if (connect(fd, (const struct sockaddr*)&addr, sizeof(addr)) != 0) {
-    // ENOENT/ECONNREFUSED simply means no instance is running; not worth logging.
+    // ENOENT/ECONNREFUSED simply means no instance is running; not worth logging. EPROTOTYPE means
+    // that the running instance is an older minibar version, which uses a stream socket.
+    if (errno == EPROTOTYPE) {
+      LOG_WARN("the running minibar instance is of another version; restart it after upgrading");
+    }
     close(fd);
     return -1;
   }
 
-  // Send the versioned command followed by a newline (the line-delimited protocol).
+  // Send the versioned command as a single datagram.
   char buf[256];
-  const int n = snprintf(buf, sizeof(buf), IPC_PREFIX "%d %s\n", IPC_PROTOCOL_VERSION, command);
+  const int n = snprintf(buf, sizeof(buf), IPC_PREFIX "%d %s", IPC_PROTOCOL_VERSION, command);
   if (n < 0 || (size_t)n >= sizeof(buf)) {
     LOG_ERR("session command is too long");
     close(fd);
     return -1;
   }
 
-  size_t sent = 0;
-  while (sent < (size_t)n) {
-    const ssize_t count = send(fd, buf + sent, (size_t)n - sent, MSG_NOSIGNAL);
-    if (count < 0) {
-      if (errno == EINTR) {
-        continue;
-      }
-      LOG_ERRNO("failed to send session command");
-      close(fd);
-      return -1;
-    }
-    sent += (size_t)count;
+  ssize_t count = -1;
+  do {
+    count = send(fd, buf, (size_t)n, MSG_NOSIGNAL);
+  } while (count < 0 && errno == EINTR);
+  if (count != (ssize_t)n) {
+    LOG_ERRNO("failed to send session command");
+    close(fd);
+    return -1;
   }
 
   close(fd);

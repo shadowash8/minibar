@@ -33,33 +33,35 @@
 /// others.
 ///
 /// @param already_running Set to true if another instance already owns the session lock or socket.
-/// @returns A listening socket file descriptor, or -1 on error or if another instance is running.
+/// @returns The file descriptor of the (datagram) socket that receives the commands, or -1 on error
+/// or if another instance is running.
 int ipc_listen(bool* already_running);
 
-/// @brief Accept and read a single pending command from the listening socket.
+/// @brief Receive a single pending command from the session socket.
 ///
-/// The call is non-blocking with respect to the listening socket. Once a connection has been
-/// accepted, the call waits briefly for the client to deliver its command. A received command is
-/// NUL-terminated and any trailing newline is stripped. Commands longer than @p out_size - 1 bytes
-/// are truncated. Non-printable and non-ASCII bytes are replaced with '?', so the command is safe
-/// to log. Connections from other users are rejected and yield an empty command.
+/// Each command is a single datagram, so the call never waits: it returns 0 at once if no command
+/// is pending. A received command is NUL-terminated and any trailing newline is stripped. Commands
+/// that do not fit in @p out_size - 1 bytes are dropped. Non-printable and non-ASCII bytes are
+/// replaced with '?', so the command is safe to log. Commands from other users (according to the
+/// credentials that the kernel attaches to each datagram) are rejected and yield an empty command.
 ///
-/// Commands are sent on the wire as "minibar-ipc/<version> <command>". The version prefix is
-/// validated and stripped, so @p out only holds the command itself. A command with a missing or
-/// incompatible protocol version (e.g. from a client of another minibar version) is logged and
-/// returned as an empty string.
+/// Commands are sent as "minibar-ipc/<version> <command>". The version prefix is validated and
+/// stripped, so @p out only holds the command itself. A command with a missing or incompatible
+/// protocol version (e.g. from a client of another minibar version) is logged and returned as an
+/// empty string.
 ///
-/// @param listen_fd The listening socket descriptor returned by ipc_listen().
+/// @param listen_fd The socket descriptor returned by ipc_listen().
 /// @param out Buffer to store the received command in.
-/// @param out_size Size of @p out in bytes.
-/// @returns 1 if a connection was accepted, 0 if there was nothing pending, or -1 on error.
-int ipc_accept_command(int listen_fd, char* out, size_t out_size);
+/// @param out_size Size of @p out in bytes (at least 2).
+/// @returns 1 if a command was received (it may be empty), 0 if there was nothing pending, or -1
+/// on error.
+int ipc_receive_command(int listen_fd, char* out, size_t out_size);
 
 /// @brief Send a command to the instance owning this graphical session's socket.
 ///
-/// The command is sent over the same session socket used by ipc_listen(), prefixed with the IPC
-/// protocol version ("minibar-ipc/<version> ") and with a trailing newline appended. This is a
-/// best-effort, non-fatal operation: if no instance is listening, the call simply fails.
+/// The command is sent as a single datagram to the session socket used by ipc_listen(), prefixed
+/// with the IPC protocol version ("minibar-ipc/<version> "). This is a best-effort, non-fatal
+/// operation: if no instance is listening, the call simply fails.
 ///
 /// @param command The NUL-terminated command to send.
 /// @returns 0 on success, or -1 if no instance is running or on error.

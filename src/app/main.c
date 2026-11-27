@@ -922,8 +922,9 @@ static const struct {
 
 #define IPC_TOGGLE_PREFIX "toggle:"
 
-// Maximum number of IPC commands to service per main loop iteration. Remaining connections stay
-// queued until the next iteration, so that a flood of connections cannot starve the main loop.
+// Maximum number of IPC commands to service per main loop iteration. Remaining commands stay
+// queued in the socket until the next iteration, so that a flood of commands cannot starve the main
+// loop.
 #define MAX_IPC_COMMANDS_PER_ITERATION 4
 
 // The number of file descriptors that the main loop always polls itself.
@@ -991,7 +992,7 @@ static void on_ipc_readable(void* user_data) {
   const int ipc_fd = *(const int*)user_data;
   char cmd[256];
   for (int k = 0;
-       k < MAX_IPC_COMMANDS_PER_ITERATION && ipc_accept_command(ipc_fd, cmd, sizeof(cmd)) == 1;
+       k < MAX_IPC_COMMANDS_PER_ITERATION && ipc_receive_command(ipc_fd, cmd, sizeof(cmd)) == 1;
        ++k) {
     handle_ipc_command(cmd);
   }
