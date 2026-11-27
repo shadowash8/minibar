@@ -69,7 +69,7 @@ The project uses clang-tidy via `.clang-tidy` config with `WarningsAsErrors: '*'
   - `input`: key events, keyboard translation, key repeat.
   - `notify`: desktop notification store, and the `org.freedesktop.Notifications` D-Bus server when D-Bus is available.
   - `wayland`: SHM buffers.
-  - `ui`: widget base, menu items, text edit/field, notification cards (shared by the popups and the notification list), dialog/launcher factory headers.
+  - `ui`: widget base, menu items, control commands (`ui/control.h`, e.g. `volume:+5` from the media keys), text edit/field, notification cards (shared by the popups and the notification list), dialog/launcher factory headers.
   - `widgets`: audio, battery, bluetooth, brightness, clock, launch, network, notify, session, workspace.
   - `menu`, `dialog`, `launcher`.
   - `banner`: notification popups (one layer surface per popup, drawn on demand, with the popup timeouts handled with `wake_at()`).

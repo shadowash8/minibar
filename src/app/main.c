@@ -54,6 +54,7 @@
 #include <system/ipc.h>
 #include <system/workspace.h>
 #include <text/text_renderer.h>
+#include <ui/control.h>
 #include <ui/widget.h>
 #include <version.h>
 
@@ -903,6 +904,13 @@ static void reload_config(const char* reason) {
   reconfigure_all_outputs();
 }
 
+// Command line options without a short option.
+enum {
+  OPT_VOLUME = 0x100,
+  OPT_MIC,
+  OPT_BRIGHTNESS,
+};
+
 // UI items that can be toggled with --toggle and the "toggle:<item>" IPC command.
 static const struct {
   const char* name;
@@ -960,6 +968,7 @@ static void handle_toggle(enum bar_item_t item) {
 
 // Handle a single IPC command.
 static void handle_ipc_command(const char* cmd) {
+  control_t control;
   if (strncmp(cmd, IPC_TOGGLE_PREFIX, sizeof(IPC_TOGGLE_PREFIX) - 1) == 0) {
     enum bar_item_t item;
     if (!parse_ui_item(cmd + sizeof(IPC_TOGGLE_PREFIX) - 1, &item)) {
@@ -971,6 +980,10 @@ static void handle_ipc_command(const char* cmd) {
     } else {
       handle_toggle(item);
     }
+  } else if (control_parse(cmd, &control)) {
+    // A control command (e.g. from a media key). It is parsed again here, since any program of the
+    // user can send commands.
+    output_manager_control(s_output_mgr, &control);
   } else if (strcmp(cmd, "reconfigure") == 0) {
     if (polkit_dialog_active()) {
       // Reconfiguring would cancel the authentication, so postpone it until the dialog is closed.
@@ -1014,6 +1027,7 @@ static void on_config_watch_readable(void* user_data) {
 int main(int argc, char* const* argv) {
   // Parse command line options.
   const char* opt_toggle = NULL;
+  char opt_control[32] = "";  // A control command, e.g. "volume:+5".
   bool opt_help = false;
   bool opt_version = false;
   bool opt_reconfigure = false;
@@ -1022,6 +1036,9 @@ int main(int argc, char* const* argv) {
       {"version", no_argument, NULL, 'V'},
       {"reconfigure", no_argument, NULL, 'r'},
       {"toggle", required_argument, NULL, 't'},
+      {"volume", required_argument, NULL, OPT_VOLUME},
+      {"mic", required_argument, NULL, OPT_MIC},
+      {"brightness", required_argument, NULL, OPT_BRIGHTNESS},
       {NULL, 0, NULL, 0},
   };
 
@@ -1048,6 +1065,30 @@ int main(int argc, char* const* argv) {
         opt_toggle = optarg;
         break;
       }
+      case OPT_VOLUME:
+      case OPT_MIC:
+      case OPT_BRIGHTNESS: {
+        control_target_t target = CONTROL_TARGET_BRIGHTNESS;
+        if (opt == OPT_VOLUME) {
+          target = CONTROL_TARGET_VOLUME;
+        } else if (opt == OPT_MIC) {
+          target = CONTROL_TARGET_MIC;
+        }
+        control_t control;
+        if (!control_parse_arg(target, optarg, &control)) {
+          fprintf(stderr,
+                  "%s: invalid argument for --%s: %s\n",
+                  argv[0],
+                  control_target_name(target),
+                  optarg);
+          fprintf(stderr,
+                  "Valid arguments are up, down, +N, -N, N (0-100)%s\n",
+                  target == CONTROL_TARGET_BRIGHTNESS ? "" : " and toggle-mute");
+          return EXIT_FAILURE;
+        }
+        snprintf(opt_control, sizeof(opt_control), "%s:%s", control_target_name(target), optarg);
+        break;
+      }
       default:
         return EXIT_FAILURE;
     }
@@ -1062,6 +1103,14 @@ int main(int argc, char* const* argv) {
     printf("  -r, --reconfigure   Reconfigure the running instance\n");
     printf("  -t, --toggle ITEM   Open or close ITEM in the running instance. ITEM is one of:\n");
     print_ui_items(stdout);
+    printf("      --volume ARG    Change the audio output volume in the running instance\n");
+    printf("      --mic ARG       Change the audio input (microphone) volume in the running\n");
+    printf("                      instance\n");
+    printf("      --brightness ARG\n");
+    printf("                      Change the screen brightness in the running instance\n");
+    printf("                      ARG is up, down (by the configured step), +N, -N (by N\n");
+    printf("                      percent), N (to N percent) or toggle-mute (not for\n");
+    printf("                      --brightness)\n");
     return EXIT_SUCCESS;
   }
 
@@ -1092,6 +1141,13 @@ int main(int argc, char* const* argv) {
   if (opt_reconfigure) {
     if (ipc_send_command("reconfigure") != 0) {
       LOG_DBG("no running instance to reconfigure");
+    }
+    return EXIT_SUCCESS;
+  }
+
+  if (opt_control[0] != '\0') {
+    if (ipc_send_command(opt_control) != 0) {
+      LOG_DBG("no running instance for %s", opt_control);
     }
     return EXIT_SUCCESS;
   }

@@ -33,6 +33,7 @@
 #include <gfx/mask.h>
 #include <system/brightness.h>
 #include <text/text_renderer.h>
+#include <ui/control.h>
 #include <ui/menu_items.h>
 #include <ui/widget.h>
 
@@ -290,4 +291,36 @@ widget_t* brightness_widget_create(const config_t* cfg,
   LOG_INFO("brightness widget created");
 
   return (widget_t*)self;
+}
+
+bool brightness_widget_control(widget_t* widget, const control_t* control) {
+  brightness_widget_t* self = (brightness_widget_t*)widget;
+  if (self == NULL || control == NULL || control->target != CONTROL_TARGET_BRIGHTNESS) {
+    return false;
+  }
+  const brightness_state_t* state = brightness_get_state(self->brightness);
+  if (!state->available || !state->controllable) {
+    return false;
+  }
+
+  // brightness_set_percent() keeps the brightness within the allowed range (at least 1 %).
+  const int step = brightness_widget_step(self);
+  int percent = state->percent;
+  switch (control->op) {
+    case CONTROL_OP_UP:
+      percent += step;
+      break;
+    case CONTROL_OP_DOWN:
+      percent -= step;
+      break;
+    case CONTROL_OP_ADJUST:
+      percent += control->value;
+      break;
+    case CONTROL_OP_SET:
+      percent = control->value;
+      break;
+    case CONTROL_OP_TOGGLE_MUTE:
+      return false;
+  }
+  return brightness_set_percent(self->brightness, percent);
 }

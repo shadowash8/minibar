@@ -54,6 +54,13 @@ test_text_shaper = executable(
 )
 test('test text shaper', test_text_shaper)
 
+test_control = executable(
+  'test_control',
+  'test_control.c',
+  dependencies: [minitest_dep, minibar_ui_dep],
+)
+test('test control', test_control)
+
 test_text_edit = executable(
   'test_text_edit',
   'test_text_edit.c',

@@ -9,6 +9,7 @@ minibar_ui_inc = include_directories('include')
 minibar_ui_lib = static_library(
   'minibar_ui',
   files(
+    'control.c',
     'menu_items.c',
     'notify_card.c',
     'slide.c',

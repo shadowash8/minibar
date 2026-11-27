@@ -839,6 +839,13 @@ void output_manager_toggle(output_manager_t* self, enum bar_item_t item) {
   bar_open_item(output->bar, item);
 }
 
+void output_manager_control(output_manager_t* self, const control_t* control) {
+  output_t* output = get_primary_output(self);
+  if (output == NULL || !bar_control(output->bar, control)) {
+    LOG_INFO("control: %s is not available", control_target_name(control->target));
+  }
+}
+
 bar_t* output_get_bar(output_t* self) {
   return self != NULL ? self->bar : NULL;
 }

@@ -150,6 +150,67 @@ This is intended to be bound to a global compositor key binding, for example in 
     </keybind>
 ```
 
+### Media keys
+
+The audio output volume, the audio input (microphone) volume and the screen brightness of the
+running instance can be changed from the command line, which is intended for the media keys of the
+keyboard:
+
+- `--volume <arg>`: the volume of the default audio output.
+- `--mic <arg>`: the volume of the default audio input.
+- `--brightness <arg>`: the screen brightness.
+
+`<arg>` is `up` or `down` (change by `audio.step` or `brightness.step`, see the
+[configuration](config.md)), `+N` or `-N` (change by N percent), `N` (set to N percent, 0-100) or
+`toggle-mute` (`--volume` and `--mic` only). The volume never goes above `audio.max_volume`, and
+the brightness never goes below 1 %. An invalid argument is an error, and if no instance is
+running, the command does nothing and minibar exits successfully.
+
+For example, in the `<keyboard>` section of labwc's `rc.xml`:
+
+```xml
+<keybind key="XF86AudioRaiseVolume">
+  <action name="Execute" command="minibar --volume up" />
+</keybind>
+<keybind key="XF86AudioLowerVolume">
+  <action name="Execute" command="minibar --volume down" />
+</keybind>
+<keybind key="XF86AudioMute">
+  <action name="Execute" command="minibar --volume toggle-mute" />
+</keybind>
+<keybind key="XF86AudioMicMute">
+  <action name="Execute" command="minibar --mic toggle-mute" />
+</keybind>
+<keybind key="XF86MonBrightnessUp">
+  <action name="Execute" command="minibar --brightness up" />
+</keybind>
+<keybind key="XF86MonBrightnessDown">
+  <action name="Execute" command="minibar --brightness down" />
+</keybind>
+```
+
+In Sway (`--locked` makes the keys work while the screen is locked):
+
+```
+bindsym --locked XF86AudioRaiseVolume exec minibar --volume up
+bindsym --locked XF86AudioLowerVolume exec minibar --volume down
+bindsym --locked XF86AudioMute exec minibar --volume toggle-mute
+bindsym --locked XF86AudioMicMute exec minibar --mic toggle-mute
+bindsym --locked XF86MonBrightnessUp exec minibar --brightness up
+bindsym --locked XF86MonBrightnessDown exec minibar --brightness down
+```
+
+In Hyprland (`bindel` repeats while the key is held, and works while the screen is locked):
+
+```ini
+bindel = , XF86AudioRaiseVolume, exec, minibar --volume up
+bindel = , XF86AudioLowerVolume, exec, minibar --volume down
+bindl = , XF86AudioMute, exec, minibar --volume toggle-mute
+bindl = , XF86AudioMicMute, exec, minibar --mic toggle-mute
+bindel = , XF86MonBrightnessUp, exec, minibar --brightness up
+bindel = , XF86MonBrightnessDown, exec, minibar --brightness down
+```
+
 ## External tools used by minibar
 
 minibar does not depend on any external tools, but it uses the following tools and services when

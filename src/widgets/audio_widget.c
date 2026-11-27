@@ -39,6 +39,7 @@
 #include <system/audio_mixer.h>
 #include <system/sys_utils.h>
 #include <text/text_renderer.h>
+#include <ui/control.h>
 #include <ui/menu_items.h>
 #include <ui/widget.h>
 
@@ -580,4 +581,43 @@ widget_t* audio_widget_create(const config_t* cfg,
   LOG_INFO("audio widget created");
 
   return (widget_t*)self;
+}
+
+bool audio_widget_control(widget_t* widget, const control_t* control) {
+  audio_widget_t* self = (audio_widget_t*)widget;
+  if (self == NULL || control == NULL || !self->available) {
+    return false;
+  }
+  audio_mixer_device_t device = AUDIO_MIXER_OUTPUT;
+  if (control->target == CONTROL_TARGET_MIC) {
+    if (!self->state.in_available) {
+      return false;
+    }
+    device = AUDIO_MIXER_INPUT;
+  } else if (control->target != CONTROL_TARGET_VOLUME) {
+    return false;
+  }
+
+  // All changes go through the same paths as the changes made in the menu, which keep the volume
+  // within the allowed range.
+  const int step = self->base.cfg->audio_step < 1 ? 1 : self->base.cfg->audio_step;
+  switch (control->op) {
+    case CONTROL_OP_UP:
+      audio_widget_adjust_volume(self, device, step);
+      break;
+    case CONTROL_OP_DOWN:
+      audio_widget_adjust_volume(self, device, -step);
+      break;
+    case CONTROL_OP_ADJUST:
+      audio_widget_adjust_volume(self, device, control->value);
+      break;
+    case CONTROL_OP_SET:
+      audio_widget_adjust_volume(
+          self, device, control->value - audio_widget_device_volume(self, device));
+      break;
+    case CONTROL_OP_TOGGLE_MUTE:
+      audio_widget_toggle_muted(self, device);
+      break;
+  }
+  return true;
 }

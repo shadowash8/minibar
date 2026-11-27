@@ -25,6 +25,7 @@
 #include <dialog/dialog.h>
 #include <input/events.h>
 #include <menu/menu.h>
+#include <ui/control.h>
 
 struct config_s;
 typedef struct config_s config_t;
@@ -187,6 +188,12 @@ void bar_open_item(bar_t* self, enum bar_item_t item);
 /// @param item The UI item to close.
 /// @returns true if the item was open (and has now been closed), otherwise false.
 bool bar_close_item(bar_t* self, enum bar_item_t item);
+
+/// @brief Apply a control command (e.g. from a media key) to the widget that it targets.
+/// @param self The bar instance (may be NULL).
+/// @param control The command.
+/// @returns true if the command was applied.
+bool bar_control(bar_t* self, const control_t* control);
 
 /// @brief Open a popup menu for a clickable widget, on the output of the bar.
 ///

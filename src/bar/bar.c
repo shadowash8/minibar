@@ -1327,6 +1327,20 @@ void bar_open_item(bar_t* self, enum bar_item_t item) {
   bar_open_menu(self, widget);
 }
 
+bool bar_control(bar_t* self, const control_t* control) {
+  if (self == NULL || control == NULL) {
+    return false;
+  }
+  switch (control->target) {
+    case CONTROL_TARGET_VOLUME:
+    case CONTROL_TARGET_MIC:
+      return audio_widget_control(self->widgets[BAR_AUDIO_WIDGET], control);
+    case CONTROL_TARGET_BRIGHTNESS:
+      return brightness_widget_control(self->widgets[BAR_BRIGHTNESS_WIDGET], control);
+  }
+  return false;
+}
+
 bool bar_close_item(bar_t* self, enum bar_item_t item) {
   if (self == NULL) {
     return false;

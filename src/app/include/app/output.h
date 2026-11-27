@@ -24,6 +24,7 @@
 #include <stdint.h>
 
 #include <bar/bar.h>
+#include <ui/control.h>
 
 struct bar_s;
 typedef struct bar_s bar_t;
@@ -151,6 +152,11 @@ void output_manager_reconfigure_all(output_manager_t* self);
 /// @param self The output manager.
 /// @param item The UI item to toggle.
 void output_manager_toggle(output_manager_t* self, enum bar_item_t item);
+
+/// @brief Apply a control command (e.g. from a media key) to the bar on the primary output.
+/// @param self The output manager.
+/// @param control The command.
+void output_manager_control(output_manager_t* self, const control_t* control);
 
 /// @brief Get an output's bar.
 /// @param self The output (may be NULL).

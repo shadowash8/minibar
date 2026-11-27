@@ -20,6 +20,9 @@
 #ifndef MINIBAR_BRIGHTNESS_WIDGET_H_
 #define MINIBAR_BRIGHTNESS_WIDGET_H_
 
+#include <stdbool.h>
+
+#include <ui/control.h>
 #include <ui/widget.h>
 
 /// @brief Create a brightness widget.
@@ -36,5 +39,14 @@
 widget_t* brightness_widget_create(const config_t* cfg,
                                    text_renderer_t* txt,
                                    enum widget_cluster_t cluster);
+
+/// @brief Apply a control command (e.g. from a media key) to the brightness.
+///
+/// "up" and "down" change the brightness by the configured step ("brightness.step"). The
+/// brightness never goes below 1 % (see brightness_set_percent()).
+/// @param widget The brightness widget.
+/// @param control The command (CONTROL_TARGET_BRIGHTNESS).
+/// @returns true if the command was applied, false if the brightness can not be changed.
+bool brightness_widget_control(widget_t* widget, const control_t* control);
 
 #endif  // MINIBAR_BRIGHTNESS_WIDGET_H_

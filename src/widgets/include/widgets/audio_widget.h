@@ -20,6 +20,9 @@
 #ifndef MINIBAR_WIDGETS_AUDIO_WIDGET_H_
 #define MINIBAR_WIDGETS_AUDIO_WIDGET_H_
 
+#include <stdbool.h>
+
+#include <ui/control.h>
 #include <ui/widget.h>
 
 /// @brief Create an audio volume widget.
@@ -34,5 +37,15 @@
 widget_t* audio_widget_create(const config_t* cfg,
                               text_renderer_t* txt,
                               enum widget_cluster_t cluster);
+
+/// @brief Apply a control command (e.g. from a media key) to the audio output or input.
+///
+/// The volume is kept within the configured range ("audio.max_volume"), "up" and "down" change it
+/// by the configured step ("audio.step"), and changes of the output volume play the volume cue,
+/// just like changes made in the widget's menu.
+/// @param widget The audio widget.
+/// @param control The command (CONTROL_TARGET_VOLUME or CONTROL_TARGET_MIC).
+/// @returns true if the command was applied, false if the device is not available.
+bool audio_widget_control(widget_t* widget, const control_t* control);
 
 #endif  // MINIBAR_WIDGETS_AUDIO_WIDGET_H_
