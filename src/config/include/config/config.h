@@ -83,6 +83,7 @@ typedef struct config_s {
   int launcher_recent_apps;   ///< Launcher number of recently used app icons
                               ///< ("launcher.recent_apps").
   bool polkit_agent;          ///< Act as polkit authentication agent ("polkit.agent").
+  bool osd_enabled;                  ///< Show the on-screen display ("osd.enabled").
 
   struct {
     int fd;          ///< inotify event queue file descriptor for the user config dir. Stays

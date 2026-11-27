@@ -217,6 +217,13 @@ The program launch history keeping track of recently lauched apps is kept in `$X
 |-----|------|---------|-------------|
 | `agent` | boolean | `true` | Act as the [polkit](https://github.com/polkit-org/polkit) authentication agent for the login session, so that e.g. `pkexec` can ask for a password. Ignored (a warning is logged) if another agent is already registered for the session. Requires D-Bus support. Read at startup only. |
 
+### `[osd]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | boolean | `true` | Show the on-screen display (OSD) when the volume, the mute state or the brightness changes (see [media keys](integration.md#media-keys)). |
+
+
 ### Font specification
 
 The `font` value is a prioritized list of font items separated by `|`. Each item is a source

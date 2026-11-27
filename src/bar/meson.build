@@ -13,6 +13,7 @@ minibar_bar_deps = [
   minibar_input_dep,
   minibar_launcher_dep,
   minibar_menu_dep,
+  minibar_osd_dep,
   minibar_system_dep,
   minibar_text_dep,
   minibar_ui_dep,

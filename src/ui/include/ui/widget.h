@@ -23,6 +23,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <ui/control.h>
 #include <ui/dialog_factory.h>
 #include <ui/launcher_factory.h>
 
@@ -128,6 +129,15 @@ typedef struct menu_content_s {
   /// @returns true if the menu should be closed.
   bool (*activate)(widget_t* self, bool remove);
 } menu_content_t;
+
+/// @brief A request from a widget to show the on-screen display (OSD), e.g. when the volume has
+/// changed. The bar takes the request after updating the widgets (see bar_update()).
+typedef struct {
+  bool pending;             ///< true if the OSD shall be shown (cleared when the bar takes it).
+  control_target_t target;  ///< What changed.
+  int level;                ///< The new level, in percent (0-100).
+  bool muted;               ///< true if the device is muted.
+} widget_osd_request_t;
 
 /// @brief Widget base class.
 struct widget_s {
@@ -237,6 +247,9 @@ struct widget_s {
   /// A widget that advertises that it has a menu must implement get_menu_items() and return menu
   /// items. Clicking a widget with a menu opens its menu.
   bool has_menu;
+
+  // Provided by the widget to the bar (taken and cleared by the bar).
+  widget_osd_request_t osd_request;  ///< A request to show the OSD.
 };
 
 /// @brief Compute the y baseline for vertically centered text within an image.

@@ -66,7 +66,7 @@ static float sdf_line(int x, int y, float x1, float y1, float x2, float y2) {
   const float py = (float)y - y1;
   const float dx = x2 - x1;
   const float dy = y2 - y1;
-  const float t = (px * dx + py * dy) / (dx * dx + dy * dy);
+  const float t = ((px * dx) + (py * dy)) / ((dx * dx) + (dy * dy));
   const float tc = fminf(fmaxf(t, 0.0F), 1.0F);
   const float rx = px - (tc * dx);
   const float ry = py - (tc * dy);
@@ -705,6 +705,51 @@ mask_t* make_bell_icon(int width, int height, icon_style_t style) {
       if (style == ICON_STYLE_OFF) {
         d = fminf(d, sdf_line(x, y, slash_x1, slash_y1, slash_x2, slash_y2));
       }
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      float c = clamp((thickness + 0.5F) - d);
+      if (style == ICON_STYLE_OFF) {
+        c *= ICON_DIM_FACTOR;
+      }
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
+
+mask_t* make_microphone_icon(int width, int height, icon_style_t style) {
+  // Create the icon object.
+  mask_t* icon = mask_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size. The microphone consists of a capsule (the
+  // head), a U-shaped holder around its lower part, a stem and a base.
+  const float thickness = 0.05F * (float)height;
+  const float cx = 0.5F * (float)width;
+  const float head_r = 0.13F * (float)height;
+  const float head_y1 = (0.08F * (float)height) + head_r;
+  const float head_y2 = (0.55F * (float)height) - head_r;
+  const float holder_r = 0.25F * (float)height;
+  const int holder_cy = (int)(0.42F * (float)height);
+  const float stem_y1 = (float)holder_cy + holder_r;
+  const float base_y = 0.9F * (float)height;
+  const float base_hw = 0.18F * (float)height;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts. The holder is the lower half
+      // of a circle (an upper half circle, mirrored vertically).
+      const float d_head = fabsf(sdf_line(x, y, cx, head_y1, cx, head_y2) - head_r);
+      const float d_holder = sdf_arc180(x, (2 * holder_cy) - y, cx, (float)holder_cy, holder_r);
+      const float d_stem = sdf_line(x, y, cx, stem_y1, cx, base_y);
+      const float d_base = sdf_line(x, y, cx - base_hw, base_y, cx + base_hw, base_y);
+      const float d = fminf(fminf(d_head, d_holder), fminf(d_stem, d_base));
 
       // Convert the distance to a gray scale value, based on the shape thickness.
       float c = clamp((thickness + 0.5F) - d);

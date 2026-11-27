@@ -44,6 +44,7 @@
 #include <launcher/launcher.h>
 #include <menu/menu.h>
 #include <notify/notify_store.h>
+#include <osd/osd.h>
 #include <text/text_renderer.h>
 #include <ui/dialog_factory.h>
 #include <ui/launcher_factory.h>
@@ -102,6 +103,7 @@ struct bar_s {
   dialog_t* dialog;
   launcher_t* launcher;
   banners_t* banners;                   // Notification popups (NULL without notifications).
+  osd_t* osd;                           // On-screen display (e.g. for volume changes).
   bar_cover_callback_t cover_callback;  // Shows/hides the cover behind popups (may be NULL).
   void* cover_context;                  // Context for cover_callback.
 
@@ -508,6 +510,9 @@ bar_t* bar_create(const config_t* cfg,
   // Create the widget focus masks (rounded edges).
   bar_refresh_focus_masks(self);
 
+  // The on-screen display shows e.g. volume changes.
+  self->osd = osd_create(compositor, layer_shell, shm, cfg);
+
   // Show new notifications as popups.
   if (notifications != NULL) {
     notify_store_set_popups_enabled(notifications, cfg->notifications_popups);
@@ -528,6 +533,7 @@ void bar_destroy(bar_t* self) {
 
   bar_close_popups(self);
   banners_destroy(self->banners);
+  osd_destroy(self->osd);
 
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     widget_t* widget = self->widgets[k];
@@ -662,6 +668,20 @@ void bar_update(bar_t* self) {
 
   // Notify widgets when the selected (hovered) widget changes.
   bar_update_selected_widget(self);
+
+  // Show the on-screen display when a widget asks for it (e.g. after a volume change).
+  // The requests are taken (and dropped) even if the OSD is disabled.
+  for (int k = 0; k < NUM_WIDGETS; ++k) {
+    widget_t* widget = self->widgets[k];
+    if (widget != NULL && widget->osd_request.pending) {
+      const widget_osd_request_t* request = &widget->osd_request;
+      if (self->cfg->osd_enabled) {
+        osd_show(self->osd, request->target, request->level, request->muted, now);
+      }
+      widget->osd_request.pending = false;
+    }
+  }
+  osd_update(self->osd, self->output, self->popup_txt, self->theme_generation, now);
 
   // Follow the notification popups (after the widgets, which may end them).
   banners_update(self->banners,

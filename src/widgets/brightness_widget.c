@@ -26,6 +26,7 @@
 #include <stdlib.h>
 
 #include <base/hash_utils.h>
+#include <base/time_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
@@ -48,6 +49,13 @@ typedef struct {
 
   brightness_t* brightness;
 
+  // The brightness that was reported last, to detect changes that were made elsewhere (which show
+  // the OSD). Changes that are reported until quiet_until_ms after a change that was made here are
+  // our own.
+  int reported_percent;
+  bool have_reported;
+  uint64_t quiet_until_ms;
+
   mask_t* icons[NUM_ICONS];
   menu_items_t* menu_items;
 } brightness_widget_t;
@@ -58,6 +66,7 @@ typedef struct {
 
 #define ICON_HEIGHT_PERC 56   // Height of the icon (% of the image height).
 #define ICON_SPACING_PERC 10  // Spacing between icon and text (% of the image height).
+#define LOCAL_QUIET_MS 1500   // Time that brightness changes after a local change are ours (ms).
 
 // Brightness percentage thresholds for the icon levels (see make_brightness_icon()).
 #define BRIGHTNESS_LEVEL_LOW 33  // At or above this percentage the icon is half filled.
@@ -107,6 +116,21 @@ static const mask_t* brightness_widget_get_icon(brightness_widget_t* self,
   return self->icons[level];
 }
 
+// Change the brightness from here (the changes that are reported meanwhile are our own).
+static bool brightness_widget_set(brightness_widget_t* self, int percent) {
+  self->quiet_until_ms = time_now_ms() + LOCAL_QUIET_MS;
+  return brightness_set_percent(self->brightness, percent);
+}
+
+// Ask the bar to show the OSD.
+static void brightness_widget_request_osd(brightness_widget_t* self, int percent) {
+  self->base.osd_request = (widget_osd_request_t){
+      .pending = true,
+      .target = CONTROL_TARGET_BRIGHTNESS,
+      .level = percent,
+  };
+}
+
 //-------------------------------------------------------------------------------------------------
 // Menu actions.
 //-------------------------------------------------------------------------------------------------
@@ -118,7 +142,7 @@ static void brightness_widget_action_set_percent(widget_t* base, void* user_data
     return;
   }
 
-  brightness_set_percent(self->brightness, percent);
+  (void)brightness_widget_set(self, percent);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -148,6 +172,20 @@ static void brightness_widget_update(widget_t* base, uint64_t now_ms) {
   }
 
   brightness_update(self->brightness, now_ms);
+
+  // Show the OSD for changes that were made elsewhere (e.g. by another program or by the firmware),
+  // but not for our own changes, nor when the brightness is first reported.
+  const brightness_state_t* state = brightness_get_state(self->brightness);
+  if (!state->available) {
+    self->have_reported = false;
+    return;
+  }
+  if (self->have_reported && state->percent != self->reported_percent &&
+      now_ms >= self->quiet_until_ms) {
+    brightness_widget_request_osd(self, state->percent);
+  }
+  self->reported_percent = state->percent;
+  self->have_reported = true;
 }
 
 static uint64_t brightness_widget_visual_hash(widget_t* base) {
@@ -225,7 +263,7 @@ static void brightness_widget_on_scroll(widget_t* base, int steps) {
   if (!state->available || !state->controllable) {
     return;
   }
-  brightness_set_percent(self->brightness, state->percent + (steps * brightness_widget_step(self)));
+  (void)brightness_widget_set(self, state->percent + (steps * brightness_widget_step(self)));
 }
 
 static const menu_items_t* brightness_widget_get_menu_items(widget_t* base) {
@@ -322,5 +360,11 @@ bool brightness_widget_control(widget_t* widget, const control_t* control) {
     case CONTROL_OP_TOGGLE_MUTE:
       return false;
   }
-  return brightness_set_percent(self->brightness, percent);
+  if (!brightness_widget_set(self, percent)) {
+    return false;
+  }
+
+  // Show the result (also when nothing changed, e.g. at the highest brightness).
+  brightness_widget_request_osd(self, brightness_get_state(self->brightness)->percent);
+  return true;
 }

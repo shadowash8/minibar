@@ -66,6 +66,13 @@ typedef struct {
   // were set until this time, regardless of what the mixer reports (0 = not held).
   uint64_t hold_until_ms[AUDIO_MIXER_COUNT];
 
+  // The state that the mixer reported last, to detect changes that were made elsewhere (which show
+  // the OSD). Changes that the mixer reports until quiet_until_ms after a change that was made here
+  // are our own.
+  audio_mixer_state_t reported;
+  bool have_reported;
+  uint64_t quiet_until_ms[AUDIO_MIXER_COUNT];
+
   sound_t* cue_sound;
   throttle_t sound_throttle;
 
@@ -85,6 +92,7 @@ typedef struct {
 #define SOUND_SAMPLE_RATE 22050   // Sample rate of sounds (Hz).
 #define SOUND_MIN_INTERVAL_MS 80  // Minimum time between sound plays (ms).
 #define LOCAL_HOLD_MS 300         // Time that a local change wins over the mixer state (ms).
+#define LOCAL_QUIET_MS 1500       // Time that mixer changes after a local change are ours (ms).
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -116,6 +124,40 @@ static bool audio_widget_device_held(const audio_widget_t* self,
 // of changes (e.g. when dragging a slider) it reports values that are already outdated. A device
 // that was recently changed here therefore keeps its local state for a while. The mixer state is
 // picked up again when the hold expires, so a change that was made elsewhere is only delayed.
+// Ask the bar to show the OSD for a device.
+static void audio_widget_request_osd(audio_widget_t* self,
+                                     audio_mixer_device_t device,
+                                     int volume,
+                                     bool muted) {
+  self->base.osd_request = (widget_osd_request_t){
+      .pending = true,
+      .target = device == AUDIO_MIXER_OUTPUT ? CONTROL_TARGET_VOLUME : CONTROL_TARGET_MIC,
+      .level = volume,
+      .muted = muted,
+  };
+}
+
+// Show the OSD for changes that were made elsewhere (e.g. in another program, or a new default
+// device), but not for our own changes, nor when the state is first reported.
+static void audio_widget_detect_changes(audio_widget_t* self,
+                                        const audio_mixer_state_t* state,
+                                        uint64_t now_ms) {
+  const audio_mixer_state_t* old = &self->reported;
+  if (self->have_reported) {
+    if ((state->out_volume != old->out_volume || state->out_muted != old->out_muted) &&
+        now_ms >= self->quiet_until_ms[AUDIO_MIXER_OUTPUT]) {
+      audio_widget_request_osd(self, AUDIO_MIXER_OUTPUT, state->out_volume, state->out_muted);
+    }
+    if (state->in_available && old->in_available &&
+        (state->in_volume != old->in_volume || state->in_muted != old->in_muted) &&
+        now_ms >= self->quiet_until_ms[AUDIO_MIXER_INPUT]) {
+      audio_widget_request_osd(self, AUDIO_MIXER_INPUT, state->in_volume, state->in_muted);
+    }
+  }
+  self->reported = *state;
+  self->have_reported = true;
+}
+
 static void audio_widget_refresh_state(audio_widget_t* self, uint64_t now_ms) {
   audio_mixer_state_t state;
   self->available = audio_mixer_get_state(self->mixer, &state);
@@ -123,8 +165,10 @@ static void audio_widget_refresh_state(audio_widget_t* self, uint64_t now_ms) {
     self->state = (audio_mixer_state_t){0};
     self->hold_until_ms[AUDIO_MIXER_OUTPUT] = 0;
     self->hold_until_ms[AUDIO_MIXER_INPUT] = 0;
+    self->have_reported = false;
     return;
   }
+  audio_widget_detect_changes(self, &state, now_ms);
 
   if (!audio_widget_device_held(self, AUDIO_MIXER_OUTPUT, now_ms)) {
     self->state.out_volume = state.out_volume;
@@ -147,11 +191,13 @@ static void audio_widget_refresh_state(audio_widget_t* self, uint64_t now_ms) {
   }
 }
 
-// Make the local state of a device win over the mixer state for a while.
+// Make the local state of a device win over the mixer state for a while (and treat the changes
+// that the mixer reports meanwhile as our own).
 static void audio_widget_hold_device(audio_widget_t* self,
                                      audio_mixer_device_t device,
                                      uint64_t now_ms) {
   self->hold_until_ms[device] = now_ms + LOCAL_HOLD_MS;
+  self->quiet_until_ms[device] = now_ms + LOCAL_QUIET_MS;
 }
 
 static int audio_widget_max_volume(const audio_widget_t* self) {
@@ -619,5 +665,11 @@ bool audio_widget_control(widget_t* widget, const control_t* control) {
       audio_widget_toggle_muted(self, device);
       break;
   }
+
+  // Show the result (also when nothing changed, e.g. at the highest volume).
+  audio_widget_request_osd(self,
+                           device,
+                           audio_widget_device_volume(self, device),
+                           audio_widget_device_muted(self, device));
   return true;
 }

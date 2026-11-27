@@ -72,12 +72,13 @@ The project uses clang-tidy via `.clang-tidy` config with `WarningsAsErrors: '*'
   - `ui`: widget base, menu items, control commands (`ui/control.h`, e.g. `volume:+5` from the media keys), text edit/field, notification cards (shared by the popups and the notification list), dialog/launcher factory headers.
   - `widgets`: audio, battery, bluetooth, brightness, clock, launch, network, notify, session, workspace.
   - `menu`, `dialog`, `launcher`.
+  - `osd`: the on-screen display for volume and brightness changes (shown when a widget sets its `osd_request`, see `ui/widget.h`; a surface with an empty input region in the overlay layer, only while shown).
   - `banner`: notification popups (one layer surface per popup, drawn on demand, with the popup timeouts handled with `wake_at()`).
   - `polkit`: D-Bus polkit authentication agent, optional.
   - `bar` and `app`.
 
   Public headers live in `src/<module>/include/<module>/`. Module-private headers (not part of the module's API, e.g. `src/text/font_loader.h`) live next to the `.c` files in `src/<module>/`.
-- **Dependency direction**: `base` is the lowest layer. `sound` is a standalone low-level utility (math only); `system`, `config`, `gfx`, `input` and `notify` build on `base`; `desktop` and `polkit` build on `system`; `wayland`, `text` and `icons` build on `gfx`; `ui` builds on `gfx` and `text`; `widgets`, `menu`, `dialog`, `launcher` and `banner` build on `ui`; `bar` combines the UI modules; `app` builds on `bar` (and `polkit`). Modules must not depend on `app` or on UI layers above them.
+- **Dependency direction**: `base` is the lowest layer. `sound` is a standalone low-level utility (math only); `system`, `config`, `gfx`, `input` and `notify` build on `base`; `desktop` and `polkit` build on `system`; `wayland`, `text` and `icons` build on `gfx`; `ui` builds on `gfx` and `text`; `widgets`, `menu`, `dialog`, `launcher`, `banner` and `osd` build on `ui`; `bar` combines the UI modules; `app` builds on `bar` (and `polkit`). Modules must not depend on `app` or on UI layers above them.
 - **Widgets** (`src/widgets/`): self-contained UI components rendered by `bar.c`. `bar.c` holds a `widget_t*` for each active widget and calls these through the vtable without knowing the concrete type. To add a new widget, implement the callbacks, embed `widget_t` as the first struct member, and register an instance in `bar.c` (`widgets[]`, `NUM_WIDGETS`) with a cluster (`WIDGET_CLUSTER_LEFT/CENTER/RIGHT`). Each widget is a heap-allocated struct whose first member is `widget_t` (defined in `ui/widget.h`), giving C-style polymorphism via function pointers:
   - `destroy()` — free resources.
   - `update(now_ms)` — optional; pick up state changes and do timed work. Called on every iteration of the main loop (i.e. whenever something has happened, and when a requested wake-up is due), so it must be cheap: it reads cached state from a service, and never blocks or polls. The bar is drawn on demand and an idle bar sleeps, so a widget that needs to run again at a certain time (clock tick, blink, timeout) must ask for it with `wake_at()` (`base/wake.h`) on every call for as long as it is needed (see the clock and battery widgets). State that changes without a wake-up or an event is never shown.
@@ -113,7 +114,7 @@ The main thread only ever blocks in one place: the `poll()` in the main loop (`s
 - **Frame callbacks pace drawing only**: a surface shall request a frame callback only when it commits a new buffer, and state changes never draw directly (they change state, which the visual hash picks up).
 - Wayland and the signal file descriptor are polled by the main loop itself, since they control the loop.
 
-Not everything follows this yet: the popups (menu, launcher, dialog, cover; but not the notification banners) request a frame callback for every frame while they are shown, `get_menu_items()` is polled while a menu is open, and the command-line and PipeWire audio backends have private threads. New code shall follow the rules, and existing code is moved over step by step.
+Not everything follows this yet: the popups (menu, launcher, dialog, cover; but not the notification banners and the OSD) request a frame callback for every frame while they are shown, `get_menu_items()` is polled while a menu is open, and the command-line and PipeWire audio backends have private threads. New code shall follow the rules, and existing code is moved over step by step.
 
 ### Glossary
 

@@ -15,8 +15,8 @@ A polkit agent (e.g. `polkit-gnome` or `hyprpolkitagent`) or a notification daem
 
 Compositors that support layer rules can match the minibar surfaces by their layer-shell
 namespaces: `minibar` (the bar), `minibar-menu`, `minibar-launcher`, `minibar-dialog`,
-`minibar-notification` (notification popups) and `minibar-cover` (the layer that dims the screen
-behind a dialog or the launcher).
+`minibar-notification` (notification popups), `minibar-osd` (the on-screen display) and
+`minibar-cover` (the layer that dims the screen behind a dialog or the launcher).
 
 The sections below show minimal examples for some compositors. The key bindings are only
 suggestions. Please refer to the official documentation of your compositor for more accurate
@@ -165,6 +165,12 @@ keyboard:
 `toggle-mute` (`--volume` and `--mic` only). The volume never goes above `audio.max_volume`, and
 the brightness never goes below 1 %. An invalid argument is an error, and if no instance is
 running, the command does nothing and minibar exits successfully.
+
+Each change is shown briefly in an on-screen display (OSD) near the bottom of the screen, which is
+also shown over fullscreen windows. The OSD is also shown when the volume, the mute state or the
+brightness is changed by another program (e.g. `pavucontrol`) or by the firmware, but not for
+changes that are made in minibar itself (e.g. with the mouse wheel over a widget). The OSD can be
+turned off with `osd.enabled` in the [configuration](config.md#osd).
 
 For example, in the `<keyboard>` section of labwc's `rc.xml`:
 

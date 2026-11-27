@@ -117,6 +117,13 @@ mask_t* make_lock_icon(int width, int height);
 /// @returns an icon (or NULL on failure).
 mask_t* make_bell_icon(int width, int height, icon_style_t style);
 
+/// @brief Make a microphone (audio input) icon.
+/// @param width Width of the icon (pixels).
+/// @param height Height of the icon (pixels).
+/// @param style Icon style. Use @c ICON_STYLE_OFF to show a muted (dimmed) microphone.
+/// @returns an icon (or NULL on failure).
+mask_t* make_microphone_icon(int width, int height, icon_style_t style);
+
 /// @brief Make a speaker (audio volume) icon.
 /// @param width Width of the icon (pixels). For best results this should be slightly larger than
 /// the height (e.g. 4:3), which leaves room for the sound waves.
