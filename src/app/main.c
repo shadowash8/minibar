@@ -1130,8 +1130,6 @@ int main(int argc, char* const* argv) {
   // Auto-reap child processes (fork+exec for widget clicks).
   signal(SIGCHLD, SIG_IGN);
 
-  LOG_INFO("%s", MINIBAR_VERSION);
-
   if (optind < argc) {
     LOG_ERR("unexpected argument: %s", argv[optind]);
     return EXIT_FAILURE;
@@ -1160,6 +1158,8 @@ int main(int argc, char* const* argv) {
     }
     return EXIT_SUCCESS;
   }
+
+  LOG_INFO("minibar version %s", MINIBAR_VERSION);
 
   int exit_code = EXIT_FAILURE;
   int sig_fd = -1;
