@@ -14,8 +14,9 @@ A polkit agent (e.g. `polkit-gnome` or `hyprpolkitagent`) or a notification daem
 `dunst`) does not have to be started, since minibar provides both.
 
 Compositors that support layer rules can match the minibar surfaces by their layer-shell
-namespaces: `minibar` (the bar), `minibar-menu`, `minibar-launcher`, `minibar-dialog` and
-`minibar-cover` (the layer that dims the screen behind a dialog or the launcher).
+namespaces: `minibar` (the bar), `minibar-menu`, `minibar-launcher`, `minibar-dialog`,
+`minibar-notification` (notification popups) and `minibar-cover` (the layer that dims the screen
+behind a dialog or the launcher).
 
 The sections below show minimal examples for some compositors. The key bindings are only
 suggestions. Please refer to the official documentation of your compositor for more accurate
@@ -130,7 +131,7 @@ item: if the item is open it is closed, otherwise it is opened ready for keyboar
 
 - `launch-menu`: the launch menu.
 - `clock-menu`: the calendar popup of the clock.
-- `notify-menu`: the notifications list (only while there are notifications).
+- `notify-menu`: the notifications list (only while minibar is the notification daemon).
 - `network-menu`: the network menu.
 - `bluetooth-menu`: the bluetooth menu (only while there is a bluetooth adapter).
 - `audio-menu`: the audio volume menu (only while an audio backend is available).

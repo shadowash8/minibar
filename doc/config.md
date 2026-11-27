@@ -131,15 +131,13 @@ The workspace indicator requires a compositor that supports `ext-workspace-v1` (
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `enabled` | boolean | `true` | Act as the desktop notification daemon. |
-| `color_critical` | color | `ff8866ff` | Bell color while there is an unread critical notification. |
+| `color_critical` | color | `ff8866ff` | Bell color while there is an unread critical notification, and accent color of critical notification popups. |
+| `popups` | boolean | `true` | Show new notifications as popups below the bar. |
+| `timeout` | integer | `5` | How long a popup is shown, in seconds, unless the sending application asks for another duration. `0` keeps popups until they are clicked. |
 
 The notification daemon implements `org.freedesktop.Notifications`. A bell with the number of
-unread notifications is shown to the right of the clock while there are notifications; click it to
-list them. Clicking a notification invokes its default action (e.g. the sending application shows
-the message) and dismisses it. Transient notifications (e.g. volume change notifications) are not
-listed, and notifications with the same stack tag (`x-canonical-private-synchronous` or
-`x-dunst-stack-tag` hint) replace each other. Ignored (logged) if another notification daemon is
-already running. Requires D-Bus support.
+unread notifications is shown to the right of the clock. Ignored (logged) if another notification
+daemon is already running. Requires D-Bus support.
 
 ### `[brightness]`
 
@@ -370,6 +368,7 @@ date_fmt      = %a %Y-%m-%d  %H:%M
 [notifications]
 enabled            = true
 color_critical     = ff5555
+timeout            = 8
 
 [battery]
 color_charging = 50fa7b

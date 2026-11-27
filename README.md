@@ -21,7 +21,7 @@ minibar is perfect for resource constrained systems, yet powerful enough for ser
   - Battery status and performance profile selection (e.g. power saving).
   - Workspace indicator and switching.
   - Clock and calendar view.
-* Built-in notification server.
+* Built-in notification server, with notification popups and "do not disturb".
 * Built-in Polkit authentication agent.
 * A useful "About" dialog with system information.
 * Stylish, opinionated, simple, yet configurable theme (e.g. top/bottom placement, colors, font, size).
