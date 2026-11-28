@@ -89,71 +89,77 @@ bool bidi_reorder(const uint32_t* input, size_t len, uint32_t* out) {
   if (input == NULL || out == NULL) {
     return false;
   }
+  if (len == 0U) {
+    return true;
+  }
 
-  // Walk over all the LTR/RTL/Neutral runs, and emit an output in LTR rendering order.
-  // Adjacent neutral and strong characters of the same resolved direction are merged into a
-  // single run so that RTL text and its trailing/leading punctuation is reversed as one block.
-  size_t in_pos = 0U;
-  bool have_prev = false;
-  enum text_direction_t prev_dir = TEXT_DIR_LTR;
-  while (in_pos < len) {
-    size_t run_start = in_pos;
-    enum text_direction_t dir;
+  // The base direction is given by the first strong character (default LTR). It determines how
+  // neutrals that are not surrounded by strong characters of the same direction are resolved.
+  enum text_direction_t base = TEXT_DIR_LTR;
+  for (size_t i = 0; i < len; ++i) {
+    const enum text_direction_t dir = classify_codepoint(input[i]);
+    if (dir != TEXT_DIR_NEUTRAL) {
+      base = dir;
+      break;
+    }
+  }
 
-    // Resolve the direction for the start of this run.
-    if (classify_codepoint(input[in_pos]) == TEXT_DIR_NEUTRAL) {
-      // Leading neutral(s) — resolve by context.
-      if (have_prev) {
-        dir = prev_dir;
-      } else {
-        size_t la = in_pos;
-        while (la < len && classify_codepoint(input[la]) == TEXT_DIR_NEUTRAL) {
-          ++la;
-        }
-        dir = (la < len) ? classify_codepoint(input[la]) : TEXT_DIR_LTR;
-      }
-    } else {
-      dir = classify_codepoint(input[in_pos]);
+  // Resolve the direction of every codepoint. Neutral runs take the direction of the surrounding
+  // strong runs when those agree, and the base direction otherwise. This keeps punctuation that
+  // follows an RTL word in an LTR string (e.g. the closing parenthesis in "4 GiB (1.7 GiB used)")
+  // in place instead of reversing it together with the RTL run.
+  unsigned char dirs[len];
+  size_t i = 0U;
+  while (i < len) {
+    const enum text_direction_t dir = classify_codepoint(input[i]);
+    if (dir != TEXT_DIR_NEUTRAL) {
+      dirs[i++] = (unsigned char)dir;
+      continue;
     }
 
-    // Consume all characters belonging to this resolved-direction run:
-    // strong chars matching |dir|, plus any neutrals (they take the run's direction).
-    ++in_pos;
-    while (in_pos < len) {
-      enum text_direction_t cdir = classify_codepoint(input[in_pos]);
-      if (cdir == TEXT_DIR_NEUTRAL || cdir == dir) {
-        ++in_pos;
-      } else {
-        break;
-      }
+    // Find the neutral run [i, j).
+    size_t j = i;
+    while (j < len && classify_codepoint(input[j]) == TEXT_DIR_NEUTRAL) {
+      ++j;
+    }
+    const enum text_direction_t prev = (i > 0U) ? (enum text_direction_t)dirs[i - 1U] : base;
+    const enum text_direction_t next = (j < len) ? classify_codepoint(input[j]) : base;
+    const enum text_direction_t resolved = (prev == next) ? prev : base;
+    for (size_t k = i; k < j; ++k) {
+      dirs[k] = (unsigned char)resolved;
+    }
+    i = j;
+  }
+
+  // Walk over the resolved runs and emit the output in LTR rendering order: LTR runs are copied
+  // forward and RTL runs are reversed, so that RTL text and its punctuation form one visual block.
+  i = 0U;
+  while (i < len) {
+    const enum text_direction_t dir = (enum text_direction_t)dirs[i];
+    size_t j = i + 1U;
+    while (j < len && (enum text_direction_t)dirs[j] == dir) {
+      ++j;
     }
 
-    // Copy the run in the detected order.
     if (dir == TEXT_DIR_LTR) {
-      // Forward copy (LTR).
-      for (size_t k = run_start; k < in_pos; ++k) {
+      for (size_t k = i; k < j; ++k) {
         out[k] = input[k];
       }
-    } else {
-      // Reverse copy (RTL).
-      // Note: This convoluted solution also works with in place operation.
-      size_t run_len = in_pos - run_start;
-      size_t half_run_len = run_len / 2U;
-      size_t left = run_start;
-      size_t right = run_start + run_len - 1;
-      for (size_t k = 0; k < half_run_len; ++k) {
-        uint32_t c1 = input[left + k];
-        uint32_t c2 = input[right - k];
-        out[left + k] = c2;
-        out[right - k] = c1;
+    } else if (out == input) {
+      // Reverse in place (also handles overlapping in/out buffers).
+      const size_t run_len = j - i;
+      for (size_t k = 0; k < (run_len / 2U); ++k) {
+        const uint32_t c1 = input[i + k];
+        out[i + k] = input[j - 1U - k];
+        out[j - 1U - k] = c1;
       }
-      if ((run_len & 1U) != 0U) {
-        out[run_start + half_run_len] = input[run_start + half_run_len];
+    } else {
+      for (size_t k = i; k < j; ++k) {
+        out[k] = input[j - 1U - (k - i)];
       }
     }
 
-    prev_dir = dir;
-    have_prev = true;
+    i = j;
   }
 
   return true;

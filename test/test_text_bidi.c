@@ -183,6 +183,17 @@ TEST_MAIN("text bidi") {
       CHECK_EQ_BUF(output, expected);
     }
 
+    // RTL word followed by a closing parenthesis in an LTR string (e.g. "1 GiB (0.5 GiB used)"):
+    // the base direction is LTR, so the parenthesis stays after the RTL run instead of being
+    // reversed with it.
+    {
+      const uint32_t input[] = {'A', '(', ALEF, BET, ')'};
+      const uint32_t expected[] = {'A', '(', BET, ALEF, ')'};
+      uint32_t output[5] = {0};
+      CHECK_EQ_BOOL(bidi_reorder(input, 5, output), true);
+      CHECK_EQ_BUF(output, expected);
+    }
+
     // Punctuation before RTL: punctuation resolved by following RTL, whole run reversed.
     {
       const uint32_t input[] = {'.', '.', ALEF, BET};
