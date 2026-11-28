@@ -784,6 +784,10 @@ mask_t* make_speaker_icon(int width, int height, int num_waves, icon_style_t sty
   const float wave_r1 = 0.14F * (float)height;
   const float wave_r2 = 0.32F * (float)height;
   const float wave_r3 = 0.50F * (float)height;
+  const float cross_x1 = 0.6F * (float)width;
+  const float cross_x2 = 0.8F * (float)width;
+  const float cross_y1 = 0.5F * ((float)height + cross_x1 - cross_x2);
+  const float cross_y2 = cross_y1 + cross_x2 - cross_x1;
   const float slash_x1 = (width >= height) ? 0.5F * (float)(width - height) : 0.0F;
   const float slash_x2 = (width >= height) ? 0.5F * (float)(width + height) : (float)width;
   const float slash_y1 = (height >= width) ? 0.5F * (float)(height + width) : (float)height;
@@ -809,19 +813,21 @@ mask_t* make_speaker_icon(int width, int height, int num_waves, icon_style_t sty
       const float d_cone = fmaxf(fmaxf(box_x2 - px, px - cone_x2), d_slant);
       const float d_body = fminf(d_box, fmaxf(d_cone, 0.0F));
 
-      // The sound waves: 90 degree arcs opening to the right (sdf_arc90 arcs open upwards, so swap
-      // the axes).
-      const float d_1 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r1);
-      const float d_2 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r2);
-      const float d_3 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r3);
-
       // Convert the distance to a gray scale value, based on the shape thickness.
       float c;
       if (style == ICON_STYLE_OFF) {
-        // Dim the whole icon (body and all waves).
-        const float d = fminf(fminf(d_body, d_1), fminf(d_2, d_3));
+        // Dim the whole icon (body and cross).
+        const float d_cross_l1 = sdf_line(x, y, cross_x1, cross_y1, cross_x2, cross_y2);
+        const float d_cross_l2 = sdf_line(x, y, cross_x1, cross_y2, cross_x2, cross_y1);
+        const float d = fminf(d_body, fminf(d_cross_l1, d_cross_l2));
         c = ICON_DIM_FACTOR * clamp((thickness + 0.5F) - d);
       } else {
+        // The sound waves: 90 degree arcs opening to the right (sdf_arc90 arcs open upwards, so
+        // swap the axes).
+        const float d_1 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r1);
+        const float d_2 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r2);
+        const float d_3 = sdf_arc90(y, -x, wave_cy, -wave_cx, wave_r3);
+
         float d_bright = d_body;
         float d_dim = 1.0e20F;
         if (num_waves >= 1) {
