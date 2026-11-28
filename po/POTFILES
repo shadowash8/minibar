@@ -8,6 +8,8 @@ src/widgets/network_widget.c
 src/widgets/bluetooth_widget.c
 src/widgets/launch_widget.c
 src/widgets/notify_widget.c
-src/dialog/dialog.c
+src/dialog/dialog_about.c
+src/dialog/dialog_password.c
+src/dialog/dialog_question.c
 src/launcher/launcher.c
 src/polkit/polkit_agent.c

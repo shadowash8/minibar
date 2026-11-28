@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-06 15:02+0100\n"
+"POT-Creation-Date: 2026-11-28 09:15+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Bengali\n"
@@ -15,175 +15,175 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/widgets/audio_widget.c:333
+#: src/widgets/audio_widget.c:543
 msgid "Audio Output"
 msgstr "অডিও আউটপুট"
 
-#: src/widgets/audio_widget.c:403
+#: src/widgets/audio_widget.c:563
 msgid "Audio Input"
 msgstr "অডিও ইনপুট"
 
-#: src/widgets/audio_widget.c:355
+#: src/widgets/audio_widget.c:581
 msgid "Sound Settings..."
 msgstr "সাউন্ড সেটিংস..."
 
-#: src/widgets/battery_widget.c:217
+#: src/widgets/battery_widget.c:130
 msgid "Performance"
 msgstr "কর্মক্ষমতা"
 
-#: src/widgets/battery_widget.c:219
+#: src/widgets/battery_widget.c:132
 msgid "Balanced"
 msgstr "ভারসাম্যপূর্ণ"
 
-#: src/widgets/battery_widget.c:221
+#: src/widgets/battery_widget.c:134
 msgid "Power Saver"
 msgstr "পাওয়ার সেভার"
 
-#: src/widgets/clock_widget.c:399
+#: src/widgets/clock_widget.c:444
 msgid "Calendar..."
 msgstr "ক্যালেন্ডার..."
 
-#: src/widgets/session_widget.c:322
+#: src/widgets/session_widget.c:158
 msgid "Restart system?"
 msgstr "সিস্টেম রিস্টার্ট করবেন?"
 
-#: src/widgets/session_widget.c:329
+#: src/widgets/session_widget.c:165
 msgid "Power off system?"
 msgstr "সিস্টেম পাওয়ার বন্ধ করবেন?"
 
-#: src/widgets/session_widget.c:337
+#: src/widgets/session_widget.c:173
 msgid "Log out?"
 msgstr "লগআউট করবেন?"
 
-#: src/widgets/session_widget.c:443
+#: src/widgets/session_widget.c:281
 msgid "Lock Screen"
 msgstr "পর্দা লক করুন"
 
-#: src/widgets/session_widget.c:450
+#: src/widgets/session_widget.c:289
 msgid "Suspend"
 msgstr "সাসপেন্ড"
 
-#: src/widgets/session_widget.c:452
+#: src/widgets/session_widget.c:291
 msgid "Restart..."
 msgstr "রিস্টার্ট করুন..."
 
-#: src/widgets/session_widget.c:454
+#: src/widgets/session_widget.c:296
 msgid "Power Off..."
 msgstr "পাওয়ার বন্ধ করুন..."
 
-#: src/widgets/session_widget.c:457
+#: src/widgets/session_widget.c:303
 msgid "Log Out..."
 msgstr "লগআউট..."
 
-#: src/widgets/network_widget.c:1997
+#: src/widgets/network_widget.c:420
 msgid "Wired"
 msgstr "তারযুক্ত"
 
-#: src/widgets/network_widget.c:2008
+#: src/widgets/network_widget.c:431
 msgid "WiFi"
 msgstr "ওয়াই-ফাই"
 
-#: src/widgets/network_widget.c:2043
+#: src/widgets/network_widget.c:466
 msgid "Network Settings..."
 msgstr "নেটওয়ার্ক সেটিংস..."
 
-#: src/widgets/bluetooth_widget.c:232
+#: src/widgets/bluetooth_widget.c:238
 msgid "Bluetooth"
 msgstr "ব্লুটুথ"
 
-#: src/widgets/bluetooth_widget.c:264
+#: src/widgets/bluetooth_widget.c:270
 msgid "Searching..."
 msgstr "অনুসন্ধান করা হচ্ছে..."
 
-#: src/widgets/bluetooth_widget.c:272
+#: src/widgets/bluetooth_widget.c:278
 msgid "Bluetooth Settings..."
 msgstr "ব্লুটুথ সেটিংস..."
 
-#: src/widgets/launch_widget.c:471
-msgid "Launch..."
-msgstr "চালু করুন..."
-
-#: src/widgets/launch_widget.c:492
+#: src/widgets/launch_widget.c:485 src/widgets/launch_widget.c:489
 msgid "About..."
 msgstr "পরিচিতি..."
 
-#: src/widgets/notify_widget.c:234
-msgid "Clear all"
-msgstr "সব মুছুন"
+#: src/widgets/launch_widget.c:485 src/widgets/launch_widget.c:489
+msgid "Launch..."
+msgstr "চালু করুন..."
 
-#: src/widgets/notify_widget.c:275
+#: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr "কোনো বিজ্ঞপ্তি নেই"
 
-#: src/widgets/notify_widget.c:522
+#: src/widgets/notify_widget.c:518
+msgid "Clear all"
+msgstr "সব মুছুন"
+
+#: src/widgets/notify_widget.c:523
 msgid "Do not disturb"
 msgstr "বিরক্ত করবেন না"
 
-#: src/dialog/dialog.c:488 src/dialog/dialog.c:532
-msgid "Cancel"
-msgstr "বাতিল করুন"
-
-#: src/dialog/dialog.c:489
-msgid "OK"
-msgstr "ঠিক আছে"
-
-#: src/dialog/dialog.c:722
-msgid "Close"
-msgstr "বন্ধ করুন"
-
-#: src/dialog/dialog.c:445
+#: src/dialog/dialog_about.c:186
 msgid "used"
 msgstr "ব্যবহৃত"
 
-#: src/dialog/dialog.c:405
+#: src/dialog/dialog_about.c:210
 msgid "Computer"
 msgstr "কম্পিউটার"
 
-#: src/dialog/dialog.c:406
+#: src/dialog/dialog_about.c:211
 msgid "Operating system"
 msgstr "অপারেটিং সিস্টেম"
 
-#: src/dialog/dialog.c:407
+#: src/dialog/dialog_about.c:212
 msgid "Kernel"
 msgstr "কার্নেল"
 
-#: src/dialog/dialog.c:408
+#: src/dialog/dialog_about.c:213
 msgid "Processor"
 msgstr "প্রসেসর"
 
-#: src/dialog/dialog.c:409
+#: src/dialog/dialog_about.c:214
 msgid "Memory"
 msgstr "মেমোরি"
 
-#: src/dialog/dialog.c:410
+#: src/dialog/dialog_about.c:215
 msgid "Disk"
 msgstr "ডিস্ক"
 
-#: src/dialog/dialog.c:411
+#: src/dialog/dialog_about.c:216
 msgid "Graphics"
 msgstr "গ্রাফিক্স"
 
-#: src/dialog/dialog.c:525
+#: src/dialog/dialog_about.c:333
+msgid "Close"
+msgstr "বন্ধ করুন"
+
+#: src/dialog/dialog_password.c:102 src/dialog/dialog_password.c:334
+msgid "Password:"
+msgstr "পাসওয়ার্ড:"
+
+#: src/dialog/dialog_password.c:314
 #, c-format
 msgid "Authenticating as %s"
 msgstr "%s হিসেবে প্রমাণীকরণ করা হচ্ছে"
 
-#: src/dialog/dialog.c:533
+#: src/dialog/dialog_password.c:348 src/dialog/dialog_question.c:107
+msgid "Cancel"
+msgstr "বাতিল করুন"
+
+#: src/dialog/dialog_password.c:349
 msgid "Authenticate"
 msgstr "প্রমাণীকরণ করুন"
 
-#: src/dialog/dialog.c:547 src/dialog/dialog.c:676
-msgid "Password:"
-msgstr "পাসওয়ার্ড:"
+#: src/dialog/dialog_question.c:108
+msgid "OK"
+msgstr "ঠিক আছে"
 
-#: src/launcher/launcher.c:511
+#: src/launcher/launcher.c:567
 msgid "Search..."
 msgstr "অনুসন্ধান..."
 
-#: src/launcher/launcher.c:521
+#: src/launcher/launcher.c:598
 msgid "No matches"
 msgstr "কোনো মিল নেই"
 
-#: src/polkit/polkit_agent.c:726
+#: src/polkit/polkit_agent.c:806
 msgid "Authentication failed, please try again."
 msgstr "প্রমাণীকরণ ব্যর্থ হয়েছে, অনুগ্রহ করে আবার চেষ্টা করুন।"

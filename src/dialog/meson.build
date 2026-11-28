@@ -22,6 +22,9 @@ minibar_dialog_lib = static_library(
   files(
     'cover.c',
     'dialog.c',
+    'dialog_about.c',
+    'dialog_password.c',
+    'dialog_question.c',
   ),
   include_directories: minibar_dialog_inc,
   dependencies: minibar_dialog_deps,

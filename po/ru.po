@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: minibar\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-06 15:02+0100\n"
+"POT-Creation-Date: 2026-11-28 09:15+0100\n"
 "PO-Revision-Date: 2026-06-12 12:00+0200\n"
 "Last-Translator: Marcus Geelnard\n"
 "Language-Team: Russian\n"
@@ -15,175 +15,175 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/widgets/audio_widget.c:333
+#: src/widgets/audio_widget.c:543
 msgid "Audio Output"
 msgstr "Аудиовыход"
 
-#: src/widgets/audio_widget.c:403
+#: src/widgets/audio_widget.c:563
 msgid "Audio Input"
 msgstr "Аудиовход"
 
-#: src/widgets/audio_widget.c:355
+#: src/widgets/audio_widget.c:581
 msgid "Sound Settings..."
 msgstr "Настройки звука..."
 
-#: src/widgets/battery_widget.c:217
+#: src/widgets/battery_widget.c:130
 msgid "Performance"
 msgstr "Производительность"
 
-#: src/widgets/battery_widget.c:219
+#: src/widgets/battery_widget.c:132
 msgid "Balanced"
 msgstr "Сбалансированный"
 
-#: src/widgets/battery_widget.c:221
+#: src/widgets/battery_widget.c:134
 msgid "Power Saver"
 msgstr "Экономия энергии"
 
-#: src/widgets/clock_widget.c:399
+#: src/widgets/clock_widget.c:444
 msgid "Calendar..."
 msgstr "Календарь..."
 
-#: src/widgets/session_widget.c:322
+#: src/widgets/session_widget.c:158
 msgid "Restart system?"
 msgstr "Перезапустить систему?"
 
-#: src/widgets/session_widget.c:329
+#: src/widgets/session_widget.c:165
 msgid "Power off system?"
 msgstr "Выключить систему?"
 
-#: src/widgets/session_widget.c:337
+#: src/widgets/session_widget.c:173
 msgid "Log out?"
 msgstr "Выйти?"
 
-#: src/widgets/session_widget.c:443
+#: src/widgets/session_widget.c:281
 msgid "Lock Screen"
 msgstr "Заблокировать экран"
 
-#: src/widgets/session_widget.c:450
+#: src/widgets/session_widget.c:289
 msgid "Suspend"
 msgstr "Режим ожидания"
 
-#: src/widgets/session_widget.c:452
+#: src/widgets/session_widget.c:291
 msgid "Restart..."
 msgstr "Перезапустить..."
 
-#: src/widgets/session_widget.c:454
+#: src/widgets/session_widget.c:296
 msgid "Power Off..."
 msgstr "Выключить..."
 
-#: src/widgets/session_widget.c:457
+#: src/widgets/session_widget.c:303
 msgid "Log Out..."
 msgstr "Выйти..."
 
-#: src/widgets/network_widget.c:1997
+#: src/widgets/network_widget.c:420
 msgid "Wired"
 msgstr "Проводное"
 
-#: src/widgets/network_widget.c:2008
+#: src/widgets/network_widget.c:431
 msgid "WiFi"
 msgstr "Wi-Fi"
 
-#: src/widgets/network_widget.c:2043
+#: src/widgets/network_widget.c:466
 msgid "Network Settings..."
 msgstr "Настройки сети..."
 
-#: src/widgets/bluetooth_widget.c:232
+#: src/widgets/bluetooth_widget.c:238
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
-#: src/widgets/bluetooth_widget.c:264
+#: src/widgets/bluetooth_widget.c:270
 msgid "Searching..."
 msgstr "Поиск..."
 
-#: src/widgets/bluetooth_widget.c:272
+#: src/widgets/bluetooth_widget.c:278
 msgid "Bluetooth Settings..."
 msgstr "Настройки Bluetooth..."
 
-#: src/widgets/launch_widget.c:471
-msgid "Launch..."
-msgstr "Запустить..."
-
-#: src/widgets/launch_widget.c:492
+#: src/widgets/launch_widget.c:485 src/widgets/launch_widget.c:489
 msgid "About..."
 msgstr "О программе..."
 
-#: src/widgets/notify_widget.c:234
-msgid "Clear all"
-msgstr "Очистить все"
+#: src/widgets/launch_widget.c:485 src/widgets/launch_widget.c:489
+msgid "Launch..."
+msgstr "Запустить..."
 
-#: src/widgets/notify_widget.c:275
+#: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr "Нет уведомлений"
 
-#: src/widgets/notify_widget.c:522
+#: src/widgets/notify_widget.c:518
+msgid "Clear all"
+msgstr "Очистить все"
+
+#: src/widgets/notify_widget.c:523
 msgid "Do not disturb"
 msgstr "Не беспокоить"
 
-#: src/dialog/dialog.c:488 src/dialog/dialog.c:532
-msgid "Cancel"
-msgstr "Отменить"
-
-#: src/dialog/dialog.c:489
-msgid "OK"
-msgstr "ОК"
-
-#: src/dialog/dialog.c:722
-msgid "Close"
-msgstr "Закрыть"
-
-#: src/dialog/dialog.c:445
+#: src/dialog/dialog_about.c:186
 msgid "used"
 msgstr "использовано"
 
-#: src/dialog/dialog.c:405
+#: src/dialog/dialog_about.c:210
 msgid "Computer"
 msgstr "Компьютер"
 
-#: src/dialog/dialog.c:406
+#: src/dialog/dialog_about.c:211
 msgid "Operating system"
 msgstr "Операционная система"
 
-#: src/dialog/dialog.c:407
+#: src/dialog/dialog_about.c:212
 msgid "Kernel"
 msgstr "Ядро"
 
-#: src/dialog/dialog.c:408
+#: src/dialog/dialog_about.c:213
 msgid "Processor"
 msgstr "Процессор"
 
-#: src/dialog/dialog.c:409
+#: src/dialog/dialog_about.c:214
 msgid "Memory"
 msgstr "Память"
 
-#: src/dialog/dialog.c:410
+#: src/dialog/dialog_about.c:215
 msgid "Disk"
 msgstr "Диск"
 
-#: src/dialog/dialog.c:411
+#: src/dialog/dialog_about.c:216
 msgid "Graphics"
 msgstr "Графика"
 
-#: src/dialog/dialog.c:525
+#: src/dialog/dialog_about.c:333
+msgid "Close"
+msgstr "Закрыть"
+
+#: src/dialog/dialog_password.c:102 src/dialog/dialog_password.c:334
+msgid "Password:"
+msgstr "Пароль:"
+
+#: src/dialog/dialog_password.c:314
 #, c-format
 msgid "Authenticating as %s"
 msgstr "Аутентификация как %s"
 
-#: src/dialog/dialog.c:533
+#: src/dialog/dialog_password.c:348 src/dialog/dialog_question.c:107
+msgid "Cancel"
+msgstr "Отменить"
+
+#: src/dialog/dialog_password.c:349
 msgid "Authenticate"
 msgstr "Войти"
 
-#: src/dialog/dialog.c:547 src/dialog/dialog.c:676
-msgid "Password:"
-msgstr "Пароль:"
+#: src/dialog/dialog_question.c:108
+msgid "OK"
+msgstr "ОК"
 
-#: src/launcher/launcher.c:511
+#: src/launcher/launcher.c:567
 msgid "Search..."
 msgstr "Поиск..."
 
-#: src/launcher/launcher.c:521
+#: src/launcher/launcher.c:598
 msgid "No matches"
 msgstr "Нет совпадений"
 
-#: src/polkit/polkit_agent.c:726
+#: src/polkit/polkit_agent.c:806
 msgid "Authentication failed, please try again."
 msgstr "Ошибка аутентификации, попробуйте ещё раз."
