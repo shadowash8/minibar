@@ -62,6 +62,16 @@ static enum text_direction_t classify_codepoint(uint32_t cp) {
   return TEXT_DIR_LTR;
 }
 
+static void reverse_range(uint32_t* buf, size_t start, size_t end) {
+  while (start + 1U < end) {
+    --end;
+    const uint32_t tmp = buf[start];
+    buf[start] = buf[end];
+    buf[end] = tmp;
+    ++start;
+  }
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -131,35 +141,32 @@ bool bidi_reorder(const uint32_t* input, size_t len, uint32_t* out) {
     i = j;
   }
 
-  // Walk over the resolved runs and emit the output in LTR rendering order: LTR runs are copied
-  // forward and RTL runs are reversed, so that RTL text and its punctuation form one visual block.
+  // Emit the visual order. Copy the line first so that in-place operation is safe, then reverse
+  // runs according to the paragraph direction: in an LTR paragraph only the RTL runs are reversed,
+  // while in an RTL paragraph the LTR runs are reversed first and the whole line is reversed last
+  // (the Unicode bidi reordering rules for two embedding levels).
+  if (out != input) {
+    memcpy(out, input, len * sizeof(uint32_t));
+  }
+
   i = 0U;
   while (i < len) {
-    const enum text_direction_t dir = (enum text_direction_t)dirs[i];
+    const enum text_direction_t run_dir = (base == TEXT_DIR_RTL) ? TEXT_DIR_LTR : TEXT_DIR_RTL;
+    if ((enum text_direction_t)dirs[i] != run_dir) {
+      ++i;
+      continue;
+    }
+
     size_t j = i + 1U;
-    while (j < len && (enum text_direction_t)dirs[j] == dir) {
+    while (j < len && (enum text_direction_t)dirs[j] == run_dir) {
       ++j;
     }
-
-    if (dir == TEXT_DIR_LTR) {
-      for (size_t k = i; k < j; ++k) {
-        out[k] = input[k];
-      }
-    } else if (out == input) {
-      // Reverse in place (also handles overlapping in/out buffers).
-      const size_t run_len = j - i;
-      for (size_t k = 0; k < (run_len / 2U); ++k) {
-        const uint32_t c1 = input[i + k];
-        out[i + k] = input[j - 1U - k];
-        out[j - 1U - k] = c1;
-      }
-    } else {
-      for (size_t k = i; k < j; ++k) {
-        out[k] = input[j - 1U - (k - i)];
-      }
-    }
-
+    reverse_range(out, i, j);
     i = j;
+  }
+
+  if (base == TEXT_DIR_RTL) {
+    reverse_range(out, 0U, len);
   }
 
   return true;

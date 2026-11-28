@@ -86,12 +86,23 @@ TEST_MAIN("text bidi") {
       CHECK_EQ_BUF(output, expected);
     }
 
-    // Mixed RTL then LTR: RTL segment reversed, LTR kept.
+    // Mixed RTL then LTR in an RTL paragraph: the LTR run stays left-to-right and moves to the
+    // left of the (right-aligned) RTL text.
     {
       const uint32_t input[] = {ALEF, BET, 'A', 'B'};
-      const uint32_t expected[] = {BET, ALEF, 'A', 'B'};
+      const uint32_t expected[] = {'A', 'B', BET, ALEF};
       uint32_t output[4] = {0};
       CHECK_EQ_BOOL(bidi_reorder(input, 4, output), true);
+      CHECK_EQ_BUF(output, expected);
+    }
+
+    // RTL sentence ending with an LTR name (e.g. "Authenticating as <user>"): the name ends up on
+    // the far left, which is the end of the RTL paragraph.
+    {
+      const uint32_t input[] = {ALEF, BET, ' ', 'A', 'B'};
+      const uint32_t expected[] = {'A', 'B', ' ', BET, ALEF};
+      uint32_t output[5] = {0};
+      CHECK_EQ_BOOL(bidi_reorder(input, 5, output), true);
       CHECK_EQ_BUF(output, expected);
     }
 
