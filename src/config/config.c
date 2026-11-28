@@ -86,19 +86,21 @@ static const char* DEFAULT_LAUNCH_MENU =
     // Web browser.
     "firefox.desktop"
     "|firefox_firefox.desktop"
-    "|ungoogled-chromium.desktop"
+    ",ungoogled-chromium.desktop"
     "|chromium.desktop"
     "|chrome.desktop"
-    "|org.gnome.Epiphany.desktop"
+    ",org.gnome.Epiphany.desktop"
 
     ",-"
 
     // Terminal.
-    ",foot.desktop"
+    ",qterminal.desktop"
+    "|lxterminal.desktop"
+    "|foot.desktop"
     "|org.codeberg.dnkl.foot.desktop"
     "|Alacritty.desktop"
     "|kitty.desktop"
-    "|lxterminal.desktop"
+    "|com.mitchellh.ghostty.desktop"
     "|debian-xterm.desktop"
     "|xterm.desktop"
 
