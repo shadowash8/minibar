@@ -39,6 +39,7 @@
 #include <gfx/mask.h>
 #include <input/events.h>
 #include <system/sys_info.h>
+#include <text/text_bidi.h>
 #include <text/text_renderer.h>
 #include <ui/dialog_factory.h>
 #include <ui/slide.h>
@@ -246,7 +247,7 @@ static dialog_layout_t dialog_compute_layout(text_renderer_t* txt,
                                              const char* btn2_text) {
   int font_size = text_renderer_font_size(txt);
   int line_height = dialog_line_height(txt);
-  int pad_x = line_height;
+  int pad_x = (line_height * 2) / 3;
   int pad_y = line_height / 3;
   int button_pad = line_height * 3 / 4;
 
@@ -918,28 +919,37 @@ static void dialog_draw_entry(dialog_t* self,
   const int row_y = dialog_row_y(layout, row);
   const int baseline = dialog_baseline(layout, layout->row_h);
 
-  // Prompt label (strip trailing whitespace, e.g. "Password: ").
-  char label[128];
+  // Get the prompt label (strip trailing whitespace, e.g. "Password: ").
+  char prompt_raw[128];
   const char* prompt;
   if (self->prompt != NULL) {
-    snprintf(label, sizeof(label), "%s", self->prompt);
-    size_t label_len = strlen(label);
-    while ((label_len > 0) && is_whitespace(label[label_len - 1])) {
-      label[--label_len] = 0;
+    snprintf(prompt_raw, sizeof(prompt_raw), "%s", self->prompt);
+    size_t prompt_raw_len = strlen(prompt_raw);
+    while ((prompt_raw_len > 0) && is_whitespace(prompt_raw[prompt_raw_len - 1])) {
+      prompt_raw[--prompt_raw_len] = 0;
     }
     // Some PAM prompts are not translated. We run them through our translation (after trimming so
     // that e.g. "Password:" matches the msgid in the translation catalogs).
-    prompt = _(label);
+    prompt = _(prompt_raw);
   } else {
     prompt = _("Password:");
   }
-  text_renderer_draw_string(
-      self->txt, img, prompt, layout->pad_x, row_y + baseline, fg, TEXT_ANCHOR_LEFT, NULL, NULL);
 
-  // Entry field.
-  const int label_w = text_renderer_measure_string(self->txt, prompt);
-  const int field_x = layout->pad_x + label_w + layout->font_size;
-  const int field_w = self->width - layout->pad_x - field_x;
+  // Layout of the prompt label.
+  enum text_direction_t prompt_dir = primary_text_dir(prompt);
+  enum text_anchor_t prompt_anchor =
+      (prompt_dir == TEXT_DIR_RTL) ? TEXT_ANCHOR_RIGHT : TEXT_ANCHOR_LEFT;
+  const int prompt_w = text_renderer_measure_string(self->txt, prompt);
+  const int prompt_x = (prompt_dir == TEXT_DIR_RTL) ? self->width - layout->pad_x : layout->pad_x;
+
+  // Draw the prompt text.
+  text_renderer_draw_string(
+      self->txt, img, prompt, prompt_x, row_y + baseline, fg, prompt_anchor, NULL, NULL);
+
+  // Layout of the entry field.
+  const int field_w = self->width - prompt_w - (3 * layout->pad_x);
+  const int field_x =
+      (prompt_dir == TEXT_DIR_RTL) ? layout->pad_x : prompt_x + prompt_w + layout->pad_x;
   const int field_h = text_field_height(layout->font_size);
   if (field_w < 1) {
     return;
