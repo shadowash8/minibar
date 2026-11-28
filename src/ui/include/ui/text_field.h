@@ -24,6 +24,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <text/text_bidi.h>
+
 struct image_s;
 typedef struct image_s image_t;
 struct text_renderer_s;
@@ -40,6 +42,7 @@ typedef struct {
   uint32_t border_color;  ///< Color of the 1 pixel wide border around the field.
   uint32_t bg_color;      ///< Background color inside the border.
   bool show_caret;        ///< Draw the caret.
+  enum text_direction_t dir;  ///< Text direction used to align the text and place the caret.
 } text_field_style_t;
 
 /// @brief Get the standard height of a single-line text field (including the border).
@@ -55,7 +58,8 @@ int text_field_pad(int font_size);
 /// @brief Draw a single-line text field: frame, background, text and caret.
 ///
 /// The field is drawn with a 1 pixel wide border and a filled background. The text is clipped to
-/// the area inside the border, and scrolled horizontally to keep the caret visible.
+/// the area inside the border, and scrolled horizontally to keep the caret visible. The text is
+/// aligned according to the text direction in the style (left or right).
 ///
 /// @param txt The text renderer.
 /// @param img The target image.

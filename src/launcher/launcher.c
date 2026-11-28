@@ -36,6 +36,7 @@
 #include <icons/icon_cache.h>
 #include <input/events.h>
 #include <system/sys_utils.h>
+#include <text/text_bidi.h>
 #include <text/text_renderer.h>
 #include <ui/slide.h>
 #include <ui/text_edit.h>
@@ -550,6 +551,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
   // Search text (or a placeholder if empty).
   const char* query = text_edit_text(&self->edit);
   const bool empty = query[0] == 0;
+  const char* displayed = empty ? _("Search...") : query;
   const text_field_style_t field_style = {
       .x = layout.field_x,
       .y = layout.field_y,
@@ -559,12 +561,13 @@ static void launcher_draw(launcher_t* self, image_t* img) {
       .color = self->cfg->popup_color_fg,
       .border_color = self->cfg->popup_color_focus,
       .bg_color = gfx_mean_color(self->cfg->popup_color_bg1, self->cfg->popup_color_bg2),
+      .dir = primary_text_dir(displayed),
       .show_caret = !empty,
   };
   text_field_draw(self->txt,
                   img,
                   &field_style,
-                  empty ? _("Search...") : query,
+                  displayed,
                   empty ? 0 : text_edit_cursor(&self->edit),
                   &self->text_scroll);
 

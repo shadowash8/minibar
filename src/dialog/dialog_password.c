@@ -145,6 +145,8 @@ static void password_draw_entry(password_dialog_t* self,
     shown[shown_len] = 0;
   }
 
+  const enum text_direction_t field_dir = (text[0] != 0) ? primary_text_dir(text) : prompt_dir;
+
   const text_field_style_t field_style = {
       .x = field_x,
       .y = row_y,
@@ -154,6 +156,7 @@ static void password_draw_entry(password_dialog_t* self,
       .color = fg,
       .border_color = base->cfg->popup_color_focus,
       .bg_color = gfx_mean_color(base->cfg->popup_color_bg1, base->cfg->popup_color_bg2),
+      .dir = field_dir,
       .show_caret = self->input_enabled,
   };
   text_field_draw(base->txt, img, &field_style, shown, caret, &self->text_scroll);

@@ -97,13 +97,15 @@ void text_field_draw(text_renderer_t* txt,
   offset = clamp_int(offset, 0, total_width > available ? total_width - available : 0);
   *scroll = offset;
 
+  const bool rtl = style->dir == TEXT_DIR_RTL;
+  const int text_x = rtl ? (inner_width - style->pad + offset) : (style->pad - offset);
   text_renderer_draw_string(txt,
                             &field_img,
                             text,
-                            style->pad - offset,
+                            text_x,
                             baseline,
                             style->color,
-                            TEXT_ANCHOR_LEFT,
+                            rtl ? TEXT_ANCHOR_RIGHT : TEXT_ANCHOR_LEFT,
                             NULL,
                             NULL);
 
@@ -113,7 +115,8 @@ void text_field_draw(text_renderer_t* txt,
       caret_w = 1;
     }
     const int caret_max_x = inner_width > caret_w ? inner_width - caret_w : 0;
-    const int draw_caret_x = clamp_int(style->pad + caret_x - offset, 0, caret_max_x);
+    const int draw_caret_x =
+        clamp_int(rtl ? (text_x - caret_x) : (text_x + caret_x), 0, caret_max_x);
     int caret_y = (inner_height - font_size) / 2;
     if (caret_y < 0) {
       caret_y = 0;
