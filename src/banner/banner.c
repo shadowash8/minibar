@@ -19,6 +19,7 @@
 
 #include <banner/banner.h>
 
+#include <alpha-modifier-v1.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -40,9 +41,10 @@
 
 // Configuration.
 #define MAX_BANNERS NOTIFY_STORE_MAX_POPUPS
-#define BANNER_WIDTH_EM 24   // Banner width, in units of the font size.
-#define BANNER_BODY_LINES 3  // Maximum number of body lines in a banner.
-#define HOVER_GRACE_MS 1500  // Time that a banner stays after the pointer has left the banners.
+#define BANNER_WIDTH_EM 24      // Banner width, in units of the font size.
+#define BANNER_BODY_LINES 3     // Maximum number of body lines in a banner.
+#define HOVER_GRACE_MS 1500     // Time that a banner stays after the pointer has left the banners.
+#define BANNER_FADE_OUT_MS 250  // Duration of the fade-out of a banner.
 
 typedef struct banners_s banners_t;
 
@@ -67,6 +69,9 @@ typedef struct {
   int configured_height;
   bool measured;             // true when the height is measured for the current revision.
   uint64_t last_drawn_hash;  // Visual hash of the last drawn frame (0: never drawn).
+  struct wp_alpha_modifier_surface_v1* alpha_surface;
+  bool fading;
+  uint64_t fade_start_ms;
 } banner_t;
 
 struct banners_s {
@@ -80,6 +85,7 @@ struct banners_s {
   text_renderer_t* txt;
   uint32_t theme_generation;
 
+  struct wp_alpha_modifier_v1* alpha_modifier;
   banner_t* banners[MAX_BANNERS];  // Newest first.
   int count;
 
@@ -155,6 +161,10 @@ static void banner_frame_done(void* data, struct wl_callback* cb, uint32_t time)
   // The latest frame has been shown. The next update draws the banner again if it has changed.
   wl_callback_destroy(cb);
   banner->frame_callback = NULL;
+
+  if (banner->fading) {
+    wake_at(0);
+  }
 }
 
 static const struct wl_callback_listener banner_frame_listener = {
@@ -197,6 +207,10 @@ static void banner_destroy(banner_t* banner) {
   if (banner->frame_callback != NULL) {
     wl_callback_destroy(banner->frame_callback);
   }
+  if (banner->alpha_surface != NULL) {
+    wp_alpha_modifier_surface_v1_destroy(banner->alpha_surface);
+    banner->alpha_surface = NULL;
+  }
   shm_pool_destroy(banner->shm_pool);
   if (banner->layer != NULL) {
     zwlr_layer_surface_v1_destroy(banner->layer);
@@ -219,6 +233,12 @@ static banner_t* banner_create(banners_t* self, uint32_t id) {
   if (banner->surf == NULL) {
     free(banner);
     return NULL;
+  }
+  if (self->alpha_modifier != NULL) {
+    banner->alpha_surface = wp_alpha_modifier_v1_get_surface(self->alpha_modifier, banner->surf);
+    if (banner->alpha_surface != NULL) {
+      wp_alpha_modifier_surface_v1_set_multiplier(banner->alpha_surface, UINT32_MAX);
+    }
   }
   banner->layer = zwlr_layer_shell_v1_get_layer_surface(self->layer_shell,
                                                         banner->surf,
@@ -353,6 +373,41 @@ banners_t* banners_create(struct wl_compositor* compositor,
   return self;
 }
 
+void banners_set_alpha_modifier(banners_t* self, struct wp_alpha_modifier_v1* alpha_modifier) {
+  if (self == NULL) {
+    return;
+  }
+  self->alpha_modifier = alpha_modifier;
+  for (int k = 0; k < self->count; ++k) {
+    banner_t* banner = self->banners[k];
+    if (banner == NULL) {
+      continue;
+    }
+    if (banner->alpha_surface == NULL && alpha_modifier != NULL) {
+      banner->alpha_surface = wp_alpha_modifier_v1_get_surface(alpha_modifier, banner->surf);
+      if (banner->alpha_surface != NULL) {
+        wp_alpha_modifier_surface_v1_set_multiplier(banner->alpha_surface, UINT32_MAX);
+      }
+    }
+  }
+}
+
+static void banner_start_fade(banner_t* banner, uint64_t start_ms) {
+  banner->fading = true;
+  banner->fade_start_ms = start_ms;
+}
+
+static uint32_t banner_alpha_factor(banner_t* banner, uint64_t now_ms) {
+  if (!banner->fading) {
+    return UINT32_MAX;
+  }
+  const uint64_t elapsed = now_ms - banner->fade_start_ms;
+  const float level = (elapsed >= (uint64_t)BANNER_FADE_OUT_MS)
+                          ? 0.0F
+                          : 1.0F - ((float)elapsed / (float)BANNER_FADE_OUT_MS);
+  return (uint32_t)(level * (float)UINT32_MAX);
+}
+
 void banners_destroy(banners_t* self) {
   if (self == NULL) {
     return;
@@ -361,6 +416,15 @@ void banners_destroy(banners_t* self) {
     banner_destroy(self->banners[k]);
   }
   free(self);
+}
+
+static void banner_set_input(banners_t* self, banner_t* banner, bool receive_input) {
+  struct wl_region* region = wl_compositor_create_region(self->compositor);
+  if (receive_input) {
+    wl_region_add(region, 0, 0, banner->width, banner->height);
+  }
+  wl_surface_set_input_region(banner->surf, region);
+  wl_region_destroy(region);
 }
 
 void banners_update(banners_t* self,
@@ -393,17 +457,51 @@ void banners_update(banners_t* self,
   if (self->hover_surface != NULL) {
     for (int k = 0; k < self->count; ++k) {
       banner_t* banner = self->banners[k];
+      if (banner->fading) {
+        continue;
+      }
       if (banner->deadline_ms != 0 && banner->deadline_ms < now_ms + HOVER_GRACE_MS) {
         banner->deadline_ms = now_ms + HOVER_GRACE_MS;
       }
     }
   }
 
-  // End the popups whose time is up.
+  // Start fades for the popups whose time is up, or end them if there is no alpha modifier
+  // available.
   for (int k = 0; k < self->count; ++k) {
-    const banner_t* banner = self->banners[k];
-    if (banner->deadline_ms != 0 && now_ms >= banner->deadline_ms) {
+    banner_t* banner = self->banners[k];
+    if (banner == NULL) {
+      continue;
+    }
+    if (banner->deadline_ms == 0 || now_ms < banner->deadline_ms) {
+      continue;
+    }
+    if (banner->alpha_surface == NULL) {
       notify_store_end_popup(self->store, banner->id);
+      banner->deadline_ms = 0;
+      continue;
+    }
+    if (!banner->fading) {
+      banner_start_fade(banner, banner->deadline_ms);
+      if (self->hover_surface == banner->surf) {
+        self->hover_surface = NULL;
+      }
+      banner_set_input(self, banner, false);
+    }
+  }
+
+  // End the popups that did not fade (or whose fade is done).
+  for (int k = 0; k < self->count; ++k) {
+    banner_t* banner = self->banners[k];
+    if (banner == NULL) {
+      continue;
+    }
+    if (banner->deadline_ms == 0 || banner->fading) {
+      continue;
+    }
+    if (now_ms >= banner->deadline_ms) {
+      notify_store_end_popup(self->store, banner->id);
+      banner->deadline_ms = 0;
     }
   }
 
@@ -433,6 +531,13 @@ void banners_update(banners_t* self,
       }
       if (banner->revision != entry->revision) {
         // A new or replaced notification: (re)start its popup.
+        if (banner->fading) {
+          banner->fading = false;
+          if (banner->alpha_surface != NULL) {
+            wp_alpha_modifier_surface_v1_set_multiplier(banner->alpha_surface, UINT32_MAX);
+          }
+          banner_set_input(self, banner, true);
+        }
         banner->revision = entry->revision;
         banner->measured = false;
         const uint64_t duration = popup_duration_ms(self, entry);
@@ -478,7 +583,29 @@ void banners_update(banners_t* self,
 
     banner_render(banner, entry);
 
-    if (banner->deadline_ms != 0 && (next_deadline == 0 || banner->deadline_ms < next_deadline)) {
+    if (banner->fading) {
+      const uint32_t factor = banner_alpha_factor(banner, now_ms);
+      if (factor > 0) {
+        if (banner->frame_callback == NULL) {
+          wp_alpha_modifier_surface_v1_set_multiplier(banner->alpha_surface, factor);
+          banner->frame_callback = wl_surface_frame(banner->surf);
+          wl_callback_add_listener(banner->frame_callback, &banner_frame_listener, banner);
+          wl_surface_commit(banner->surf);
+        }
+        const uint64_t fade_end_ms = banner->fade_start_ms + (uint64_t)BANNER_FADE_OUT_MS;
+        if (next_deadline == 0 || fade_end_ms < next_deadline) {
+          next_deadline = fade_end_ms;
+        }
+      } else {
+        // The fade is done, so end the popup.
+        notify_store_end_popup(self->store, banner->id);
+        banner->deadline_ms = 0;
+        banner->fading = false;
+      }
+    }
+
+    if (!banner->fading && banner->deadline_ms != 0 &&
+        (next_deadline == 0 || banner->deadline_ms < next_deadline)) {
       next_deadline = banner->deadline_ms;
     }
   }

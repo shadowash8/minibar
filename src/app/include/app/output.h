@@ -38,6 +38,7 @@ struct wl_compositor;
 struct wl_output;
 struct wl_shm;
 struct wl_surface;
+struct wp_alpha_modifier_v1;
 struct wp_viewporter;
 struct zwlr_layer_shell_v1;
 struct zwlr_output_manager_v1;
@@ -75,6 +76,12 @@ void output_manager_set_globals(output_manager_t* self,
 /// @param self The output manager.
 /// @param viewporter The viewporter global.
 void output_manager_set_viewporter(output_manager_t* self, struct wp_viewporter* viewporter);
+
+/// @brief Set the alpha modifier global, which is used for surface fades.
+/// @param self The output manager.
+/// @param alpha_modifier The alpha modifier global, or NULL to disable surface fades.
+void output_manager_set_alpha_modifier(output_manager_t* self,
+                                       struct wp_alpha_modifier_v1* alpha_modifier);
 
 /// @brief Check if a surface is a cover surface.
 /// @param self The output manager.

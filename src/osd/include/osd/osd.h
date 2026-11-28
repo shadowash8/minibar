@@ -33,6 +33,7 @@ typedef struct text_renderer_s text_renderer_t;
 struct wl_compositor;
 struct wl_output;
 struct wl_shm;
+struct wp_alpha_modifier_v1;
 struct zwlr_layer_shell_v1;
 
 /// @brief Opaque type for the on-screen display (OSD).
@@ -58,7 +59,15 @@ osd_t* osd_create(struct wl_compositor* compositor,
 /// @param self The OSD (may be NULL).
 void osd_destroy(osd_t* self);
 
+/// @brief Set the Wayland alpha modifier global used for fades.
+/// @param self The OSD (may be NULL).
+/// @param alpha_modifier The alpha modifier global, or NULL to disable fades.
+void osd_set_alpha_modifier(osd_t* self, struct wp_alpha_modifier_v1* alpha_modifier);
+
 /// @brief Show a level (or replace the shown level) for a while.
+///
+/// While the OSD is shown, a wake-up is requested for when it shall be hidden. If the compositor
+/// supports the alpha modifier, the OSD fades out instead of being destroyed when the time is up.
 /// @param self The OSD (may be NULL).
 /// @param target What the level is (it selects the icon).
 /// @param level The level, in percent (0-100).
@@ -69,7 +78,8 @@ void osd_show(osd_t* self, control_target_t target, int level, bool muted, uint6
 /// @brief Show, draw and hide the OSD as needed.
 ///
 /// Called on every iteration of the main loop. While the OSD is shown, a wake-up is requested for
-/// when it shall be hidden (see wake_at()).
+/// when it shall be hidden (see wake_at()). If the compositor supports the alpha modifier, the OSD
+/// fades out when the time is up and is destroyed when the fade is done.
 /// @param self The OSD (may be NULL).
 /// @param output The output to show the OSD on (NULL hides it).
 /// @param txt The text renderer.

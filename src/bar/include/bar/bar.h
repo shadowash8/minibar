@@ -40,6 +40,7 @@ struct wl_compositor;
 struct wl_output;
 struct wl_shm;
 struct wl_surface;
+struct wp_alpha_modifier_v1;
 struct zwlr_layer_shell_v1;
 
 struct bar_s;
@@ -108,10 +109,15 @@ int bar_unscaled_height(bar_t* self);
 
 /// @brief Set the output and its dimensions (used for centering overlays).
 /// @param self The bar instance.
-/// @param output The Wayland output the bar is shown on.
+/// @param output The Wayland output.
 /// @param width Output width in logical pixels.
 /// @param height Output height in logical pixels.
 void bar_set_output(bar_t* self, struct wl_output* output, int width, int height);
+
+/// @brief Set the Wayland alpha modifier global used for OSD and notification fades.
+/// @param self The bar instance.
+/// @param alpha_modifier The alpha modifier global, or NULL to disable fades.
+void bar_set_alpha_modifier(bar_t* self, struct wp_alpha_modifier_v1* alpha_modifier);
 
 /// @brief Update the widgets.
 ///

@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <alpha-modifier-v1.h>
 #include <tllist.h>
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
@@ -86,6 +87,7 @@ struct output_manager_s {
   struct zwlr_layer_shell_v1* layer_shell;
   struct wl_shm* shm;
   struct wp_viewporter* viewporter;
+  struct wp_alpha_modifier_v1* alpha_modifier;
   struct zwlr_output_manager_v1* manager;
 
   tll(output_t) outputs;
@@ -436,6 +438,7 @@ static void add_surface_to_output(output_manager_t* self, output_t* output) {
       LOG_WARN("failed to create the bar");
       return;
     }
+    bar_set_alpha_modifier(output->bar, self->alpha_modifier);
     bar_set_cover_callback(output->bar, &set_cover, self);
   }
 
@@ -715,6 +718,15 @@ void output_manager_set_globals(output_manager_t* self,
 
 void output_manager_set_viewporter(output_manager_t* self, struct wp_viewporter* viewporter) {
   self->viewporter = viewporter;
+}
+
+void output_manager_set_alpha_modifier(output_manager_t* self,
+                                       struct wp_alpha_modifier_v1* alpha_modifier) {
+  self->alpha_modifier = alpha_modifier;
+
+  tll_foreach(self->outputs, it) {
+    bar_set_alpha_modifier(it->item.bar, alpha_modifier);
+  }
 }
 
 bool output_manager_is_cover_surface(output_manager_t* self, struct wl_surface* surface) {

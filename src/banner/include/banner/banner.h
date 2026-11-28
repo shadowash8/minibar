@@ -36,6 +36,7 @@ struct wl_compositor;
 struct wl_output;
 struct wl_shm;
 struct wl_surface;
+struct wp_alpha_modifier_v1;
 struct zwlr_layer_shell_v1;
 
 /// @brief Opaque type for the notification banners (popups) of a bar.
@@ -60,14 +61,21 @@ banners_t* banners_create(struct wl_compositor* compositor,
                           const config_t* cfg,
                           notify_store_t* store);
 
+/// @brief Set the Wayland alpha modifier global used for fades.
+/// @param self The banners.
+/// @param alpha_modifier The alpha modifier global, or NULL to disable fades.
+void banners_set_alpha_modifier(banners_t* self, struct wp_alpha_modifier_v1* alpha_modifier);
+
 /// @brief Destroy the notification banners (the popups in the store are not ended).
 /// @param self The banners (may be NULL).
 void banners_destroy(banners_t* self);
 
-/// @brief Follow the popups in the store, end popups whose time is up and draw changed banners.
+/// @brief Follow the popups in the store, fade out popups whose time is up and draw changed
+/// banners.
 ///
 /// Called on every iteration of the main loop. Requests a wake-up (see wake_at()) for the next
-/// popup that ends.
+/// popup that ends (or fades out). If the compositor supports the alpha modifier, the popups fade
+/// out instead of being destroyed when their time is up.
 /// @param self The banners.
 /// @param output The output to show the banners on (NULL hides them).
 /// @param output_width The width of the output, in surface pixels.

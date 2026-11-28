@@ -19,6 +19,7 @@
 
 #include <osd/osd.h>
 
+#include <alpha-modifier-v1.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -45,6 +46,7 @@
 #define OSD_WIDTH_EM 14       // Width, in units of the font size.
 #define OSD_HEIGHT_EM 3       // Height, in units of the font size.
 #define OSD_MARGIN_EM 2       // Distance from the bottom edge, in units of the font size.
+#define OSD_FADE_OUT_MS 250   // Duration of the fade-out of the OSD.
 
 struct osd_s {
   struct wl_compositor* compositor;
@@ -58,6 +60,11 @@ struct osd_s {
   control_target_t target;
   int level;
   bool muted;
+
+  struct wp_alpha_modifier_v1* alpha_modifier;
+  struct wp_alpha_modifier_surface_v1* alpha_surface;
+  bool fading;
+  uint64_t fade_start_ms;
 
   // The surface (only while the OSD is shown).
   struct wl_output* output;
@@ -89,6 +96,10 @@ static void osd_frame_done(void* data, struct wl_callback* cb, uint32_t time) {
   // The latest frame has been shown. The next update draws the OSD again if it has changed.
   wl_callback_destroy(cb);
   self->frame_callback = NULL;
+
+  if (self->fading) {
+    wake_at(0);
+  }
 }
 
 static const struct wl_callback_listener osd_frame_listener = {
@@ -128,6 +139,10 @@ static void osd_destroy_surface(osd_t* self) {
   }
   shm_pool_destroy(self->shm_pool);
   self->shm_pool = NULL;
+  if (self->alpha_surface != NULL) {
+    wp_alpha_modifier_surface_v1_destroy(self->alpha_surface);
+    self->alpha_surface = NULL;
+  }
   if (self->layer != NULL) {
     zwlr_layer_surface_v1_destroy(self->layer);
     self->layer = NULL;
@@ -150,6 +165,13 @@ static bool osd_create_surface(osd_t* self) {
   struct wl_region* region = wl_compositor_create_region(self->compositor);
   wl_surface_set_input_region(self->surf, region);
   wl_region_destroy(region);
+
+  if (self->alpha_modifier != NULL) {
+    self->alpha_surface = wp_alpha_modifier_v1_get_surface(self->alpha_modifier, self->surf);
+    if (self->alpha_surface != NULL) {
+      wp_alpha_modifier_surface_v1_set_multiplier(self->alpha_surface, UINT32_MAX);
+    }
+  }
 
   // The overlay layer shows the OSD over fullscreen windows too.
   self->layer = zwlr_layer_shell_v1_get_layer_surface(self->layer_shell,
@@ -229,6 +251,23 @@ static uint64_t osd_visual_hash(const osd_t* self) {
   h = hash_combine_int(h, self->configured_height);
   h = hash_combine_int(h, self->theme_generation);
   return h | 1U;  // Never 0, which means "never drawn".
+}
+
+// Get the current alpha modifier multiplier for the OSD fade (UINT32_MAX is fully opaque).
+static uint32_t osd_alpha_factor(osd_t* self, uint64_t now_ms) {
+  if (!self->fading) {
+    return UINT32_MAX;
+  }
+  const uint64_t elapsed = now_ms - self->fade_start_ms;
+  const float level = (elapsed >= (uint64_t)OSD_FADE_OUT_MS)
+                          ? 0.0F
+                          : 1.0F - ((float)elapsed / (float)OSD_FADE_OUT_MS);
+  return (uint32_t)(level * (float)UINT32_MAX);
+}
+
+static void osd_start_fade(osd_t* self) {
+  self->fading = true;
+  self->fade_start_ms = self->hide_at_ms;
 }
 
 // Draw the OSD if it has changed. Drawing is paced by frame callbacks, which are only requested
@@ -344,9 +383,31 @@ void osd_destroy(osd_t* self) {
   free(self);
 }
 
+void osd_set_alpha_modifier(osd_t* self, struct wp_alpha_modifier_v1* alpha_modifier) {
+  if (self == NULL) {
+    return;
+  }
+  self->alpha_modifier = alpha_modifier;
+  if (self->surf != NULL && self->alpha_surface == NULL && alpha_modifier != NULL) {
+    self->alpha_surface = wp_alpha_modifier_v1_get_surface(self->alpha_modifier, self->surf);
+    if (self->alpha_surface != NULL) {
+      wp_alpha_modifier_surface_v1_set_multiplier(self->alpha_surface, UINT32_MAX);
+    }
+  }
+}
+
 void osd_show(osd_t* self, control_target_t target, int level, bool muted, uint64_t now_ms) {
   if (self == NULL) {
     return;
+  }
+  if (self->fading) {
+    self->fading = false;
+    if (self->alpha_surface != NULL) {
+      wp_alpha_modifier_surface_v1_set_multiplier(self->alpha_surface, UINT32_MAX);
+    }
+    if (self->surf != NULL) {
+      wl_surface_commit(self->surf);
+    }
   }
   self->shown = true;
   self->hide_at_ms = now_ms + OSD_DURATION_MS;
@@ -369,12 +430,20 @@ void osd_update(osd_t* self,
     return;
   }
 
-  // Hide the OSD when its time is up (or when there is nowhere to show it).
+  // Hide the OSD when its time is up (or when there is nowhere to show it). If the compositor
+  // supports the alpha modifier, fade to fully transparent instead of destroying the surface.
   if (self->shown && (now_ms >= self->hide_at_ms || output == NULL || txt == NULL)) {
-    self->shown = false;
+    if (self->alpha_surface != NULL && !self->fading) {
+      osd_start_fade(self);
+    }
+    if (self->alpha_surface == NULL || output == NULL || txt == NULL) {
+      self->fading = false;
+      self->shown = false;
+    }
   }
   if (!self->shown || output != self->output) {
     osd_destroy_surface(self);
+    self->fading = false;
     self->output = output;
   }
   if (!self->shown) {
@@ -390,6 +459,25 @@ void osd_update(osd_t* self,
   const int font_size = text_renderer_font_size(txt);
   osd_place(self, font_size * OSD_WIDTH_EM, font_size * OSD_HEIGHT_EM, font_size * OSD_MARGIN_EM);
   osd_render(self);
+
+  if (self->fading) {
+    const uint32_t factor = osd_alpha_factor(self, now_ms);
+    if (factor > 0) {
+      if (self->frame_callback == NULL) {
+        wp_alpha_modifier_surface_v1_set_multiplier(self->alpha_surface, factor);
+        self->frame_callback = wl_surface_frame(self->surf);
+        wl_callback_add_listener(self->frame_callback, &osd_frame_listener, self);
+        wl_surface_commit(self->surf);
+      }
+      wake_at(self->fade_start_ms + (uint64_t)OSD_FADE_OUT_MS);
+      return;
+    }
+
+    // The fade is done, so hide the OSD.
+    self->fading = false;
+    self->shown = false;
+    return;
+  }
 
   // Hide the OSD when its time is up.
   wake_at(self->hide_at_ms);

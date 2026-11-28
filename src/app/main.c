@@ -39,6 +39,7 @@
 #include <wlr-layer-shell-unstable-v1.h>
 #include <wlr-output-management-unstable-v1.h>
 
+#include <alpha-modifier-v1.h>
 #include <app/output.h>
 #include <bar/bar.h>
 #include <base/deferred.h>
@@ -74,6 +75,7 @@ static struct wl_registry* s_registry;
 static struct wl_compositor* s_compositor;
 static struct wl_shm* s_shm;
 static struct wp_viewporter* s_viewporter;
+static struct wp_alpha_modifier_v1* s_alpha_modifier;
 static struct zwlr_layer_shell_v1* s_layer_shell;
 static output_manager_t* s_output_mgr;
 static struct wl_seat* s_seat;
@@ -792,7 +794,15 @@ static void handle_global(void* data,
                           uint32_t version) {
   (void)data;
   workspace_handle_global(registry, name, interface, version);
-  if (strcmp(interface, wl_compositor_interface.name) == 0) {
+  if (strcmp(interface, wp_alpha_modifier_v1_interface.name) == 0) {
+    const uint32_t required = 1;
+    if (!verify_iface_version(interface, version, required)) {
+      return;
+    }
+
+    s_alpha_modifier = wl_registry_bind(registry, name, &wp_alpha_modifier_v1_interface, required);
+    output_manager_set_alpha_modifier(s_output_mgr, s_alpha_modifier);
+  } else if (strcmp(interface, wl_compositor_interface.name) == 0) {
     const uint32_t required = 4;
     if (!verify_iface_version(interface, version, required)) {
       return;
@@ -1386,6 +1396,11 @@ out:
 
   output_manager_destroy(s_output_mgr);
   s_output_mgr = NULL;
+
+  if (s_alpha_modifier != NULL) {
+    wp_alpha_modifier_v1_destroy(s_alpha_modifier);
+    s_alpha_modifier = NULL;
+  }
 
   // Stop the background jobs now that the parties that submit them are gone.
   job_shutdown();

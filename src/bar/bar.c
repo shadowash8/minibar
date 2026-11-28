@@ -99,6 +99,7 @@ struct bar_s {
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
   struct wl_shm* shm;
+  struct wp_alpha_modifier_v1* alpha_modifier;
   menu_t* menu;
   dialog_t* dialog;
   launcher_t* launcher;
@@ -497,6 +498,7 @@ bar_t* bar_create(const config_t* cfg,
       .compositor = compositor,
       .layer_shell = layer_shell,
       .shm = shm,
+      .alpha_modifier = NULL,
       .unscaled_height = cfg->bar_height,
       .scale = -1,
       .width = -1,
@@ -584,6 +586,20 @@ void bar_set_output(bar_t* self, struct wl_output* output, int width, int height
   // The launcher geometry depends on the output dimensions.
   if (changed) {
     bar_close_launcher(self);
+  }
+}
+
+void bar_set_alpha_modifier(bar_t* self, struct wp_alpha_modifier_v1* alpha_modifier) {
+  if (self == NULL) {
+    return;
+  }
+
+  self->alpha_modifier = alpha_modifier;
+  if (self->osd != NULL) {
+    osd_set_alpha_modifier(self->osd, alpha_modifier);
+  }
+  if (self->banners != NULL) {
+    banners_set_alpha_modifier(self->banners, alpha_modifier);
   }
 }
 
