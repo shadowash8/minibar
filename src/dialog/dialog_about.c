@@ -35,6 +35,7 @@
 #include <gfx/image.h>
 #include <gfx/mask.h>
 #include <system/sys_info.h>
+#include <text/text_bidi.h>
 #include <text/text_renderer.h>
 
 //-------------------------------------------------------------------------------------------------
@@ -66,6 +67,7 @@ typedef struct {
   info_row_t* info_rows;
   int info_row_count;
   int info_label_w;
+  bool use_rtl_layout;
 } about_dialog_t;
 
 static int info_row_height(int font_size) {
@@ -215,13 +217,23 @@ static int info_add_system_rows(about_dialog_t* self, text_renderer_t* txt, cons
       {_("Disk"), disk},
       {_("Graphics"), gpu},
   };
+
+  // Determine max value text width and main text direction.
   int value_w = 0;
+  int num_rtl = 0;
   for (int i = 0; i < INFO_MAX_ROWS; ++i) {
     const int row_value_w = info_add_row(self, txt, rows[i].label, rows[i].value);
     if (row_value_w > value_w) {
       value_w = row_value_w;
     }
+    if (primary_text_dir(rows[i].label) == TEXT_DIR_RTL) {
+      ++num_rtl;
+    }
   }
+
+  // Primarily RTL or LTR labels?
+  self->use_rtl_layout = ((num_rtl * 2) >= INFO_MAX_ROWS);
+
   return value_w;
 }
 
@@ -232,29 +244,48 @@ static void about_draw_content(dialog_t* self, image_t* img, const dialog_layout
   const int row_h = info_row_height(layout->font_size);
   const int baseline = dialog_baseline(layout, row_h);
 
-  int x = layout->pad_x;
+  const bool rtl = dialog->use_rtl_layout;
+  const int icon_gap = (dialog->icon != NULL) ? dialog->icon->width + layout->pad_x : 0;
+
+  // In an RTL layout the icon is placed at the right and the text column is to its left. Otherwise
+  // the icon is at the left and the text column is to its right.
+  int icon_x = layout->pad_x;
+  int text_left = layout->pad_x + icon_gap;
+  int text_right = self->width - layout->pad_x;
+  if (rtl) {
+    text_left = layout->pad_x;
+    if (dialog->icon != NULL) {
+      icon_x = self->width - layout->pad_x - dialog->icon->width;
+      text_right = icon_x - layout->pad_x;
+    }
+  }
+  const enum text_anchor_t anchor = rtl ? TEXT_ANCHOR_RIGHT : TEXT_ANCHOR_LEFT;
+  const int header_x = rtl ? text_right : text_left;
+
   int y = layout->pad_y + (row_h / 2);
   if (dialog->icon != NULL) {
-    gfx_draw_mask(img, x, y, dialog->icon, fg);
-    x += dialog->icon->width + layout->pad_x;
+    gfx_draw_mask(img, icon_x, y, dialog->icon, fg);
   }
 
   // Header.
   text_renderer_draw_string(
-      self->txt, img, ABOUT_TITLE, x, y + baseline, fg, TEXT_ANCHOR_LEFT, NULL, NULL);
+      self->txt, img, ABOUT_TITLE, header_x, y + baseline, fg, anchor, NULL, NULL);
   y += row_h;
   text_renderer_draw_string(
-      self->txt, img, MINIBAR_VERSION, x, y + baseline, dimmed, TEXT_ANCHOR_LEFT, NULL, NULL);
+      self->txt, img, MINIBAR_VERSION, header_x, y + baseline, dimmed, anchor, NULL, NULL);
   y += row_h + (row_h / 2);
 
-  // Information table.
-  const int value_x = x + dialog->info_label_w + layout->font_size;
+  // Information table. In an RTL layout the labels are right-aligned at the right edge of the text
+  // column, with the right-aligned values to their left.
+  const int label_x = rtl ? text_right : text_left;
+  const int value_x = rtl ? text_right - dialog->info_label_w - layout->font_size
+                          : text_left + dialog->info_label_w + layout->font_size;
   for (int i = 0; i < dialog->info_row_count; ++i) {
     const info_row_t* row = &dialog->info_rows[i];
     text_renderer_draw_string(
-        self->txt, img, row->label, x, y + baseline, dimmed, TEXT_ANCHOR_LEFT, NULL, NULL);
+        self->txt, img, row->label, label_x, y + baseline, dimmed, anchor, NULL, NULL);
     text_renderer_draw_string(
-        self->txt, img, row->value, value_x, y + baseline, fg, TEXT_ANCHOR_LEFT, NULL, NULL);
+        self->txt, img, row->value, value_x, y + baseline, fg, anchor, NULL, NULL);
     y += row_h;
   }
 }
