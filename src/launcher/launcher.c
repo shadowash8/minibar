@@ -41,6 +41,7 @@
 #include <ui/slide.h>
 #include <ui/text_edit.h>
 #include <ui/text_field.h>
+#include <wayland/popup_frame.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "launcher"
@@ -91,8 +92,7 @@ struct launcher_s {
   struct wl_output* output;
   struct wl_shm* shm;
 
-  int width;
-  int height;
+  popup_frame_t frame;  // The content size and the shadow around it.
 
   text_renderer_t* txt;
   const config_t* cfg;
@@ -229,7 +229,7 @@ static launcher_layout_t compute_layout(int font_size,
 
 static launcher_layout_t launcher_compute_layout(const launcher_t* self) {
   return compute_layout(
-      text_renderer_font_size(self->txt), self->width, self->cfg, self->recent_count);
+      text_renderer_font_size(self->txt), self->frame.width, self->cfg, self->recent_count);
 }
 
 static void launcher_mark_dirty(launcher_t* self) {
@@ -283,7 +283,7 @@ static int launcher_row_at_pos(const launcher_t* self, int x, int y) {
   }
 
   const int row_bottom = layout.list_y + ((row + 1) * layout.item_height);
-  if (row_bottom > self->height) {
+  if (row_bottom > self->frame.height) {
     return -1;
   }
 
@@ -446,9 +446,11 @@ static void launcher_format_label(const desktop_entry_t* entry, char* buffer, si
 
 static void launcher_render(launcher_t* self);
 
-// Set the distance from the anchored edge, minus a slide offset.
+// Set the distance from the anchored edge, minus a slide offset. The margins position the surface,
+// so they include the shadow around the launcher content.
 static void launcher_apply_margin(launcher_t* self, int offset) {
-  const int margin = self->margin - offset;
+  const int bar_side_shadow = self->at_bottom ? self->frame.bottom : self->frame.top;
+  const int margin = self->margin - bar_side_shadow - offset;
   if (self->at_bottom) {
     zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, margin, 0);
   } else {
@@ -483,8 +485,10 @@ static void launcher_layer_surface_configure(void* data,
   launcher_t* self = (launcher_t*)data;
   zwlr_layer_surface_v1_ack_configure(surface, serial);
 
-  self->width = (int)w;
-  self->height = (int)h;
+  // Only the launcher content takes pointer input, not the shadow.
+  popup_frame_set_surface_size(&self->frame, (int)w, (int)h);
+  popup_frame_set_input_region(&self->frame, self->compositor, self->surf, true);
+
   self->configured = true;
   slide_start(&self->slide);
 
@@ -515,7 +519,7 @@ static void launcher_draw_recent(launcher_t* self, image_t* img, const launcher_
   gfx_fill_rect(img,
                 0,
                 layout->sep_y,
-                self->width,
+                self->frame.width,
                 1,
                 gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2));
 
@@ -584,7 +588,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
     text_renderer_draw_string(self->txt,
                               img,
                               label,
-                              self->width / 2,
+                              self->frame.width / 2,
                               layout.name_y + ((layout.row_height * 4 + font_size * 3) / 8),
                               gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2),
                               TEXT_ANCHOR_CENTER,
@@ -599,7 +603,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
     text_renderer_draw_string(self->txt,
                               img,
                               _("No matches"),
-                              self->width / 2,
+                              self->frame.width / 2,
                               baseline,
                               self->cfg->popup_color_fg,
                               TEXT_ANCHOR_CENTER,
@@ -614,7 +618,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
   for (int row = 0; row < visible_rows; ++row) {
     const int index = self->first_visible + row;
     const int row_y = layout.list_y + (row * layout.item_height);
-    if (row_y >= self->height) {
+    if (row_y >= self->frame.height) {
       break;
     }
 
@@ -663,8 +667,8 @@ static void launcher_render(launcher_t* self) {
   wl_callback_add_listener(self->frame_callback, &launcher_frame_listener, self);
 
   if ((self->shm_pool == NULL) || self->got_input_event) {
-    const int buf_width = self->width;
-    const int buf_height = self->height;
+    const int buf_width = self->frame.surface_width;
+    const int buf_height = self->frame.surface_height;
 
     if (self->shm_pool == NULL || self->pool_width != buf_width ||
         self->pool_height != buf_height) {
@@ -680,10 +684,11 @@ static void launcher_render(launcher_t* self) {
       // retried on the next frame if no buffer was available.
       self->got_input_event = false;
       wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
-      launcher_draw(self, buf->img);
-      const int radius =
-          ((text_renderer_font_size(self->txt) * self->cfg->popup_corner_radius) + 50) / 100;
-      gfx_round_corners(buf->img, radius, GFX_CORNERS_ALL);
+
+      // Render the launcher into the content area, then round its corners and draw the shadow.
+      image_t view = popup_frame_content(&self->frame, buf->img);
+      launcher_draw(self, &view);
+      popup_frame_finish(&self->frame, buf->img);
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
     } else {
       // No buffer available; retry on the next frame.
@@ -711,6 +716,7 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
                             int output_height,
                             int bar_height,
                             text_renderer_t* txt,
+                            box_shadow_t* shadow,
                             const config_t* cfg,
                             icon_theme_t* theme,
                             desktop_database_t* db,
@@ -788,8 +794,6 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
       .layer_shell = layer_shell,
       .output = output,
       .shm = shm,
-      .width = width,
-      .height = height,
       .txt = txt,
       .cfg = cfg,
       .db = db,
@@ -798,6 +802,8 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
       .recent_count = recent_count,
       .recent_selected = -1,
   };
+  popup_frame_init(&self->frame, shadow, GFX_CORNERS_ALL);
+  popup_frame_set_content_size(&self->frame, width, height);
   for (int i = 0; i < recent_count; ++i) {
     self->recent[i] = recent[i];
   }
@@ -843,7 +849,8 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
       layer,
       self->at_bottom ? ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM : ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP);
   launcher_apply_margin(self, slide_offset(&self->slide));
-  zwlr_layer_surface_v1_set_size(layer, (uint32_t)width, (uint32_t)height);
+  zwlr_layer_surface_v1_set_size(
+      layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
   zwlr_layer_surface_v1_set_keyboard_interactivity(
       layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
@@ -907,6 +914,7 @@ void launcher_pointer_move(launcher_t* self, int x, int y) {
     return;
   }
 
+  popup_frame_to_content(&self->frame, &x, &y);
   self->mouse_x = x;
   self->mouse_y = y;
 

@@ -26,6 +26,8 @@
 #include <input/events.h>
 #include <ui/widget.h>
 
+struct box_shadow_s;
+typedef struct box_shadow_s box_shadow_t;
 struct config_s;
 typedef struct config_s config_t;
 struct icon_cache_s;
@@ -61,6 +63,8 @@ typedef enum {
 /// @param widget The widget that owns this menu.
 /// @param output_width Output width in logical pixels (used for clamping).
 /// @param txt Shared text renderer for menu text (larger font).
+/// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
+/// lifetime of the object). May be NULL, in which case there is no shadow.
 /// @param cfg Application configuration (for menu colors).
 /// @param symbol_masks Array of mask indexed by menu_symbol_t, used to render item symbols
 /// (owned by the caller, must remain valid for the lifetime of the menu). May be NULL.
@@ -74,6 +78,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
                     widget_t* widget,
                     int output_width,
                     text_renderer_t* txt,
+                    box_shadow_t* shadow,
                     const config_t* cfg,
                     const mask_t* const* symbol_masks,
                     icon_cache_t* icons);

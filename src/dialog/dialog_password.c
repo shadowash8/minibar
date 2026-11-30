@@ -107,14 +107,15 @@ static void password_draw_entry(password_dialog_t* self,
   enum text_anchor_t prompt_anchor =
       (prompt_dir == TEXT_DIR_RTL) ? TEXT_ANCHOR_RIGHT : TEXT_ANCHOR_LEFT;
   const int prompt_w = text_renderer_measure_string(base->txt, prompt);
-  const int prompt_x = (prompt_dir == TEXT_DIR_RTL) ? base->width - layout->pad_x : layout->pad_x;
+  const int prompt_x =
+      (prompt_dir == TEXT_DIR_RTL) ? base->frame.width - layout->pad_x : layout->pad_x;
 
   // Draw the prompt text.
   text_renderer_draw_string(
       base->txt, img, prompt, prompt_x, row_y + baseline, fg, prompt_anchor, NULL, NULL);
 
   // Layout of the entry field.
-  const int field_w = base->width - prompt_w - (3 * layout->pad_x);
+  const int field_w = base->frame.width - prompt_w - (3 * layout->pad_x);
   const int field_x =
       (prompt_dir == TEXT_DIR_RTL) ? layout->pad_x : prompt_x + prompt_w + layout->pad_x;
   const int field_h = text_field_height(layout->font_size);
@@ -303,6 +304,7 @@ dialog_t* dialog_create_password(struct wl_compositor* compositor,
                                  int center_x,
                                  int center_y,
                                  text_renderer_t* txt,
+                                 box_shadow_t* shadow,
                                  const config_t* cfg,
                                  const char* message,
                                  const char* username,
@@ -364,6 +366,7 @@ dialog_t* dialog_create_password(struct wl_compositor* compositor,
                    center_x,
                    center_y,
                    txt,
+                   shadow,
                    cfg)) {
     free(self->message);
     free(self->identity);

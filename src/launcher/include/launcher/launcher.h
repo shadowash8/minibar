@@ -24,6 +24,8 @@
 
 #include <input/events.h>
 
+struct box_shadow_s;
+typedef struct box_shadow_s box_shadow_t;
 struct config_s;
 typedef struct config_s config_t;
 struct desktop_database_s;
@@ -55,6 +57,8 @@ typedef struct launcher_s launcher_t;
 /// @param output_height Output height in logical pixels.
 /// @param bar_height Bar height in logical pixels.
 /// @param txt Shared text renderer for menu text.
+/// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
+/// lifetime of the object). May be NULL, in which case there is no shadow.
 /// @param cfg Application configuration (for menu colors).
 /// @param theme Shared icon theme for application icons.
 /// @param db Borrowed desktop entry database.
@@ -68,6 +72,7 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
                             int output_height,
                             int bar_height,
                             text_renderer_t* txt,
+                            box_shadow_t* shadow,
                             const config_t* cfg,
                             icon_theme_t* theme,
                             desktop_database_t* db,

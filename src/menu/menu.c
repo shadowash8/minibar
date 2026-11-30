@@ -35,6 +35,7 @@
 #include <ui/menu_items.h>
 #include <ui/slider.h>
 #include <ui/widget.h>
+#include <wayland/popup_frame.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "menu"
@@ -49,8 +50,7 @@ struct menu_s {
 
   int x;
   int y;
-  int width;
-  int height;
+  popup_frame_t frame;  // The content size and the shadow around it.
 
   int output_width;
 
@@ -110,6 +110,12 @@ typedef struct {
 
 static int calc_menu_item_height(int font_size) {
   return font_size * 3 / 2;
+}
+
+// The two corners that face away from the bar are rounded. The sharp edge that attaches to the bar
+// has no shadow.
+static unsigned menu_corner_flags(const config_t* cfg) {
+  return cfg->bar_position == BAR_POSITION_BOTTOM ? GFX_CORNERS_TOP : GFX_CORNERS_BOTTOM;
 }
 
 static bool menu_item_is_selectable(const menu_item_t* item) {
@@ -175,7 +181,7 @@ static bool menu_item_has_icon(const menu_item_t* item) {
   return item->type == MENU_ITEM_TEXT && item->show_icon;
 }
 
-// Return the index of the menu item at the given y-coordinate (relative to the menu surface), or
+// Return the index of the menu item at the given y-coordinate (relative to the menu content), or
 // -1 if the position is outside the item area.
 static int menu_item_index_at_pos(const menu_t* self, int y) {
   const int items_y = self->pad_y + self->content_height;
@@ -191,7 +197,7 @@ static int menu_item_index_at_pos(const menu_t* self, int y) {
 
 // Width of the slider of a slider item. The slider fills the row, from pad_x.
 static int menu_slider_width(const menu_t* self) {
-  return self->width - (2 * self->pad_x);
+  return self->frame.width - (2 * self->pad_x);
 }
 
 // Get the value of a slider item at the pointer x-coordinate.
@@ -237,12 +243,12 @@ static void menu_blur_content(menu_t* self) {
   }
 }
 
-// Check if a position (relative to the menu surface) is inside the custom content area.
+// Check if a position (relative to the menu content) is inside the custom content area.
 static bool menu_pos_in_content(const menu_t* self, int x, int y) {
   if (self->widget->menu_content == NULL || !self->mouse_inside) {
     return false;
   }
-  return x >= self->pad_x && x < self->width - self->pad_x && y >= self->pad_y &&
+  return x >= self->pad_x && x < self->frame.width - self->pad_x && y >= self->pad_y &&
          y < self->pad_y + self->content_height;
 }
 
@@ -385,14 +391,15 @@ static void menu_refresh_items(menu_t* self) {
                                              icon_cache_pixel_size(self->icons),
                                              self->content_width,
                                              self->content_height);
-  if (layout.menu_width != self->width || layout.menu_height != self->height) {
-    // Keep the menu centered on the widget, clamped to the output.
-    int menu_x = (self->widget->x1 + self->widget->x2 - layout.menu_width) / 2;
+  if (popup_frame_set_content_size(&self->frame, layout.menu_width, layout.menu_height)) {
+    // Keep the menu centered on the widget, clamped to the output. The shadow may extend beyond
+    // the output edge.
+    int menu_x = (self->widget->x1 + self->widget->x2 - self->frame.width) / 2;
     if (menu_x < 0) {
       menu_x = 0;
     }
-    if (menu_x + layout.menu_width > self->output_width) {
-      menu_x = self->output_width - layout.menu_width;
+    if (menu_x + self->frame.width > self->output_width) {
+      menu_x = self->output_width - self->frame.width;
       if (menu_x < 0) {
         menu_x = 0;
       }
@@ -400,16 +407,16 @@ static void menu_refresh_items(menu_t* self) {
 
     self->x = menu_x;
     zwlr_layer_surface_v1_set_size(
-        self->layer, (uint32_t)layout.menu_width, (uint32_t)layout.menu_height);
-    zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, 0, menu_x);
+        self->layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
+    zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, 0, menu_x - self->frame.left);
     self->resize_pending = true;
   }
 }
 
 // Compute a hash of everything that the menu rendering depends on.
 static uint64_t menu_visual_hash(const menu_t* self) {
-  uint64_t h = hash_combine_int(0, self->width);
-  h = hash_combine_int(h, self->height);
+  uint64_t h = hash_combine_int(0, self->frame.width);
+  h = hash_combine_int(h, self->frame.height);
   h = hash_combine_int(h, self->selected_index);
 
   // Menu items.
@@ -472,8 +479,8 @@ static void menu_render(menu_t* self) {
   // requested, wait for the new configure before drawing.
   const uint64_t hash = menu_visual_hash(self);
   if (!self->resize_pending && ((self->shm_pool == NULL) || (hash != self->last_drawn_hash))) {
-    const int buf_width = self->width;
-    const int buf_height = self->height;
+    const int buf_width = self->frame.surface_width;
+    const int buf_height = self->frame.surface_height;
 
     if (self->shm_pool == NULL || self->pool_width != buf_width ||
         self->pool_height != buf_height) {
@@ -487,8 +494,11 @@ static void menu_render(menu_t* self) {
     if (buf != NULL) {
       wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
 
+      // Render the menu into the content area, inside the shadow.
+      image_t view = popup_frame_content(&self->frame, buf->img);
+
       // Fill background with vertical gradient.
-      gfx_fill_vertical_gradient(buf->img, self->cfg->popup_color_bg1, self->cfg->popup_color_bg2);
+      gfx_fill_vertical_gradient(&view, self->cfg->popup_color_bg1, self->cfg->popup_color_bg2);
 
       // Compute dimensions.
       menu_layout_t layout = menu_compute_layout(self->txt,
@@ -510,11 +520,11 @@ static void menu_render(menu_t* self) {
           content_mouse_y = self->mouse_y - layout.pad_y;
         }
         content->draw(self->widget,
-                      buf->img,
+                      &view,
                       self->txt,
                       layout.pad_x,
                       layout.pad_y,
-                      self->width - (2 * layout.pad_x),
+                      self->frame.width - (2 * layout.pad_x),
                       content_mouse_x,
                       content_mouse_y);
       }
@@ -529,17 +539,17 @@ static void menu_render(menu_t* self) {
         bool selected = (self->selected_index == i);
         if (menu_item_is_selectable(item) && selected) {
           gfx_fill_rect(
-              buf->img, 0, y, self->width, layout.item_height, self->cfg->popup_color_focus);
+              &view, 0, y, self->frame.width, layout.item_height, self->cfg->popup_color_focus);
         }
 
         if (item->type == MENU_ITEM_SEPARATOR) {
           // Draw a separator line.
           int sep_x = layout.pad_x;
           int sep_y = y + ((layout.item_height + 1) / 2);
-          int sep_w = self->width - (sep_x * 2);
+          int sep_w = self->frame.width - (sep_x * 2);
           uint32_t sep_color =
               gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2);
-          gfx_fill_rect(buf->img, sep_x, sep_y, sep_w, 1, sep_color);
+          gfx_fill_rect(&view, sep_x, sep_y, sep_w, 1, sep_color);
           continue;
         }
 
@@ -550,7 +560,7 @@ static void menu_render(menu_t* self) {
 
         if (item->type == MENU_ITEM_SLIDER) {
           slider_draw(self->slider,
-                      buf->img,
+                      &view,
                       layout.pad_x,
                       y,
                       menu_slider_width(self),
@@ -566,17 +576,17 @@ static void menu_render(menu_t* self) {
             if (icon != NULL) {
               int icon_x = layout.pad_x + ((layout.icon_w - icon->width) / 2);
               int icon_y = y + ((layout.item_height - icon->height) / 2);
-              gfx_draw_image(buf->img, icon_x, icon_y, icon);
+              gfx_draw_image(&view, icon_x, icon_y, icon);
             }
           }
 
           // Draw the symbol (right-aligned), if any.
-          int content_right = self->width - layout.pad_x;
+          int content_right = self->frame.width - layout.pad_x;
           const mask_t* symbol = menu_symbol_mask(item, self->symbol_masks);
           if (symbol != NULL) {
             int symbol_x = content_right - symbol->width;
             int symbol_y = y + ((layout.item_height - symbol->height) / 2);
-            gfx_draw_mask(buf->img, symbol_x, symbol_y, symbol, item_color);
+            gfx_draw_mask(&view, symbol_x, symbol_y, symbol, item_color);
             content_right = symbol_x - layout.symbol_gap;
           }
 
@@ -587,7 +597,7 @@ static void menu_render(menu_t* self) {
                               ? content_right
                               : layout.pad_x + layout.icon_w + layout.icon_gap;
           text_renderer_draw_string(self->txt,
-                                    buf->img,
+                                    &view,
                                     item->caption,
                                     caption_x,
                                     text_y_base + y,
@@ -598,12 +608,8 @@ static void menu_render(menu_t* self) {
         }
       }
 
-      // Round the two corners that face away from the bar.
-      const int radius = ((layout.font_size * self->cfg->popup_corner_radius) + 50) / 100;
-      gfx_round_corners(
-          buf->img,
-          radius,
-          self->cfg->bar_position == BAR_POSITION_BOTTOM ? GFX_CORNERS_TOP : GFX_CORNERS_BOTTOM);
+      // Round the two corners that face away from the bar, and draw the shadow.
+      popup_frame_finish(&self->frame, buf->img);
 
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
       self->last_drawn_hash = hash;
@@ -635,8 +641,10 @@ static void menu_layer_surface_configure(void* data,
   menu_t* self = (menu_t*)data;
   zwlr_layer_surface_v1_ack_configure(surface, serial);
 
-  self->width = (int)w;
-  self->height = (int)h;
+  // Only the menu content takes pointer input, not the shadow.
+  popup_frame_set_surface_size(&self->frame, (int)w, (int)h);
+  popup_frame_set_input_region(&self->frame, self->compositor, self->surf, true);
+
   self->configured = true;
   self->resize_pending = false;
 
@@ -665,6 +673,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
                     widget_t* widget,
                     int output_width,
                     text_renderer_t* txt,
+                    box_shadow_t* shadow,
                     const config_t* cfg,
                     const mask_t* const* symbol_masks,
                     icon_cache_t* icons) {
@@ -700,13 +709,17 @@ menu_t* menu_create(struct wl_compositor* compositor,
                                              content_width,
                                              content_height);
 
-  // Center the menu on the widget, clamped to the output width.
+  // Center the menu on the widget, clamped to the output. The shadow may extend beyond the output
+  // edge.
   int menu_x = (widget->x1 + widget->x2 - layout.menu_width) / 2;
   if (menu_x < 0) {
     menu_x = 0;
   }
   if (menu_x + layout.menu_width > output_width) {
     menu_x = output_width - layout.menu_width;
+    if (menu_x < 0) {
+      menu_x = 0;
+    }
   }
 
   menu_t* self = (menu_t*)malloc(sizeof(menu_t));
@@ -722,8 +735,6 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .shm = shm,
       .x = menu_x,
       .y = 0,
-      .width = layout.menu_width,
-      .height = layout.menu_height,
       .output_width = output_width,
       .txt = txt,
       .cfg = cfg,
@@ -742,6 +753,8 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .drag_index = -1,
       .slider = slider,
   };
+  popup_frame_init(&self->frame, shadow, menu_corner_flags(cfg));
+  popup_frame_set_content_size(&self->frame, layout.menu_width, layout.menu_height);
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
   if (surf == NULL) {
     slider_destroy(self->slider);
@@ -757,8 +770,9 @@ menu_t* menu_create(struct wl_compositor* compositor,
                             ? ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM
                             : ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP;
   zwlr_layer_surface_v1_set_anchor(layer, edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
-  zwlr_layer_surface_v1_set_margin(layer, 0, 0, 0, menu_x);
-  zwlr_layer_surface_v1_set_size(layer, (uint32_t)layout.menu_width, (uint32_t)layout.menu_height);
+  zwlr_layer_surface_v1_set_margin(layer, 0, 0, 0, menu_x - self->frame.left);
+  zwlr_layer_surface_v1_set_size(
+      layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
 
   // Take keyboard focus while the menu is open, so that the menu can be navigated with the
@@ -815,6 +829,7 @@ void menu_pointer_enter(menu_t* self, int x, int y) {
   if (self == NULL) {
     return;
   }
+  popup_frame_to_content(&self->frame, &x, &y);
   self->mouse_x = x;
   self->mouse_y = y;
   self->mouse_inside = true;
@@ -843,6 +858,7 @@ void menu_pointer_move(menu_t* self, int x, int y) {
   if (self == NULL) {
     return;
   }
+  popup_frame_to_content(&self->frame, &x, &y);
 
   // While a slider is being dragged the pointer position sets its value (the pointer may leave
   // the slider, or even the menu, without ending the drag).

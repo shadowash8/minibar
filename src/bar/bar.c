@@ -35,6 +35,7 @@
 #include <base/time_utils.h>
 #include <config/config.h>
 #include <dialog/dialog.h>
+#include <gfx/box_shadow.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
 #include <gfx/mask.h>
@@ -87,6 +88,7 @@ struct bar_s {
   widget_t* widgets[NUM_WIDGETS];        // All widgets, indexed by enum bar_widget_t.
   text_renderer_t* txt;                  // FreeType text renderer for the bar.
   text_renderer_t* popup_txt;            // FreeType text renderer for popups (menus, dialogs).
+  box_shadow_t* popup_shadow;            // Box shadow drawer shared by all the popups.
   char* font_name;                       // Name of the font used by the text renderers.
   struct wl_output* output;              // The output the bar is shown on.
   mask_t* focus_left_mask;
@@ -155,6 +157,15 @@ static int bar_menu_font_size(const bar_t* self) {
   return (size < 6) ? 6 : size;
 }
 
+// Update the popup box shadow from the current configuration and popup font size.
+static void bar_refresh_popup_shadow(bar_t* self) {
+  const int font_size = self->popup_txt != NULL ? text_renderer_font_size(self->popup_txt) : 0;
+  box_shadow_configure(self->popup_shadow,
+                       ((font_size * self->cfg->popup_shadow_size) + 50) / 100,
+                       ((font_size * self->cfg->popup_corner_radius) + 50) / 100,
+                       self->cfg->popup_color_shadow);
+}
+
 //-------------------------------------------------------------------------------------------------
 // Popup helpers (menus, dialogs and the launcher).
 //-------------------------------------------------------------------------------------------------
@@ -200,6 +211,7 @@ static void bar_open_about_dialog(bar_t* self) {
                                      self->output_width / 2,
                                      self->output_height / 2,
                                      self->popup_txt,
+                                     self->popup_shadow,
                                      self->cfg);
   bar_end_popup(self);
 }
@@ -233,6 +245,7 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
                                self->output_width / 2,
                                self->output_height / 2,
                                self->popup_txt,
+                               self->popup_shadow,
                                self->cfg,
                                kind,
                                question,
@@ -340,6 +353,7 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   const int menu_font_size = bar_menu_font_size(self);
   text_renderer_destroy(self->popup_txt);
   self->popup_txt = text_renderer_create(self->cfg->bar_font, menu_font_size);
+  bar_refresh_popup_shadow(self);
 
   // Remember which font the renderers were created from.
   free(self->font_name);
@@ -467,6 +481,9 @@ bool bar_reconfigure(bar_t* self) {
     bar_refresh_menu_icons(self);
   }
 
+  // The shadow size, corner radius and shadow color may have changed.
+  bar_refresh_popup_shadow(self);
+
   // Make sure the new theme is applied even if the dimensions have not changed.
   ++self->theme_generation;
 
@@ -512,13 +529,17 @@ bar_t* bar_create(const config_t* cfg,
   // Create the widget focus masks (rounded edges).
   bar_refresh_focus_masks(self);
 
+  // The box shadow drawer is shared by all the popups (it is configured with the popup font).
+  self->popup_shadow = box_shadow_create();
+
   // The on-screen display shows e.g. volume changes.
-  self->osd = osd_create(compositor, layer_shell, shm, cfg);
+  self->osd = osd_create(compositor, layer_shell, shm, cfg, self->popup_shadow);
 
   // Show new notifications as popups.
   if (notifications != NULL) {
     notify_store_set_popups_enabled(notifications, cfg->notifications_popups);
-    self->banners = banners_create(compositor, layer_shell, shm, cfg, notifications);
+    self->banners =
+        banners_create(compositor, layer_shell, shm, cfg, self->popup_shadow, notifications);
   }
 
   return self;
@@ -547,6 +568,7 @@ void bar_destroy(bar_t* self) {
 
   text_renderer_destroy(self->txt);
   text_renderer_destroy(self->popup_txt);
+  box_shadow_destroy(self->popup_shadow);
   mask_destroy(self->focus_left_mask);
   mask_destroy(self->focus_right_mask);
   for (int i = 0; i < MENU_SYMBOL_COUNT; ++i) {
@@ -838,6 +860,7 @@ void bar_open_menu(bar_t* self, widget_t* widget) {
                            widget,
                            self->output_width,
                            self->popup_txt,
+                           self->popup_shadow,
                            self->cfg,
                            (const mask_t* const*)self->menu_symbol_masks,
                            self->menu_icons);
@@ -972,6 +995,7 @@ void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* i
                                    self->output_height,
                                    self->unscaled_height,
                                    self->popup_txt,
+                                   self->popup_shadow,
                                    self->cfg,
                                    self->menu_icon_theme,
                                    db,
@@ -1076,6 +1100,7 @@ bool bar_open_password_dialog(bar_t* self,
                                         self->output_width / 2,
                                         self->output_height / 2,
                                         self->popup_txt,
+                                        self->popup_shadow,
                                         self->cfg,
                                         message,
                                         username,

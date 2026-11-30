@@ -25,6 +25,8 @@
 
 #include <ui/control.h>
 
+struct box_shadow_s;
+typedef struct box_shadow_s box_shadow_t;
 struct config_s;
 typedef struct config_s config_t;
 struct text_renderer_s;
@@ -49,11 +51,14 @@ typedef struct osd_s osd_t;
 /// @param layer_shell The layer shell.
 /// @param shm The shared memory interface.
 /// @param cfg Application configuration.
+/// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
+/// lifetime of the object). May be NULL, in which case there is no shadow.
 /// @returns The OSD, or NULL on failure.
 osd_t* osd_create(struct wl_compositor* compositor,
                   struct zwlr_layer_shell_v1* layer_shell,
                   struct wl_shm* shm,
-                  const config_t* cfg);
+                  const config_t* cfg,
+                  box_shadow_t* shadow);
 
 /// @brief Destroy the on-screen display.
 /// @param self The OSD (may be NULL).

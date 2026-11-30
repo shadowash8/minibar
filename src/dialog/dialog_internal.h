@@ -26,6 +26,7 @@
 #include <stdint.h>
 
 #include <ui/slide.h>
+#include <wayland/popup_frame.h>
 #include <wayland/shm.h>
 
 struct wl_callback;
@@ -86,8 +87,7 @@ struct dialog_s {
 
   int x;
   int y;
-  int width;
-  int height;
+  popup_frame_t frame;  // The content size and the shadow around it.
 
   text_renderer_t* txt;
   const config_t* cfg;
@@ -128,6 +128,8 @@ struct dialog_s {
 /// @param center_x X-coordinate for the center of the dialog.
 /// @param center_y Y-coordinate for the center of the dialog.
 /// @param txt Text renderer for drawing the dialog.
+/// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
+/// lifetime of the object). May be NULL, in which case there is no shadow.
 /// @param cfg Configuration object.
 /// @returns true on success, false on failure.
 bool dialog_init(dialog_t* self,
@@ -140,6 +142,7 @@ bool dialog_init(dialog_t* self,
                  int center_x,
                  int center_y,
                  text_renderer_t* txt,
+                 box_shadow_t* shadow,
                  const config_t* cfg);
 
 /// @brief Compute the layout of a dialog.

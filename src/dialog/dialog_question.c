@@ -77,6 +77,7 @@ dialog_t* dialog_create(struct wl_compositor* compositor,
                         int center_x,
                         int center_y,
                         text_renderer_t* txt,
+                        box_shadow_t* shadow,
                         const config_t* cfg,
                         enum dialog_kind_t kind,
                         const char* question,
@@ -120,6 +121,7 @@ dialog_t* dialog_create(struct wl_compositor* compositor,
                    center_x,
                    center_y,
                    txt,
+                   shadow,
                    cfg)) {
     free(self->question);
     free(self);

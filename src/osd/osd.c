@@ -35,6 +35,7 @@
 #include <gfx/image.h>
 #include <gfx/mask.h>
 #include <text/text_renderer.h>
+#include <wayland/popup_frame.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "osd"
@@ -69,6 +70,7 @@ struct osd_s {
   // The surface (only while the OSD is shown).
   struct wl_output* output;
   text_renderer_t* txt;
+  box_shadow_t* shadow;
   uint32_t theme_generation;
   struct wl_surface* surf;
   struct zwlr_layer_surface_v1* layer;
@@ -76,12 +78,11 @@ struct osd_s {
   shm_pool_t* shm_pool;
   int pool_width;
   int pool_height;
-  int width;   // Requested width.
-  int height;  // Requested height.
-  int margin;  // Requested margin from the bottom edge.
+  popup_frame_t frame;  // The requested content size and the shadow around it.
+  int margin;           // Requested margin from the bottom edge.
   bool configured;
-  int configured_width;
-  int configured_height;
+  int configured_width;      // Surface width.
+  int configured_height;     // Surface height.
   uint64_t last_drawn_hash;  // Visual hash of the last drawn frame (0: never drawn).
 };
 
@@ -190,22 +191,26 @@ static bool osd_create_surface(osd_t* self) {
   zwlr_layer_surface_v1_add_listener(self->layer, &osd_layer_listener, self);
 
   // The size and the position are set (and the surface is committed) by osd_place().
-  self->width = -1;
-  self->height = -1;
+  popup_frame_init(&self->frame, self->shadow, GFX_CORNERS_ALL);
+  self->frame.width = -1;
+  self->frame.height = -1;
   self->margin = -1;
   return true;
 }
 
-// Request the size and the position of the surface (if they have changed).
+// Request the size and the position of the surface (if they have changed). The surface includes the
+// shadow, while the OSD content keeps the requested geometry.
 static void osd_place(osd_t* self, int width, int height, int margin) {
-  if (self->width == width && self->height == height && self->margin == margin) {
+  if (!popup_frame_set_content_size(&self->frame, width, height) && self->margin == margin) {
     return;
   }
-  self->width = width;
-  self->height = height;
   self->margin = margin;
-  zwlr_layer_surface_v1_set_size(self->layer, (uint32_t)width, (uint32_t)height);
-  zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, margin, 0);
+  zwlr_layer_surface_v1_set_size(
+      self->layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
+
+  // Move the surface closer to the bar by the width of the shadow on that edge.
+  const int surface_margin = margin - self->frame.bottom;
+  zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, surface_margin, 0);
   wl_surface_commit(self->surf);
 }
 
@@ -273,8 +278,9 @@ static void osd_start_fade(osd_t* self) {
 // Draw the OSD if it has changed. Drawing is paced by frame callbacks, which are only requested
 // when a new buffer is committed.
 static void osd_render(osd_t* self) {
-  if (!self->configured || self->frame_callback != NULL || self->configured_width != self->width ||
-      self->configured_height != self->height) {
+  if (!self->configured || self->frame_callback != NULL ||
+      self->configured_width != self->frame.surface_width ||
+      self->configured_height != self->frame.surface_height) {
     return;
   }
   const uint64_t hash = osd_visual_hash(self);
@@ -282,13 +288,15 @@ static void osd_render(osd_t* self) {
     return;
   }
 
-  const int width = self->width;
-  const int height = self->height;
-  if (self->shm_pool == NULL || self->pool_width != width || self->pool_height != height) {
+  const int width = self->frame.width;
+  const int height = self->frame.height;
+  const int buf_width = self->frame.surface_width;
+  const int buf_height = self->frame.surface_height;
+  if (self->shm_pool == NULL || self->pool_width != buf_width || self->pool_height != buf_height) {
     shm_pool_destroy(self->shm_pool);
-    self->shm_pool = shm_pool_create(self->shm, width, height);
-    self->pool_width = width;
-    self->pool_height = height;
+    self->shm_pool = shm_pool_create(self->shm, buf_width, buf_height);
+    self->pool_width = buf_width;
+    self->pool_height = buf_height;
   }
   shm_buffer_t* buf = shm_pool_acquire(self->shm_pool, (uintptr_t)self);
   if (buf == NULL) {
@@ -300,7 +308,11 @@ static void osd_render(osd_t* self) {
   const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg2);
   const uint32_t color_fg = self->muted ? color_dim : cfg->popup_color_fg;
   const uint32_t color_track = gfx_mean_color(color_dim, cfg->popup_color_bg2);
-  gfx_fill_vertical_gradient(buf->img, cfg->popup_color_bg1, cfg->popup_color_bg2);
+
+  // Render the OSD into the content area.
+  image_t view = popup_frame_content(&self->frame, buf->img);
+
+  gfx_fill_vertical_gradient(&view, cfg->popup_color_bg1, cfg->popup_color_bg2);
 
   // Layout: the icon, the level bar and the level (in percent), on one row.
   const int font_size = text_renderer_font_size(self->txt);
@@ -312,7 +324,7 @@ static void osd_render(osd_t* self) {
   int x = pad;
   mask_t* icon = osd_make_icon(self, icon_size);
   if (icon != NULL) {
-    gfx_draw_mask(buf->img, x, (height - icon->height) / 2, icon, cfg->popup_color_fg);
+    gfx_draw_mask(&view, x, (height - icon->height) / 2, icon, cfg->popup_color_fg);
     x += icon->width + gap;
     mask_destroy(icon);
   }
@@ -323,7 +335,7 @@ static void osd_render(osd_t* self) {
   const int level_right = width - pad;
   const int level_w = text_renderer_measure_string(self->txt, "100%");
   text_renderer_draw_string(self->txt,
-                            buf->img,
+                            &view,
                             level_str,
                             level_right,
                             ((height * 4) + (font_size * 3)) / 8,
@@ -338,17 +350,16 @@ static void osd_render(osd_t* self) {
   const int bar_y = (height - bar_h) / 2;
   if (bar_w > 0) {
     const int fill_w = ((bar_w * self->level) + 50) / 100;
-    gfx_fill_rect(buf->img, x, bar_y, bar_w, bar_h, color_track);
-    gfx_fill_rect(buf->img, x, bar_y, fill_w, bar_h, color_fg);
+    gfx_fill_rect(&view, x, bar_y, bar_w, bar_h, color_track);
+    gfx_fill_rect(&view, x, bar_y, fill_w, bar_h, color_fg);
   }
 
-  const int radius = ((font_size * cfg->popup_corner_radius) + 50) / 100;
-  gfx_round_corners(buf->img, radius, GFX_CORNERS_ALL);
+  popup_frame_finish(&self->frame, buf->img);
 
   self->frame_callback = wl_surface_frame(self->surf);
   wl_callback_add_listener(self->frame_callback, &osd_frame_listener, self);
   wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
-  wl_surface_damage_buffer(self->surf, 0, 0, width, height);
+  wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
   wl_surface_commit(self->surf);
   self->last_drawn_hash = hash;
 }
@@ -360,7 +371,8 @@ static void osd_render(osd_t* self) {
 osd_t* osd_create(struct wl_compositor* compositor,
                   struct zwlr_layer_shell_v1* layer_shell,
                   struct wl_shm* shm,
-                  const config_t* cfg) {
+                  const config_t* cfg,
+                  box_shadow_t* shadow) {
   if (compositor == NULL || layer_shell == NULL || shm == NULL || cfg == NULL) {
     return NULL;
   }
@@ -372,6 +384,7 @@ osd_t* osd_create(struct wl_compositor* compositor,
   self->layer_shell = layer_shell;
   self->shm = shm;
   self->cfg = cfg;
+  self->shadow = shadow;
   return self;
 }
 

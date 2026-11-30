@@ -43,15 +43,16 @@
 
 static void dialog_render(dialog_t* self);
 
-// Set the position of the dialog, offset downwards by a slide offset.
+// Set the position of the dialog, offset downwards by a slide offset. The margins position the
+// surface, so they include the shadow around the dialog content.
 static void dialog_apply_margin(dialog_t* self, int offset) {
-  int margin = self->y;
+  int margin = self->y - self->frame.top;
   if (self->cfg->bar_position == BAR_POSITION_BOTTOM) {
     margin += offset;
   } else {
     margin -= offset;
   }
-  zwlr_layer_surface_v1_set_margin(self->layer, margin, 0, 0, self->x);
+  zwlr_layer_surface_v1_set_margin(self->layer, margin, 0, 0, self->x - self->frame.left);
 }
 
 static void dialog_frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
@@ -77,8 +78,10 @@ static void dialog_layer_surface_configure(void* data,
   dialog_t* self = (dialog_t*)data;
   zwlr_layer_surface_v1_ack_configure(surface, serial);
 
-  self->width = (int)w;
-  self->height = (int)h;
+  // Only the dialog content takes pointer input, not the shadow.
+  popup_frame_set_surface_size(&self->frame, (int)w, (int)h);
+  popup_frame_set_input_region(&self->frame, self->compositor, self->surf, true);
+
   self->configured = true;
   slide_start(&self->slide);
 
@@ -207,15 +210,12 @@ static void dialog_draw(dialog_t* self, image_t* img) {
     dialog_draw_button(self, img, &layout, 0, layout.btn1_x, layout.btn1_w, self->btn1_text);
   }
   dialog_draw_button(self, img, &layout, 1, layout.btn2_x, layout.btn2_w, self->btn2_text);
-
-  const int radius = ((layout.font_size * self->cfg->popup_corner_radius) + 50) / 100;
-  gfx_round_corners(img, radius, GFX_CORNERS_ALL);
 }
 
 // Compute a hash of everything that dialog_draw() depends on.
 static uint64_t dialog_visual_hash(const dialog_t* self) {
-  uint64_t h = hash_combine_int(0, self->width);
-  h = hash_combine_int(h, self->height);
+  uint64_t h = hash_combine_int(0, self->frame.width);
+  h = hash_combine_int(h, self->frame.height);
   h = hash_combine_int(h, self->focused_button);
   if (self->ops->visual_hash != NULL) {
     h = self->ops->visual_hash(self, h);
@@ -238,8 +238,8 @@ static void dialog_render(dialog_t* self) {
   // Only re-draw the dialog if its visual state differs from the last drawn frame.
   const uint64_t hash = dialog_visual_hash(self);
   if ((self->shm_pool == NULL) || (hash != self->last_drawn_hash)) {
-    const int buf_width = self->width;
-    const int buf_height = self->height;
+    const int buf_width = self->frame.surface_width;
+    const int buf_height = self->frame.surface_height;
 
     if (self->shm_pool == NULL || self->pool_width != buf_width ||
         self->pool_height != buf_height) {
@@ -252,7 +252,11 @@ static void dialog_render(dialog_t* self) {
     shm_buffer_t* buf = shm_pool_acquire(self->shm_pool, (uintptr_t)self);
     if (buf != NULL) {
       wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
-      dialog_draw(self, buf->img);
+
+      // Render the dialog into the content area, then round its corners and draw the shadow.
+      image_t view = popup_frame_content(&self->frame, buf->img);
+      dialog_draw(self, &view);
+      popup_frame_finish(&self->frame, buf->img);
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
       self->last_drawn_hash = hash;
     }
@@ -285,6 +289,7 @@ static bool dialog_activate_button(dialog_t* self, int button) {
 }
 
 static void dialog_update_pointer(dialog_t* self, int x, int y) {
+  popup_frame_to_content(&self->frame, &x, &y);
   self->mouse_x = x;
   self->mouse_y = y;
 
@@ -342,6 +347,7 @@ bool dialog_init(dialog_t* self,
                  int center_x,
                  int center_y,
                  text_renderer_t* txt,
+                 box_shadow_t* shadow,
                  const config_t* cfg) {
   if (self == NULL) {
     return false;
@@ -366,8 +372,8 @@ bool dialog_init(dialog_t* self,
   dialog_layout_t layout = dialog_layout(self);
   self->x = center_x - (layout.dialog_width / 2);
   self->y = center_y - (layout.dialog_height / 2);
-  self->width = layout.dialog_width;
-  self->height = layout.dialog_height;
+  popup_frame_init(&self->frame, shadow, GFX_CORNERS_ALL);
+  popup_frame_set_content_size(&self->frame, layout.dialog_width, layout.dialog_height);
   self->focused_button = 1;
 
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
@@ -391,7 +397,8 @@ bool dialog_init(dialog_t* self,
   zwlr_layer_surface_v1_set_anchor(
       layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
   dialog_apply_margin(self, slide_offset(&self->slide));
-  zwlr_layer_surface_v1_set_size(layer, (uint32_t)self->width, (uint32_t)self->height);
+  zwlr_layer_surface_v1_set_size(
+      layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
 
   // Take keyboard focus so the dialog can be navigated with the keyboard.
@@ -417,7 +424,7 @@ void dialog_draw_centered(dialog_t* self,
   text_renderer_draw_string(self->txt,
                             img,
                             text,
-                            self->width / 2,
+                            self->frame.width / 2,
                             dialog_row_y(layout, row) + dialog_baseline(layout, layout->row_h),
                             color,
                             TEXT_ANCHOR_CENTER,

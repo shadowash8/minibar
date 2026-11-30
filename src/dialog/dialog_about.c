@@ -251,11 +251,11 @@ static void about_draw_content(dialog_t* self, image_t* img, const dialog_layout
   // the icon is at the left and the text column is to its right.
   int icon_x = layout->pad_x;
   int text_left = layout->pad_x + icon_gap;
-  int text_right = self->width - layout->pad_x;
+  int text_right = self->frame.width - layout->pad_x;
   if (rtl) {
     text_left = layout->pad_x;
     if (dialog->icon != NULL) {
-      icon_x = self->width - layout->pad_x - dialog->icon->width;
+      icon_x = self->frame.width - layout->pad_x - dialog->icon->width;
       text_right = icon_x - layout->pad_x;
     }
   }
@@ -319,6 +319,7 @@ dialog_t* dialog_create_about(struct wl_compositor* compositor,
                               int center_x,
                               int center_y,
                               text_renderer_t* txt,
+                              box_shadow_t* shadow,
                               const config_t* cfg) {
   if (compositor == NULL || layer_shell == NULL || txt == NULL || cfg == NULL) {
     return NULL;
@@ -374,6 +375,7 @@ dialog_t* dialog_create_about(struct wl_compositor* compositor,
                      center_x,
                      center_y,
                      txt,
+                     shadow,
                      cfg);
   }
   sys_info_destroy(sys);

@@ -25,6 +25,8 @@
 
 #include <ui/dialog_factory.h>
 
+struct box_shadow_s;
+typedef struct box_shadow_s box_shadow_t;
 struct config_s;
 typedef struct config_s config_t;
 struct key_event_s;
@@ -60,6 +62,8 @@ typedef void (*dialog_password_callback_t)(void* user_data, const char* text);
 /// @param center_x X-coordinate for the center of the dialog.
 /// @param center_y Y-coordinate for the center of the dialog.
 /// @param txt Text renderer for drawing the question and buttons.
+/// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
+/// lifetime of the object). May be NULL, in which case there is no shadow.
 /// @param cfg Configuration object.
 /// @param kind The kind of dialog (determines button labels and responses).
 /// @param question The question string to display.
@@ -73,6 +77,7 @@ dialog_t* dialog_create(struct wl_compositor* compositor,
                         int center_x,
                         int center_y,
                         text_renderer_t* txt,
+                        box_shadow_t* shadow,
                         const config_t* cfg,
                         enum dialog_kind_t kind,
                         const char* question,
@@ -91,6 +96,8 @@ dialog_t* dialog_create(struct wl_compositor* compositor,
 /// @param center_x X-coordinate for the center of the dialog.
 /// @param center_y Y-coordinate for the center of the dialog.
 /// @param txt Text renderer for drawing the text and buttons.
+/// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
+/// lifetime of the object). May be NULL, in which case there is no shadow.
 /// @param cfg Configuration object.
 /// @param message The message to display (copied).
 /// @param username The name of the user that is authenticating (copied).
@@ -104,6 +111,7 @@ dialog_t* dialog_create_password(struct wl_compositor* compositor,
                                  int center_x,
                                  int center_y,
                                  text_renderer_t* txt,
+                                 box_shadow_t* shadow,
                                  const config_t* cfg,
                                  const char* message,
                                  const char* username,
@@ -123,6 +131,8 @@ dialog_t* dialog_create_password(struct wl_compositor* compositor,
 /// @param center_x X-coordinate for the center of the dialog.
 /// @param center_y Y-coordinate for the center of the dialog.
 /// @param txt Text renderer for drawing the text and the button.
+/// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
+/// lifetime of the object). May be NULL, in which case there is no shadow.
 /// @param cfg Configuration object.
 /// @returns A new dialog, or NULL on failure.
 dialog_t* dialog_create_about(struct wl_compositor* compositor,
@@ -132,6 +142,7 @@ dialog_t* dialog_create_about(struct wl_compositor* compositor,
                               int center_x,
                               int center_y,
                               text_renderer_t* txt,
+                              box_shadow_t* shadow,
                               const config_t* cfg);
 
 /// @brief Destroy a dialog.

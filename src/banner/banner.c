@@ -30,9 +30,11 @@
 #include <base/wake.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
+#include <gfx/image.h>
 #include <notify/notify_store.h>
 #include <text/text_renderer.h>
 #include <ui/notify_card.h>
+#include <wayland/popup_frame.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "banner"
@@ -61,12 +63,11 @@ typedef struct {
   int pool_width;
   int pool_height;
 
-  int width;   // Requested (layout) width.
-  int height;  // Requested (layout) height.
-  int margin;  // Requested margin from the bar edge of the output.
+  popup_frame_t frame;  // The requested (layout) content size and the shadow around it.
+  int margin;           // Requested margin from the bar edge of the output.
   bool configured;
-  int configured_width;
-  int configured_height;
+  int configured_width;      // Surface width.
+  int configured_height;     // Surface height.
   bool measured;             // true when the height is measured for the current revision.
   uint64_t last_drawn_hash;  // Visual hash of the last drawn frame (0: never drawn).
   struct wp_alpha_modifier_surface_v1* alpha_surface;
@@ -83,6 +84,7 @@ struct banners_s {
 
   struct wl_output* output;
   text_renderer_t* txt;
+  box_shadow_t* shadow;
   uint32_t theme_generation;
 
   struct wp_alpha_modifier_v1* alpha_modifier;
@@ -135,7 +137,8 @@ static int banner_close_button(const banner_t* banner) {
     return 0;
   }
   const banners_t* self = banner->owner;
-  return notify_card_hits_close(self->txt, banner->width, self->mouse_x, self->mouse_y) ? 2 : 1;
+  return notify_card_hits_close(self->txt, banner->frame.width, self->mouse_x, self->mouse_y) ? 2
+                                                                                              : 1;
 }
 
 // The popup duration of a notification, in milliseconds (0: the popup never ends).
@@ -181,6 +184,8 @@ static void banner_layer_configure(void* data,
   banner->configured = true;
   banner->configured_width = (int)w;
   banner->configured_height = (int)h;
+  popup_frame_set_input_region(
+      &banner->frame, banner->owner->compositor, banner->surf, !banner->fading);
 
   // The acknowledgement is committed with the next buffer (see banner_render()).
   banner->last_drawn_hash = 0;
@@ -261,25 +266,30 @@ static banner_t* banner_create(banners_t* self, uint32_t id) {
   zwlr_layer_surface_v1_add_listener(banner->layer, &banner_layer_listener, banner);
 
   // The size and the position are set (and the surface is committed) by the layout.
-  banner->width = -1;
-  banner->height = -1;
+  popup_frame_init(&banner->frame, self->shadow, GFX_CORNERS_ALL);
+  banner->frame.width = -1;
+  banner->frame.height = -1;
   banner->margin = -1;
   return banner;
 }
 
-// Request the size and the position of a banner (if they have changed).
+// Request the size and the position of a banner (if they have changed). The surface includes the
+// shadow, while the banner content keeps the requested geometry.
 static void banner_place(banner_t* banner, int width, int height, int margin) {
-  if (banner->width == width && banner->height == height && banner->margin == margin) {
+  if (!popup_frame_set_content_size(&banner->frame, width, height) && banner->margin == margin) {
     return;
   }
-  banner->width = width;
-  banner->height = height;
   banner->margin = margin;
-  zwlr_layer_surface_v1_set_size(banner->layer, (uint32_t)width, (uint32_t)height);
+  zwlr_layer_surface_v1_set_size(
+      banner->layer, (uint32_t)banner->frame.surface_width, (uint32_t)banner->frame.surface_height);
+
+  // Move the surface closer to the bar by the width of the shadow on that edge.
+  const int bar_side_shadow = is_bottom(banner->owner) ? banner->frame.bottom : banner->frame.top;
+  const int surface_margin = margin - bar_side_shadow;
   if (is_bottom(banner->owner)) {
-    zwlr_layer_surface_v1_set_margin(banner->layer, 0, 0, margin, 0);
+    zwlr_layer_surface_v1_set_margin(banner->layer, 0, 0, surface_margin, 0);
   } else {
-    zwlr_layer_surface_v1_set_margin(banner->layer, margin, 0, 0, 0);
+    zwlr_layer_surface_v1_set_margin(banner->layer, surface_margin, 0, 0, 0);
   }
   wl_surface_commit(banner->surf);
 }
@@ -298,7 +308,8 @@ static uint64_t banner_visual_hash(const banner_t* banner) {
 static void banner_render(banner_t* banner, const notify_entry_t* entry) {
   banners_t* self = banner->owner;
   if (!banner->configured || banner->frame_callback != NULL ||
-      banner->configured_width != banner->width || banner->configured_height != banner->height) {
+      banner->configured_width != banner->frame.surface_width ||
+      banner->configured_height != banner->frame.surface_height) {
     return;
   }
   const uint64_t hash = banner_visual_hash(banner);
@@ -306,13 +317,15 @@ static void banner_render(banner_t* banner, const notify_entry_t* entry) {
     return;
   }
 
-  const int width = banner->width;
-  const int height = banner->height;
-  if (banner->shm_pool == NULL || banner->pool_width != width || banner->pool_height != height) {
+  const int width = banner->frame.width;
+  const int buf_width = banner->frame.surface_width;
+  const int buf_height = banner->frame.surface_height;
+  if (banner->shm_pool == NULL || banner->pool_width != buf_width ||
+      banner->pool_height != buf_height) {
     shm_pool_destroy(banner->shm_pool);
-    banner->shm_pool = shm_pool_create(self->shm, width, height);
-    banner->pool_width = width;
-    banner->pool_height = height;
+    banner->shm_pool = shm_pool_create(self->shm, buf_width, buf_height);
+    banner->pool_width = buf_width;
+    banner->pool_height = buf_height;
   }
   shm_buffer_t* buf = shm_pool_acquire(banner->shm_pool, (uintptr_t)banner);
   if (buf == NULL) {
@@ -321,7 +334,11 @@ static void banner_render(banner_t* banner, const notify_entry_t* entry) {
   }
 
   const config_t* cfg = self->cfg;
-  gfx_fill_vertical_gradient(buf->img, cfg->popup_color_bg1, cfg->popup_color_bg2);
+
+  // Render the banner into the content area.
+  image_t view = popup_frame_content(&banner->frame, buf->img);
+
+  gfx_fill_vertical_gradient(&view, cfg->popup_color_bg1, cfg->popup_color_bg2);
   const notify_card_t card = make_card(entry);
   const notify_card_colors_t colors = {
       .fg = cfg->popup_color_fg,
@@ -330,7 +347,7 @@ static void banner_render(banner_t* banner, const notify_entry_t* entry) {
       .accent = cfg->notifications_color_critical,
   };
   notify_card_draw(self->txt,
-                   buf->img,
+                   &view,
                    &card,
                    0,
                    0,
@@ -338,13 +355,12 @@ static void banner_render(banner_t* banner, const notify_entry_t* entry) {
                    BANNER_BODY_LINES,
                    &colors,
                    banner_close_button(banner));
-  const int radius = ((text_renderer_font_size(self->txt) * cfg->popup_corner_radius) + 50) / 100;
-  gfx_round_corners(buf->img, radius, GFX_CORNERS_ALL);
+  popup_frame_finish(&banner->frame, buf->img);
 
   banner->frame_callback = wl_surface_frame(banner->surf);
   wl_callback_add_listener(banner->frame_callback, &banner_frame_listener, banner);
   wl_surface_attach(banner->surf, buf->wl_buf, 0, 0);
-  wl_surface_damage_buffer(banner->surf, 0, 0, width, height);
+  wl_surface_damage_buffer(banner->surf, 0, 0, buf_width, buf_height);
   wl_surface_commit(banner->surf);
   banner->last_drawn_hash = hash;
 }
@@ -357,6 +373,7 @@ banners_t* banners_create(struct wl_compositor* compositor,
                           struct zwlr_layer_shell_v1* layer_shell,
                           struct wl_shm* shm,
                           const config_t* cfg,
+                          box_shadow_t* shadow,
                           notify_store_t* store) {
   if (compositor == NULL || layer_shell == NULL || shm == NULL || cfg == NULL || store == NULL) {
     return NULL;
@@ -369,6 +386,7 @@ banners_t* banners_create(struct wl_compositor* compositor,
   self->layer_shell = layer_shell;
   self->shm = shm;
   self->cfg = cfg;
+  self->shadow = shadow;
   self->store = store;
   return self;
 }
@@ -416,15 +434,6 @@ void banners_destroy(banners_t* self) {
     banner_destroy(self->banners[k]);
   }
   free(self);
-}
-
-static void banner_set_input(banners_t* self, banner_t* banner, bool receive_input) {
-  struct wl_region* region = wl_compositor_create_region(self->compositor);
-  if (receive_input) {
-    wl_region_add(region, 0, 0, banner->width, banner->height);
-  }
-  wl_surface_set_input_region(banner->surf, region);
-  wl_region_destroy(region);
 }
 
 void banners_update(banners_t* self,
@@ -486,7 +495,7 @@ void banners_update(banners_t* self,
       if (self->hover_surface == banner->surf) {
         self->hover_surface = NULL;
       }
-      banner_set_input(self, banner, false);
+      popup_frame_set_input_region(&banner->frame, self->compositor, banner->surf, false);
     }
   }
 
@@ -536,7 +545,7 @@ void banners_update(banners_t* self,
           if (banner->alpha_surface != NULL) {
             wp_alpha_modifier_surface_v1_set_multiplier(banner->alpha_surface, UINT32_MAX);
           }
-          banner_set_input(self, banner, true);
+          popup_frame_set_input_region(&banner->frame, self->compositor, banner->surf, true);
         }
         banner->revision = entry->revision;
         banner->measured = false;
@@ -573,8 +582,8 @@ void banners_update(banners_t* self,
       continue;
     }
     const notify_card_t card = make_card(entry);
-    int height = banner->height;
-    if (!banner->measured || width != banner->width) {
+    int height = banner->frame.height;
+    if (!banner->measured || width != banner->frame.width) {
       height = notify_card_measure(txt, &card, width, BANNER_BODY_LINES);
       banner->measured = true;
     }
@@ -616,13 +625,24 @@ void banners_update(banners_t* self,
   }
 }
 
-bool banners_owns_surface(const banners_t* self, const struct wl_surface* surface) {
+static banner_t* banner_from_surface(const banners_t* self, const struct wl_surface* surface) {
   for (int k = 0; self != NULL && surface != NULL && k < self->count; ++k) {
     if (self->banners[k]->surf == surface) {
-      return true;
+      return self->banners[k];
     }
   }
-  return false;
+  return NULL;
+}
+
+// Set the pointer position from surface coordinates of a banner.
+static void banners_set_mouse(banners_t* self, const banner_t* banner, int x, int y) {
+  popup_frame_to_content(&banner->frame, &x, &y);
+  self->mouse_x = x;
+  self->mouse_y = y;
+}
+
+bool banners_owns_surface(const banners_t* self, const struct wl_surface* surface) {
+  return banner_from_surface(self, surface) != NULL;
 }
 
 bool banners_has_pointer(const banners_t* self) {
@@ -630,10 +650,10 @@ bool banners_has_pointer(const banners_t* self) {
 }
 
 void banners_pointer_enter(banners_t* self, struct wl_surface* surface, int x, int y) {
-  if (self != NULL && banners_owns_surface(self, surface)) {
+  const banner_t* banner = banner_from_surface(self, surface);
+  if (banner != NULL) {
     self->hover_surface = surface;
-    self->mouse_x = x;
-    self->mouse_y = y;
+    banners_set_mouse(self, banner, x, y);
   }
 }
 
@@ -644,9 +664,9 @@ void banners_pointer_leave(banners_t* self) {
 }
 
 void banners_pointer_move(banners_t* self, int x, int y) {
-  if (self != NULL) {
-    self->mouse_x = x;
-    self->mouse_y = y;
+  const banner_t* banner = (self != NULL) ? banner_from_surface(self, self->hover_surface) : NULL;
+  if (banner != NULL) {
+    banners_set_mouse(self, banner, x, y);
   }
 }
 
@@ -668,7 +688,7 @@ void banners_pointer_click(banners_t* self, enum mouse_button_t button, bool pre
   const uint32_t id = banner->id;
   if (button == MOUSE_BTN_RIGHT ||
       (button == MOUSE_BTN_LEFT &&
-       notify_card_hits_close(self->txt, banner->width, self->mouse_x, self->mouse_y))) {
+       notify_card_hits_close(self->txt, banner->frame.width, self->mouse_x, self->mouse_y))) {
     (void)notify_store_remove(self->store, id, NOTIFY_CLOSE_DISMISSED);
   } else if (button == MOUSE_BTN_LEFT) {
     // A resident notification stays in the list, but its popup ends.

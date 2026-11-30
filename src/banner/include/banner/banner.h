@@ -25,6 +25,8 @@
 
 #include <input/events.h>
 
+struct box_shadow_s;
+typedef struct box_shadow_s box_shadow_t;
 struct config_s;
 typedef struct config_s config_t;
 struct notify_store_s;
@@ -53,12 +55,15 @@ typedef struct banners_s banners_t;
 /// @param layer_shell The layer shell.
 /// @param shm The shared memory interface.
 /// @param cfg Application configuration.
+/// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
+/// lifetime of the object). May be NULL, in which case there is no shadow.
 /// @param store The notification store.
 /// @returns The banners, or NULL on failure.
 banners_t* banners_create(struct wl_compositor* compositor,
                           struct zwlr_layer_shell_v1* layer_shell,
                           struct wl_shm* shm,
                           const config_t* cfg,
+                          box_shadow_t* shadow,
                           notify_store_t* store);
 
 /// @brief Set the Wayland alpha modifier global used for fades.
