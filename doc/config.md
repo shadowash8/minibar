@@ -103,6 +103,8 @@ launcher.
 | `color_focus` | color | `554433ff` | Highlight color of the hovered menu item or focused dialog button, and the frame color of text fields and dialog buttons. |
 | `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a session confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
 | `corner_radius` | integer | `60` | Corner radius in percent of the popup text height. `0` disables rounded corners. |
+| `shadow_size` | integer | `70` | Size of the box shadow around popups in percent of the popup text height. `0` disables shadows. |
+| `color_shadow` | color | `00000060` | Color of the box shadow at the popup edge. The shadow fades out to fully transparent over `shadow_size`. |
 
 ### `[launch]`
 

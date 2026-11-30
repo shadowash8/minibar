@@ -51,6 +51,8 @@ static const uint32_t DEFAULT_POPUP_COLOR_FG = 0xeeeeeeffU;
 static const uint32_t DEFAULT_POPUP_COLOR_FOCUS = 0x554433ff;
 static const uint32_t DEFAULT_POPUP_COLOR_COVER = 0x00000080;
 static const int DEFAULT_POPUP_CORNER_RADIUS = 60;
+static const int DEFAULT_POPUP_SHADOW_SIZE = 70;
+static const uint32_t DEFAULT_POPUP_COLOR_SHADOW = 0x00000060;
 static const bool DEFAULT_WORKSPACE_ENABLED = false;
 static const int DEFAULT_WORKSPACE_SCALE = 70;
 static const char* DEFAULT_CLOCK_DATE_FMT = "%x %H:%M";
@@ -447,6 +449,13 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->popup_color_cover = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "popup.corner_radius")) {
       self->popup_corner_radius = ini_as_int(ini);
+    } else if (ini_is_key(ini, "popup.shadow_size")) {
+      self->popup_shadow_size = ini_as_int(ini);
+      if (self->popup_shadow_size < 0) {
+        self->popup_shadow_size = 0;
+      }
+    } else if (ini_is_key(ini, "popup.color_shadow")) {
+      self->popup_color_shadow = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "launch.menu")) {
       free((void*)self->launch_menu);
       self->launch_menu = strdup(ini_as_str(ini));
@@ -602,6 +611,8 @@ static void load_config_inplace(config_t* self) {
   self->popup_color_focus = DEFAULT_POPUP_COLOR_FOCUS;
   self->popup_color_cover = DEFAULT_POPUP_COLOR_COVER;
   self->popup_corner_radius = DEFAULT_POPUP_CORNER_RADIUS;
+  self->popup_shadow_size = DEFAULT_POPUP_SHADOW_SIZE;
+  self->popup_color_shadow = DEFAULT_POPUP_COLOR_SHADOW;
   self->launch_menu = strdup(DEFAULT_LAUNCH_MENU);
   self->workspace_enabled = DEFAULT_WORKSPACE_ENABLED;
   self->workspace_scale = DEFAULT_WORKSPACE_SCALE;
