@@ -19,6 +19,13 @@ benchmark_gfx = executable(
 )
 test('benchmark gfx', benchmark_gfx)
 
+benchmark_box_shadow = executable(
+  'benchmark_box_shadow',
+  'benchmark_box_shadow.c',
+  dependencies: [minitest_dep, minibar_gfx_dep],
+)
+test('benchmark box shadow', benchmark_box_shadow)
+
 benchmark_sound_makers = executable(
   'benchmark_sound_makers',
   'benchmark_sound_makers.c',
@@ -95,6 +102,13 @@ test_gfx = executable(
   dependencies: [minitest_dep, minibar_gfx_dep],
 )
 test('test gfx', test_gfx)
+
+test_box_shadow = executable(
+  'test_box_shadow',
+  'test_box_shadow.c',
+  dependencies: [minitest_dep, minibar_gfx_dep],
+)
+test('test box shadow', test_box_shadow)
 
 test_image_loader = executable(
   'test_image_loader',

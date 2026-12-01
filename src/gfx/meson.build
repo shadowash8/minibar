@@ -25,6 +25,7 @@ minibar_gfx_speed_lib = static_library(
 minibar_gfx_lib = static_library(
   'minibar_gfx',
   files(
+    'box_shadow.c',
     'icon_makers.c',
     'image.c',
     'image_loader.c',
