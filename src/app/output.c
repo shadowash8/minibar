@@ -36,6 +36,8 @@
 #include <dialog/cover.h>
 #include <wayland/shm.h>
 
+#include "bar_shadow.h"
+
 #define LOG_MODULE "output"
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
@@ -72,6 +74,7 @@ struct output_s {
   bool is_primary;                   // primary display flag
 
   bar_t* bar;
+  bar_shadow_t* shadow;  // The shadow that the bar casts on the desktop (NULL if disabled).
   cover_t* cover;
   cover_t* fading_cover;  // A dim cover that is fading out (destroyed when done).
   shm_pool_t* shm_pool;
@@ -198,6 +201,9 @@ static void layer_surface_configure(void* data,
 }
 
 static void output_layer_destroy(output_t* output) {
+  bar_shadow_destroy(output->shadow);
+  output->shadow = NULL;
+
   if (output->frame_callback != NULL) {
     wl_callback_destroy(output->frame_callback);
     output->frame_callback = NULL;
@@ -812,6 +818,22 @@ bar_t* output_manager_active_bar(output_manager_t* self) {
   return bar;
 }
 
+// Create, update or destroy the shadow of the bar of an output, to match the configuration.
+static void update_bar_shadow(output_manager_t* self, output_t* output) {
+  const int size = self->cfg->bar_shadow_size;
+  if (size <= 0 || !output->configured) {
+    bar_shadow_destroy(output->shadow);
+    output->shadow = NULL;
+    return;
+  }
+  if (output->shadow == NULL) {
+    output->shadow = bar_shadow_create(
+        self->compositor, self->layer_shell, self->viewporter, self->shm, output->wl_output);
+  }
+  bar_shadow_update(
+      output->shadow, output->position, size, output->scale, self->cfg->bar_color_shadow);
+}
+
 void output_manager_tick(output_manager_t* self) {
   tll_foreach(self->outputs, it) {
     output_t* output = &it->item;
@@ -824,6 +846,7 @@ void output_manager_tick(output_manager_t* self) {
     if (output->configured && output->surf != NULL) {
       (void)render(output);
     }
+    update_bar_shadow(self, output);
   }
 }
 

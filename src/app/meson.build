@@ -27,6 +27,7 @@ minibar_app_inc = include_directories('include')
 executable(
   'minibar',
   files(
+    'bar_shadow.c',
     'main.c',
     'output.c',
   ),
