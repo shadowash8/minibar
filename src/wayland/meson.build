@@ -13,6 +13,7 @@ minibar_wayland_inc = include_directories('include')
 minibar_wayland_lib = static_library(
   'minibar_wayland',
   files(
+    'popup_frame.c',
     'shm.c',
   ),
   include_directories: minibar_wayland_inc,

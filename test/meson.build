@@ -110,6 +110,13 @@ test_box_shadow = executable(
 )
 test('test box shadow', test_box_shadow)
 
+test_popup_frame = executable(
+  'test_popup_frame',
+  'test_popup_frame.c',
+  dependencies: [minitest_dep, minibar_wayland_dep],
+)
+test('test popup frame', test_popup_frame)
+
 test_image_loader = executable(
   'test_image_loader',
   'test_image_loader.c',
