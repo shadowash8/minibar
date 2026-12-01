@@ -59,6 +59,32 @@ static inline float maxf(float a, float b) {
   return a > b ? a : b;
 }
 
+// A premultiplied shadow color.
+typedef struct {
+  float b;
+  float g;
+  float r;
+  float a;
+} shadow_color_t;
+
+static shadow_color_t premultiply(uint32_t color) {
+  const uint32_t a = color & 0xffU;
+  return (shadow_color_t){
+      .b = (float)((((color >> 8) & 0xffU) * a) + 127U) / 255.0F,
+      .g = (float)((((color >> 16) & 0xffU) * a) + 127U) / 255.0F,
+      .r = (float)((((color >> 24) & 0xffU) * a) + 127U) / 255.0F,
+      .a = (float)a,
+  };
+}
+
+// x^2 falloff of the shadow at the distance d from the edge of the content: the full color for the
+// first pixel outside the edge (d = 0.5), and zero one pixel beyond the outermost shadow pixel
+// (d = size + 0.5).
+static float falloff(int size, float inv_size, float d) {
+  const float f1 = minf(maxf(((float)size + 0.5F - d) * inv_size, 0.0F), 1.0F);
+  return f1 * f1;
+}
+
 // Signed distance from a point to the edge of a rectangle with rounded corners (negative inside).
 // Only the corner of the quadrant that contains the point is used.
 static float rounded_rect_distance(float px,
@@ -104,12 +130,7 @@ static void render_shadow(const box_shadow_t* self, image_t* img, unsigned corne
     radius = height / 2;
   }
 
-  // Premultiply the color.
-  const uint32_t a = color & 0xffU;
-  const float color_b = (float)((((color >> 8) & 0xffU) * a) + 127U) / 255.0F;
-  const float color_g = (float)((((color >> 16) & 0xffU) * a) + 127U) / 255.0F;
-  const float color_r = (float)((((color >> 24) & 0xffU) * a) + 127U) / 255.0F;
-  const float color_a = (float)a;
+  const shadow_color_t premul = premultiply(color);
 
   const float half_w = 0.5F * (float)width;
   const float half_h = 0.5F * (float)height;
@@ -158,16 +179,13 @@ static void render_shadow(const box_shadow_t* self, image_t* img, unsigned corne
         continue;
       }
 
-      // x^2 falloff: the full color for the first pixel outside the edge (d = 0.5), and zero
-      // one pixel beyond the outermost shadow pixel (d = size + 0.5).
-      const float f1 = minf(maxf(((float)size + 0.5F - d) * inv_size, 0.0F), 1.0F);
-      const float f = f1 * f1 * uncovered;
+      const float f = falloff(size, inv_size, d) * uncovered;
 
       uint8_t* pixel = &row[(ptrdiff_t)x * 4];
-      const uint32_t s[4] = {(uint32_t)((color_b * f) + 0.5F),
-                             (uint32_t)((color_g * f) + 0.5F),
-                             (uint32_t)((color_r * f) + 0.5F),
-                             (uint32_t)((color_a * f) + 0.5F)};
+      const uint32_t s[4] = {(uint32_t)((premul.b * f) + 0.5F),
+                             (uint32_t)((premul.g * f) + 0.5F),
+                             (uint32_t)((premul.r * f) + 0.5F),
+                             (uint32_t)((premul.a * f) + 0.5F)};
       if (!in_content) {
         // The shadow area holds no content: replace the pixel.
         store32(pixel, pack_pixel(s[0], s[1], s[2], s[3]));
@@ -379,6 +397,27 @@ void box_shadow_draw(box_shadow_t* self, image_t* img, unsigned corners) {
         add_row_saturating(&dst[(ptrdiff_t)left * 4], &src[(ptrdiff_t)left * 4], radius);
         add_row_saturating(dst_right, src_right, radius);
       }
+    }
+  }
+}
+
+void box_shadow_draw_edge(const box_shadow_t* self, image_t* img, bool down) {
+  if (self == NULL || img == NULL || img->pixels == NULL || self->size <= 0) {
+    return;
+  }
+
+  const shadow_color_t premul = premultiply(self->color);
+  const float inv_size = 1.0F / (float)self->size;
+  for (int y = 0; y < img->height; ++y) {
+    const int distance = down ? y : img->height - 1 - y;
+    const float f = falloff(self->size, inv_size, (float)distance + 0.5F);
+    const uint32_t pixel = pack_pixel((uint32_t)((premul.b * f) + 0.5F),
+                                      (uint32_t)((premul.g * f) + 0.5F),
+                                      (uint32_t)((premul.r * f) + 0.5F),
+                                      (uint32_t)((premul.a * f) + 0.5F));
+    uint8_t* row = &img->pixels[(ptrdiff_t)y * img->byte_stride];
+    for (int x = 0; x < img->width; ++x) {
+      store32(&row[(ptrdiff_t)x * 4], pixel);
     }
   }
 }

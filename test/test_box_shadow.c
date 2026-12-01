@@ -537,4 +537,37 @@ TEST_MAIN("box shadow drawing") {
 
     box_shadow_destroy(shadow);
   }
+
+  TEST_CASE("an edge shadow has the same falloff as a box shadow") {
+    box_shadow_t* shadow = box_shadow_create();
+    CHECK(shadow != NULL);
+    image_t* img = image_create(2, 5, NULL, 0);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    // Without a shadow size, nothing is drawn.
+    fill_image(img, 1, 2, 3, 4);
+    box_shadow_draw_edge(shadow, img, true);
+    check_pixel(img, 0, 0, 1, 2, 3, 4);
+
+    // Downwards: full color at the edge, fading out (one row more than the shadow size is clear).
+    box_shadow_configure(shadow, 4, 0, 0x000000ffU);
+    box_shadow_draw_edge(shadow, img, true);
+    check_pixel(img, 0, 0, 0, 0, 0, 255);
+    check_pixel(img, 1, 1, 0, 0, 0, 143);
+    check_pixel(img, 0, 2, 0, 0, 0, 64);
+    check_pixel(img, 1, 3, 0, 0, 0, 16);
+    check_pixel(img, 0, 4, 0, 0, 0, 0);
+
+    // Upwards, with a premultiplied color.
+    box_shadow_configure(shadow, 4, 0, 0xff804080U);
+    box_shadow_draw_edge(shadow, img, false);
+    check_pixel(img, 0, 4, 33, 65, 128, 128);
+    check_pixel(img, 1, 0, 0, 0, 0, 0);
+
+    image_destroy(img);
+    box_shadow_destroy(shadow);
+  }
 }

@@ -20,6 +20,7 @@
 #ifndef MINIBAR_GFX_BOX_SHADOW_H_
 #define MINIBAR_GFX_BOX_SHADOW_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include <gfx/image.h>
@@ -99,5 +100,18 @@ void box_shadow_extents(const box_shadow_t* self,
 /// @param img The target image.
 /// @param corners The rounded corners of the content (a combination of `gfx_corner_t` flags).
 void box_shadow_draw(box_shadow_t* self, image_t* img, unsigned corners);
+
+/// @brief Draw the shadow that a straight edge casts, e.g. the edge of the bar.
+///
+/// Every row of the image is filled with the shadow at the distance of that row from the edge,
+/// with the same falloff as box_shadow_draw(). The image is typically as high as the shadow size,
+/// and may be as narrow as one pixel (and be stretched to its full width when shown). The corner
+/// radius is not used.
+///
+/// @param self The box shadow drawer.
+/// @param img The target image (all of its pixels are replaced).
+/// @param down true if the edge is above the image (the shadow fades out downwards), false if the
+/// edge is below the image (the shadow fades out upwards).
+void box_shadow_draw_edge(const box_shadow_t* self, image_t* img, bool down);
 
 #endif  // MINIBAR_GFX_BOX_SHADOW_H_
