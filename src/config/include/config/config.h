@@ -36,6 +36,8 @@ typedef struct config_s {
   const char* bar_font;              ///< Font specification, see "bar.font".
   int bar_height;                    ///< Bar height in pixels ("bar.height").
   enum bar_position_t bar_position;  ///< Bar placement ("bar.position").
+  int bar_shadow_size;               ///< Size of the shadow below the windows next to the bar, in
+                                     ///< pixels ("bar.shadow_size").
   uint32_t bar_color_bg1;            ///< Background gradient top color ("bar.color_bg1").
   uint32_t bar_color_bg2;            ///< Background gradient bottom color ("bar.color_bg2").
   uint32_t bar_color_fg;             ///< Foreground text color ("bar.color_fg").

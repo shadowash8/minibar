@@ -40,6 +40,7 @@
 static const char* DEFAULT_ICON_THEME = "hicolor";
 static const char* DEFAULT_BAR_FONT = "Noto Sans";
 static const int DEFAULT_BAR_HEIGHT = 32;
+static const int DEFAULT_BAR_SHADOW_SIZE = 6;
 static const uint32_t DEFAULT_BAR_COLOR_BG1 = 0x181818ffU;
 static const uint32_t DEFAULT_BAR_COLOR_BG2 = 0x101010ffU;
 static const uint32_t DEFAULT_BAR_COLOR_FG = 0xeeeeeeffU;
@@ -427,6 +428,11 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
       self->bar_height = ini_as_int(ini);
     } else if (ini_is_key(ini, "bar.position")) {
       self->bar_position = str_to_bar_position(ini_as_str(ini), self->bar_position);
+    } else if (ini_is_key(ini, "bar.shadow_size")) {
+      self->bar_shadow_size = ini_as_int(ini);
+      if (self->bar_shadow_size < 0) {
+        self->bar_shadow_size = 0;
+      }
     } else if (ini_is_key(ini, "bar.color_bg1")) {
       self->bar_color_bg1 = str_to_color(ini_as_str(ini));
     } else if (ini_is_key(ini, "bar.color_bg2")) {
@@ -600,6 +606,7 @@ static void load_config_inplace(config_t* self) {
   self->bar_font = strdup(DEFAULT_BAR_FONT);
   self->bar_height = DEFAULT_BAR_HEIGHT;
   self->bar_position = BAR_POSITION_TOP;
+  self->bar_shadow_size = DEFAULT_BAR_SHADOW_SIZE;
   self->bar_color_bg1 = DEFAULT_BAR_COLOR_BG1;
   self->bar_color_bg2 = DEFAULT_BAR_COLOR_BG2;
   self->bar_color_fg = DEFAULT_BAR_COLOR_FG;

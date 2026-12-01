@@ -84,6 +84,7 @@ look in other applications.
 | `font` | string | `Noto Sans` | Font specification used for all text in the bar (see [Font specification](#font-specification)). |
 | `height` | integer | `32` | Bar height in pixels. |
 | `position` | string | `top` | Screen edge to place the bar at: `top` or `bottom`. Menus and the launcher open next to the bar. |
+| `shadow_size` | integer | `4` | Size of the shadow that the bar casts on the desktop, in pixels. The shadow is drawn below all windows (but above the wallpaper), so it is only visible where no window covers it. `0` disables the shadow. |
 | `color_bg1` | color | `181818ff` | Top color of the vertical background gradient. |
 | `color_bg2` | color | `101010ff` | Bottom color of the vertical background gradient. |
 | `color_fg` | color | `eeeeeeff` | Foreground color used for all text in the bar. |
