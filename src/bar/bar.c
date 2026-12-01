@@ -163,7 +163,7 @@ static void bar_refresh_popup_shadow(bar_t* self) {
   box_shadow_configure(self->popup_shadow,
                        ((font_size * self->cfg->popup_shadow_size) + 50) / 100,
                        ((font_size * self->cfg->popup_corner_radius) + 50) / 100,
-                       self->cfg->popup_color_shadow);
+                       self->cfg->bar_color_shadow);
 }
 
 //-------------------------------------------------------------------------------------------------

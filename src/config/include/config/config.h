@@ -40,6 +40,7 @@ typedef struct config_s {
   uint32_t bar_color_bg2;            ///< Background gradient bottom color ("bar.color_bg2").
   uint32_t bar_color_fg;             ///< Foreground text color ("bar.color_fg").
   uint32_t bar_color_focus;          ///< Widget focus color ("bar.color_focus").
+  uint32_t bar_color_shadow;         ///< Bar and popup shadow color ("bar.color_shadow").
   int popup_scale;                   ///< Popup scale in percent ("popup.scale").
   uint32_t popup_color_bg1;          ///< Popup background gradient top ("popup.color_bg1").
   uint32_t popup_color_bg2;          ///< Popup background gradient bottom ("popup.color_bg2").
@@ -50,7 +51,6 @@ typedef struct config_s {
                                      ///< ("popup.corner_radius").
   int popup_shadow_size;             ///< Popup shadow size in percent of the popup font size
                                      ///< ("popup.shadow_size").
-  uint32_t popup_color_shadow;       ///< Popup shadow color ("popup.color_shadow").
   bool workspace_enabled;            ///< Show the workspace indicator ("workspace.enabled").
   int workspace_scale;               ///< Indicator scale in percent ("workspace.scale").
   const char* clock_date_fmt;        ///< strftime format string for the clock ("clock.date_fmt").
@@ -86,7 +86,7 @@ typedef struct config_s {
   int launcher_recent_apps;   ///< Launcher number of recently used app icons
                               ///< ("launcher.recent_apps").
   bool polkit_agent;          ///< Act as polkit authentication agent ("polkit.agent").
-  bool osd_enabled;                  ///< Show the on-screen display ("osd.enabled").
+  bool osd_enabled;           ///< Show the on-screen display ("osd.enabled").
 
   struct {
     int fd;          ///< inotify event queue file descriptor for the user config dir. Stays
