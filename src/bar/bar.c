@@ -157,12 +157,13 @@ static int bar_menu_font_size(const bar_t* self) {
   return (size < 6) ? 6 : size;
 }
 
-// Update the popup box shadow from the current configuration and popup font size.
+// Update the popup box shadow from the current configuration. The configured sizes are in logical
+// pixels, and follow the output scale (as the bar and the popup text do).
 static void bar_refresh_popup_shadow(bar_t* self) {
-  const int font_size = self->popup_txt != NULL ? text_renderer_font_size(self->popup_txt) : 0;
+  const int scale = self->scale > 0 ? self->scale : 1;
   box_shadow_configure(self->popup_shadow,
-                       ((font_size * self->cfg->popup_shadow_size) + 50) / 100,
-                       ((font_size * self->cfg->popup_corner_radius) + 50) / 100,
+                       self->cfg->popup_shadow_size * scale,
+                       self->cfg->popup_corner_radius * scale,
                        self->cfg->main_color_shadow);
 }
 

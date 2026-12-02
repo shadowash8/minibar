@@ -59,10 +59,9 @@ typedef struct config_s {
   uint32_t popup_color_fg;         ///< Popup text color ("popup.color_fg").
   uint32_t popup_color_focus;      ///< Menu hover highlight color ("popup.color_focus").
   uint32_t popup_color_cover;      ///< Color of the popup cover ("popup.color_cover").
-  int popup_corner_radius;         ///< Popup corner radius in percent of the popup font size
+  int popup_corner_radius;         ///< Popup corner radius in pixels, 0 for square corners
                                    ///< ("popup.corner_radius").
-  int popup_shadow_size;           ///< Popup shadow size in percent of the popup font size
-                                   ///< ("popup.shadow_size").
+  int popup_shadow_size;  ///< Popup shadow size in pixels, 0 for none ("popup.shadow_size").
 
   const char* launch_menu;  ///< Launch menu definition ("launch.menu").
 

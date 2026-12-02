@@ -74,6 +74,10 @@ Key names follow a few rules:
 - Keys ending with `size` or `radius`, and `height`, are in pixels. Keys ending with `scale` are
   in percent. Durations are in seconds.
 
+Most sizes follow from the bar height (`bar.height`), optionally adjusted with a `scale` key, so
+that the proportions are kept when the bar height is changed. The exceptions are the shadow sizes
+and the corner radius, which are given in pixels and do not change with the bar height.
+
 Some keys were renamed after version 0.19. The old names are no longer recognized:
 
 | Old name | New name |
@@ -144,8 +148,8 @@ launcher, notification banners and the on-screen display.
 | `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg_bottom`. |
 | `color_focus` | color | `554433ff` | Highlight color of the hovered menu item or focused dialog button, and the frame color of text fields and dialog buttons. |
 | `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a session confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
-| `corner_radius` | integer (0..128) | `60` | Corner radius in percent of the popup text height. `0` disables rounded corners. |
-| `shadow_size` | integer (0..128) | `70` | Size of the box shadow around popups in percent of the popup text height. `0` disables shadows. |
+| `corner_radius` | integer (0..128) | `10` | Corner radius in pixels. `0` disables rounded corners. |
+| `shadow_size` | integer (0..128) | `11` | Size of the box shadow around popups, in pixels. `0` disables shadows. |
 
 ### `[launch]`
 
@@ -404,7 +408,7 @@ color_bg_bottom = fafafafa
 color_fg        = 3d3d3d
 color_focus     = d8d8d8
 color_cover     = 00000060
-corner_radius   = 50
+corner_radius   = 8
 
 [launch]
 menu = firefox.desktop | chromium.desktop, \
