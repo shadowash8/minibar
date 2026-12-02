@@ -24,6 +24,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <base/color.h>
 #include <base/string_utils.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
@@ -260,7 +261,7 @@ static void draw_line(text_renderer_t* txt,
                       int width,
                       int row_h,
                       int font_size,
-                      uint32_t color) {
+                      color_t color) {
   if (text[0] == 0) {
     return;
   }

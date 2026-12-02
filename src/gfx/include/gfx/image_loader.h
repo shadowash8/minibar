@@ -26,9 +26,9 @@
 
 /// @brief Load an image file and scale it to fit a target box.
 ///
-/// PNG files are decoded with stb_image, converted to premultiplied B8G8R8A8, and scaled once to
-/// fit inside @p target_width by @p target_height while preserving the aspect ratio. The result is
-/// centered in the target box and padded with transparent pixels.
+/// PNG files are decoded with stb_image, converted to premultiplied pixels (see image_t), and
+/// scaled once to fit inside @p target_width by @p target_height while preserving the aspect ratio.
+/// The result is centered in the target box and padded with transparent pixels.
 ///
 /// SVG files are supported when minibar is built with SVG support (meson option `svg`). They are
 /// rendered directly at the target size with nanosvg, which handles shapes, paths, gradients and

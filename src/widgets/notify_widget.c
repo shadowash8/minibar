@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <config/config.h>
@@ -264,7 +265,7 @@ static void list_draw(widget_t* base,
       .pixels_are_owned = false,
   };
 
-  const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg_bottom);
+  const color_t color_dim = color_mean(cfg->popup_color_fg, cfg->popup_color_bg_bottom);
   const int count = notify_store_count(self->store);
   if (count == 0) {
     const int font_size = text_renderer_font_size(txt);
@@ -283,7 +284,7 @@ static void list_draw(widget_t* base,
   const notify_card_colors_t colors = {
       .fg = cfg->popup_color_fg,
       .dim = color_dim,
-      .focus = gfx_mean_color(cfg->popup_color_focus, cfg->popup_color_bg_bottom),
+      .focus = color_mean(cfg->popup_color_focus, cfg->popup_color_bg_bottom),
       .accent = cfg->notifications_color_critical,
   };
   bool on_close = false;
@@ -471,9 +472,9 @@ static bool notify_widget_draw(widget_t* base, image_t* img, int x_pos) {
   }
   const mask_t* mask = dnd ? self->mask_dnd : self->mask;
 
-  const uint32_t color = notify_store_unread_critical(self->store)
-                             ? self->base.cfg->notifications_color_critical
-                             : self->base.cfg->bar_color_fg;
+  const color_t color = notify_store_unread_critical(self->store)
+                            ? self->base.cfg->notifications_color_critical
+                            : self->base.cfg->bar_color_fg;
 
   // Draw the bell, left-aligned at the provided x position.
   self->base.x1 = x_pos;

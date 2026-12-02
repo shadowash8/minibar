@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <base/throttle.h>
@@ -296,7 +297,7 @@ static bool network_widget_draw(widget_t* base, image_t* img, int x_pos) {
       status->lan == NETWORK_LINK_CONNECTED || status->wifi == NETWORK_LINK_CONNECTED;
   const bool no_internet = connected && (status->internet_status == NETWORK_INTERNET_LIMITED ||
                                          status->internet_status == NETWORK_INTERNET_PORTAL);
-  const uint32_t color =
+  const color_t color =
       no_internet ? self->base.cfg->network_color_no_internet : self->base.cfg->bar_color_fg;
 
   char net_str[128];

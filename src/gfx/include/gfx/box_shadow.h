@@ -23,6 +23,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <base/color.h>
 #include <gfx/image.h>
 
 /// @brief A box shadow drawer.
@@ -50,8 +51,8 @@ void box_shadow_destroy(box_shadow_t* self);
 /// @param size The shadow size in pixels. Negative values are treated as zero.
 /// @param corner_radius The corner radius of the content in pixels. Negative values are treated as
 /// zero. When drawing, it is clamped to half the content width and height.
-/// @param color The shadow color (in RGBA8888 format, not premultiplied).
-void box_shadow_configure(box_shadow_t* self, int size, int corner_radius, uint32_t color);
+/// @param color The shadow color.
+void box_shadow_configure(box_shadow_t* self, int size, int corner_radius, color_t color);
 
 /// @brief Get the corner radius of the content.
 /// @param self The box shadow drawer (may be NULL).

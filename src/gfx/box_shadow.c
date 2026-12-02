@@ -42,7 +42,7 @@
 struct box_shadow_s {
   int size;           // Shadow size in pixels (>= 0).
   int corner_radius;  // Corner radius of the content in pixels (>= 0).
-  uint32_t color;     // Shadow color (RGBA8888, not premultiplied).
+  color_t color;      // Shadow color.
 
   // The cached shadow of a minimal popup (see box_shadow_draw()), or NULL if it has not been
   // rendered yet, and the properties that it was rendered for.
@@ -59,7 +59,7 @@ static inline float maxf(float a, float b) {
   return a > b ? a : b;
 }
 
-// A premultiplied shadow color.
+// A shadow color (premultiplied), as pixel components.
 typedef struct {
   float b;
   float g;
@@ -67,13 +67,12 @@ typedef struct {
   float a;
 } shadow_color_t;
 
-static shadow_color_t premultiply(uint32_t color) {
-  const uint32_t a = color & 0xffU;
+static shadow_color_t to_shadow_color(color_t color) {
   return (shadow_color_t){
-      .b = (float)((((color >> 8) & 0xffU) * a) + 127U) / 255.0F,
-      .g = (float)((((color >> 16) & 0xffU) * a) + 127U) / 255.0F,
-      .r = (float)((((color >> 24) & 0xffU) * a) + 127U) / 255.0F,
-      .a = (float)a,
+      .b = (float)color_b(color),
+      .g = (float)color_g(color),
+      .r = (float)color_r(color),
+      .a = (float)color_a(color),
   };
 }
 
@@ -111,7 +110,7 @@ static void render_shadow(const box_shadow_t* self, image_t* img, unsigned corne
   int bottom;
   box_shadow_extents(self, corners, &left, &right, &top, &bottom);
   const int size = self->size;
-  const uint32_t color = self->color;
+  const color_t color = self->color;
 
   const int x0 = left;
   const int y0 = top;
@@ -130,7 +129,7 @@ static void render_shadow(const box_shadow_t* self, image_t* img, unsigned corne
     radius = height / 2;
   }
 
-  const shadow_color_t premul = premultiply(color);
+  const shadow_color_t premul = to_shadow_color(color);
 
   const float half_w = 0.5F * (float)width;
   const float half_h = 0.5F * (float)height;
@@ -275,7 +274,7 @@ void box_shadow_destroy(box_shadow_t* self) {
   free(self);
 }
 
-void box_shadow_configure(box_shadow_t* self, int size, int corner_radius, uint32_t color) {
+void box_shadow_configure(box_shadow_t* self, int size, int corner_radius, color_t color) {
   if (self == NULL) {
     return;
   }
@@ -406,7 +405,7 @@ void box_shadow_draw_edge(const box_shadow_t* self, image_t* img, bool down) {
     return;
   }
 
-  const shadow_color_t premul = premultiply(self->color);
+  const shadow_color_t premul = to_shadow_color(self->color);
   const float inv_size = 1.0F / (float)self->size;
   for (int y = 0; y < img->height; ++y) {
     const int distance = down ? y : img->height - 1 - y;

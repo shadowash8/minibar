@@ -45,7 +45,8 @@ typedef struct {
   void* mmapped;  ///< Internal: pointer to the mapped memory region.
 
   struct wl_buffer* wl_buf;  ///< Internal: the underlying Wayland buffer object.
-  image_t* img;              ///< Image view over the buffer's pixel memory.
+  image_t* img;              ///< Image view over the buffer's pixel memory (the buffer format is
+                             ///< ARGB8888, which is the pixel layout of image_t).
 
   shm_pool_t* pool;  ///< Internal: owning pool.
 } shm_buffer_t;

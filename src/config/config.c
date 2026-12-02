@@ -19,6 +19,7 @@
 
 #include <config/config.h>
 
+#include <base/color.h>
 #include <base/ini.h>
 
 #include <errno.h>
@@ -103,7 +104,7 @@ enum key_type_t {
   KEY_TYPE_STR,    // const char* field. Limited to max bytes.
   KEY_TYPE_INT,    // int field. Clamped to min..max.
   KEY_TYPE_BOOL,   // bool field.
-  KEY_TYPE_COLOR,  // uint32_t field.
+  KEY_TYPE_COLOR,  // color_t field. Given without premultiplied alpha in files and in the table.
   KEY_TYPE_ENUM,   // int sized enum field. The value is the index of the name in the names list.
 };
 
@@ -379,12 +380,11 @@ static int from_hex_digit(char c) {
   return -1;
 }
 
-// Parse a color specification: rgb, rgba, rrggbb or rrggbbaa (hexadecimal), with an optional "#" or
-// "0x" prefix. The color is left untouched on failure.
-static bool parse_color(const char* str, uint32_t* color) {
-  if (str[0] == '#') {
-    str += 1;
-  } else if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X')) {
+// Parse a color specification: rgb, rgba, rrggbb or rrggbbaa (hexadecimal), with an optional "0x"
+// prefix. Colors are given without premultiplied alpha by the user, and this is where they
+// are converted. The color is left untouched on failure.
+static bool parse_color(const char* str, color_t* color) {
+  if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X')) {
     str += 2;
   }
 
@@ -412,7 +412,7 @@ static bool parse_color(const char* str, uint32_t* color) {
     col = (col << 8) | 0xffU;
   }
 
-  *color = col;
+  *color = color_from_straight(col);
   return true;
 }
 
@@ -472,7 +472,7 @@ static void load_key(config_t* self, const config_key_t* key, const ini_t* ini, 
       break;
 
     case KEY_TYPE_COLOR:
-      ok = parse_color(str, (uint32_t*)key_field(self, key));
+      ok = parse_color(str, (color_t*)key_field(self, key));
       break;
 
     case KEY_TYPE_ENUM: {
@@ -509,7 +509,7 @@ static void load_defaults(config_t* self) {
         *(bool*)key_field(self, key) = key->def != 0U;
         break;
       case KEY_TYPE_COLOR:
-        *(uint32_t*)key_field(self, key) = key->def;
+        *(color_t*)key_field(self, key) = color_from_straight(key->def);
         break;
     }
   }

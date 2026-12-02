@@ -24,11 +24,17 @@
 #include <stdint.h>
 
 /// @brief A 2D pixel buffer.
+///
+/// A pixel is four bytes in memory, in the order blue, green, red, alpha. The color components are
+/// premultiplied by alpha. This is the layout of the Wayland ARGB8888 buffer format, so an image
+/// can be drawn directly into a buffer that is shared with the compositor.
+///
+/// Note that this is a sequence of bytes and not a number, as opposed to a color_t.
 typedef struct image_s {
   int width;              ///< Width in pixels.
   int height;             ///< Height in pixels.
   int byte_stride;        ///< Number of bytes per row.
-  uint8_t* pixels;        ///< Pointer to pixel data (B8,G8,R8,A8 format).
+  uint8_t* pixels;        ///< Pointer to the pixel data (see above).
   bool pixels_are_owned;  ///< Internal: whether this object owns the pixel buffer.
 } image_t;
 

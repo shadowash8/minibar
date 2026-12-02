@@ -31,6 +31,7 @@
 #include <emmintrin.h>
 #endif
 
+#include <base/color.h>
 #include <base/string_utils.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
@@ -265,7 +266,7 @@ void text_renderer_draw_string(text_renderer_t* self,
                                const char* str,
                                int x,
                                int y,
-                               uint32_t color,
+                               color_t color,
                                enum text_anchor_t anchor,
                                int* left,
                                int* right) {

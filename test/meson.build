@@ -89,6 +89,13 @@ test_ini = executable(
 )
 test('test ini', test_ini)
 
+test_color = executable(
+  'test_color',
+  'test_color.c',
+  dependencies: [minitest_dep, minibar_base_dep],
+)
+test('test color', test_color)
+
 test_config = executable(
   'test_config',
   'test_config.c',

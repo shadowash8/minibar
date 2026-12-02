@@ -24,6 +24,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <base/string_utils.h>
@@ -194,7 +195,7 @@ static bool bluetooth_widget_draw(widget_t* base, image_t* img, int x_pos) {
   if (mask == NULL) {
     return false;
   }
-  const uint32_t color = self->base.cfg->bar_color_fg;
+  const color_t color = self->base.cfg->bar_color_fg;
 
   self->base.x2 = x_pos;
   x_pos -= mask->width;

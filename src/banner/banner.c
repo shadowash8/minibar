@@ -26,6 +26,7 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <base/wake.h>
 #include <config/config.h>
@@ -342,7 +343,7 @@ static void banner_render(banner_t* banner, const notify_entry_t* entry) {
   const notify_card_t card = make_card(entry);
   const notify_card_colors_t colors = {
       .fg = cfg->popup_color_fg,
-      .dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg_bottom),
+      .dim = color_mean(cfg->popup_color_fg, cfg->popup_color_bg_bottom),
       .focus = cfg->popup_color_focus,
       .accent = cfg->notifications_color_critical,
   };

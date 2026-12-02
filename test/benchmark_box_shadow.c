@@ -24,6 +24,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <base/color.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
 
@@ -56,7 +57,7 @@ BENCH_MAIN("box shadow") {
     box_shadow_t* shadow = box_shadow_create();
     box_shadow_configure(shadow, SHADOW_SIZE, CORNER_RADIUS, SHADOW_COLOR);
     image_t* img = create_popup_image(shadow);
-    uint32_t color = SHADOW_COLOR;
+    color_t color = SHADOW_COLOR;
 
     BENCH_LOOP_BEGIN(200);
     color ^= 1U;

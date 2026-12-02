@@ -31,6 +31,7 @@
 #include <arm_neon.h>
 #endif
 
+#include <base/color.h>
 #include <gfx/image.h>
 
 //-------------------------------------------------------------------------------------------------
@@ -53,6 +54,16 @@ static inline void clip_rect(image_t* img, int* x1, int* y1, int* x2, int* y2) {
   *x2 = clamp(*x2, 0, img->width);
   *y2 = clamp(*y2, 0, img->height);
 }
+
+// Pixel words.
+//
+// A pixel is four bytes in memory (B, G, R, A, see image_t). The routines in this module handle a
+// pixel as a "pixel word": the four bytes loaded as they are into a uint32_t (load32()), which is
+// processed and stored back (store32()). Which bits of the word a component ends up in depends on
+// the byte order of the machine, so a pixel word must never be taken apart with shifts: use
+// pack_pixel() and color_to_pixel() to make one, and treat it as four anonymous byte lanes
+// otherwise (all components of a premultiplied pixel are processed in the same way). The SSE2 and
+// NEON code paths assume a little-endian machine, which holds for the targets that have them.
 
 // Load a 32-bit integer from memory, using machine endianness interpretation. No alignment
 // requirements.
@@ -175,6 +186,12 @@ static inline void blend_row(uint8_t* dst, const uint8_t* src, int count) {
 static inline uint32_t pack_pixel(uint32_t b, uint32_t g, uint32_t r, uint32_t a) {
   const uint8_t bgra[4] = {(uint8_t)b, (uint8_t)g, (uint8_t)r, (uint8_t)a};
   return load32(bgra);
+}
+
+// Convert a color (a value, see color_t) to a pixel (bytes in memory, see image_t), as a pixel
+// word. This is the only place where a color becomes a pixel.
+static inline uint32_t color_to_pixel(color_t color) {
+  return pack_pixel(color_b(color), color_g(color), color_r(color), color_a(color));
 }
 
 // Fill a row of pixels with a single pixel value.

@@ -19,6 +19,8 @@
 
 #include <config/config.h>
 
+#include <base/color.h>
+
 #include <minitest.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -100,7 +102,7 @@ static void test_defaults(void) {
     CHECK_EQ_INT((int)cfg->bar_position, (int)BAR_POSITION_TOP);
     CHECK_EQ_INT(cfg->bar_shadow_size, 6);
     CHECK_EQ_UINTX(cfg->bar_color_fg, 0xeeeeeeffU);
-    CHECK_EQ_UINTX(cfg->popup_color_bg_top, 0x22201cf8U);
+    CHECK_EQ_UINTX(cfg->popup_color_bg_top, color_from_straight(0x22201cf8U));
     CHECK_EQ_BOOL(cfg->workspace_enabled, false);
     CHECK_EQ_BOOL(cfg->osd_enabled, true);
     CHECK_EQ_STR(cfg->clock_tool, "");
@@ -148,7 +150,7 @@ static void test_colors(void) {
         "color_bg_top = 1a2\n"
         "color_bg_bottom = 1a2b\n"
         "color_fg = 0x11AAbb\n"
-        "color_focus = #11aabb80\n"
+        "color_focus = 11aabb80\n"
         "[main]\n"
         "color_shadow = 0X12345678\n";
 
@@ -157,10 +159,10 @@ static void test_colors(void) {
 
     // THEN
     CHECK_EQ_UINTX(cfg->bar_color_bg_top, 0x11aa22ffU);
-    CHECK_EQ_UINTX(cfg->bar_color_bg_bottom, 0x11aa22bbU);
+    CHECK_EQ_UINTX(cfg->bar_color_bg_bottom, color_from_straight(0x11aa22bbU));
     CHECK_EQ_UINTX(cfg->bar_color_fg, 0x11aabbffU);
-    CHECK_EQ_UINTX(cfg->bar_color_focus, 0x11aabb80U);
-    CHECK_EQ_UINTX(cfg->main_color_shadow, 0x12345678U);
+    CHECK_EQ_UINTX(cfg->bar_color_focus, color_from_straight(0x11aabb80U));
+    CHECK_EQ_UINTX(cfg->main_color_shadow, color_from_straight(0x12345678U));
 
     config_destroy(cfg);
   }
@@ -209,6 +211,7 @@ static void test_invalid_values(void) {
         "position = left\n"
         "shadow_size =\n"
         "color_fg = zzz\n"
+        "color_focus = #112233\n"
         "color_bg_top = 12345\n"
         "color_bg_bottom = 12345g\n"
         "[popup]\n"
@@ -232,6 +235,7 @@ static void test_invalid_values(void) {
     CHECK_EQ_INT((int)cfg->bar_position, (int)BAR_POSITION_TOP);
     CHECK_EQ_INT(cfg->bar_shadow_size, 6);
     CHECK_EQ_UINTX(cfg->bar_color_fg, 0xeeeeeeffU);
+    CHECK_EQ_UINTX(cfg->bar_color_focus, 0x443328ffU);
     CHECK_EQ_UINTX(cfg->bar_color_bg_top, 0x181818ffU);
     CHECK_EQ_UINTX(cfg->bar_color_bg_bottom, 0x101010ffU);
     CHECK_EQ_INT(cfg->popup_scale, 100);

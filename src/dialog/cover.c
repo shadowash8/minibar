@@ -26,6 +26,7 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include <base/color.h>
 #include <base/time_utils.h>
 #include <gfx/image.h>
 #include <wayland/shm.h>
@@ -41,7 +42,7 @@ struct cover_s {
   struct wp_viewport* viewport;
   shm_pool_t* shm_pool;
   struct wl_callback* frame_cb;
-  uint32_t color;
+  color_t color;
   int width;
   int height;
   int input_skip_height;
@@ -57,13 +58,12 @@ struct cover_s {
   void* faded_context;
 };
 
-// Convert an RGBA8888 color to a premultiplied B8G8R8A8 pixel.
-static void cover_set_pixel(uint8_t* pixel, uint32_t color) {
-  const uint32_t a = color & 0xffU;
-  pixel[0] = (uint8_t)((((color >> 8) & 0xffU) * a + 127U) / 255U);
-  pixel[1] = (uint8_t)((((color >> 16) & 0xffU) * a + 127U) / 255U);
-  pixel[2] = (uint8_t)((((color >> 24) & 0xffU) * a + 127U) / 255U);
-  pixel[3] = (uint8_t)a;
+// Set a pixel (see image_t) to a color.
+static void cover_set_pixel(uint8_t* pixel, color_t color) {
+  pixel[0] = (uint8_t)color_b(color);
+  pixel[1] = (uint8_t)color_g(color);
+  pixel[2] = (uint8_t)color_r(color);
+  pixel[3] = (uint8_t)color_a(color);
 }
 
 // Get the animation progress (0..1).
@@ -129,10 +129,10 @@ static void cover_draw(cover_t* self) {
   }
 
   const bool done = cover_progress(self) >= 1.0F;
-  const float alpha = (float)(self->color & 0xffU) * cover_level(self);
+  const uint32_t weight = (uint32_t)((256.0F * cover_level(self)) + 0.5F);
   shm_buffer_t* buf = shm_pool_acquire(self->shm_pool, (uintptr_t)self);
   if (buf != NULL) {
-    cover_set_pixel(buf->img->pixels, (self->color & ~0xffU) | (uint32_t)(alpha + 0.5F));
+    cover_set_pixel(buf->img->pixels, color_fade(self->color, weight));
     wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
     wl_surface_damage_buffer(self->surf, 0, 0, 1, 1);
   }
@@ -186,7 +186,7 @@ cover_t* cover_create(struct wl_compositor* compositor,
                       struct wp_viewporter* viewporter,
                       struct wl_shm* shm,
                       struct wl_output* output,
-                      uint32_t color,
+                      color_t color,
                       int fade_in_ms,
                       int input_skip_height,
                       bool input_skip_bottom) {

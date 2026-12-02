@@ -26,6 +26,7 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include <base/color.h>
 #include <gfx/box_shadow.h>
 #include <gfx/image.h>
 #include <wayland/shm.h>
@@ -47,7 +48,7 @@ struct bar_shadow_s {
   enum bar_position_t position;
   int size;
   int scale;
-  uint32_t color;
+  color_t color;
 };
 
 // Draw the shadow into a one pixel wide buffer, which the viewport stretches to the surface size.
@@ -167,7 +168,7 @@ void bar_shadow_update(bar_shadow_t* self,
                        enum bar_position_t position,
                        int size,
                        int scale,
-                       uint32_t color) {
+                       color_t color) {
   if (self == NULL || size <= 0) {
     return;
   }

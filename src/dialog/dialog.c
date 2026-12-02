@@ -27,6 +27,7 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
@@ -416,7 +417,7 @@ void dialog_draw_centered(dialog_t* self,
                           const dialog_layout_t* layout,
                           int row,
                           const char* text,
-                          uint32_t color) {
+                          color_t color) {
   if (self == NULL) {
     return;
   }

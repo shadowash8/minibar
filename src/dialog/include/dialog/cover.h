@@ -23,6 +23,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <base/color.h>
+
 struct wl_compositor;
 struct wl_output;
 struct wl_shm;
@@ -51,7 +53,7 @@ typedef void (*cover_faded_callback_t)(void* context, cover_t* cover);
 /// @param viewporter The viewporter, used for scaling the single pixel buffer.
 /// @param shm The Wayland SHM global.
 /// @param output The output to cover.
-/// @param color The cover color (in RGBA8888 format, not premultiplied). A fully transparent cover
+/// @param color The cover color. A fully transparent cover
 /// still receives pointer input.
 /// @param fade_in_ms Duration of the fade-in in milliseconds (0 shows the cover immediately).
 /// @param input_skip_height Height of an area at the top or bottom edge of the output that does not
@@ -64,7 +66,7 @@ cover_t* cover_create(struct wl_compositor* compositor,
                       struct wp_viewporter* viewporter,
                       struct wl_shm* shm,
                       struct wl_output* output,
-                      uint32_t color,
+                      color_t color,
                       int fade_in_ms,
                       int input_skip_height,
                       bool input_skip_bottom);

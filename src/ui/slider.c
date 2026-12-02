@@ -23,6 +23,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include <base/color.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
 #include <gfx/mask.h>
@@ -127,8 +128,8 @@ void slider_draw(const slider_t* self,
                  int value,
                  int min_value,
                  int max_value,
-                 uint32_t knob_color,
-                 uint32_t track_color) {
+                 color_t knob_color,
+                 color_t track_color) {
   if (self == NULL || img == NULL) {
     return;
   }

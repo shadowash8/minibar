@@ -22,6 +22,8 @@
 
 #include <stdint.h>
 
+#include <base/color.h>
+
 struct image_s;
 typedef struct image_s image_t;
 
@@ -82,7 +84,7 @@ void slider_draw(const slider_t* self,
                  int value,
                  int min_value,
                  int max_value,
-                 uint32_t knob_color,
-                 uint32_t track_color);
+                 color_t knob_color,
+                 color_t track_color);
 
 #endif  // MINIBAR_SLIDER_H_

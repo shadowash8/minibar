@@ -27,6 +27,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <base/wake.h>
@@ -158,7 +159,7 @@ static void draw_cell_text(text_renderer_t* txt,
                            int y,
                            int w,
                            int h,
-                           uint32_t color) {
+                           color_t color) {
   const int base_y = y + (((h * 4) + (text_renderer_font_size(txt) * 3)) / 8);
   text_renderer_draw_string(
       txt, img, str, x + (w / 2), base_y, color, TEXT_ANCHOR_CENTER, NULL, NULL);
@@ -243,9 +244,9 @@ static void calendar_draw(widget_t* base,
   const int row_h = self->row_h;
 
   // Colors.
-  const uint32_t color_fg = cfg->popup_color_fg;
-  const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg_bottom);
-  const uint32_t color_label = gfx_mean_color(color_fg, color_dim);
+  const color_t color_fg = cfg->popup_color_fg;
+  const color_t color_dim = color_mean(cfg->popup_color_fg, cfg->popup_color_bg_bottom);
+  const color_t color_label = color_mean(color_fg, color_dim);
 
   // Center the grid in the content area.
   self->grid_x = (width - (CAL_COLUMNS * cell_w)) / 2;

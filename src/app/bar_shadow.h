@@ -22,6 +22,7 @@
 
 #include <stdint.h>
 
+#include <base/color.h>
 #include <config/config.h>
 
 struct wl_compositor;
@@ -68,11 +69,11 @@ void bar_shadow_destroy(bar_shadow_t* self);
 /// @param position The edge of the output that the bar is placed at.
 /// @param size The shadow size in logical pixels (> 0).
 /// @param scale The output scale.
-/// @param color The shadow color (in RGBA8888 format, not premultiplied).
+/// @param color The shadow color.
 void bar_shadow_update(bar_shadow_t* self,
                        enum bar_position_t position,
                        int size,
                        int scale,
-                       uint32_t color);
+                       color_t color);
 
 #endif  // MINIBAR_APP_BAR_SHADOW_H_

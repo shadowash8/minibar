@@ -24,6 +24,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <base/color.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
 
@@ -79,7 +80,7 @@ static void check_same_as_new(box_shadow_t* shadow,
                               unsigned corners,
                               int size,
                               int corner_radius,
-                              uint32_t color) {
+                              color_t color) {
   box_shadow_t* new_shadow = box_shadow_create();
   box_shadow_configure(new_shadow, size, corner_radius, color);
   image_t* img = draw_shadow(shadow, width, height, corners);
@@ -218,7 +219,7 @@ TEST_MAIN("box shadow drawing") {
     }
 
     fill_image(img, 200, 200, 200, 255);
-    box_shadow_configure(shadow, 2, 0, 0xff000080U);
+    box_shadow_configure(shadow, 2, 0, color_from_straight(0xff000080U));
     box_shadow_draw(shadow, img, GFX_CORNERS_ALL);
 
     check_pixel(img, 1, 4, 0, 0, 128, 128);
@@ -448,7 +449,7 @@ TEST_MAIN("box shadow drawing") {
     enum { SIZE = 5, RADIUS = 4, CORNER = SIZE + RADIUS, W = 61 + (2 * SIZE), H = 47 + (2 * SIZE) };
     box_shadow_t* shadow = box_shadow_create();
     CHECK(shadow != NULL);
-    box_shadow_configure(shadow, SIZE, RADIUS, 0x204060c0U);
+    box_shadow_configure(shadow, SIZE, RADIUS, color_from_straight(0x204060c0U));
 
     // A large odd-sized image, and a small image for reference.
     image_t* img = draw_shadow(shadow, W, H, GFX_CORNERS_ALL);
@@ -497,8 +498,8 @@ TEST_MAIN("box shadow drawing") {
 
     // The straight edges start with the (premultiplied) shadow color next to the content.
     CHECK(get_pixel(img, 0, H / 2) != 0U);
-    CHECK(get_pixel(img, SIZE - 1, H / 2) == 0x493119c0U);
-    CHECK(get_pixel(img, W / 2, SIZE - 1) == 0x493119c0U);
+    CHECK_EQ_UINTX(get_pixel(img, SIZE - 1, H / 2), 0x483018c0U);
+    CHECK_EQ_UINTX(get_pixel(img, W / 2, SIZE - 1), 0x483018c0U);
 
     image_destroy(ref);
     image_destroy(img);
@@ -510,13 +511,13 @@ TEST_MAIN("box shadow drawing") {
     CHECK(shadow != NULL);
 
     // Different sizes and different rounded corners.
-    box_shadow_configure(shadow, 5, 4, 0x204060c0U);
-    check_same_as_new(shadow, 40, 30, GFX_CORNERS_ALL, 5, 4, 0x204060c0U);
-    check_same_as_new(shadow, 51, 33, GFX_CORNERS_ALL, 5, 4, 0x204060c0U);
-    check_same_as_new(shadow, 40, 30, GFX_CORNERS_BOTTOM, 5, 4, 0x204060c0U);
-    check_same_as_new(shadow, 40, 30, GFX_CORNERS_ALL, 5, 4, 0x204060c0U);
-    check_same_as_new(shadow, 40, 30, GFX_CORNERS_TOP, 5, 4, 0x204060c0U);
-    check_same_as_new(shadow, 40, 30, GFX_CORNER_TOP_RIGHT, 5, 4, 0x204060c0U);
+    box_shadow_configure(shadow, 5, 4, color_from_straight(0x204060c0U));
+    check_same_as_new(shadow, 40, 30, GFX_CORNERS_ALL, 5, 4, color_from_straight(0x204060c0U));
+    check_same_as_new(shadow, 51, 33, GFX_CORNERS_ALL, 5, 4, color_from_straight(0x204060c0U));
+    check_same_as_new(shadow, 40, 30, GFX_CORNERS_BOTTOM, 5, 4, color_from_straight(0x204060c0U));
+    check_same_as_new(shadow, 40, 30, GFX_CORNERS_ALL, 5, 4, color_from_straight(0x204060c0U));
+    check_same_as_new(shadow, 40, 30, GFX_CORNERS_TOP, 5, 4, color_from_straight(0x204060c0U));
+    check_same_as_new(shadow, 40, 30, GFX_CORNER_TOP_RIGHT, 5, 4, color_from_straight(0x204060c0U));
 
     // A new configuration.
     box_shadow_configure(shadow, 5, 4, 0x204060ffU);
@@ -562,9 +563,9 @@ TEST_MAIN("box shadow drawing") {
     check_pixel(img, 0, 4, 0, 0, 0, 0);
 
     // Upwards, with a premultiplied color.
-    box_shadow_configure(shadow, 4, 0, 0xff804080U);
+    box_shadow_configure(shadow, 4, 0, color_from_straight(0xff804080U));
     box_shadow_draw_edge(shadow, img, false);
-    check_pixel(img, 0, 4, 33, 65, 128, 128);
+    check_pixel(img, 0, 4, 32, 64, 128, 128);
     check_pixel(img, 1, 0, 0, 0, 0, 0);
 
     image_destroy(img);

@@ -24,6 +24,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <base/color.h>
 #include <text/text_bidi.h>
 
 struct image_s;
@@ -33,15 +34,15 @@ typedef struct text_renderer_s text_renderer_t;
 
 /// @brief Geometry and style of a single-line text field.
 typedef struct {
-  int x;                  ///< Left edge of the field (including the border) in the target image.
-  int y;                  ///< Top edge of the field (including the border) in the target image.
-  int width;              ///< Field width (including the border).
-  int height;             ///< Field height (including the border).
-  int pad;                ///< Horizontal padding between the inner field edges and the text.
-  uint32_t color;         ///< Text and caret color.
-  uint32_t border_color;  ///< Color of the 1 pixel wide border around the field.
-  uint32_t bg_color;      ///< Background color inside the border.
-  bool show_caret;        ///< Draw the caret.
+  int x;                 ///< Left edge of the field (including the border) in the target image.
+  int y;                 ///< Top edge of the field (including the border) in the target image.
+  int width;             ///< Field width (including the border).
+  int height;            ///< Field height (including the border).
+  int pad;               ///< Horizontal padding between the inner field edges and the text.
+  color_t color;         ///< Text and caret color.
+  color_t border_color;  ///< Color of the 1 pixel wide border around the field.
+  color_t bg_color;      ///< Background color inside the border.
+  bool show_caret;       ///< Draw the caret.
   enum text_direction_t dir;  ///< Text direction used to align the text and place the caret.
 } text_field_style_t;
 

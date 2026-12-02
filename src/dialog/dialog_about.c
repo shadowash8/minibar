@@ -28,6 +28,7 @@
 
 #include <version.h>
 
+#include <base/color.h>
 #include <base/i18n.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
@@ -239,8 +240,8 @@ static int info_add_system_rows(about_dialog_t* self, text_renderer_t* txt, cons
 
 static void about_draw_content(dialog_t* self, image_t* img, const dialog_layout_t* layout) {
   const about_dialog_t* dialog = (const about_dialog_t*)self;
-  const uint32_t fg = self->cfg->popup_color_fg;
-  const uint32_t dimmed = gfx_mean_color(fg, self->cfg->popup_color_bg_top);
+  const color_t fg = self->cfg->popup_color_fg;
+  const color_t dimmed = color_mean(fg, self->cfg->popup_color_bg_top);
   const int row_h = info_row_height(layout->font_size);
   const int baseline = dialog_baseline(layout, row_h);
 

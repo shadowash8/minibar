@@ -23,6 +23,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <base/color.h>
+
 struct image_s;
 typedef struct image_s image_t;
 struct text_renderer_s;
@@ -41,12 +43,12 @@ typedef struct {
   bool critical;         ///< true to mark the card as critical (an accent bar at the left edge).
 } notify_card_t;
 
-/// @brief The colors of a notification card (in RGBA8888 format).
+/// @brief The colors of a notification card.
 typedef struct {
-  uint32_t fg;      ///< Color of the summary and body texts.
-  uint32_t dim;     ///< Color of the header line and the close button.
-  uint32_t focus;   ///< Background color of the hovered close button.
-  uint32_t accent;  ///< Color of the critical accent bar.
+  color_t fg;      ///< Color of the summary and body texts.
+  color_t dim;     ///< Color of the header line and the close button.
+  uint32_t focus;  ///< Background color of the hovered close button.
+  color_t accent;  ///< Color of the critical accent bar.
 } notify_card_colors_t;
 
 /// @brief Measure the height of a card.

@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <base/wake.h>
@@ -71,7 +72,7 @@ enum blink_kind_t {
 // Helpers.
 //-------------------------------------------------------------------------------------------------
 
-static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t color, int* right) {
+static void draw_battery_icon(battery_widget_t* self, image_t* img, color_t color, int* right) {
   // Calculate battery icon size based on the image height.
   // (The +50 before division is for rounding)
   int body_height = (img->height * ICON_HEIGHT_PERC + 50) / 100;
@@ -107,9 +108,9 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, uint32_t col
 
   // Draw a blink charging.
   if (self->charge_blink_state) {
-    uint32_t col_bg =
-        gfx_mean_color(self->base.cfg->bar_color_bg_top, self->base.cfg->bar_color_bg_bottom);
-    uint32_t col_blink = gfx_mean_color(col_bg, color);
+    color_t col_bg =
+        color_mean(self->base.cfg->bar_color_bg_top, self->base.cfg->bar_color_bg_bottom);
+    color_t col_blink = color_mean(col_bg, color);
     int blink_x1 = (blink_kind == BLINK_LOW) ? charge_x1 : charge_x1 + charge_width;
     int blink_y1 = charge_y1;
     int blink_width = (blink_kind == BLINK_LOW) ? charge_width : (body_width - 4) - charge_width;
@@ -241,7 +242,7 @@ static bool battery_widget_draw(widget_t* base, image_t* img, int x_pos) {
   snprintf(bat_str, sizeof(bat_str), "%d%%", self->status.percent);
 
   // Select color based on status.
-  uint32_t color = self->base.cfg->bar_color_fg;
+  color_t color = self->base.cfg->bar_color_fg;
   if (self->status.percent < PERCENT_LOW) {
     color = self->base.cfg->battery_color_low;
   }

@@ -25,6 +25,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <base/color.h>
 #include <ui/slide.h>
 #include <wayland/popup_frame.h>
 #include <wayland/shm.h>
@@ -179,6 +180,6 @@ void dialog_draw_centered(dialog_t* self,
                           const dialog_layout_t* layout,
                           int row,
                           const char* text,
-                          uint32_t color);
+                          color_t color);
 
 #endif  // MINIBAR_DIALOG_INTERNAL_H_

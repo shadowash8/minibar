@@ -22,30 +22,9 @@
 
 #include <stdint.h>
 
+#include <base/color.h>
 #include <gfx/image.h>
 #include <gfx/mask.h>
-
-/// @brief Calculate the mean of two colors.
-/// @param color1 The first color.
-/// @param color2 The second color.
-/// @returns the component wise mean value of the two colors.
-static inline uint32_t gfx_mean_color(uint32_t color1, uint32_t color2) {
-  uint32_t lo = (((color1 & 0x00ff00ffU) + (color2 & 0x00ff00ffU)) >> 1) & 0x00ff00ffU;
-  uint32_t hi = (((color1 & 0xff00ff00U) >> 1) + ((color2 & 0xff00ff00U) >> 1)) & 0xff00ff00U;
-  return hi | lo;
-}
-
-/// @brief Calculate the product of two colors.
-/// @param color1 The first color.
-/// @param color2 The second color.
-/// @returns the component wise multiplication of the two colors.
-static inline uint32_t gfx_mult_colors(uint32_t color1, uint32_t color2) {
-  uint32_t c1 = (((color1 & 0x000000ffU) * (color2 & 0x000000ffU)) >> 8) & 0x000000ffU;
-  uint32_t c2 = (((color1 & 0x0000ff00U) * (color2 & 0x0000ff00U)) >> 16) & 0x0000ff00U;
-  uint32_t c3 = (((color1 & 0x00ff0000U) >> 16) * ((color2 & 0x00ff0000U) >> 8)) & 0x00ff0000U;
-  uint32_t c4 = (((color1 & 0xff000000U) >> 24) * ((color2 & 0xff000000U) >> 8)) & 0xff000000U;
-  return c1 | c2 | c3 | c4;
-}
 
 /// @brief Image corners, used as bit flags.
 enum gfx_corner_t {
@@ -59,43 +38,51 @@ enum gfx_corner_t {
 };
 
 /// @brief Fill an image with a vertical gradient from top to bottom.
+///
+/// The pixels of the image are replaced (the colors are not blended with the image).
+///
 /// @param img The target image.
-/// @param color1 Top color (in RGBA8888 format).
-/// @param color2 Bottom color (in RGBA8888 format).
-void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2);
+/// @param color1 Top color.
+/// @param color2 Bottom color.
+void gfx_fill_vertical_gradient(image_t* img, color_t color1, color_t color2);
 
 /// @brief Draw a rectangle (one pixel wide border).
+///
+/// The pixels of the border are replaced (the color is not blended with the image).
+///
 /// @param img The target image.
 /// @param x The x coordinate of the upper left corner.
 /// @param y The y coordinate of the upper left corner.
 /// @param width The width of the rectangle.
 /// @param height The height of the rectangle.
-/// @param color The color (in RGBA8888 format).
-void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t color);
+/// @param color The color.
+void gfx_draw_rect(image_t* img, int x, int y, int width, int height, color_t color);
 
 /// @brief Fill a rectangle with a solid color.
+///
+/// The pixels of the rectangle are replaced (the color is not blended with the image).
+///
 /// @param img The target image.
 /// @param x The x coordinate of the upper left corner.
 /// @param y The y coordinate of the upper left corner.
 /// @param width The width of the rectangle.
 /// @param height The height of the rectangle.
-/// @param color The color (in RGBA8888 format).
-void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t color);
+/// @param color The color.
+void gfx_fill_rect(image_t* img, int x, int y, int width, int height, color_t color);
 
 /// @brief Draw a mask onto an image.
 /// @param img The target image.
 /// @param x The x coordinate of the upper left corner.
 /// @param y The y coordinate of the upper left corner.
 /// @param mask The mask to draw.
-/// @param color The color (in RGBA8888 format).
-void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, uint32_t color);
+/// @param color The color.
+void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, color_t color);
 
 /// @brief Draw an image onto another image, using per-pixel alpha blending.
 ///
-/// Both images use B8G8R8A8 pixel memory, and the source image must use premultiplied alpha (as
-/// produced by the image loader and the image resampler). The source is composited using the
-/// "over" operator: dst = src + dst * (1 - src_alpha). The source image is drawn at its natural
-/// size; callers that need a different size should scale the image once beforehand.
+/// The source image is composited using the "over" operator: dst = src + dst * (1 - src_alpha).
+/// It is drawn at its natural size; callers that need a different size should scale the image
+/// once beforehand.
 ///
 /// @param img The target image.
 /// @param x The x coordinate of the upper left corner.

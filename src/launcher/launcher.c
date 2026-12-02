@@ -26,6 +26,7 @@
 #include <string.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include <base/color.h>
 #include <base/i18n.h>
 #include <base/string_utils.h>
 #include <config/config.h>
@@ -516,7 +517,7 @@ static void launcher_draw_recent(launcher_t* self, image_t* img, const launcher_
                 layout->sep_y,
                 self->frame.width,
                 1,
-                gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom));
+                color_mean(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom));
 
   for (int i = 0; i < layout->recent_count; ++i) {
     const int cell_x = layout->recent_x + (i * layout->recent_cell);
@@ -559,7 +560,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
       .pad = text_field_pad(font_size),
       .color = self->cfg->popup_color_fg,
       .border_color = self->cfg->popup_color_focus,
-      .bg_color = gfx_mean_color(self->cfg->popup_color_bg_top, self->cfg->popup_color_bg_bottom),
+      .bg_color = color_mean(self->cfg->popup_color_bg_top, self->cfg->popup_color_bg_bottom),
       .dir = primary_text_dir(displayed),
       .show_caret = !empty,
   };
@@ -586,7 +587,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
         label,
         self->frame.width / 2,
         layout.name_y + ((layout.row_height * 4 + font_size * 3) / 8),
-        gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom),
+        color_mean(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom),
         TEXT_ANCHOR_CENTER,
         NULL,
         NULL);

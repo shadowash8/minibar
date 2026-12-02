@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <base/time_utils.h>
 #include <config/config.h>
@@ -214,7 +215,7 @@ static bool brightness_widget_draw(widget_t* base, image_t* img, int x_pos) {
     return false;
   }
 
-  const uint32_t color = self->base.cfg->bar_color_fg;
+  const color_t color = self->base.cfg->bar_color_fg;
 
   // Update the visual rightmost position of the widget.
   self->base.x2 = x_pos;

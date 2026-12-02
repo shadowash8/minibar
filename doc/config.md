@@ -46,15 +46,17 @@ String values are limited to 1024 bytes (16384 bytes for `launch.menu`).
 
 ### Color format
 
-Color values are hexadecimal strings encoding an RGBA color. A `#` or `0x`/`0X` prefix is accepted
-but optional. The following lengths are supported:
+Color values are hexadecimal strings encoding an RGBA color. A `0x`/`0X` prefix is accepted but
+optional. The alpha component is the opacity, from `00` (fully transparent) to `ff` (opaque),
+and the red, green and blue components are not premultiplied by it: `ffffff80` is white at 50%
+opacity. The following lengths are supported:
 
 | Length | Meaning | Example |
 |--------|---------|---------|
-| 3 hex digits | RGB (shorthand — each digit is doubled, alpha = `ff`) | `1a2` → `#1122aaff` |
-| 4 hex digits | RGBA shorthand (each digit is doubled) | `1a2f` → `#1122aaff` |
-| 6 hex digits | RRGGBB (alpha = `ff`) | `eaeaea` → `#eaeaeaff` |
-| 8 hex digits | RRGGBBAA | `eaeaeaff` |
+| 3 hex digits | RGB (shorthand — each digit is doubled, alpha = `ff`) | `1a2` → `1122aaff` |
+| 4 hex digits | RGBA (shorthand — each digit is doubled) | `1a2c` → `1122aacc` |
+| 6 hex digits | RRGGBB (alpha = `ff`) | `eaeaea` → `eaeaeaff` |
+| 8 hex digits | RRGGBBAA | `eaeaeaf8` |
 
 ### Boolean format
 

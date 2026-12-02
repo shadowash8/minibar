@@ -25,6 +25,7 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
@@ -548,16 +549,16 @@ static void menu_render(menu_t* self) {
           int sep_x = layout.pad_x;
           int sep_y = y + ((layout.item_height + 1) / 2);
           int sep_w = self->frame.width - (sep_x * 2);
-          uint32_t sep_color =
-              gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom);
+          color_t sep_color =
+              color_mean(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom);
           gfx_fill_rect(&view, sep_x, sep_y, sep_w, 1, sep_color);
           continue;
         }
 
         // Disabled items are drawn dimmed.
-        const uint32_t dim_color =
-            gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom);
-        const uint32_t item_color = item->enabled ? self->cfg->popup_color_fg : dim_color;
+        const color_t dim_color =
+            color_mean(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom);
+        const color_t item_color = item->enabled ? self->cfg->popup_color_fg : dim_color;
 
         if (item->type == MENU_ITEM_SLIDER) {
           slider_draw(self->slider,

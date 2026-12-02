@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <base/i18n.h>
 #include <base/string_utils.h>
@@ -82,7 +83,7 @@ static void password_draw_entry(password_dialog_t* self,
                                 const dialog_layout_t* layout,
                                 int row) {
   const dialog_t* base = &self->base;
-  const uint32_t fg = base->cfg->popup_color_fg;
+  const color_t fg = base->cfg->popup_color_fg;
   const int row_y = dialog_row_y(layout, row);
   const int baseline = dialog_baseline(layout, layout->row_h);
 
@@ -156,7 +157,7 @@ static void password_draw_entry(password_dialog_t* self,
       .pad = text_field_pad(layout->font_size),
       .color = fg,
       .border_color = base->cfg->popup_color_focus,
-      .bg_color = gfx_mean_color(base->cfg->popup_color_bg_top, base->cfg->popup_color_bg_bottom),
+      .bg_color = color_mean(base->cfg->popup_color_bg_top, base->cfg->popup_color_bg_bottom),
       .dir = field_dir,
       .show_caret = self->input_enabled,
   };
@@ -167,11 +168,11 @@ static void password_draw_entry(password_dialog_t* self,
 
 static void password_draw_content(dialog_t* self, image_t* img, const dialog_layout_t* layout) {
   password_dialog_t* dialog = (password_dialog_t*)self;
-  const uint32_t fg = self->cfg->popup_color_fg;
+  const color_t fg = self->cfg->popup_color_fg;
 
   dialog_draw_centered(self, img, layout, 0, dialog->message, fg);
   dialog_draw_centered(
-      self, img, layout, 1, dialog->identity, gfx_mean_color(fg, self->cfg->popup_color_bg_top));
+      self, img, layout, 1, dialog->identity, color_mean(fg, self->cfg->popup_color_bg_top));
   password_draw_entry(dialog, img, layout, 2);
   if (dialog->status != NULL) {
     dialog_draw_centered(

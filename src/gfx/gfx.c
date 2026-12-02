@@ -33,20 +33,20 @@
 // Public API.
 //-------------------------------------------------------------------------------------------------
 
-void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2) {
+void gfx_fill_vertical_gradient(image_t* img, color_t color1, color_t color2) {
   if (img == NULL) {
     return;
   }
 
   // Draw a vertical gradient from color1 to color2.
-  const uint32_t r1 = (color1 >> 24) & 0xffU;
-  const uint32_t g1 = (color1 >> 16) & 0xffU;
-  const uint32_t b1 = (color1 >> 8) & 0xffU;
-  const uint32_t a1 = (color1 >> 0) & 0xffU;
-  const uint32_t r2 = (color2 >> 24) & 0xffU;
-  const uint32_t g2 = (color2 >> 16) & 0xffU;
-  const uint32_t b2 = (color2 >> 8) & 0xffU;
-  const uint32_t a2 = (color2 >> 0) & 0xffU;
+  const uint32_t r1 = color_r(color1);
+  const uint32_t g1 = color_g(color1);
+  const uint32_t b1 = color_b(color1);
+  const uint32_t a1 = color_a(color1);
+  const uint32_t r2 = color_r(color2);
+  const uint32_t g2 = color_g(color2);
+  const uint32_t b2 = color_b(color2);
+  const uint32_t a2 = color_a(color2);
 
   // w2 = (y * 256) / denom, computed incrementally to avoid a division per row.
   const uint32_t denom = img->height > 1 ? (uint32_t)img->height - 1U : 1U;
@@ -74,7 +74,7 @@ void gfx_fill_vertical_gradient(image_t* img, uint32_t color1, uint32_t color2) 
   }
 }
 
-void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t color) {
+void gfx_draw_rect(image_t* img, int x, int y, int width, int height, color_t color) {
   if (img == NULL) {
     return;
   }
@@ -88,10 +88,10 @@ void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t c
   }
 
   // Decompose the color.
-  uint32_t r = (color >> 24) & 0xffU;
-  uint32_t g = (color >> 16) & 0xffU;
-  uint32_t b = (color >> 8) & 0xffU;
-  uint32_t a = (color >> 0) & 0xffU;
+  const uint8_t r = (uint8_t)color_r(color);
+  const uint8_t g = (uint8_t)color_g(color);
+  const uint8_t b = (uint8_t)color_b(color);
+  const uint8_t a = (uint8_t)color_a(color);
 
   // Horizontal lines (top, bottom).
   uint8_t* row1 = &img->pixels[(img->byte_stride * y) + (x * 4)];
@@ -118,7 +118,7 @@ void gfx_draw_rect(image_t* img, int x, int y, int width, int height, uint32_t c
   }
 }
 
-void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t color) {
+void gfx_fill_rect(image_t* img, int x, int y, int width, int height, color_t color) {
   if (img == NULL) {
     return;
   }
@@ -131,14 +131,8 @@ void gfx_fill_rect(image_t* img, int x, int y, int width, int height, uint32_t c
     return;
   }
 
-  // Decompose the color.
-  uint32_t r = (color >> 24) & 0xffU;
-  uint32_t g = (color >> 16) & 0xffU;
-  uint32_t b = (color >> 8) & 0xffU;
-  uint32_t a = (color >> 0) & 0xffU;
-
   // Fill.
-  const uint32_t pixel = pack_pixel(b, g, r, a);
+  const uint32_t pixel = color_to_pixel(color);
   uint8_t* row = &img->pixels[((ptrdiff_t)img->byte_stride * y) + ((ptrdiff_t)x * 4)];
   for (int j = y; j < y2; ++j) {
     fill_row(row, pixel, x2 - x);
@@ -178,14 +172,16 @@ void gfx_draw_image(image_t* img, int x, int y, const image_t* src) {
   }
 }
 
-void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, uint32_t color) {
+void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, color_t color) {
   if (img == NULL || mask == NULL) {
     return;
   }
 
-  // Decompose the color (RGBA8888) into pixel byte order.
-  const uint8_t bgra[4] = {
-      (uint8_t)(color >> 8), (uint8_t)(color >> 16), (uint8_t)(color >> 24), (uint8_t)color};
+  // Decompose the color into pixel byte order.
+  const uint8_t bgra[4] = {(uint8_t)color_b(color),
+                           (uint8_t)color_g(color),
+                           (uint8_t)color_r(color),
+                           (uint8_t)color_a(color)};
 
   // Clip the mask bounding box to the image rectangle so that the inner loops
   // need no per-pixel bounds checks.

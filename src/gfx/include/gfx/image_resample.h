@@ -24,9 +24,9 @@
 
 /// @brief Resample the image to a new size using suitable filtering.
 ///
-/// The source and result use premultiplied B8G8R8A8 pixels. The source is scaled to fit inside the
-/// requested box while preserving the aspect ratio. The result is centered in the box and padded
-/// with transparent pixels.
+/// The source and result use premultiplied pixels (see image_t). The source is scaled to fit inside
+/// the requested box while preserving the aspect ratio. The result is centered in the box and
+/// padded with transparent pixels.
 ///
 /// @param self The image to resample.
 /// @param target_width The new width.

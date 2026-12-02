@@ -30,6 +30,7 @@
 #endif
 
 #include <banner/banner.h>
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <base/string_utils.h>
 #include <base/time_utils.h>
@@ -778,7 +779,7 @@ void bar_draw(bar_t* self, image_t* img) {
   const int hovered = self->focused ? bar_hovered_widget_index(self, self->mouse_x) : -1;
   if (hovered >= 0) {
     const widget_t* widget = self->widgets[hovered];
-    const uint32_t color = self->cfg->bar_color_focus;
+    const color_t color = self->cfg->bar_color_focus;
 
     // Geometry.
     int focus_height = (self->height * FOCUS_HEIGHT_PERC + 50) / 100;

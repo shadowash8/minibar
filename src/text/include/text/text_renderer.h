@@ -22,6 +22,7 @@
 
 #include <stdint.h>
 
+#include <base/color.h>
 #include <gfx/image.h>
 
 typedef struct text_renderer_s text_renderer_t;
@@ -62,7 +63,7 @@ void text_renderer_destroy(text_renderer_t* self);
 /// @param str The string to render.
 /// @param x The x anchor position.
 /// @param y The y baseline position.
-/// @param color The text color in RGBA8888 format.
+/// @param color The text color.
 /// @param anchor Horizontal alignment relative to x.
 /// @param[out] left Set to the leftmost x coordinate of the rendered text.
 /// @param[out] right Set to the rightmost x coordinate of the rendered text.
@@ -71,7 +72,7 @@ void text_renderer_draw_string(text_renderer_t* self,
                                const char* str,
                                int x,
                                int y,
-                               uint32_t color,
+                               color_t color,
                                enum text_anchor_t anchor,
                                int* left,
                                int* right);

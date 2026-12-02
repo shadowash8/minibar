@@ -27,6 +27,7 @@
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <base/wake.h>
 #include <config/config.h>
@@ -305,9 +306,9 @@ static void osd_render(osd_t* self) {
   }
 
   const config_t* cfg = self->cfg;
-  const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg_bottom);
-  const uint32_t color_fg = self->muted ? color_dim : cfg->popup_color_fg;
-  const uint32_t color_track = gfx_mean_color(color_dim, cfg->popup_color_bg_bottom);
+  const color_t color_dim = color_mean(cfg->popup_color_fg, cfg->popup_color_bg_bottom);
+  const color_t color_fg = self->muted ? color_dim : cfg->popup_color_fg;
+  const color_t color_track = color_mean(color_dim, cfg->popup_color_bg_bottom);
 
   // Render the OSD into the content area.
   image_t view = popup_frame_content(&self->frame, buf->img);

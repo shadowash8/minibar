@@ -24,6 +24,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include <base/color.h>
 #include <base/hash_utils.h>
 #include <config/config.h>
 #include <gfx/gfx.h>
@@ -149,8 +150,8 @@ static bool workspace_widget_draw(widget_t* base, image_t* img, int x_pos) {
 
   const int hovered = workspace_rect_at_pos(self, self->base.mouse_x, self->base.mouse_y);
 
-  const uint32_t active_color =
-      gfx_mean_color(self->base.cfg->bar_color_focus, self->base.cfg->bar_color_fg);
+  const color_t active_color =
+      color_mean(self->base.cfg->bar_color_focus, self->base.cfg->bar_color_fg);
 
   int x = x_pos;
   for (size_t i = 0; i < self->count; ++i) {
