@@ -94,13 +94,13 @@ static void test_defaults(void) {
     config_t* cfg = load("");
 
     // THEN
-    CHECK_EQ_STR(cfg->icon_theme, "hicolor");
-    CHECK_EQ_STR(cfg->bar_font, "Noto Sans");
+    CHECK_EQ_STR(cfg->main_icon_theme, "hicolor");
+    CHECK_EQ_STR(cfg->main_font, "Noto Sans");
     CHECK_EQ_INT(cfg->bar_height, 32);
     CHECK_EQ_INT((int)cfg->bar_position, (int)BAR_POSITION_TOP);
     CHECK_EQ_INT(cfg->bar_shadow_size, 6);
     CHECK_EQ_UINTX(cfg->bar_color_fg, 0xeeeeeeffU);
-    CHECK_EQ_UINTX(cfg->popup_color_bg1, 0x22201cf8U);
+    CHECK_EQ_UINTX(cfg->popup_color_bg_top, 0x22201cf8U);
     CHECK_EQ_BOOL(cfg->workspace_enabled, false);
     CHECK_EQ_BOOL(cfg->osd_enabled, true);
     CHECK_EQ_STR(cfg->clock_tool, "");
@@ -129,7 +129,7 @@ static void test_types(void) {
     config_t* cfg = load(TEST_STR);
 
     // THEN
-    CHECK_EQ_STR(cfg->icon_theme, "Papirus|hicolor");
+    CHECK_EQ_STR(cfg->main_icon_theme, "Papirus|hicolor");
     CHECK_EQ_INT(cfg->bar_height, 40);
     CHECK_EQ_INT((int)cfg->bar_position, (int)BAR_POSITION_BOTTOM);
     CHECK_EQ_UINTX(cfg->bar_color_fg, 0x102030ffU);
@@ -145,21 +145,22 @@ static void test_colors(void) {
     // GIVEN
     static const char* TEST_STR =
         "[bar]\n"
-        "color_bg1 = 1a2\n"
-        "color_bg2 = 1a2b\n"
+        "color_bg_top = 1a2\n"
+        "color_bg_bottom = 1a2b\n"
         "color_fg = 0x11AAbb\n"
         "color_focus = #11aabb80\n"
+        "[main]\n"
         "color_shadow = 0X12345678\n";
 
     // WHEN
     config_t* cfg = load(TEST_STR);
 
     // THEN
-    CHECK_EQ_UINTX(cfg->bar_color_bg1, 0x11aa22ffU);
-    CHECK_EQ_UINTX(cfg->bar_color_bg2, 0x11aa22bbU);
+    CHECK_EQ_UINTX(cfg->bar_color_bg_top, 0x11aa22ffU);
+    CHECK_EQ_UINTX(cfg->bar_color_bg_bottom, 0x11aa22bbU);
     CHECK_EQ_UINTX(cfg->bar_color_fg, 0x11aabbffU);
     CHECK_EQ_UINTX(cfg->bar_color_focus, 0x11aabb80U);
-    CHECK_EQ_UINTX(cfg->bar_color_shadow, 0x12345678U);
+    CHECK_EQ_UINTX(cfg->main_color_shadow, 0x12345678U);
 
     config_destroy(cfg);
   }
@@ -208,8 +209,8 @@ static void test_invalid_values(void) {
         "position = left\n"
         "shadow_size =\n"
         "color_fg = zzz\n"
-        "color_bg1 = 12345\n"
-        "color_bg2 = 12345g\n"
+        "color_bg_top = 12345\n"
+        "color_bg_bottom = 12345g\n"
         "[popup]\n"
         "scale = big\n"
         "[workspace]\n"
@@ -218,6 +219,8 @@ static void test_invalid_values(void) {
         "enabled = 2\n"
         "[nosuch]\n"
         "key = 1\n"
+        "[audio]\n"
+        "cue = false\n"
         "[brightness]\n"
         "step = 7\n";
 
@@ -229,11 +232,14 @@ static void test_invalid_values(void) {
     CHECK_EQ_INT((int)cfg->bar_position, (int)BAR_POSITION_TOP);
     CHECK_EQ_INT(cfg->bar_shadow_size, 6);
     CHECK_EQ_UINTX(cfg->bar_color_fg, 0xeeeeeeffU);
-    CHECK_EQ_UINTX(cfg->bar_color_bg1, 0x181818ffU);
-    CHECK_EQ_UINTX(cfg->bar_color_bg2, 0x101010ffU);
+    CHECK_EQ_UINTX(cfg->bar_color_bg_top, 0x181818ffU);
+    CHECK_EQ_UINTX(cfg->bar_color_bg_bottom, 0x101010ffU);
     CHECK_EQ_INT(cfg->popup_scale, 100);
     CHECK_EQ_BOOL(cfg->workspace_enabled, false);
     CHECK_EQ_BOOL(cfg->osd_enabled, true);
+
+    // Keys that have been renamed (here "audio.cue") are unrecognized keys.
+    CHECK_EQ_BOOL(cfg->audio_cue_enabled, true);
 
     // ...and the keys after the invalid ones are still loaded.
     CHECK_EQ_INT(cfg->brightness_step, 7);
@@ -301,9 +307,9 @@ static void test_includes(void) {
 static void test_reload(void) {
   TEST_CASE("Reloading starts over from the defaults") {
     // GIVEN
-    config_t* cfg = load("[bar]\nheight = 40\nfont = Mono\n");
+    config_t* cfg = load("[main]\nfont = Mono\n[bar]\nheight = 40\n");
     CHECK_EQ_INT(cfg->bar_height, 40);
-    CHECK_EQ_STR(cfg->bar_font, "Mono");
+    CHECK_EQ_STR(cfg->main_font, "Mono");
 
     // WHEN
     write_file("minibar/minibar.ini", "[bar]\nshadow_size = 3\n");
@@ -311,7 +317,7 @@ static void test_reload(void) {
 
     // THEN
     CHECK_EQ_INT(cfg->bar_height, 32);
-    CHECK_EQ_STR(cfg->bar_font, "Noto Sans");
+    CHECK_EQ_STR(cfg->main_font, "Noto Sans");
     CHECK_EQ_INT(cfg->bar_shadow_size, 3);
 
     config_destroy(cfg);

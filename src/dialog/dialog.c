@@ -200,7 +200,7 @@ static void dialog_draw_button(dialog_t* self,
 }
 
 static void dialog_draw(dialog_t* self, image_t* img) {
-  gfx_fill_vertical_gradient(img, self->cfg->popup_color_bg1, self->cfg->popup_color_bg2);
+  gfx_fill_vertical_gradient(img, self->cfg->popup_color_bg_top, self->cfg->popup_color_bg_bottom);
 
   const dialog_layout_t layout = dialog_layout(self);
 

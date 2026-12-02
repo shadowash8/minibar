@@ -498,7 +498,8 @@ static void menu_render(menu_t* self) {
       image_t view = popup_frame_content(&self->frame, buf->img);
 
       // Fill background with vertical gradient.
-      gfx_fill_vertical_gradient(&view, self->cfg->popup_color_bg1, self->cfg->popup_color_bg2);
+      gfx_fill_vertical_gradient(
+          &view, self->cfg->popup_color_bg_top, self->cfg->popup_color_bg_bottom);
 
       // Compute dimensions.
       menu_layout_t layout = menu_compute_layout(self->txt,
@@ -548,14 +549,14 @@ static void menu_render(menu_t* self) {
           int sep_y = y + ((layout.item_height + 1) / 2);
           int sep_w = self->frame.width - (sep_x * 2);
           uint32_t sep_color =
-              gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2);
+              gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom);
           gfx_fill_rect(&view, sep_x, sep_y, sep_w, 1, sep_color);
           continue;
         }
 
         // Disabled items are drawn dimmed.
         const uint32_t dim_color =
-            gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2);
+            gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom);
         const uint32_t item_color = item->enabled ? self->cfg->popup_color_fg : dim_color;
 
         if (item->type == MENU_ITEM_SLIDER) {

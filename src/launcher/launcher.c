@@ -170,7 +170,7 @@ static launcher_layout_t compute_layout(int font_size,
   // The icon size is relative to the default icon size (3/4 of the row height). Larger icons grow
   // the result rows, keeping the default spacing around the icon.
   const int default_icon_size = row_height * 3 / 4;
-  int icon_size = ((default_icon_size * cfg->launcher_icon_size) + 50) / 100;
+  int icon_size = ((default_icon_size * cfg->launcher_icon_scale) + 50) / 100;
   if (icon_size < 1) {
     icon_size = 1;
   }
@@ -516,7 +516,7 @@ static void launcher_draw_recent(launcher_t* self, image_t* img, const launcher_
                 layout->sep_y,
                 self->frame.width,
                 1,
-                gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2));
+                gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom));
 
   for (int i = 0; i < layout->recent_count; ++i) {
     const int cell_x = layout->recent_x + (i * layout->recent_cell);
@@ -540,7 +540,7 @@ static void launcher_draw_recent(launcher_t* self, image_t* img, const launcher_
 }
 
 static void launcher_draw(launcher_t* self, image_t* img) {
-  gfx_fill_vertical_gradient(img, self->cfg->popup_color_bg1, self->cfg->popup_color_bg2);
+  gfx_fill_vertical_gradient(img, self->cfg->popup_color_bg_top, self->cfg->popup_color_bg_bottom);
 
   const launcher_layout_t layout = launcher_compute_layout(self);
   const int font_size = layout.font_size;
@@ -559,7 +559,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
       .pad = text_field_pad(font_size),
       .color = self->cfg->popup_color_fg,
       .border_color = self->cfg->popup_color_focus,
-      .bg_color = gfx_mean_color(self->cfg->popup_color_bg1, self->cfg->popup_color_bg2),
+      .bg_color = gfx_mean_color(self->cfg->popup_color_bg_top, self->cfg->popup_color_bg_bottom),
       .dir = primary_text_dir(displayed),
       .show_caret = !empty,
   };
@@ -580,15 +580,16 @@ static void launcher_draw(launcher_t* self, image_t* img) {
   if (selected != NULL) {
     char label[512];
     launcher_format_label(selected, label, sizeof(label));
-    text_renderer_draw_string(self->txt,
-                              img,
-                              label,
-                              self->frame.width / 2,
-                              layout.name_y + ((layout.row_height * 4 + font_size * 3) / 8),
-                              gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg2),
-                              TEXT_ANCHOR_CENTER,
-                              NULL,
-                              NULL);
+    text_renderer_draw_string(
+        self->txt,
+        img,
+        label,
+        self->frame.width / 2,
+        layout.name_y + ((layout.row_height * 4 + font_size * 3) / 8),
+        gfx_mean_color(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom),
+        TEXT_ANCHOR_CENTER,
+        NULL,
+        NULL);
   }
 
   // Results, or the "No matches" message.

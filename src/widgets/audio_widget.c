@@ -209,7 +209,7 @@ static bool audio_widget_device_muted(const audio_widget_t* self, audio_mixer_de
 }
 
 static void audio_widget_play_cue(audio_widget_t* self) {
-  if (self->cue_sound == NULL || !self->base.cfg->audio_cue) {
+  if (self->cue_sound == NULL || !self->base.cfg->audio_cue_enabled) {
     return;
   }
   if (!throttle_ready(&self->sound_throttle, time_now_ms())) {
@@ -220,7 +220,7 @@ static void audio_widget_play_cue(audio_widget_t* self) {
 
 // Prepare the playback path so that the next cue starts with minimal delay.
 static void audio_widget_prewarm(audio_widget_t* self) {
-  if (self->cue_sound == NULL || !self->base.cfg->audio_cue) {
+  if (self->cue_sound == NULL || !self->base.cfg->audio_cue_enabled) {
     return;
   }
   (void)audio_mixer_prewarm(self->mixer, SOUND_SAMPLE_RATE);

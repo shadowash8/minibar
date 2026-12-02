@@ -163,7 +163,7 @@ static void bar_refresh_popup_shadow(bar_t* self) {
   box_shadow_configure(self->popup_shadow,
                        ((font_size * self->cfg->popup_shadow_size) + 50) / 100,
                        ((font_size * self->cfg->popup_corner_radius) + 50) / 100,
-                       self->cfg->bar_color_shadow);
+                       self->cfg->main_color_shadow);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -318,7 +318,7 @@ static void bar_refresh_menu_icons(bar_t* self) {
   free(self->menu_icon_theme_name);
   self->menu_icon_theme_name = NULL;
 
-  const char* themes = self->cfg->icon_theme != NULL ? self->cfg->icon_theme : "";
+  const char* themes = self->cfg->main_icon_theme != NULL ? self->cfg->main_icon_theme : "";
   self->menu_icon_theme_name = strdup(themes);
   self->menu_icon_theme = icon_theme_create(themes);
 
@@ -331,7 +331,7 @@ static void bar_refresh_menu_icons(bar_t* self) {
 }
 
 static bool bar_menu_icon_theme_changed(const bar_t* self) {
-  const char* themes = self->cfg->icon_theme != NULL ? self->cfg->icon_theme : "";
+  const char* themes = self->cfg->main_icon_theme != NULL ? self->cfg->main_icon_theme : "";
   return self->menu_icon_theme_name == NULL || strcmp(self->menu_icon_theme_name, themes) != 0;
 }
 
@@ -343,7 +343,7 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
 
   // Create/recreate bar text renderer.
   text_renderer_destroy(self->txt);
-  self->txt = text_renderer_create(self->cfg->bar_font, self->font_size);
+  self->txt = text_renderer_create(self->cfg->main_font, self->font_size);
   if (self->txt == NULL) {
     LOG_WARN("failed to create text renderer");
     return;
@@ -352,12 +352,12 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
   // Create/recreate popup text renderer.
   const int menu_font_size = bar_menu_font_size(self);
   text_renderer_destroy(self->popup_txt);
-  self->popup_txt = text_renderer_create(self->cfg->bar_font, menu_font_size);
+  self->popup_txt = text_renderer_create(self->cfg->main_font, menu_font_size);
   bar_refresh_popup_shadow(self);
 
   // Remember which font the renderers were created from.
   free(self->font_name);
-  self->font_name = strdup(self->cfg->bar_font);
+  self->font_name = strdup(self->cfg->main_font);
 
   // The widgets are recreated below, so the bar must be redrawn even if their state is unchanged.
   ++self->theme_generation;
@@ -420,7 +420,7 @@ void bar_refresh_font(bar_t* self) {
   const int menu_font_size = bar_menu_font_size(self);
 
   const bool font_name_changed =
-      (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->bar_font) != 0);
+      (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->main_font) != 0);
   const bool menu_font_size_changed = (menu_font_size != self->menu_font_size);
 
   if (font_size != self->font_size || font_name_changed || menu_font_size_changed) {
@@ -450,7 +450,7 @@ bool bar_reconfigure(bar_t* self) {
   // Close any popup (its widgets are about to be refreshed/recreated).
   bar_close_popups(self);
 
-  notify_store_set_popups_enabled(self->notifications, self->cfg->notifications_popups);
+  notify_store_set_popups_enabled(self->notifications, self->cfg->notifications_show_banners);
 
   // A changed bar height affects the focus indicator masks.
   const bool height_changed = (self->unscaled_height != self->cfg->bar_height);
@@ -463,7 +463,7 @@ bool bar_reconfigure(bar_t* self) {
   // requires recreating the widgets (they need the correct text renderer). Otherwise, let the
   // widgets refresh their own config-derived state.
   const bool font_name_changed =
-      (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->bar_font) != 0);
+      (self->font_name == NULL) || (strcmp(self->font_name, self->cfg->main_font) != 0);
   const bool menu_font_size_changed = (bar_menu_font_size(self) != self->menu_font_size);
   if (font_name_changed || menu_font_size_changed) {
     bar_refresh_font(self);
@@ -537,7 +537,7 @@ bar_t* bar_create(const config_t* cfg,
 
   // Show new notifications as popups.
   if (notifications != NULL) {
-    notify_store_set_popups_enabled(notifications, cfg->notifications_popups);
+    notify_store_set_popups_enabled(notifications, cfg->notifications_show_banners);
     self->banners =
         banners_create(compositor, layer_shell, shm, cfg, self->popup_shadow, notifications);
   }
@@ -769,7 +769,7 @@ void bar_draw(bar_t* self, image_t* img) {
   const int widget_spacing = (img->height * WIDGET_SPACING_PERC + 50) / 100;
 
   // Clear the background.
-  gfx_fill_vertical_gradient(img, self->cfg->bar_color_bg1, self->cfg->bar_color_bg2);
+  gfx_fill_vertical_gradient(img, self->cfg->bar_color_bg_top, self->cfg->bar_color_bg_bottom);
 
   // Draw the focus highlight under the hovered widget (the same widget that the visual hash in
   // bar_check_dirty() accounts for).

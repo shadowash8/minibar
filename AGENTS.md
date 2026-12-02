@@ -152,6 +152,9 @@ ArabicShaping.txt from unicode.org, runs the tool, and formats the output with c
 
 minibar has a central configuration (`src/config/config.c`), with defaults that can be overridden by a user ini file (see `doc/config.md`). Installed themes (INI files loaded with `include`) are in `themes/`. The C implementation and config.md shall be kept in sync.
 
+- **One table**: every key is one row of the `KEYS` table in `config.c` (name, type, default and valid range). Values are validated against it when they are loaded (out-of-range numbers are clamped, invalid values keep the default), so users of `config_t` need not check the values again. Give every new integer key a range, and document it in config.md.
+- **Naming**: a section is named after the widget or module that it configures (`[launch]` is the launch widget, `[launcher]` the launcher); settings shared by the bar and the popups go in `[main]`, and the look of all popups in `[popup]`. Booleans are `enabled`/`<feature>_enabled` (on/off) or `show_<thing>` (what to show). Colors are `color_<role>`. `*_size`, `*_radius` and `height` are pixels, `*scale` is percent and durations are seconds. No abbreviations other than `bg` and `fg`. The `config_t` field of `section.key` is `section_key`.
+
 ## Porject issues
 
 Issues are found at https://codeberg.org/mbitsnbites/minibar/issues (read only), and are typically referred to by their numeric issue IDs.

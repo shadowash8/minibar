@@ -35,65 +35,83 @@ enum bar_position_t {
 /// that is documented for the key (see doc/config.md), and strings are never NULL. Users of the
 /// configuration can rely on that and need not check the values again.
 ///
+/// The fields are grouped by section rather than by size (there is only one instance).
+///
 /// @note Colors are in RGBA8888 format.
+// NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
 typedef struct config_s {
-  const char* icon_theme;            ///< Icon themes in priority order ("main.icon_theme").
-  const char* bar_font;              ///< Font specification, see "bar.font".
+  const char* main_icon_theme;  ///< Icon themes in priority order ("main.icon_theme").
+  const char* main_font;        ///< Font specification for the bar and the popups ("main.font").
+  uint32_t main_color_shadow;   ///< Bar and popup shadow color ("main.color_shadow").
+
   int bar_height;                    ///< Bar height in pixels ("bar.height").
   enum bar_position_t bar_position;  ///< Bar placement ("bar.position").
-  int bar_shadow_size;               ///< Size of the shadow below the windows next to the bar, in
-                                     ///< pixels ("bar.shadow_size").
-  uint32_t bar_color_bg1;            ///< Background gradient top color ("bar.color_bg1").
-  uint32_t bar_color_bg2;            ///< Background gradient bottom color ("bar.color_bg2").
-  uint32_t bar_color_fg;             ///< Foreground text color ("bar.color_fg").
-  uint32_t bar_color_focus;          ///< Widget focus color ("bar.color_focus").
-  uint32_t bar_color_shadow;         ///< Bar and popup shadow color ("bar.color_shadow").
-  int popup_scale;                   ///< Popup scale in percent ("popup.scale").
-  uint32_t popup_color_bg1;          ///< Popup background gradient top ("popup.color_bg1").
-  uint32_t popup_color_bg2;          ///< Popup background gradient bottom ("popup.color_bg2").
-  uint32_t popup_color_fg;           ///< Popup text color ("popup.color_fg").
-  uint32_t popup_color_focus;        ///< Menu hover highlight color ("popup.color_focus").
-  uint32_t popup_color_cover;        ///< Color of the popup cover ("popup.color_cover").
-  int popup_corner_radius;           ///< Popup corner radius in percent of the popup font size
-                                     ///< ("popup.corner_radius").
-  int popup_shadow_size;             ///< Popup shadow size in percent of the popup font size
-                                     ///< ("popup.shadow_size").
-  bool workspace_enabled;            ///< Show the workspace indicator ("workspace.enabled").
-  int workspace_scale;               ///< Indicator scale in percent ("workspace.scale").
-  const char* clock_date_fmt;        ///< strftime format string for the clock ("clock.date_fmt").
-  const char* clock_tool;            ///< Calendar tool command ("clock.tool").
-  bool notifications_enabled;        ///< Act as notification daemon ("notifications.enabled").
-  bool notifications_popups;         ///< Show new notifications as popups ("notifications.popups").
+  int bar_shadow_size;           ///< Size of the shadow that the bar casts, in pixels, 0 for none
+                                 ///< ("bar.shadow_size").
+  uint32_t bar_color_bg_top;     ///< Background gradient top color ("bar.color_bg_top").
+  uint32_t bar_color_bg_bottom;  ///< Background gradient bottom color ("bar.color_bg_bottom").
+  uint32_t bar_color_fg;         ///< Foreground text color ("bar.color_fg").
+  uint32_t bar_color_focus;      ///< Widget focus color ("bar.color_focus").
+
+  int popup_scale;                 ///< Popup scale in percent ("popup.scale").
+  uint32_t popup_color_bg_top;     ///< Popup background gradient top ("popup.color_bg_top").
+  uint32_t popup_color_bg_bottom;  ///< Popup background gradient bottom ("popup.color_bg_bottom").
+  uint32_t popup_color_fg;         ///< Popup text color ("popup.color_fg").
+  uint32_t popup_color_focus;      ///< Menu hover highlight color ("popup.color_focus").
+  uint32_t popup_color_cover;      ///< Color of the popup cover ("popup.color_cover").
+  int popup_corner_radius;         ///< Popup corner radius in percent of the popup font size
+                                   ///< ("popup.corner_radius").
+  int popup_shadow_size;           ///< Popup shadow size in percent of the popup font size
+                                   ///< ("popup.shadow_size").
+
+  const char* launch_menu;  ///< Launch menu definition ("launch.menu").
+
+  bool workspace_enabled;  ///< Show the workspace indicator ("workspace.enabled").
+  int workspace_scale;     ///< Indicator scale in percent ("workspace.scale").
+
+  const char* clock_format;  ///< strftime format string for the clock ("clock.format").
+  const char* clock_tool;    ///< Calendar tool command ("clock.tool").
+
+  bool notifications_enabled;             ///< Act as notification daemon ("notifications.enabled").
   uint32_t notifications_color_critical;  ///< Bell color for unread critical notifications
-  ///< ("notifications.color_critical").
-  int notifications_timeout;           ///< Popup duration in seconds, 0 for no limit
-                                       ///< ("notifications.timeout").
-  int brightness_step;                 ///< Brightness step in percent ("brightness.step").
-  bool brightness_show_percent;        ///< Show the brightness percentage
-                                       ///< ("brightness.show_percent").
-  int audio_step;                      ///< Volume step in percent ("audio.step").
-  int audio_max_volume;                ///< Highest volume in percent ("audio.max_volume").
-  bool audio_show_percent;             ///< Show the volume percentage ("audio.show_percent").
-  bool audio_cue;                      ///< Play a cue when the volume changes ("audio.cue").
-  const char* audio_tool;              ///< Volume control tool command ("audio.tool").
-  const char* bluetooth_tool;          ///< Bluetooth config tool command ("bluetooth.tool").
+                                          ///< ("notifications.color_critical").
+  bool notifications_show_banners;        ///< Show new notifications as banners
+                                          ///< ("notifications.show_banners").
+  int notifications_banner_timeout;       ///< Banner duration in seconds, 0 for no limit
+                                          ///< ("notifications.banner_timeout").
+
+  int brightness_step;           ///< Brightness step in percent ("brightness.step").
+  bool brightness_show_percent;  ///< Show the brightness percentage ("brightness.show_percent").
+
+  int audio_step;           ///< Volume step in percent ("audio.step").
+  int audio_max_volume;     ///< Highest volume in percent ("audio.max_volume").
+  bool audio_show_percent;  ///< Show the volume percentage ("audio.show_percent").
+  bool audio_cue_enabled;   ///< Play a cue when the volume changes ("audio.cue_enabled").
+  const char* audio_tool;   ///< Volume control tool command ("audio.tool").
+
+  const char* bluetooth_tool;  ///< Bluetooth config tool command ("bluetooth.tool").
+
   uint32_t network_color_no_internet;  ///< Network connected but no internet color
                                        ///< ("network.color_no_internet").
   bool network_show_ssid;              ///< Show WiFi SSID ("network.show_ssid").
   const char* network_tool;            ///< Network config tool command ("network.tool").
-  uint32_t battery_color_charging;     ///< Battery charging color ("battery.color_charging").
-  uint32_t battery_color_low;          ///< Battery low color ("battery.color_low").
-  bool battery_show_percent;           ///< Show battery charge percentage ("battery.show_percent").
-  const char* session_lock_tool;       ///< Screen lock tool command ("session.lock_tool").
-  const char* launch_menu;             ///< Launch menu definition ("launch.menu").
+
+  uint32_t battery_color_charging;  ///< Battery charging color ("battery.color_charging").
+  uint32_t battery_color_low;       ///< Battery low color ("battery.color_low").
+  bool battery_show_percent;        ///< Show battery charge percentage ("battery.show_percent").
+
+  const char* session_lock_tool;  ///< Screen lock tool command ("session.lock_tool").
+
   int launcher_visible_rows;  ///< Launcher number of visible rows ("launcher.visible_rows").
   int launcher_max_results;   ///< Launcher max number of search results ("launcher.max_results").
-  int launcher_icon_size;     ///< Launcher icon size in percent of the text height
-                              ///< ("launcher.icon_size").
+  int launcher_icon_scale;    ///< Launcher icon size in percent of the default icon size
+                              ///< ("launcher.icon_scale").
   int launcher_recent_apps;   ///< Launcher number of recently used app icons
                               ///< ("launcher.recent_apps").
-  bool polkit_agent;          ///< Act as polkit authentication agent ("polkit.agent").
-  bool osd_enabled;           ///< Show the on-screen display ("osd.enabled").
+
+  bool polkit_enabled;  ///< Act as polkit authentication agent ("polkit.enabled").
+
+  bool osd_enabled;  ///< Show the on-screen display ("osd.enabled").
 
   struct {
     int fd;          ///< inotify event queue file descriptor for the user config dir. Stays

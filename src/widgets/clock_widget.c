@@ -244,7 +244,7 @@ static void calendar_draw(widget_t* base,
 
   // Colors.
   const uint32_t color_fg = cfg->popup_color_fg;
-  const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg2);
+  const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg_bottom);
   const uint32_t color_label = gfx_mean_color(color_fg, color_dim);
 
   // Center the grid in the content area.
@@ -388,7 +388,7 @@ static void clock_widget_update(widget_t* base, uint64_t now_ms) {
   }
   struct timespec now;
   clock_gettime(CLOCK_REALTIME, &now);
-  const bool has_seconds = wall_clock_format_has_seconds(self->base.cfg->clock_date_fmt);
+  const bool has_seconds = wall_clock_format_has_seconds(self->base.cfg->clock_format);
   self->next_update_ms = now_ms + wall_clock_ms_until_next(&now, !has_seconds);
   self->clock_generation = clock_generation;
   wake_at(self->next_update_ms);
@@ -397,7 +397,7 @@ static void clock_widget_update(widget_t* base, uint64_t now_ms) {
   struct tm tm = *localtime(&now.tv_sec);
   self->today = tm;
   char date_str[MAX_DATE_STR_LEN];
-  if (strftime(date_str, sizeof(date_str), self->base.cfg->clock_date_fmt, &tm)) {
+  if (strftime(date_str, sizeof(date_str), self->base.cfg->clock_format, &tm)) {
     memcpy(self->date_str, date_str, MAX_DATE_STR_LEN);
   }
 }

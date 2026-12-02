@@ -156,7 +156,7 @@ static void password_draw_entry(password_dialog_t* self,
       .pad = text_field_pad(layout->font_size),
       .color = fg,
       .border_color = base->cfg->popup_color_focus,
-      .bg_color = gfx_mean_color(base->cfg->popup_color_bg1, base->cfg->popup_color_bg2),
+      .bg_color = gfx_mean_color(base->cfg->popup_color_bg_top, base->cfg->popup_color_bg_bottom),
       .dir = field_dir,
       .show_caret = self->input_enabled,
   };
@@ -171,7 +171,7 @@ static void password_draw_content(dialog_t* self, image_t* img, const dialog_lay
 
   dialog_draw_centered(self, img, layout, 0, dialog->message, fg);
   dialog_draw_centered(
-      self, img, layout, 1, dialog->identity, gfx_mean_color(fg, self->cfg->popup_color_bg1));
+      self, img, layout, 1, dialog->identity, gfx_mean_color(fg, self->cfg->popup_color_bg_top));
   password_draw_entry(dialog, img, layout, 2);
   if (dialog->status != NULL) {
     dialog_draw_centered(

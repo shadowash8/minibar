@@ -149,7 +149,7 @@ static uint64_t popup_duration_ms(const banners_t* self, const notify_entry_t* e
   if (entry->timeout_ms >= 0) {
     return (uint64_t)entry->timeout_ms;
   }
-  const int timeout_s = self->cfg->notifications_timeout;
+  const int timeout_s = self->cfg->notifications_banner_timeout;
   return timeout_s > 0 ? (uint64_t)timeout_s * 1000U : 0;
 }
 
@@ -338,11 +338,11 @@ static void banner_render(banner_t* banner, const notify_entry_t* entry) {
   // Render the banner into the content area.
   image_t view = popup_frame_content(&banner->frame, buf->img);
 
-  gfx_fill_vertical_gradient(&view, cfg->popup_color_bg1, cfg->popup_color_bg2);
+  gfx_fill_vertical_gradient(&view, cfg->popup_color_bg_top, cfg->popup_color_bg_bottom);
   const notify_card_t card = make_card(entry);
   const notify_card_colors_t colors = {
       .fg = cfg->popup_color_fg,
-      .dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg2),
+      .dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg_bottom),
       .focus = cfg->popup_color_focus,
       .accent = cfg->notifications_color_critical,
   };

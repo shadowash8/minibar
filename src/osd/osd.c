@@ -305,14 +305,14 @@ static void osd_render(osd_t* self) {
   }
 
   const config_t* cfg = self->cfg;
-  const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg2);
+  const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg_bottom);
   const uint32_t color_fg = self->muted ? color_dim : cfg->popup_color_fg;
-  const uint32_t color_track = gfx_mean_color(color_dim, cfg->popup_color_bg2);
+  const uint32_t color_track = gfx_mean_color(color_dim, cfg->popup_color_bg_bottom);
 
   // Render the OSD into the content area.
   image_t view = popup_frame_content(&self->frame, buf->img);
 
-  gfx_fill_vertical_gradient(&view, cfg->popup_color_bg1, cfg->popup_color_bg2);
+  gfx_fill_vertical_gradient(&view, cfg->popup_color_bg_top, cfg->popup_color_bg_bottom);
 
   // Layout: the icon, the level bar and the level (in percent), on one row.
   const int font_size = text_renderer_font_size(self->txt);

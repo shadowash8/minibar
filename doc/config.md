@@ -63,12 +63,40 @@ Boolean values accept `true`, `yes`, `on`, or `1` as **true**, and `false`, `no`
 
 ## Parameters
 
+Key names follow a few rules:
+
+- A section is named after the part of minibar that it configures. `[main]` holds the settings
+  that are shared by the bar and the popups, and `[popup]` holds the look of everything that pops
+  up (menus, dialogs, the launcher, notification banners and the on-screen display).
+- Switches are named `enabled` (or `<feature>_enabled`) when they turn something on or off, and
+  `show_<thing>` when they select what is shown.
+- Colors are named `color_<role>`.
+- Keys ending with `size` or `radius`, and `height`, are in pixels. Keys ending with `scale` are
+  in percent. Durations are in seconds.
+
+Some keys were renamed after version 0.19. The old names are no longer recognized:
+
+| Old name | New name |
+|----------|----------|
+| `bar.font` | `main.font` |
+| `bar.color_shadow` | `main.color_shadow` |
+| `bar.color_bg1`, `bar.color_bg2` | `bar.color_bg_top`, `bar.color_bg_bottom` |
+| `popup.color_bg1`, `popup.color_bg2` | `popup.color_bg_top`, `popup.color_bg_bottom` |
+| `clock.date_fmt` | `clock.format` |
+| `notifications.popups` | `notifications.show_banners` |
+| `notifications.timeout` | `notifications.banner_timeout` |
+| `audio.cue` | `audio.cue_enabled` |
+| `polkit.agent` | `polkit.enabled` |
+| `launcher.icon_size` | `launcher.icon_scale` |
+
 ### `[main]`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `include` | string | *(none)* | Load a theme or another INI file at this point (see [Themes and includes](#themes-and-includes)). May be given several times. |
 | `icon_theme` | string | `hicolor` | Icon themes to use for application icons, in priority order, separated by `\|` (e.g. `Yaru \| gnome`). See [Icon themes](#icon-themes). |
+| `font` | string | `Noto Sans` | Font specification used for all text in the bar and in the popups (see [Font specification](#font-specification)). |
+| `color_shadow` | color | `00000060` | Color of the bar and popup shadows. |
 
 #### Icon themes
 
@@ -95,27 +123,25 @@ look in other applications.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `font` | string | `Noto Sans` | Font specification used for all text in the bar (see [Font specification](#font-specification)). |
 | `height` | integer (8..512) | `32` | Bar height in pixels. |
 | `position` | string | `top` | Screen edge to place the bar at: `top` or `bottom`. Menus and the launcher open next to the bar. |
 | `shadow_size` | integer (0..128) | `6` | Size of the shadow that the bar casts on the desktop, in pixels. The shadow is drawn below all windows (but above the wallpaper), so it is only visible where no window covers it. `0` disables the shadow. |
-| `color_bg1` | color | `181818ff` | Top color of the vertical background gradient. |
-| `color_bg2` | color | `101010ff` | Bottom color of the vertical background gradient. |
+| `color_bg_top` | color | `181818ff` | Top color of the vertical background gradient. |
+| `color_bg_bottom` | color | `101010ff` | Bottom color of the vertical background gradient. |
 | `color_fg` | color | `eeeeeeff` | Foreground color used for all text in the bar. |
 | `color_focus` | color | `443328ff` | Highlight color drawn behind a clickable widget when hovered by the mouse. |
-| `color_shadow` | color | `00000060` | Color of the bar and popup shadows. |
 
 ### `[popup]`
 
-These settings are used for popup menus, dialogs (including the authentication dialog) and the
-launcher.
+These settings are used for popup menus, dialogs (including the authentication dialog), the
+launcher, notification banners and the on-screen display.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `scale` | integer (25..400) | `100` | Scale factor for popups, in percent. At `100` the popup text height is half of the bar height. |
-| `color_bg1` | color | `22201cf8` | Top color of the vertical background gradient. |
-| `color_bg2` | color | `282220f8` | Bottom color of the vertical background gradient. |
-| `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |
+| `color_bg_top` | color | `22201cf8` | Top color of the vertical background gradient. |
+| `color_bg_bottom` | color | `282220f8` | Bottom color of the vertical background gradient. |
+| `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg_bottom`. |
 | `color_focus` | color | `554433ff` | Highlight color of the hovered menu item or focused dialog button, and the frame color of text fields and dialog buttons. |
 | `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a session confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
 | `corner_radius` | integer (0..128) | `60` | Corner radius in percent of the popup text height. `0` disables rounded corners. |
@@ -140,7 +166,7 @@ The workspace indicator requires a compositor that supports `ext-workspace-v1` (
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `date_fmt` | string | `%x %H:%M` | [`strftime(3)`](https://man7.org/linux/man-pages/man3/strftime.3.html) format string controlling how the date and time are displayed. |
+| `format` | string | `%x %H:%M` | [`strftime(3)`](https://man7.org/linux/man-pages/man3/strftime.3.html) format string controlling how the date and time are displayed. |
 | `tool` | string | *(auto)* | Command launched by the "Calendar..." item of the calendar popup that opens when the clock is clicked (e.g. `foot -e calcurse`). Supports arguments. If empty, a fallback list is tried (gnome-calendar, merkuro-calendar, etc). |
 
 ### `[notifications]`
@@ -148,9 +174,9 @@ The workspace indicator requires a compositor that supports `ext-workspace-v1` (
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `enabled` | boolean | `true` | Act as the desktop notification daemon. Read at startup only. |
-| `color_critical` | color | `ff8866ff` | Bell color while there is an unread critical notification, and accent color of critical notification popups. |
-| `popups` | boolean | `true` | Show new notifications as popups below the bar. |
-| `timeout` | integer (0..3600) | `5` | How long a popup is shown, in seconds, unless the sending application asks for another duration. `0` keeps popups until they are clicked. |
+| `color_critical` | color | `ff8866ff` | Bell color while there is an unread critical notification, and accent color of critical notification banners. |
+| `show_banners` | boolean | `true` | Show new notifications as banners (small popups) next to the bar. |
+| `banner_timeout` | integer (0..3600) | `5` | How long a banner is shown, in seconds, unless the sending application asks for another duration. `0` keeps banners until they are clicked. |
 
 The notification daemon implements `org.freedesktop.Notifications`. A bell with the number of
 unread notifications is shown to the right of the clock. Ignored (logged) if another notification
@@ -173,7 +199,7 @@ attribute (e.g. a laptop).
 | `step` | integer (1..100) | `5` | Volume change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the volume sliders in the widget menu (wheel, left/right keys). |
 | `max_volume` | integer (1..150) | `100` | Highest volume (in percent) that the widget sets, for the output and the input. |
 | `show_percent` | boolean | `false` | Show the volume percentage next to the speaker icon. |
-| `cue` | boolean | `true` | Play a short audible cue when the output volume is changed from the widget. |
+| `cue_enabled` | boolean | `true` | Play a short audible cue when the output volume is changed from the widget. |
 | `tool` | string | *(auto)* | Command launched by the widget's "Sound Settings..." menu (e.g. `pavucontrol`). Supports arguments. If empty, a fallback list is tried (pavucontrol, pwvucontrol, etc). |
 
 ### `[bluetooth]`
@@ -218,7 +244,7 @@ or `loginctl` (elogind), and are hidden if neither is installed.
 |-----|------|---------|-------------|
 | `visible_rows` | integer (1..100) | `8` | Number of search result rows to display. |
 | `max_results` | integer (1..999) | `16` | Maximum number of search results. |
-| `icon_size` | integer (10..1000) | `300` | Icon size in percent of the icon caption text height. |
+| `icon_scale` | integer (10..1000) | `300` | Scale factor for the icons, in percent. At `100` an icon is as high as a line of text. |
 | `recent_apps` | integer (0..32) | `8` | Number of icons for the most frequently and recently launched applications (`0` hides the row). |
 
 Below the search results, the launcher shows the name of the selected search result or recent
@@ -232,7 +258,7 @@ The program launch history keeping track of recently lauched apps is kept in `$X
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `agent` | boolean | `true` | Act as the [polkit](https://github.com/polkit-org/polkit) authentication agent for the login session, so that e.g. `pkexec` can ask for a password. Ignored (a warning is logged) if another agent is already registered for the session. Requires D-Bus support. Read at startup only. |
+| `enabled` | boolean | `true` | Act as the [polkit](https://github.com/polkit-org/polkit) authentication agent for the login session, so that e.g. `pkexec` can ask for a password. Ignored (a warning is logged) if another agent is already registered for the session. Requires D-Bus support. Read at startup only. |
 
 ### `[osd]`
 
@@ -260,7 +286,7 @@ case-insensitive and may be given in any order.
 |-----------|---------|
 | `italic`, `oblique` | Request an italic/oblique face. |
 | `<weight-name>` | Request a weight: `thin` (100), `extralight`/`ultralight` (200), `light` (300), `regular`/`normal` (400), `medium` (500), `semibold`/`demibold` (600), `bold` (700), `extrabold`/`ultrabold` (800) or `black`/`heavy` (900). |
-| `<integer>%` | Scale the nominal bar font size (e.g. `120%`). Default `100%`. |
+| `<integer>%` | Scale the nominal font size (e.g. `120%`). Default `100%`. |
 
 The style and scale are opt-in per item. If the selected family has no face with the requested
 style, minibar synthesizes bold and/or italic with FreeType.
@@ -281,7 +307,7 @@ if the whole list fails, minibar falls back to the `sans` list so the bar always
 Examples:
 
 ```ini
-[bar]
+[main]
 font = DejaVu Sans:bold:italic:120% | Clear Sans | Nimbus Sans | sans
 font = Fira Code:110% | monospace
 font = Noto Serif:italic | serif
@@ -362,22 +388,23 @@ minibar comes with the following themes:
 [main]
 include       = dark
 
-[bar]
 font          = Noto Sans
-height        = 28
-color_bg1     = 1a1a2e
-color_bg2     = 16213e
-color_fg      = e0e0e0
-color_focus   = 2a2a4e
+
+[bar]
+height          = 28
+color_bg_top    = 1a1a2e
+color_bg_bottom = 16213e
+color_fg        = e0e0e0
+color_focus     = 2a2a4e
 
 [popup]
-scale         = 120
-color_bg1     = f0f0f0f0
-color_bg2     = fafafafa
-color_fg      = 3d3d3d
-color_focus   = d8d8d8
-color_cover   = 00000060
-corner_radius = 50
+scale           = 120
+color_bg_top    = f0f0f0f0
+color_bg_bottom = fafafafa
+color_fg        = 3d3d3d
+color_focus     = d8d8d8
+color_cover     = 00000060
+corner_radius   = 50
 
 [launch]
 menu = firefox.desktop | chromium.desktop, \
@@ -387,12 +414,12 @@ menu = firefox.desktop | chromium.desktop, \
        foot htop:Process Monitor
 
 [clock]
-date_fmt      = %a %Y-%m-%d  %H:%M
+format        = %a %Y-%m-%d  %H:%M
 
 [notifications]
 enabled            = true
 color_critical     = ff5555
-timeout            = 8
+banner_timeout     = 8
 
 [battery]
 color_charging = 50fa7b
@@ -404,5 +431,5 @@ color_no_internet  = ffb86c
 show_ssid          = true
 
 [polkit]
-agent              = true
+enabled            = true
 ```

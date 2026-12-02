@@ -264,7 +264,7 @@ static void list_draw(widget_t* base,
       .pixels_are_owned = false,
   };
 
-  const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg2);
+  const uint32_t color_dim = gfx_mean_color(cfg->popup_color_fg, cfg->popup_color_bg_bottom);
   const int count = notify_store_count(self->store);
   if (count == 0) {
     const int font_size = text_renderer_font_size(txt);
@@ -283,7 +283,7 @@ static void list_draw(widget_t* base,
   const notify_card_colors_t colors = {
       .fg = cfg->popup_color_fg,
       .dim = color_dim,
-      .focus = gfx_mean_color(cfg->popup_color_focus, cfg->popup_color_bg2),
+      .focus = gfx_mean_color(cfg->popup_color_focus, cfg->popup_color_bg_bottom),
       .accent = cfg->notifications_color_critical,
   };
   bool on_close = false;

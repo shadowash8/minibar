@@ -831,7 +831,7 @@ static void update_bar_shadow(output_manager_t* self, output_t* output) {
         self->compositor, self->layer_shell, self->viewporter, self->shm, output->wl_output);
   }
   bar_shadow_update(
-      output->shadow, output->position, size, output->scale, self->cfg->bar_color_shadow);
+      output->shadow, output->position, size, output->scale, self->cfg->main_color_shadow);
 }
 
 void output_manager_tick(output_manager_t* self) {

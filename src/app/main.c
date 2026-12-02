@@ -167,7 +167,7 @@ static void polkit_close(void* user_data) {
 }
 
 static void polkit_agent_start(void) {
-  if (!s_cfg->polkit_agent) {
+  if (!s_cfg->polkit_enabled) {
     return;
   }
   static const polkit_agent_callbacks_t callbacks = {
