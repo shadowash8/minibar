@@ -185,7 +185,7 @@ static void dialog_draw_button(dialog_t* self,
                                int w,
                                const char* text) {
   if (self->focused_button == index) {
-    gfx_fill_rect(img, x, layout->button_y, w, layout->button_h, self->cfg->popup_color_focus);
+    gfx_blend_rect(img, x, layout->button_y, w, layout->button_h, self->cfg->popup_color_focus);
   } else {
     gfx_draw_rect(img, x, layout->button_y, w, layout->button_h, self->cfg->popup_color_focus);
   }

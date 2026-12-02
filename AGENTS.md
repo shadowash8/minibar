@@ -120,7 +120,9 @@ Not everything follows this yet: the popups (menu, launcher, dialog, cover; but 
 
 | Term | Meaning |
 |---|---|
-| image | Full-color BGRA raster (`image_t`, `gfx/image.h`). |
+| color | A color value with premultiplied alpha (`color_t`, `base/color.h`): the number `0xRRGGBBAA`, the same on all machines. All colors in the code are of this kind. Colors in the configuration file are not premultiplied, and are converted once, when the configuration is loaded. Take a color apart with `color_r()` etc., never through its bytes. |
+| pixel | Four bytes in memory, in the order B, G, R, A, premultiplied (`image_t`, the Wayland ARGB8888 buffer format). A pixel is a byte sequence and a color is a number: only `gfx` converts between them (`color_to_pixel()` in `gfx_internal.h`). |
+| image | Full-color raster of pixels (`image_t`, `gfx/image.h`). |
 | mask | 8-bit grayscale coverage mask, tinted at draw time (`mask_t`, `gfx/mask.h`). |
 | icon | User-facing pictogram; themed `image_t` or procedural `mask_t` (`icon_theme`, `icon_cache`, `icon_makers`). |
 | symbol | Menu decoration selected by `menu_symbol_t` (`ui/menu_items.h`). |

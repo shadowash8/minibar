@@ -310,7 +310,7 @@ void notify_card_draw(text_renderer_t* txt,
   if (card->critical) {
     const int bar_w = (layout.font_size + 4) / 5;
     const int height = notify_card_measure(txt, card, width, max_body_lines);
-    gfx_fill_rect(img, x, y, bar_w, height, colors->accent);
+    gfx_blend_rect(img, x, y, bar_w, height, colors->accent);
   }
 
   // Close button.
@@ -318,7 +318,7 @@ void notify_card_draw(text_renderer_t* txt,
     const int cx = x + layout.close_x;
     const int cy = y + layout.close_y;
     if (close_button > 1) {
-      gfx_fill_rect(img, cx, cy, layout.close_size, layout.close_size, colors->focus);
+      gfx_blend_rect(img, cx, cy, layout.close_size, layout.close_size, colors->focus);
     }
     const int baseline = cy + (((layout.close_size * 4) + (layout.font_size * 3)) / 8);
     text_renderer_draw_string(txt,

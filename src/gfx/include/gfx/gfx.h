@@ -48,7 +48,7 @@ void gfx_fill_vertical_gradient(image_t* img, color_t color1, color_t color2);
 
 /// @brief Draw a rectangle (one pixel wide border).
 ///
-/// The pixels of the border are replaced (the color is not blended with the image).
+/// The color is blended with the image, as by gfx_blend_rect().
 ///
 /// @param img The target image.
 /// @param x The x coordinate of the upper left corner.
@@ -58,9 +58,11 @@ void gfx_fill_vertical_gradient(image_t* img, color_t color1, color_t color2);
 /// @param color The color.
 void gfx_draw_rect(image_t* img, int x, int y, int width, int height, color_t color);
 
-/// @brief Fill a rectangle with a solid color.
+/// @brief Fill a rectangle with a solid color, replacing what was there.
 ///
-/// The pixels of the rectangle are replaced (the color is not blended with the image).
+/// The pixels of the rectangle are set to the color, also when the color is translucent (the
+/// rectangle then becomes translucent). Use this for clearing an area, and gfx_blend_rect() for
+/// drawing on top of something.
 ///
 /// @param img The target image.
 /// @param x The x coordinate of the upper left corner.
@@ -70,7 +72,24 @@ void gfx_draw_rect(image_t* img, int x, int y, int width, int height, color_t co
 /// @param color The color.
 void gfx_fill_rect(image_t* img, int x, int y, int width, int height, color_t color);
 
+/// @brief Draw a filled rectangle on top of an image.
+///
+/// The color is composited using the "over" operator: dst = color + dst * (1 - color_alpha). An
+/// opaque color covers what was there, and a translucent color lets it shine through.
+///
+/// @param img The target image.
+/// @param x The x coordinate of the upper left corner.
+/// @param y The y coordinate of the upper left corner.
+/// @param width The width of the rectangle.
+/// @param height The height of the rectangle.
+/// @param color The color.
+void gfx_blend_rect(image_t* img, int x, int y, int width, int height, color_t color);
+
 /// @brief Draw a mask onto an image.
+///
+/// The color is composited on top of the image where the mask covers it: an opaque color covers
+/// what was there (in proportion to the mask), and a translucent color lets it shine through.
+///
 /// @param img The target image.
 /// @param x The x coordinate of the upper left corner.
 /// @param y The y coordinate of the upper left corner.

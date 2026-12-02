@@ -24,6 +24,7 @@
 #include <stdint.h>
 
 #include <gfx/image.h>
+#include <gfx/mask.h>
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -44,6 +45,15 @@ check_pixel(const image_t* img, int x, int y, uint8_t b, uint8_t g, uint8_t r, u
   CHECK_EQ_INT(pixel[1], g);
   CHECK_EQ_INT(pixel[2], r);
   CHECK_EQ_INT(pixel[3], a);
+}
+
+// Check a pixel, allowing for a rounding error of one in each component.
+static void check_pixel_near(const image_t* img, int x, int y, int b, int g, int r, int a) {
+  const uint8_t* pixel = img->pixels + ((ptrdiff_t)y * img->byte_stride) + ((ptrdiff_t)x * 4);
+  CHECK(pixel[0] >= b - 1 && pixel[0] <= b + 1);
+  CHECK(pixel[1] >= g - 1 && pixel[1] <= g + 1);
+  CHECK(pixel[2] >= r - 1 && pixel[2] <= r + 1);
+  CHECK(pixel[3] >= a - 1 && pixel[3] <= a + 1);
 }
 
 static void fill_image(image_t* img, uint8_t b, uint8_t g, uint8_t r, uint8_t a) {
@@ -315,6 +325,147 @@ TEST_MAIN("gfx image drawing") {
     check_pixel(img, 0, 0, 1, 2, 3, 4);
     check_pixel(img, 3, 3, 1, 2, 3, 4);
 
+    image_destroy(img);
+  }
+
+  TEST_CASE("a filled rectangle replaces the pixels") {
+    image_t* img = image_create(8, 4, NULL, 0);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    // A translucent color is stored as it is.
+    fill_image(img, 200, 200, 200, 255);
+    gfx_fill_rect(img, 1, 1, 6, 2, 0x10203080U);
+    check_pixel(img, 1, 1, 0x30, 0x20, 0x10, 0x80);
+    check_pixel(img, 6, 2, 0x30, 0x20, 0x10, 0x80);
+    check_pixel(img, 0, 1, 200, 200, 200, 255);
+
+    image_destroy(img);
+  }
+
+  TEST_CASE("a blended rectangle is composited over the pixels") {
+    image_t* img = image_create(23, 4, NULL, 0);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    // A half transparent color lets half of the destination through, for all pixels of the row
+    // (i.e. regardless of how the row is split up by the implementation).
+    fill_image(img, 200, 100, 50, 255);
+    gfx_blend_rect(img, 1, 1, 21, 2, 0x10203080U);
+    for (int x = 1; x < 22; ++x) {
+      check_pixel(img, x, 1, 0x30 + 100, 0x20 + 50, 0x10 + 25, 0x80 + 127);
+      check_pixel(img, x, 2, 0x30 + 100, 0x20 + 50, 0x10 + 25, 0x80 + 127);
+    }
+    check_pixel(img, 0, 1, 200, 100, 50, 255);
+    check_pixel(img, 22, 2, 200, 100, 50, 255);
+    check_pixel(img, 1, 0, 200, 100, 50, 255);
+    check_pixel(img, 1, 3, 200, 100, 50, 255);
+
+    // An opaque color covers the destination, and a transparent color leaves it alone.
+    gfx_blend_rect(img, 0, 0, 2, 1, 0x0a141effU);
+    check_pixel(img, 1, 0, 30, 20, 10, 255);
+    gfx_blend_rect(img, 0, 3, 23, 1, 0x00000000U);
+    check_pixel(img, 5, 3, 200, 100, 50, 255);
+
+    // Clipping and missing images.
+    gfx_blend_rect(img, -5, -5, 100, 100, 0x00000080U);
+    check_pixel(img, 22, 3, 100, 50, 25, 255);
+    gfx_blend_rect(NULL, 0, 0, 4, 4, 0x00000080U);
+
+    image_destroy(img);
+  }
+
+  TEST_CASE("a rectangle border is composited over the pixels, once") {
+    image_t* img = image_create(8, 6, NULL, 0);
+    CHECK(img != NULL);
+    if (img == NULL) {
+      return;
+    }
+
+    fill_image(img, 200, 100, 50, 255);
+    gfx_draw_rect(img, 1, 1, 6, 4, 0x00000080U);
+
+    // The corners and the edges are blended once, and the inside is untouched.
+    check_pixel(img, 1, 1, 100, 50, 25, 255);
+    check_pixel(img, 6, 4, 100, 50, 25, 255);
+    check_pixel(img, 3, 1, 100, 50, 25, 255);
+    check_pixel(img, 1, 3, 100, 50, 25, 255);
+    check_pixel(img, 6, 2, 100, 50, 25, 255);
+    check_pixel(img, 3, 4, 100, 50, 25, 255);
+    check_pixel(img, 2, 2, 200, 100, 50, 255);
+    check_pixel(img, 0, 0, 200, 100, 50, 255);
+
+    // Degenerate rectangles.
+    gfx_draw_rect(img, 0, 0, 1, 1, 0x0a141effU);
+    check_pixel(img, 0, 0, 30, 20, 10, 255);
+    check_pixel(img, 1, 0, 200, 100, 50, 255);
+    gfx_draw_rect(img, 0, 5, 3, 1, 0x00000080U);
+    check_pixel(img, 1, 5, 100, 50, 25, 255);
+    gfx_draw_rect(img, 0, 0, 0, 4, 0x0a141effU);
+    check_pixel(img, 0, 1, 200, 100, 50, 255);
+
+    image_destroy(img);
+  }
+
+  TEST_CASE("a mask is composited over the pixels") {
+    // A row that is long enough for all the code paths of the implementation.
+    enum { W = 23 };
+    image_t* img = image_create(W, 2, NULL, 0);
+    mask_t* mask = mask_create(W, 1);
+    CHECK(img != NULL);
+    CHECK(mask != NULL);
+    if (img == NULL || mask == NULL) {
+      return;
+    }
+    for (int x = 0; x < W; ++x) {
+      mask->pixels[x] = (uint8_t)((x * 255) / (W - 1));
+    }
+
+    // An opaque color: dst = (dst * (255 - w) + color * w) / 255, within a rounding error.
+    fill_image(img, 200, 100, 50, 255);
+    gfx_draw_mask(img, 0, 0, mask, 0x204060ffU);
+    for (int x = 0; x < W; ++x) {
+      const int w = mask->pixels[x];
+      check_pixel_near(img,
+                       x,
+                       0,
+                       ((200 * (255 - w)) + (0x60 * w)) / 255,
+                       ((100 * (255 - w)) + (0x40 * w)) / 255,
+                       ((50 * (255 - w)) + (0x20 * w)) / 255,
+                       255);
+    }
+    check_pixel(img, 0, 1, 200, 100, 50, 255);
+
+    // A half transparent color lets the destination through, also where the mask is solid: the
+    // destination is weighted by 1 - (w * alpha).
+    fill_image(img, 200, 100, 50, 255);
+    gfx_draw_mask(img, 0, 0, mask, 0x10203080U);
+    for (int x = 0; x < W; ++x) {
+      const int w = mask->pixels[x];
+      const int inv = (255 * 255) - (w * 0x80);
+      check_pixel_near(img,
+                       x,
+                       0,
+                       ((200 * inv) + (0x30 * w * 255)) / (255 * 255),
+                       ((100 * inv) + (0x20 * w * 255)) / (255 * 255),
+                       ((50 * inv) + (0x10 * w * 255)) / (255 * 255),
+                       ((255 * inv) + (0x80 * w * 255)) / (255 * 255));
+    }
+    check_pixel(img, 0, 0, 200, 100, 50, 255);
+    check_pixel(img, W - 1, 0, 0x30 + 100, 0x20 + 50, 0x10 + 25, 0x80 + 127);
+
+    // A transparent color leaves the destination alone (it never makes a hole in it).
+    fill_image(img, 200, 100, 50, 255);
+    gfx_draw_mask(img, 0, 0, mask, 0x00000000U);
+    for (int x = 0; x < W; ++x) {
+      check_pixel(img, x, 0, 200, 100, 50, 255);
+    }
+
+    mask_destroy(mask);
     image_destroy(img);
   }
 }

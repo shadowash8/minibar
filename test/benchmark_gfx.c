@@ -120,8 +120,13 @@ static mask_t* create_mask(int width, int height) {
   return mask;
 }
 
+// Mask colors: opaque, and (premultiplied) at 50% opacity.
+#define MASK_COLOR 0xe0c0a0ffU
+#define MASK_COLOR_TRANSLUCENT 0x70605080U
+
 // Draw a line of `count` masks, starting at (x, y).
-static void run_mask_bench(int mask_w, int mask_h, int x, int y, int count, int iterations) {
+static void
+run_mask_bench(int mask_w, int mask_h, int x, int y, int count, color_t color, int iterations) {
   image_t* dst = image_create(256, 64, NULL, 0);
   mask_t* mask = create_mask(mask_w, mask_h);
   if (dst != NULL && mask != NULL) {
@@ -129,11 +134,26 @@ static void run_mask_bench(int mask_w, int mask_h, int x, int y, int count, int 
 
     BENCH_LOOP_BEGIN(iterations);
     for (int i = 0; i < count; ++i) {
-      gfx_draw_mask(dst, x + (i * mask_w), y, mask, 0xe0c0a0ffU);
+      gfx_draw_mask(dst, x + (i * mask_w), y, mask, color);
     }
     BENCH_LOOP_END();
   }
   mask_destroy(mask);
+  image_destroy(dst);
+}
+
+// Blend `count` rects of the given size over a background.
+static void run_blend_rect_bench(int width, int height, int count, color_t color, int iterations) {
+  image_t* dst = image_create(256, 64, NULL, 0);
+  if (dst != NULL) {
+    fill_background(dst);
+
+    BENCH_LOOP_BEGIN(iterations);
+    for (int i = 0; i < count; ++i) {
+      gfx_blend_rect(dst, 3 + (i & 15), 2 + (i & 7), width, height, color);
+    }
+    BENCH_LOOP_END();
+  }
   image_destroy(dst);
 }
 
@@ -190,19 +210,27 @@ BENCH_MAIN("gfx") {
   }
 
   BENCH_CASE("Draw mask 10x14 glyph x 20") {
-    run_mask_bench(10, 14, 20, 10, 20, 100000);
+    run_mask_bench(10, 14, 20, 10, 20, MASK_COLOR, 100000);
   }
 
   BENCH_CASE("Draw mask 9x14 glyph x 20, unaligned") {
-    run_mask_bench(9, 14, 21, 10, 20, 100000);
+    run_mask_bench(9, 14, 21, 10, 20, MASK_COLOR, 100000);
   }
 
   BENCH_CASE("Draw mask 10x14 glyph x 20, clipped") {
-    run_mask_bench(10, 14, -3, 10, 20, 100000);
+    run_mask_bench(10, 14, -3, 10, 20, MASK_COLOR, 100000);
   }
 
   BENCH_CASE("Draw mask 48x48") {
-    run_mask_bench(48, 48, 10, 8, 1, 100000);
+    run_mask_bench(48, 48, 10, 8, 1, MASK_COLOR, 100000);
+  }
+
+  BENCH_CASE("Draw mask 10x14 glyph x 20, translucent") {
+    run_mask_bench(10, 14, 20, 10, 20, MASK_COLOR_TRANSLUCENT, 100000);
+  }
+
+  BENCH_CASE("Draw mask 48x48, translucent") {
+    run_mask_bench(48, 48, 10, 8, 1, MASK_COLOR_TRANSLUCENT, 100000);
   }
 
   BENCH_CASE("Fill rect 7x5 x 100") {
@@ -211,6 +239,18 @@ BENCH_MAIN("gfx") {
 
   BENCH_CASE("Fill rect 200x40") {
     run_fill_rect_bench(200, 40, 1, 50000);
+  }
+
+  BENCH_CASE("Blend rect 7x5 x 100, translucent") {
+    run_blend_rect_bench(7, 5, 100, 0x10182040U, 100000);
+  }
+
+  BENCH_CASE("Blend rect 200x40, translucent") {
+    run_blend_rect_bench(200, 40, 1, 0x10182040U, 50000);
+  }
+
+  BENCH_CASE("Blend rect 200x40, opaque") {
+    run_blend_rect_bench(200, 40, 1, 0x203040ffU, 50000);
   }
 
   BENCH_CASE("Fill vertical gradient 1920x32") {

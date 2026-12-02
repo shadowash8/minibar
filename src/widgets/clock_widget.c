@@ -262,7 +262,7 @@ static void calendar_draw(widget_t* base,
   const int hovered_arrow = calendar_hovered_arrow(self, mouse_x, mouse_y);
   if (hovered_arrow >= 0) {
     const int col = (hovered_arrow == 0) ? 0 : (CAL_COLUMNS - 1);
-    gfx_fill_rect(img, x0 + (col * cell_w), y, cell_w, row_h, cfg->popup_color_focus);
+    gfx_blend_rect(img, x0 + (col * cell_w), y, cell_w, row_h, cfg->popup_color_focus);
   }
   draw_cell_text(txt, img, "‹", x0, y, cell_w, row_h, color_fg);
   draw_cell_text(txt, img, "›", x0 + ((CAL_COLUMNS - 1) * cell_w), y, cell_w, row_h, color_fg);
@@ -297,7 +297,7 @@ static void calendar_draw(widget_t* base,
       const struct tm date = get_date(year, month, day);
       const int cell_x = x0 + (col * cell_w);
       if (date.tm_year == today.tm_year && date.tm_yday == today.tm_yday) {
-        gfx_fill_rect(img, cell_x, row_y, cell_w, row_h, cfg->popup_color_focus);
+        gfx_blend_rect(img, cell_x, row_y, cell_w, row_h, cfg->popup_color_focus);
       }
       (void)snprintf(str, sizeof(str), "%d", date.tm_mday);
       draw_cell_text(txt,

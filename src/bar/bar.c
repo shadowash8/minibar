@@ -790,7 +790,7 @@ void bar_draw(bar_t* self, image_t* img) {
         img, widget->x1 - self->focus_left_mask->width, focus_y0, self->focus_left_mask, color);
 
     // Middle filled rect.
-    gfx_fill_rect(img, widget->x1, focus_y0, widget->x2 - widget->x1, focus_height, color);
+    gfx_blend_rect(img, widget->x1, focus_y0, widget->x2 - widget->x1, focus_height, color);
 
     // Right rounded edge.
     gfx_draw_mask(img, widget->x2, focus_y0, self->focus_right_mask, color);

@@ -540,7 +540,7 @@ static void menu_render(menu_t* self) {
         // with the keyboard.
         bool selected = (self->selected_index == i);
         if (menu_item_is_selectable(item) && selected) {
-          gfx_fill_rect(
+          gfx_blend_rect(
               &view, 0, y, self->frame.width, layout.item_height, self->cfg->popup_color_focus);
         }
 
@@ -551,7 +551,7 @@ static void menu_render(menu_t* self) {
           int sep_w = self->frame.width - (sep_x * 2);
           color_t sep_color =
               color_mean(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom);
-          gfx_fill_rect(&view, sep_x, sep_y, sep_w, 1, sep_color);
+          gfx_blend_rect(&view, sep_x, sep_y, sep_w, 1, sep_color);
           continue;
         }
 

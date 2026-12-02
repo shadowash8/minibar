@@ -75,46 +75,20 @@ void gfx_fill_vertical_gradient(image_t* img, color_t color1, color_t color2) {
 }
 
 void gfx_draw_rect(image_t* img, int x, int y, int width, int height, color_t color) {
-  if (img == NULL) {
+  if (width <= 0 || height <= 0) {
     return;
   }
-
-  // Clip the rect to the image bounds.
-  int x2 = x + width;
-  int y2 = y + height;
-  clip_rect(img, &x, &y, &x2, &y2);
-  if (x2 <= x || y2 <= y) {
-    return;
-  }
-
-  // Decompose the color.
-  const uint8_t r = (uint8_t)color_r(color);
-  const uint8_t g = (uint8_t)color_g(color);
-  const uint8_t b = (uint8_t)color_b(color);
-  const uint8_t a = (uint8_t)color_a(color);
 
   // Horizontal lines (top, bottom).
-  uint8_t* row1 = &img->pixels[(img->byte_stride * y) + (x * 4)];
-  uint8_t* row2 = &img->pixels[(img->byte_stride * (y2 - 1)) + (x * 4)];
-  for (int k = x; k < x2; ++k) {
-    row1[0] = row2[0] = b;
-    row1[1] = row2[1] = g;
-    row1[2] = row2[2] = r;
-    row1[3] = row2[3] = a;
-    row1 += 4;
-    row2 += 4;
+  gfx_blend_rect(img, x, y, width, 1, color);
+  if (height > 1) {
+    gfx_blend_rect(img, x, y + height - 1, width, 1, color);
   }
 
-  // Vertical lines (left, right).
-  uint8_t* col1 = &img->pixels[(img->byte_stride * y) + (x * 4)];
-  uint8_t* col2 = &img->pixels[(img->byte_stride * y) + ((x2 - 1) * 4)];
-  for (int k = y; k < y2; ++k) {
-    col1[0] = col2[0] = b;
-    col1[1] = col2[1] = g;
-    col1[2] = col2[2] = r;
-    col1[3] = col2[3] = a;
-    col1 += img->byte_stride;
-    col2 += img->byte_stride;
+  // Vertical lines (left, right), between the horizontal lines.
+  gfx_blend_rect(img, x, y + 1, 1, height - 2, color);
+  if (width > 1) {
+    gfx_blend_rect(img, x + width - 1, y + 1, 1, height - 2, color);
   }
 }
 
@@ -136,6 +110,34 @@ void gfx_fill_rect(image_t* img, int x, int y, int width, int height, color_t co
   uint8_t* row = &img->pixels[((ptrdiff_t)img->byte_stride * y) + ((ptrdiff_t)x * 4)];
   for (int j = y; j < y2; ++j) {
     fill_row(row, pixel, x2 - x);
+    row += img->byte_stride;
+  }
+}
+
+void gfx_blend_rect(image_t* img, int x, int y, int width, int height, color_t color) {
+  // An opaque color replaces the pixels.
+  const uint32_t alpha = color_a(color);
+  if (alpha == 255U) {
+    gfx_fill_rect(img, x, y, width, height, color);
+    return;
+  }
+  if (img == NULL || alpha == 0U) {
+    return;
+  }
+
+  // Clip the rect to the image bounds.
+  int x2 = x + width;
+  int y2 = y + height;
+  clip_rect(img, &x, &y, &x2, &y2);
+  if (x2 <= x || y2 <= y) {
+    return;
+  }
+
+  // Blend.
+  const uint32_t pixel = color_to_pixel(color);
+  uint8_t* row = &img->pixels[((ptrdiff_t)img->byte_stride * y) + ((ptrdiff_t)x * 4)];
+  for (int j = y; j < y2; ++j) {
+    blend_color_row(row, pixel, 256U - alpha, x2 - x);
     row += img->byte_stride;
   }
 }
@@ -196,10 +198,18 @@ void gfx_draw_mask(image_t* img, int x, int y, const mask_t* mask, color_t color
   const uint8_t* src = &mask->pixels[((ptrdiff_t)row_start * mask->width) + col_start];
   uint8_t* dst = &img->pixels[((ptrdiff_t)(y + row_start) * img->byte_stride) +
                               ((ptrdiff_t)(x + col_start) * 4)];
-  for (int row = row_start; row < row_end; ++row) {
-    blend_mask_row(dst, src, col_end - col_start, bgra);
-    src += mask->width;
-    dst += img->byte_stride;
+  if (bgra[3] == 255U) {
+    for (int row = row_start; row < row_end; ++row) {
+      blend_mask_row(dst, src, col_end - col_start, bgra);
+      src += mask->width;
+      dst += img->byte_stride;
+    }
+  } else {
+    for (int row = row_start; row < row_end; ++row) {
+      blend_mask_row_translucent(dst, src, col_end - col_start, bgra);
+      src += mask->width;
+      dst += img->byte_stride;
+    }
   }
 }
 

@@ -146,8 +146,8 @@ void slider_draw(const slider_t* self,
   // Track: the filled part up to the knob in the knob color, the rest in the track color.
   const int center_y = y + (self->height / 2);
   const int track_y = center_y - (TRACK_THICKNESS / 2);
-  gfx_fill_rect(img, x, track_y, knob_x - x, TRACK_THICKNESS, knob_color);
-  gfx_fill_rect(img, knob_x, track_y, x + width - knob_x, TRACK_THICKNESS, track_color);
+  gfx_blend_rect(img, x, track_y, knob_x - x, TRACK_THICKNESS, knob_color);
+  gfx_blend_rect(img, knob_x, track_y, x + width - knob_x, TRACK_THICKNESS, track_color);
 
   // Knob.
   gfx_draw_mask(img, knob_x - self->knob_r, center_y - self->knob_r, self->knob, knob_color);

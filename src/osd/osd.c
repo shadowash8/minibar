@@ -351,8 +351,8 @@ static void osd_render(osd_t* self) {
   const int bar_y = (height - bar_h) / 2;
   if (bar_w > 0) {
     const int fill_w = ((bar_w * self->level) + 50) / 100;
-    gfx_fill_rect(&view, x, bar_y, bar_w, bar_h, color_track);
-    gfx_fill_rect(&view, x, bar_y, fill_w, bar_h, color_fg);
+    gfx_blend_rect(&view, x, bar_y, bar_w, bar_h, color_track);
+    gfx_blend_rect(&view, x, bar_y, fill_w, bar_h, color_fg);
   }
 
   popup_frame_finish(&self->frame, buf->img);

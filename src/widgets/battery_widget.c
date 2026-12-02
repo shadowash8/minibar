@@ -104,7 +104,7 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, color_t colo
   int charge_y1 = body_y1 + 2;
   int charge_width = ((body_width - 4) * self->status.percent + 50) / 100;
   int charge_height = body_height - 4;
-  gfx_fill_rect(img, charge_x1, charge_y1, charge_width, charge_height, color);
+  gfx_blend_rect(img, charge_x1, charge_y1, charge_width, charge_height, color);
 
   // Draw a blink charging.
   if (self->charge_blink_state) {
@@ -115,7 +115,7 @@ static void draw_battery_icon(battery_widget_t* self, image_t* img, color_t colo
     int blink_y1 = charge_y1;
     int blink_width = (blink_kind == BLINK_LOW) ? charge_width : (body_width - 4) - charge_width;
     int blink_height = charge_height;
-    gfx_fill_rect(img, blink_x1, blink_y1, blink_width, blink_height, col_blink);
+    gfx_blend_rect(img, blink_x1, blink_y1, blink_width, blink_height, col_blink);
   }
 
   // Update the right value.

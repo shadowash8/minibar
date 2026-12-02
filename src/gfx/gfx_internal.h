@@ -232,6 +232,48 @@ static inline void fill_row(uint8_t* dst, uint32_t pixel, int count) {
   }
 }
 
+// Blend a solid color over a pixel: dst = pixel + dst * inv_alpha / 256, where pixel is the
+// (premultiplied) color and inv_alpha is 256 - alpha (see blend_pixel()).
+static inline void blend_color_pixel(uint8_t* dst, uint32_t pixel, uint32_t inv_alpha) {
+  const uint32_t d = load32(dst);
+  const uint32_t even = (((d & 0x00ff00ffU) * inv_alpha) >> 8) & 0x00ff00ffU;
+  const uint32_t odd = (((d >> 8) & 0x00ff00ffU) * inv_alpha) & 0xff00ff00U;
+  store32(dst, pixel + (even | odd));
+}
+
+// Blend a solid color over a row of pixels (see blend_color_pixel()).
+static inline void blend_color_row(uint8_t* dst, uint32_t pixel, uint32_t inv_alpha, int count) {
+  int i = 0;
+#ifdef __SSE2__
+  // 4 pixels at a time, as in blend_row().
+  const __m128i s = _mm_set1_epi32((int)pixel);
+  const __m128i ia = _mm_set1_epi16((short)inv_alpha);
+  const __m128i hi_bytes = _mm_set1_epi16((short)0xff00);
+  for (; i + 4 <= count; i += 4) {
+    const __m128i d = _mm_loadu_si128((const __m128i*)dst);
+    const __m128i even = _mm_mulhi_epu16(_mm_slli_epi16(d, 8), ia);
+    const __m128i odd = _mm_and_si128(_mm_mullo_epi16(_mm_srli_epi16(d, 8), ia), hi_bytes);
+    _mm_storeu_si128((__m128i*)dst, _mm_add_epi8(s, _mm_or_si128(even, odd)));
+    dst += 16;
+  }
+#elif defined(__ARM_NEON)
+  // 4 pixels at a time. The pixel bytes are widened to 16 bits, since inv_alpha can be 256.
+  const uint8x16_t s = vreinterpretq_u8_u32(vdupq_n_u32(pixel));
+  const uint16x8_t ia = vdupq_n_u16((uint16_t)inv_alpha);
+  for (; i + 4 <= count; i += 4) {
+    const uint8x16_t d = vld1q_u8(dst);
+    const uint8x8_t lo = vshrn_n_u16(vmulq_u16(vmovl_u8(vget_low_u8(d)), ia), 8);
+    const uint8x8_t hi = vshrn_n_u16(vmulq_u16(vmovl_u8(vget_high_u8(d)), ia), 8);
+    vst1q_u8(dst, vaddq_u8(s, vcombine_u8(lo, hi)));
+    dst += 16;
+  }
+#endif
+  for (; i < count; ++i) {
+    blend_color_pixel(dst, pixel, inv_alpha);
+    dst += 4;
+  }
+}
+
 // A mask color split into even (B, R) and odd (G, A) channels, each in a 16-bit lane of a uint32_t.
 typedef struct {
   uint32_t even;
@@ -378,5 +420,91 @@ static inline void blend_mask_row(uint8_t* dst,
   }
 }
 #endif
+
+// Blend a solid, translucent color through an 8-bit coverage mask, with the "over" operator, for
+// a single pixel. The color is scaled by the coverage, which gives a premultiplied source pixel
+// that is blended as by blend_pixel(): src = color * w / 256, dst = src + dst * (256 - src_alpha) /
+// 256, where the weight w is the coverage scaled to 0..256. A pixel that the mask does not cover
+// is left untouched, and an opaque destination stays opaque.
+// With an opaque color this gives the same result as blend_mask_pixel() (within a rounding error).
+static inline void blend_mask_pixel_translucent(uint8_t* dst,
+                                                uint32_t coverage,
+                                                split_color_t c,
+                                                uint32_t alpha) {
+  const uint32_t w = coverage + (coverage >> 7);  // 0..256
+  const uint32_t s_even = ((c.even * w) >> 8) & 0x00ff00ffU;
+  const uint32_t s_odd = (c.odd * w) & 0xff00ff00U;
+  const uint32_t inv_alpha = 256U - ((alpha * w) >> 8);
+  const uint32_t d = load32(dst);
+  const uint32_t d_even = (((d & 0x00ff00ffU) * inv_alpha) >> 8) & 0x00ff00ffU;
+  const uint32_t d_odd = (((d >> 8) & 0x00ff00ffU) * inv_alpha) & 0xff00ff00U;
+  store32(dst, (s_even | s_odd) + (d_even | d_odd));
+}
+
+// Blend a solid, translucent color through an 8-bit coverage mask (see
+// blend_mask_pixel_translucent()). Opaque colors are drawn with blend_mask_row().
+static inline void blend_mask_row_translucent(uint8_t* dst,
+                                              const uint8_t* src,
+                                              int count,
+                                              const uint8_t bgra[4]) {
+  const split_color_t c = split_color(bgra);
+  const uint32_t alpha = bgra[3];
+  int i = 0;
+#ifdef __SSE2__
+  // 4 pixels at a time, with the even (B, R) and odd (G, A) channels in 16-bit lanes.
+  const __m128i lo_bytes = _mm_set1_epi16(0x00ff);
+  const __m128i c256 = _mm_set1_epi16(256);
+  const __m128i color = _mm_set1_epi32((int)load32(bgra));
+  const __m128i c_even = _mm_and_si128(color, lo_bytes);
+  const __m128i c_odd = _mm_srli_epi16(color, 8);
+  const __m128i a = _mm_set1_epi16((short)alpha);
+  for (; i + 4 <= count; i += 4) {
+    // Load 4 mask bytes and replicate each weight to both 16-bit lanes of its pixel (0..256).
+    __m128i w = _mm_cvtsi32_si128((int32_t)load32(src));
+    w = _mm_unpacklo_epi8(w, w);
+    w = _mm_and_si128(_mm_unpacklo_epi16(w, w), lo_bytes);
+    w = _mm_add_epi16(w, _mm_srli_epi16(w, 7));
+
+    // The source pixels: color * w / 256.
+    const __m128i s_even = _mm_srli_epi16(_mm_mullo_epi16(c_even, w), 8);
+    const __m128i s_odd = _mm_srli_epi16(_mm_mullo_epi16(c_odd, w), 8);
+
+    // The destination pixels, scaled by 256 - source alpha.
+    const __m128i ia = _mm_sub_epi16(c256, _mm_srli_epi16(_mm_mullo_epi16(a, w), 8));
+    const __m128i d = _mm_loadu_si128((const __m128i*)dst);
+    const __m128i d_even = _mm_srli_epi16(_mm_mullo_epi16(_mm_and_si128(d, lo_bytes), ia), 8);
+    const __m128i d_odd = _mm_srli_epi16(_mm_mullo_epi16(_mm_srli_epi16(d, 8), ia), 8);
+
+    const __m128i even = _mm_add_epi16(s_even, d_even);
+    const __m128i odd = _mm_add_epi16(s_odd, d_odd);
+    _mm_storeu_si128((__m128i*)dst, _mm_or_si128(even, _mm_slli_epi16(odd, 8)));
+
+    src += 4;
+    dst += 16;
+  }
+#elif defined(__ARM_NEON)
+  // 8 pixels at a time, de-interleaved into B, G, R, A planes.
+  const uint16x8_t c256 = vdupq_n_u16(256);
+  for (; i + 8 <= count; i += 8) {
+    const uint8x8_t w8 = vld1_u8(src);
+    const uint16x8_t w = vaddl_u8(w8, vshr_n_u8(w8, 7));  // 0..256
+    const uint16x8_t ia = vsubq_u16(c256, vshrq_n_u16(vmulq_n_u16(w, (uint16_t)alpha), 8));
+    uint8x8x4_t d = vld4_u8(dst);
+    for (int k = 0; k < 4; ++k) {
+      const uint8x8_t s_k = vshrn_n_u16(vmulq_n_u16(w, bgra[k]), 8);
+      const uint8x8_t d_k = vshrn_n_u16(vmulq_u16(vmovl_u8(d.val[k]), ia), 8);
+      d.val[k] = vadd_u8(s_k, d_k);
+    }
+    vst4_u8(dst, d);
+    src += 8;
+    dst += 32;
+  }
+#endif
+  for (; i < count; ++i) {
+    blend_mask_pixel_translucent(dst, src[0], c, alpha);
+    src += 1;
+    dst += 4;
+  }
+}
 
 #endif  // MINIBAR_GFX_GFX_INTERNAL_H_

@@ -157,9 +157,9 @@ static bool workspace_widget_draw(widget_t* base, image_t* img, int x_pos) {
   for (size_t i = 0; i < self->count; ++i) {
     const bool is_hovered = (hovered >= 0 && (size_t)hovered == i);
     if ((self->states[i] & WORKSPACE_STATE_ACTIVE) != 0) {
-      gfx_fill_rect(img, x, y_pos, rect_width, rect_height, active_color);
+      gfx_blend_rect(img, x, y_pos, rect_width, rect_height, active_color);
     } else if (is_hovered || (self->states[i] & WORKSPACE_STATE_URGENT) != 0) {
-      gfx_fill_rect(img, x, y_pos, rect_width, rect_height, self->base.cfg->bar_color_focus);
+      gfx_blend_rect(img, x, y_pos, rect_width, rect_height, self->base.cfg->bar_color_focus);
     }
     gfx_draw_rect(img, x, y_pos, rect_width, rect_height, self->base.cfg->bar_color_fg);
     x += self->rect_pitch;

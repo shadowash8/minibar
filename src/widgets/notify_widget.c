@@ -298,14 +298,14 @@ static void list_draw(widget_t* base,
     // The hovered or focused notification is highlighted, and shows its close button.
     int close_button = 0;
     if (k == hovered || k == self->focus) {
-      gfx_fill_rect(&view, 0, top, width, height - 1, cfg->popup_color_focus);
+      gfx_blend_rect(&view, 0, top, width, height - 1, cfg->popup_color_focus);
       close_button = (k == hovered && on_close) ? 2 : 1;
     }
     notify_card_draw(txt, &view, &card, 0, top, width, LIST_BODY_LINES, &colors, close_button);
 
     // Separator below the card, except for the last item.
     if (k + 1 < count && top + height < self->list_height) {
-      gfx_fill_rect(&view, 0, top + height - 1, width, 1, color_dim);
+      gfx_blend_rect(&view, 0, top + height - 1, width, 1, color_dim);
     }
     top += height;
   }

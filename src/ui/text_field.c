@@ -55,8 +55,8 @@ void text_field_draw(text_renderer_t* txt,
   }
 
   // Frame and background.
-  gfx_fill_rect(img, style->x, style->y, style->width, style->height, style->border_color);
-  gfx_fill_rect(
+  gfx_draw_rect(img, style->x, style->y, style->width, style->height, style->border_color);
+  gfx_blend_rect(
       img, style->x + 1, style->y + 1, style->width - 2, style->height - 2, style->bg_color);
 
   // A clipped sub-view over the area inside the border.
@@ -114,6 +114,6 @@ void text_field_draw(text_renderer_t* txt,
     if (caret_y < 0) {
       caret_y = 0;
     }
-    gfx_fill_rect(&field_img, draw_caret_x, caret_y, caret_w, font_size, style->color);
+    gfx_blend_rect(&field_img, draw_caret_x, caret_y, caret_w, font_size, style->color);
   }
 }

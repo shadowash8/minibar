@@ -512,22 +512,22 @@ static void launcher_draw_recent(launcher_t* self, image_t* img, const launcher_
   }
 
   // Separator line, spanning the full width.
-  gfx_fill_rect(img,
-                0,
-                layout->sep_y,
-                self->frame.width,
-                1,
-                color_mean(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom));
+  gfx_blend_rect(img,
+                 0,
+                 layout->sep_y,
+                 self->frame.width,
+                 1,
+                 color_mean(self->cfg->popup_color_fg, self->cfg->popup_color_bg_bottom));
 
   for (int i = 0; i < layout->recent_count; ++i) {
     const int cell_x = layout->recent_x + (i * layout->recent_cell);
     if (i == self->recent_selected) {
-      gfx_fill_rect(img,
-                    cell_x,
-                    layout->recent_y,
-                    layout->recent_cell,
-                    layout->recent_cell,
-                    self->cfg->popup_color_focus);
+      gfx_blend_rect(img,
+                     cell_x,
+                     layout->recent_y,
+                     layout->recent_cell,
+                     layout->recent_cell,
+                     self->cfg->popup_color_focus);
     }
 
     const image_t* icon =
@@ -620,12 +620,12 @@ static void launcher_draw(launcher_t* self, image_t* img) {
     }
 
     if (index == self->selected_index && self->recent_selected < 0) {
-      gfx_fill_rect(img,
-                    layout.field_x,
-                    row_y,
-                    layout.field_w,
-                    layout.item_height,
-                    self->cfg->popup_color_focus);
+      gfx_blend_rect(img,
+                     layout.field_x,
+                     row_y,
+                     layout.field_w,
+                     layout.item_height,
+                     self->cfg->popup_color_focus);
     }
 
     const image_t* icon =
