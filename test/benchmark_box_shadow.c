@@ -51,13 +51,16 @@ static image_t* create_popup_image(const box_shadow_t* shadow) {
 }
 
 BENCH_MAIN("box shadow") {
-  // The same shadow for every draw.
-  BENCH_CASE("Popup 503x357 (cached)") {
+  // A new shadow color for every draw, so that nothing can be reused from the previous draw.
+  BENCH_CASE("Popup 503x357 (cache miss)") {
     box_shadow_t* shadow = box_shadow_create();
     box_shadow_configure(shadow, SHADOW_SIZE, CORNER_RADIUS, SHADOW_COLOR);
     image_t* img = create_popup_image(shadow);
+    uint32_t color = SHADOW_COLOR;
 
-    BENCH_LOOP_BEGIN(100);
+    BENCH_LOOP_BEGIN(200);
+    color ^= 1U;
+    box_shadow_configure(shadow, SHADOW_SIZE, CORNER_RADIUS, color);
     box_shadow_draw(shadow, img, GFX_CORNERS_ALL);
     BENCH_LOOP_END();
 
@@ -66,16 +69,13 @@ BENCH_MAIN("box shadow") {
     box_shadow_destroy(shadow);
   }
 
-  // A new shadow color for every draw, so that nothing can be reused from the previous draw.
-  BENCH_CASE("Popup 503x357 (cache miss)") {
+  // The same shadow for every draw.
+  BENCH_CASE("Popup 503x357 (cached)") {
     box_shadow_t* shadow = box_shadow_create();
     box_shadow_configure(shadow, SHADOW_SIZE, CORNER_RADIUS, SHADOW_COLOR);
     image_t* img = create_popup_image(shadow);
-    uint32_t color = SHADOW_COLOR;
 
-    BENCH_LOOP_BEGIN(100);
-    color ^= 1U;
-    box_shadow_configure(shadow, SHADOW_SIZE, CORNER_RADIUS, color);
+    BENCH_LOOP_BEGIN(800);
     box_shadow_draw(shadow, img, GFX_CORNERS_ALL);
     BENCH_LOOP_END();
 
