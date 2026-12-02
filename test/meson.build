@@ -89,6 +89,13 @@ test_ini = executable(
 )
 test('test ini', test_ini)
 
+test_config = executable(
+  'test_config',
+  'test_config.c',
+  dependencies: [minitest_dep, minibar_config_dep],
+)
+test('test config', test_config)
+
 test_key_repeat = executable(
   'test_key_repeat',
   'test_key_repeat.c',

@@ -37,55 +37,8 @@
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
 
-static const char* DEFAULT_ICON_THEME = "hicolor";
-static const char* DEFAULT_BAR_FONT = "Noto Sans";
-static const int DEFAULT_BAR_HEIGHT = 32;
-static const int DEFAULT_BAR_SHADOW_SIZE = 6;
-static const uint32_t DEFAULT_BAR_COLOR_BG1 = 0x181818ffU;
-static const uint32_t DEFAULT_BAR_COLOR_BG2 = 0x101010ffU;
-static const uint32_t DEFAULT_BAR_COLOR_FG = 0xeeeeeeffU;
-static const uint32_t DEFAULT_BAR_COLOR_FOCUS = 0x443328ffU;
-static const uint32_t DEFAULT_BAR_COLOR_SHADOW = 0x00000060;
-static const int DEFAULT_POPUP_SCALE = 100;
-static const uint32_t DEFAULT_POPUP_COLOR_BG1 = 0x22201cf8U;
-static const uint32_t DEFAULT_POPUP_COLOR_BG2 = 0x282220f8U;
-static const uint32_t DEFAULT_POPUP_COLOR_FG = 0xeeeeeeffU;
-static const uint32_t DEFAULT_POPUP_COLOR_FOCUS = 0x554433ff;
-static const uint32_t DEFAULT_POPUP_COLOR_COVER = 0x00000080;
-static const int DEFAULT_POPUP_CORNER_RADIUS = 60;
-static const int DEFAULT_POPUP_SHADOW_SIZE = 70;
-static const bool DEFAULT_WORKSPACE_ENABLED = false;
-static const int DEFAULT_WORKSPACE_SCALE = 70;
-static const char* DEFAULT_CLOCK_DATE_FMT = "%x %H:%M";
-static const char* DEFAULT_CLOCK_TOOL = "";
-static const bool DEFAULT_NOTIFICATIONS_ENABLED = true;
-static const uint32_t DEFAULT_NOTIFICATIONS_COLOR_CRITICAL = 0xff8866ffU;
-static const bool DEFAULT_NOTIFICATIONS_POPUPS = true;
-static const int DEFAULT_NOTIFICATIONS_TIMEOUT = 5;
-static const int DEFAULT_BRIGHTNESS_STEP = 5;
-static const bool DEFAULT_BRIGHTNESS_SHOW_PERCENT = false;
-static const int DEFAULT_AUDIO_STEP = 5;
-static const int DEFAULT_AUDIO_MAX_VOLUME = 100;
-static const bool DEFAULT_AUDIO_SHOW_PERCENT = false;
-static const bool DEFAULT_AUDIO_CUE = true;
-static const char* DEFAULT_AUDIO_TOOL = "";
-static const char* DEFAULT_BLUETOOTH_TOOL = "";
-static const uint32_t DEFAULT_NETWORK_COLOR_NO_INTERNET = 0xbb9980ffU;
-static const bool DEFAULT_NETWORK_SHOW_SSID = false;
-static const char* DEFAULT_NETWORK_TOOL = "";
-static const uint32_t DEFAULT_BATTERY_COLOR_CHARGING = 0x44ff44ffU;
-static const uint32_t DEFAULT_BATTERY_COLOR_LOW = 0xff8866ffU;
-static const bool DEFAULT_BATTERY_SHOW_PERCENT = false;
-static const char* DEFAULT_SESSION_LOCK_TOOL = "";
-static const int DEFAULT_LAUNCHER_VISIBLE_ROWS = 8;
-static const int DEFAULT_LAUNCHER_MAX_RESULTS = 16;
-static const int DEFAULT_LAUNCHER_ICON_SIZE = 300;
-static const int DEFAULT_LAUNCHER_RECENT_APPS = 8;
-static const bool DEFAULT_POLKIT_AGENT = true;
-static const bool DEFAULT_OSD_ENABLED = true;
-
 // Opinionated list of apps, with a preference for lightweight yet feature rich alternatives.
-static const char* DEFAULT_LAUNCH_MENU =
+static const char DEFAULT_LAUNCH_MENU[] =
     // Web browser.
     "firefox.desktop"
     "|firefox_firefox.desktop"
@@ -141,6 +94,112 @@ static const char* DEFAULT_LAUNCH_MENU =
     // Graphics.
     ",gimp.desktop"
     ",org.inkscape.Inkscape.desktop";
+
+//-------------------------------------------------------------------------------------------------
+// The configuration keys.
+//-------------------------------------------------------------------------------------------------
+
+enum key_type_t {
+  KEY_TYPE_STR,    // const char* field. Limited to max bytes.
+  KEY_TYPE_INT,    // int field. Clamped to min..max.
+  KEY_TYPE_BOOL,   // bool field.
+  KEY_TYPE_COLOR,  // uint32_t field.
+  KEY_TYPE_ENUM,   // int sized enum field. The value is the index of the name in the names list.
+};
+
+// A configuration key. This table is the single definition of the keys, their defaults and their
+// valid ranges: values that are loaded from a file are validated against it, so that the fields of
+// config_t are always within range.
+typedef struct {
+  const char* key;  // Full key name ("section.key").
+  const char* str;  // STR: The default value. ENUM: The names, each one terminated by a zero.
+  uint32_t def;     // INT, BOOL, COLOR and ENUM: The default value.
+  int32_t min;      // INT: The lowest value.
+  int32_t max;      // INT: The highest value. STR: The maximum length (in bytes).
+  uint16_t offset;  // Offset of the field in config_t.
+  uint8_t type;     // The type of the field (key_type_t).
+} config_key_t;
+
+_Static_assert(sizeof(enum bar_position_t) == sizeof(int), "enum fields are accessed as int");
+
+// Maximum length of string values.
+#define MAX_STR_LEN 1024
+#define MAX_MENU_LEN 16384
+
+#define FIELD(field) (uint16_t)offsetof(config_t, field)
+#define KEY_STR(key, field, def, max_len) {key, def, 0U, 0, max_len, FIELD(field), KEY_TYPE_STR}
+#define KEY_INT(key, field, def, min, max) {key, NULL, def, min, max, FIELD(field), KEY_TYPE_INT}
+#define KEY_BOOL(key, field, def) {key, NULL, def, 0, 0, FIELD(field), KEY_TYPE_BOOL}
+#define KEY_COLOR(key, field, def) {key, NULL, def, 0, 0, FIELD(field), KEY_TYPE_COLOR}
+#define KEY_ENUM(key, field, def, names) {key, names, def, 0, 0, FIELD(field), KEY_TYPE_ENUM}
+
+// Note: Keep this in sync with doc/config.md.
+static const config_key_t KEYS[] = {
+    KEY_STR("main.icon_theme", icon_theme, "hicolor", MAX_STR_LEN),
+    KEY_STR("bar.font", bar_font, "Noto Sans", MAX_STR_LEN),
+    KEY_INT("bar.height", bar_height, 32, 8, 512),
+    KEY_ENUM("bar.position", bar_position, BAR_POSITION_TOP, "top\0bottom\0"),
+    KEY_INT("bar.shadow_size", bar_shadow_size, 6, 0, 128),
+    KEY_COLOR("bar.color_bg1", bar_color_bg1, 0x181818ffU),
+    KEY_COLOR("bar.color_bg2", bar_color_bg2, 0x101010ffU),
+    KEY_COLOR("bar.color_fg", bar_color_fg, 0xeeeeeeffU),
+    KEY_COLOR("bar.color_focus", bar_color_focus, 0x443328ffU),
+    KEY_COLOR("bar.color_shadow", bar_color_shadow, 0x00000060U),
+    KEY_INT("popup.scale", popup_scale, 100, 25, 400),
+    KEY_COLOR("popup.color_bg1", popup_color_bg1, 0x22201cf8U),
+    KEY_COLOR("popup.color_bg2", popup_color_bg2, 0x282220f8U),
+    KEY_COLOR("popup.color_fg", popup_color_fg, 0xeeeeeeffU),
+    KEY_COLOR("popup.color_focus", popup_color_focus, 0x554433ffU),
+    KEY_COLOR("popup.color_cover", popup_color_cover, 0x00000080U),
+    KEY_INT("popup.corner_radius", popup_corner_radius, 60, 0, 128),
+    KEY_INT("popup.shadow_size", popup_shadow_size, 70, 0, 128),
+    KEY_STR("launch.menu", launch_menu, DEFAULT_LAUNCH_MENU, MAX_MENU_LEN),
+    KEY_BOOL("workspace.enabled", workspace_enabled, false),
+    KEY_INT("workspace.scale", workspace_scale, 70, 10, 100),
+    KEY_STR("clock.date_fmt", clock_date_fmt, "%x %H:%M", MAX_STR_LEN),
+    KEY_STR("clock.tool", clock_tool, "", MAX_STR_LEN),
+    KEY_BOOL("notifications.enabled", notifications_enabled, true),
+    KEY_COLOR("notifications.color_critical", notifications_color_critical, 0xff8866ffU),
+    KEY_BOOL("notifications.popups", notifications_popups, true),
+    KEY_INT("notifications.timeout", notifications_timeout, 5, 0, 3600),
+    KEY_INT("brightness.step", brightness_step, 5, 1, 100),
+    KEY_BOOL("brightness.show_percent", brightness_show_percent, false),
+    KEY_INT("audio.step", audio_step, 5, 1, 100),
+    KEY_INT("audio.max_volume", audio_max_volume, 100, 1, 150),
+    KEY_BOOL("audio.show_percent", audio_show_percent, false),
+    KEY_BOOL("audio.cue", audio_cue, true),
+    KEY_STR("audio.tool", audio_tool, "", MAX_STR_LEN),
+    KEY_STR("bluetooth.tool", bluetooth_tool, "", MAX_STR_LEN),
+    KEY_COLOR("network.color_no_internet", network_color_no_internet, 0xbb9980ffU),
+    KEY_BOOL("network.show_ssid", network_show_ssid, false),
+    KEY_STR("network.tool", network_tool, "", MAX_STR_LEN),
+    KEY_COLOR("battery.color_charging", battery_color_charging, 0x44ff44ffU),
+    KEY_COLOR("battery.color_low", battery_color_low, 0xff8866ffU),
+    KEY_BOOL("battery.show_percent", battery_show_percent, false),
+    KEY_STR("session.lock_tool", session_lock_tool, "", MAX_STR_LEN),
+    KEY_INT("launcher.visible_rows", launcher_visible_rows, 8, 1, 100),
+    KEY_INT("launcher.max_results", launcher_max_results, 16, 1, 999),
+    KEY_INT("launcher.icon_size", launcher_icon_size, 300, 10, 1000),
+    KEY_INT("launcher.recent_apps", launcher_recent_apps, 8, 0, 32),
+    KEY_BOOL("polkit.agent", polkit_agent, true),
+    KEY_BOOL("osd.enabled", osd_enabled, true),
+};
+
+#define NUM_KEYS (sizeof(KEYS) / sizeof(KEYS[0]))
+
+// Pointer to the field of a key (the type of the field is given by the key type).
+static void* key_field(config_t* self, const config_key_t* key) {
+  return (char*)self + key->offset;
+}
+
+static void set_str_field(config_t* self, const config_key_t* key, const char* value) {
+  const char** field = (const char**)key_field(self, key);
+  char* copy = strdup(value);
+  if (copy != NULL) {
+    free((void*)*field);
+    *field = copy;
+  }
+}
 
 //-------------------------------------------------------------------------------------------------
 // Helpers.
@@ -306,77 +365,164 @@ static bool find_include_file(const char* name,
          find_in_dirs(THEMEDIR, file_rel, path, path_size);
 }
 
-static uint32_t from_hex_nibble(char c) {
-  uint32_t c32 = (uint32_t)((uint8_t)c);
-  if ((c32 >= (uint32_t)'0') && (c32 <= (uint32_t)'9')) {
-    return c32 - (uint32_t)'0';
+// Convert a hexadecimal digit to its value, or return -1 if it is not a hexadecimal digit.
+static int from_hex_digit(char c) {
+  if (c >= '0' && c <= '9') {
+    return c - '0';
   }
-  if ((c32 >= (uint32_t)'a') && (c32 <= (uint32_t)'f')) {
-    return (c32 - (uint32_t)'a') + 0x0aU;
+  if (c >= 'a' && c <= 'f') {
+    return (c - 'a') + 10;
   }
-  if ((c32 >= (uint32_t)'A') && (c32 <= (uint32_t)'F')) {
-    return (c32 - (uint32_t)'A') + 0x0aU;
+  if (c >= 'A' && c <= 'F') {
+    return (c - 'A') + 10;
   }
-  char str[2] = {c, 0};
-  LOG_WARN("invalid hexadecimal digit: %s", str);
-  return 0U;
+  return -1;
 }
 
-static uint32_t str_to_color(const char* str) {
-  if (str == NULL) {
-    return 0x000000ffU;
-  }
-
-  size_t len = strlen(str);
-
-  // Drop 0x... prefix?
-  if (len > 2 && str[0] == '0' && (str[1] == 'x' || str[1] == 'X')) {
+// Parse a color specification: rgb, rgba, rrggbb or rrggbbaa (hexadecimal), with an optional "#" or
+// "0x" prefix. The color is left untouched on failure.
+static bool parse_color(const char* str, uint32_t* color) {
+  if (str[0] == '#') {
+    str += 1;
+  } else if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X')) {
     str += 2;
-    len -= 2;
   }
 
-  uint32_t r;
-  uint32_t g;
-  uint32_t b;
-  uint32_t a;
-
-  if (len == 3 || len == 4) {
-    r = from_hex_nibble(str[0]) * 0x11U;
-    g = from_hex_nibble(str[1]) * 0x11U;
-    b = from_hex_nibble(str[2]) * 0x11U;
-    if (len == 4) {
-      a = from_hex_nibble(str[3]) * 0x11U;
-    } else {
-      a = 0xffU;
-    }
-  } else if (len == 6 || len == 8) {
-    r = (from_hex_nibble(str[0]) << 4) | from_hex_nibble(str[1]);
-    g = (from_hex_nibble(str[2]) << 4) | from_hex_nibble(str[3]);
-    b = (from_hex_nibble(str[4]) << 4) | from_hex_nibble(str[5]);
-    if (len == 8) {
-      a = (from_hex_nibble(str[6]) << 4) | from_hex_nibble(str[7]);
-    } else {
-      a = 0xffU;
-    }
-  } else {
-    LOG_WARN("invalid color specification: %s", str);
-    r = g = b = 0U;
-    a = 0xffU;
+  const size_t len = strlen(str);
+  if (len != 3 && len != 4 && len != 6 && len != 8) {
+    return false;
   }
 
-  uint32_t col = (r << 24) | (g << 16) | (b << 8) | a;
-  return col;
+  // Collect the digits. Short forms have one digit per component, which is repeated.
+  const bool is_short = len <= 4;
+  uint32_t col = 0U;
+  for (size_t i = 0; i < len; ++i) {
+    const int digit = from_hex_digit(str[i]);
+    if (digit < 0) {
+      return false;
+    }
+    col = (col << 4) | (uint32_t)digit;
+    if (is_short) {
+      col = (col << 4) | (uint32_t)digit;
+    }
+  }
+
+  // Colors without an alpha component are opaque.
+  if (len == 3 || len == 6) {
+    col = (col << 8) | 0xffU;
+  }
+
+  *color = col;
+  return true;
 }
 
-static enum bar_position_t str_to_bar_position(const char* str, enum bar_position_t fallback) {
-  if (strcmp(str, "top") == 0) {
-    return BAR_POSITION_TOP;
+// Find a name in a list of zero terminated names. Returns the index of the name, or -1.
+static int find_enum_name(const char* names, const char* name) {
+  int index = 0;
+  for (; *names != 0; names += strlen(names) + 1) {
+    if (strcmp(names, name) == 0) {
+      return index;
+    }
+    ++index;
   }
-  if (strcmp(str, "bottom") == 0) {
-    return BAR_POSITION_BOTTOM;
+  return -1;
+}
+
+// Set the field of a key from the current value of an INI file, if the value is valid.
+static void load_key(config_t* self, const config_key_t* key, const ini_t* ini, const char* file) {
+  const char* str = ini_as_str(ini);
+  const int line = ini_line(ini);
+  bool ok = true;
+
+  switch ((enum key_type_t)key->type) {
+    case KEY_TYPE_STR:
+      ok = strlen(str) <= (size_t)key->max;
+      if (ok) {
+        set_str_field(self, key, str);
+      }
+      break;
+
+    case KEY_TYPE_INT: {
+      int value = 0;
+      ok = ini_try_int(ini, &value);
+      if (ok) {
+        int clamped = value;
+        if (clamped < key->min) {
+          clamped = key->min;
+        } else if (clamped > key->max) {
+          clamped = key->max;
+        }
+        if (clamped != value) {
+          LOG_WARN("%s:%d: %s: %d is out of range (%d..%d), using %d",
+                   file,
+                   line,
+                   key->key,
+                   value,
+                   key->min,
+                   key->max,
+                   clamped);
+        }
+        *(int*)key_field(self, key) = clamped;
+      }
+      break;
+    }
+
+    case KEY_TYPE_BOOL:
+      ok = ini_try_bool(ini, (bool*)key_field(self, key));
+      break;
+
+    case KEY_TYPE_COLOR:
+      ok = parse_color(str, (uint32_t*)key_field(self, key));
+      break;
+
+    case KEY_TYPE_ENUM: {
+      const int value = find_enum_name(key->str, str);
+      ok = value >= 0;
+      if (ok) {
+        memcpy(key_field(self, key), &value, sizeof(value));
+      }
+      break;
+    }
   }
-  LOG_WARN("invalid bar position (expected top or bottom): %s", str);
-  return fallback;
+
+  if (!ok) {
+    LOG_WARN(
+        "%s:%d: %s: invalid value \"%.64s\", keeping the current value", file, line, key->key, str);
+  }
+}
+
+// Set all fields to their default values.
+static void load_defaults(config_t* self) {
+  for (size_t i = 0; i < NUM_KEYS; ++i) {
+    const config_key_t* key = &KEYS[i];
+    switch ((enum key_type_t)key->type) {
+      case KEY_TYPE_STR:
+        set_str_field(self, key, key->str);
+        break;
+      case KEY_TYPE_INT:
+      case KEY_TYPE_ENUM: {
+        const int value = (int)key->def;
+        memcpy(key_field(self, key), &value, sizeof(value));
+        break;
+      }
+      case KEY_TYPE_BOOL:
+        *(bool*)key_field(self, key) = key->def != 0U;
+        break;
+      case KEY_TYPE_COLOR:
+        *(uint32_t*)key_field(self, key) = key->def;
+        break;
+    }
+  }
+}
+
+static void free_config_strings(config_t* self) {
+  for (size_t i = 0; i < NUM_KEYS; ++i) {
+    if (KEYS[i].type == KEY_TYPE_STR) {
+      const char** field = (const char**)key_field(self, &KEYS[i]);
+      free((void*)*field);
+      *field = NULL;
+    }
+  }
 }
 
 // Maximum nesting level of included files (guards against circular includes).
@@ -418,119 +564,19 @@ static void load_config_file(config_t* self, const char* filename, int depth) {
     }
     if (ini_is_key(ini, "main.include")) {
       load_include(self, ini_as_str(ini), filename, depth);
-    } else if (ini_is_key(ini, "main.icon_theme")) {
-      free((void*)self->icon_theme);
-      self->icon_theme = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "bar.font")) {
-      free((void*)self->bar_font);
-      self->bar_font = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "bar.height")) {
-      self->bar_height = ini_as_int(ini);
-    } else if (ini_is_key(ini, "bar.position")) {
-      self->bar_position = str_to_bar_position(ini_as_str(ini), self->bar_position);
-    } else if (ini_is_key(ini, "bar.shadow_size")) {
-      self->bar_shadow_size = ini_as_int(ini);
-      if (self->bar_shadow_size < 0) {
-        self->bar_shadow_size = 0;
+      continue;
+    }
+
+    const config_key_t* key = NULL;
+    for (size_t i = 0; i < NUM_KEYS && key == NULL; ++i) {
+      if (ini_is_key(ini, KEYS[i].key)) {
+        key = &KEYS[i];
       }
-    } else if (ini_is_key(ini, "bar.color_bg1")) {
-      self->bar_color_bg1 = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "bar.color_bg2")) {
-      self->bar_color_bg2 = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "bar.color_fg")) {
-      self->bar_color_fg = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "bar.color_focus")) {
-      self->bar_color_focus = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "bar.color_shadow")) {
-      self->bar_color_shadow = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "popup.scale")) {
-      self->popup_scale = ini_as_int(ini);
-    } else if (ini_is_key(ini, "popup.color_bg1")) {
-      self->popup_color_bg1 = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "popup.color_bg2")) {
-      self->popup_color_bg2 = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "popup.color_fg")) {
-      self->popup_color_fg = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "popup.color_focus")) {
-      self->popup_color_focus = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "popup.color_cover")) {
-      self->popup_color_cover = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "popup.corner_radius")) {
-      self->popup_corner_radius = ini_as_int(ini);
-    } else if (ini_is_key(ini, "popup.shadow_size")) {
-      self->popup_shadow_size = ini_as_int(ini);
-      if (self->popup_shadow_size < 0) {
-        self->popup_shadow_size = 0;
-      }
-    } else if (ini_is_key(ini, "launch.menu")) {
-      free((void*)self->launch_menu);
-      self->launch_menu = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "workspace.enabled")) {
-      self->workspace_enabled = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "workspace.scale")) {
-      self->workspace_scale = ini_as_int(ini);
-    } else if (ini_is_key(ini, "clock.date_fmt")) {
-      free((void*)self->clock_date_fmt);
-      self->clock_date_fmt = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "clock.tool")) {
-      free((void*)self->clock_tool);
-      self->clock_tool = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "notifications.enabled")) {
-      self->notifications_enabled = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "notifications.color_critical")) {
-      self->notifications_color_critical = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "notifications.popups")) {
-      self->notifications_popups = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "notifications.timeout")) {
-      self->notifications_timeout = ini_as_int(ini);
-    } else if (ini_is_key(ini, "brightness.step")) {
-      self->brightness_step = ini_as_int(ini);
-    } else if (ini_is_key(ini, "brightness.show_percent")) {
-      self->brightness_show_percent = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "audio.step")) {
-      self->audio_step = ini_as_int(ini);
-    } else if (ini_is_key(ini, "audio.max_volume")) {
-      self->audio_max_volume = ini_as_int(ini);
-    } else if (ini_is_key(ini, "audio.show_percent")) {
-      self->audio_show_percent = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "audio.cue")) {
-      self->audio_cue = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "audio.tool")) {
-      free((void*)self->audio_tool);
-      self->audio_tool = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "bluetooth.tool")) {
-      free((void*)self->bluetooth_tool);
-      self->bluetooth_tool = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "network.color_no_internet")) {
-      self->network_color_no_internet = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "network.show_ssid")) {
-      self->network_show_ssid = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "network.tool")) {
-      free((void*)self->network_tool);
-      self->network_tool = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "battery.color_charging")) {
-      self->battery_color_charging = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "battery.color_low")) {
-      self->battery_color_low = str_to_color(ini_as_str(ini));
-    } else if (ini_is_key(ini, "battery.show_percent")) {
-      self->battery_show_percent = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "session.lock_tool")) {
-      free((void*)self->session_lock_tool);
-      self->session_lock_tool = strdup(ini_as_str(ini));
-    } else if (ini_is_key(ini, "launcher.visible_rows")) {
-      self->launcher_visible_rows = ini_as_int(ini);
-    } else if (ini_is_key(ini, "launcher.max_results")) {
-      self->launcher_max_results = ini_as_int(ini);
-    } else if (ini_is_key(ini, "launcher.icon_size")) {
-      self->launcher_icon_size = ini_as_int(ini);
-    } else if (ini_is_key(ini, "launcher.recent_apps")) {
-      self->launcher_recent_apps = ini_as_int(ini);
-    } else if (ini_is_key(ini, "polkit.agent")) {
-      self->polkit_agent = ini_as_bool(ini);
-    } else if (ini_is_key(ini, "osd.enabled")) {
-      self->osd_enabled = ini_as_bool(ini);
+    }
+    if (key != NULL) {
+      load_key(self, key, ini, filename);
     } else {
-      LOG_WARN("unrecognized key: \"%s\"", ini_get_key(ini));
+      LOG_WARN("%s:%d: unrecognized key: \"%s\"", filename, ini_line(ini), ini_get_key(ini));
     }
   }
 
@@ -585,71 +631,11 @@ done:
   free(dir_path);
 }
 
-static void free_config_strings(config_t* self) {
-  free((void*)self->icon_theme);
-  free((void*)self->bar_font);
-  free((void*)self->clock_date_fmt);
-  free((void*)self->clock_tool);
-  free((void*)self->network_tool);
-  free((void*)self->audio_tool);
-  free((void*)self->bluetooth_tool);
-  free((void*)self->session_lock_tool);
-  free((void*)self->launch_menu);
-}
-
 static void load_config_inplace(config_t* self) {
-  free_config_strings(self);
   unwatch_config_file(self);
 
-  // Set the default config.
-  self->icon_theme = strdup(DEFAULT_ICON_THEME);
-  self->bar_font = strdup(DEFAULT_BAR_FONT);
-  self->bar_height = DEFAULT_BAR_HEIGHT;
-  self->bar_position = BAR_POSITION_TOP;
-  self->bar_shadow_size = DEFAULT_BAR_SHADOW_SIZE;
-  self->bar_color_bg1 = DEFAULT_BAR_COLOR_BG1;
-  self->bar_color_bg2 = DEFAULT_BAR_COLOR_BG2;
-  self->bar_color_fg = DEFAULT_BAR_COLOR_FG;
-  self->bar_color_focus = DEFAULT_BAR_COLOR_FOCUS;
-  self->bar_color_shadow = DEFAULT_BAR_COLOR_SHADOW;
-  self->popup_scale = DEFAULT_POPUP_SCALE;
-  self->popup_color_bg1 = DEFAULT_POPUP_COLOR_BG1;
-  self->popup_color_bg2 = DEFAULT_POPUP_COLOR_BG2;
-  self->popup_color_fg = DEFAULT_POPUP_COLOR_FG;
-  self->popup_color_focus = DEFAULT_POPUP_COLOR_FOCUS;
-  self->popup_color_cover = DEFAULT_POPUP_COLOR_COVER;
-  self->popup_corner_radius = DEFAULT_POPUP_CORNER_RADIUS;
-  self->popup_shadow_size = DEFAULT_POPUP_SHADOW_SIZE;
-  self->launch_menu = strdup(DEFAULT_LAUNCH_MENU);
-  self->workspace_enabled = DEFAULT_WORKSPACE_ENABLED;
-  self->workspace_scale = DEFAULT_WORKSPACE_SCALE;
-  self->clock_date_fmt = strdup(DEFAULT_CLOCK_DATE_FMT);
-  self->clock_tool = strdup(DEFAULT_CLOCK_TOOL);
-  self->notifications_enabled = DEFAULT_NOTIFICATIONS_ENABLED;
-  self->notifications_color_critical = DEFAULT_NOTIFICATIONS_COLOR_CRITICAL;
-  self->notifications_popups = DEFAULT_NOTIFICATIONS_POPUPS;
-  self->notifications_timeout = DEFAULT_NOTIFICATIONS_TIMEOUT;
-  self->brightness_step = DEFAULT_BRIGHTNESS_STEP;
-  self->brightness_show_percent = DEFAULT_BRIGHTNESS_SHOW_PERCENT;
-  self->audio_step = DEFAULT_AUDIO_STEP;
-  self->audio_max_volume = DEFAULT_AUDIO_MAX_VOLUME;
-  self->audio_show_percent = DEFAULT_AUDIO_SHOW_PERCENT;
-  self->audio_cue = DEFAULT_AUDIO_CUE;
-  self->audio_tool = strdup(DEFAULT_AUDIO_TOOL);
-  self->bluetooth_tool = strdup(DEFAULT_BLUETOOTH_TOOL);
-  self->network_color_no_internet = DEFAULT_NETWORK_COLOR_NO_INTERNET;
-  self->network_show_ssid = DEFAULT_NETWORK_SHOW_SSID;
-  self->network_tool = strdup(DEFAULT_NETWORK_TOOL);
-  self->battery_color_charging = DEFAULT_BATTERY_COLOR_CHARGING;
-  self->battery_color_low = DEFAULT_BATTERY_COLOR_LOW;
-  self->battery_show_percent = DEFAULT_BATTERY_SHOW_PERCENT;
-  self->session_lock_tool = strdup(DEFAULT_SESSION_LOCK_TOOL);
-  self->launcher_visible_rows = DEFAULT_LAUNCHER_VISIBLE_ROWS;
-  self->launcher_max_results = DEFAULT_LAUNCHER_MAX_RESULTS;
-  self->launcher_icon_size = DEFAULT_LAUNCHER_ICON_SIZE;
-  self->launcher_recent_apps = DEFAULT_LAUNCHER_RECENT_APPS;
-  self->polkit_agent = DEFAULT_POLKIT_AGENT;
-  self->osd_enabled = DEFAULT_OSD_ENABLED;
+  // Start from the default configuration.
+  load_defaults(self);
 
   // Load the system config file (XDG_CONFIG_DIRS first, then fallback).
   const char* system_config = find_system_config_file();

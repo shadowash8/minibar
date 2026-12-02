@@ -53,12 +53,7 @@
 #define LAUNCHER_MAX_WIDTH 900
 #define LAUNCHER_SLIDE_MS 100  // Duration of the slide into place when opening.
 
-#define LAUNCHER_MIN_VISIBLE_ROWS 1
-#define LAUNCHER_MAX_VISIBLE_ROWS 999
-#define LAUNCHER_MIN_MAX_RESULTS 1
-#define LAUNCHER_MAX_MAX_RESULTS 999
-#define LAUNCHER_MIN_ICON_SIZE 1
-#define LAUNCHER_MAX_ICON_SIZE 999
+// Capacity for the recently used apps (the upper limit of "launcher.recent_apps").
 #define LAUNCHER_MAX_RECENT_APPS 32
 
 typedef struct {
@@ -726,26 +721,17 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
     return NULL;
   }
 
-  // Sanity check the configuration.
-  if (cfg->launcher_visible_rows < LAUNCHER_MIN_VISIBLE_ROWS ||
-      cfg->launcher_visible_rows > LAUNCHER_MAX_VISIBLE_ROWS ||
-      cfg->launcher_max_results < LAUNCHER_MIN_MAX_RESULTS ||
-      cfg->launcher_max_results > LAUNCHER_MAX_MAX_RESULTS ||
-      cfg->launcher_icon_size < LAUNCHER_MIN_ICON_SIZE ||
-      cfg->launcher_icon_size > LAUNCHER_MAX_ICON_SIZE || cfg->launcher_recent_apps < 0 ||
-      cfg->launcher_recent_apps > LAUNCHER_MAX_RECENT_APPS) {
-    LOG_ERR("invalid launcher configuration parameters");
-    return NULL;
-  }
-
   // Collect the most frequently/recently launched apps that are still installed.
   desktop_entry_t* recent[LAUNCHER_MAX_RECENT_APPS];
   int recent_count = 0;
   char* history_path = launch_history_default_path();
-  if (cfg->launcher_recent_apps > 0) {
+  const int max_recent = cfg->launcher_recent_apps < LAUNCHER_MAX_RECENT_APPS
+                             ? cfg->launcher_recent_apps
+                             : LAUNCHER_MAX_RECENT_APPS;
+  if (max_recent > 0) {
     launch_history_t* history = launch_history_load(history_path);
     const int history_count = launch_history_count(history);
-    for (int i = 0; i < history_count && recent_count < cfg->launcher_recent_apps; ++i) {
+    for (int i = 0; i < history_count && recent_count < max_recent; ++i) {
       desktop_entry_t* entry = desktop_database_find(db, launch_history_id(history, i));
       if (entry != NULL) {
         recent[recent_count++] = entry;

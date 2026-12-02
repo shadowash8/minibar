@@ -82,4 +82,26 @@ double ini_as_double(const ini_t* self);
 /// @return true if the lower case representation of the string value is "true", "yes", "on" or "1".
 bool ini_as_bool(const ini_t* self);
 
+/// @brief Converts the raw string value to an integer, strictly.
+///
+/// Unlike ini_as_int(), the whole value must be an integer number (e.g. "32px" is rejected).
+/// Numbers outside of the range of an int are saturated.
+///
+/// @param self Pointer to the INI object.
+/// @param[out] value The integer value. Left untouched on failure.
+/// @return true if the value is an integer number.
+bool ini_try_int(const ini_t* self, int* value);
+
+/// @brief Converts the raw string value to a boolean, strictly.
+/// @param self Pointer to the INI object.
+/// @param[out] value true for "true", "yes", "on" or "1", and false for "false", "no", "off" or
+/// "0" (case insensitive). Left untouched on failure.
+/// @return true if the value is one of the recognized boolean names.
+bool ini_try_bool(const ini_t* self, bool* value);
+
+/// @brief Get the line number of the currently parsed INI element.
+/// @param self Pointer to the INI object.
+/// @return the one-based number of the last line that was read, e.g. for diagnostics.
+int ini_line(const ini_t* self);
+
 #endif  // MINIBAR_INI_H_

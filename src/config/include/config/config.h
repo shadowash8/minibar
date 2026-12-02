@@ -30,6 +30,11 @@ enum bar_position_t {
 };
 
 /// @brief Application configuration.
+///
+/// Every value is validated when the configuration is loaded: numbers are always within the range
+/// that is documented for the key (see doc/config.md), and strings are never NULL. Users of the
+/// configuration can rely on that and need not check the values again.
+///
 /// @note Colors are in RGBA8888 format.
 typedef struct config_s {
   const char* icon_theme;            ///< Icon themes in priority order ("main.icon_theme").

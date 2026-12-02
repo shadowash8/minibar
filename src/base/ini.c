@@ -349,12 +349,38 @@ double ini_as_double(const ini_t* self) {
 }
 
 bool ini_as_bool(const ini_t* self) {
-  if (self == NULL) {
-    return 0;
+  bool value = false;
+  (void)ini_try_bool(self, &value);
+  return value;
+}
+
+bool ini_try_int(const ini_t* self, int* value) {
+  if (self == NULL || value == NULL) {
+    return false;
   }
-  if (str_equal_ignore_case(self->value, "true") || str_equal_ignore_case(self->value, "yes") ||
-      str_equal_ignore_case(self->value, "on") || str_equal_ignore_case(self->value, "1")) {
-    return true;
+  int32_t value32 = 0;
+  char* end = NULL;
+  if (!string_to_int32(self->value, &value32, &end) || *end != 0) {
+    return false;
+  }
+  *value = (int)value32;
+  return true;
+}
+
+bool ini_try_bool(const ini_t* self, bool* value) {
+  if (self == NULL || value == NULL) {
+    return false;
+  }
+  static const char* const NAMES[] = {"false", "true", "no", "yes", "off", "on", "0", "1"};
+  for (size_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]); ++i) {
+    if (str_equal_ignore_case(self->value, NAMES[i])) {
+      *value = (i & 1U) != 0;
+      return true;
+    }
   }
   return false;
+}
+
+int ini_line(const ini_t* self) {
+  return self != NULL ? self->line_no : 0;
 }

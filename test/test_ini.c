@@ -584,6 +584,51 @@ static void test_line_continuation(void) {
   }
 }
 
+//-----------------------------------------------------------------------------------------------
+// Test the strict value conversions.
+//-----------------------------------------------------------------------------------------------
+static void test_strict_values(void) {
+  TEST_CASE("Strict values") {
+    // GIVEN
+    static const char* TEST_STR =
+        "[s]\n"
+        "i1 = -42\n"
+        "i2 = 32px\n"
+        "i3 = \n"
+        "b1 = Off\n"
+        "b2 = yes\n"
+        "b3 = maybe\n";
+    ini_t* ini = ini_open(create_tmpfile(TEST_STR));
+
+    // WHEN / THEN
+    while (ini_next(ini)) {
+      int i = 7;
+      bool b = true;
+      if (ini_is_key(ini, "s.i1")) {
+        CHECK(ini_try_int(ini, &i));
+        CHECK_EQ_INT(i, -42);
+        CHECK_EQ_INT(ini_line(ini), 2);
+      } else if (ini_is_key(ini, "s.i2") || ini_is_key(ini, "s.i3")) {
+        CHECK(!ini_try_int(ini, &i));
+        CHECK_EQ_INT(i, 7);
+      } else if (ini_is_key(ini, "s.b1")) {
+        CHECK(ini_try_bool(ini, &b));
+        CHECK_EQ_BOOL(b, false);
+      } else if (ini_is_key(ini, "s.b2")) {
+        b = false;
+        CHECK(ini_try_bool(ini, &b));
+        CHECK_EQ_BOOL(b, true);
+      } else if (ini_is_key(ini, "s.b3")) {
+        CHECK(!ini_try_bool(ini, &b));
+        CHECK_EQ_BOOL(b, true);
+      }
+    }
+
+    ini_close(ini);
+    delete_tmpfile();
+  }
+}
+
 TEST_MAIN("ini file loader") {
   test_types();
   test_strings();
@@ -594,4 +639,5 @@ TEST_MAIN("ini file loader") {
   test_section_edge_cases();
   test_booleans();
   test_line_continuation();
+  test_strict_values();
 }

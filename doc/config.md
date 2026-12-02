@@ -30,10 +30,24 @@ The file uses a simple INI syntax:
 
 Unrecognized keys are ignored (a warning is logged).
 
+Values are checked when the configuration is loaded. A value that can not be understood (e.g. a
+number with a unit, or a misspelled color) is ignored, and the key keeps its default value. A
+number outside of the range of the key is replaced by the closest value within the range. In both
+cases a warning with the file name, the line number and the key is logged.
+
+### Integer format
+
+Integer values are decimal numbers without a unit, e.g. `32`. The valid range is given in
+parentheses in the type column of each key, e.g. `integer (8..512)`.
+
+### String format
+
+String values are limited to 1024 bytes (16384 bytes for `launch.menu`).
+
 ### Color format
 
-Color values are hexadecimal strings encoding an RGBA color. The `0x`/`0X` prefix is accepted but
-optional. The following lengths are supported:
+Color values are hexadecimal strings encoding an RGBA color. A `#` or `0x`/`0X` prefix is accepted
+but optional. The following lengths are supported:
 
 | Length | Meaning | Example |
 |--------|---------|---------|
@@ -44,8 +58,8 @@ optional. The following lengths are supported:
 
 ### Boolean format
 
-Boolean values accept `true`, `yes`, `on`, or `1` (case-insensitive) as **true**. Any other value
-is treated as **false**.
+Boolean values accept `true`, `yes`, `on`, or `1` as **true**, and `false`, `no`, `off` or `0` as
+**false** (case-insensitive).
 
 ## Parameters
 
@@ -82,9 +96,9 @@ look in other applications.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `font` | string | `Noto Sans` | Font specification used for all text in the bar (see [Font specification](#font-specification)). |
-| `height` | integer | `32` | Bar height in pixels. |
+| `height` | integer (8..512) | `32` | Bar height in pixels. |
 | `position` | string | `top` | Screen edge to place the bar at: `top` or `bottom`. Menus and the launcher open next to the bar. |
-| `shadow_size` | integer | `4` | Size of the shadow that the bar casts on the desktop, in pixels. The shadow is drawn below all windows (but above the wallpaper), so it is only visible where no window covers it. `0` disables the shadow. |
+| `shadow_size` | integer (0..128) | `6` | Size of the shadow that the bar casts on the desktop, in pixels. The shadow is drawn below all windows (but above the wallpaper), so it is only visible where no window covers it. `0` disables the shadow. |
 | `color_bg1` | color | `181818ff` | Top color of the vertical background gradient. |
 | `color_bg2` | color | `101010ff` | Bottom color of the vertical background gradient. |
 | `color_fg` | color | `eeeeeeff` | Foreground color used for all text in the bar. |
@@ -98,14 +112,14 @@ launcher.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `scale` | integer | `100` | Scale factor for popups, in percent. |
+| `scale` | integer (25..400) | `100` | Scale factor for popups, in percent. At `100` the popup text height is half of the bar height. |
 | `color_bg1` | color | `22201cf8` | Top color of the vertical background gradient. |
 | `color_bg2` | color | `282220f8` | Bottom color of the vertical background gradient. |
 | `color_fg` | color | `eeeeeeff` | Text color. Disabled items and separators use a blend of this color and `color_bg2`. |
 | `color_focus` | color | `554433ff` | Highlight color of the hovered menu item or focused dialog button, and the frame color of text fields and dialog buttons. |
 | `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a session confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
-| `corner_radius` | integer | `60` | Corner radius in percent of the popup text height. `0` disables rounded corners. |
-| `shadow_size` | integer | `70` | Size of the box shadow around popups in percent of the popup text height. `0` disables shadows. |
+| `corner_radius` | integer (0..128) | `60` | Corner radius in percent of the popup text height. `0` disables rounded corners. |
+| `shadow_size` | integer (0..128) | `70` | Size of the box shadow around popups in percent of the popup text height. `0` disables shadows. |
 
 ### `[launch]`
 
@@ -118,7 +132,7 @@ launcher.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `enabled` | boolean | `false` | Show the workspace indicator to the right of the launch widget. |
-| `scale` | int | 70 | Scale factor for the workspace indicator, in percent. |
+| `scale` | integer (10..100) | `70` | Scale factor for the workspace indicator, in percent. |
 
 The workspace indicator requires a compositor that supports `ext-workspace-v1` (see [Compositor integration](integration.md#workspace-indicator-support)).
 
@@ -133,10 +147,10 @@ The workspace indicator requires a compositor that supports `ext-workspace-v1` (
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `enabled` | boolean | `true` | Act as the desktop notification daemon. |
+| `enabled` | boolean | `true` | Act as the desktop notification daemon. Read at startup only. |
 | `color_critical` | color | `ff8866ff` | Bell color while there is an unread critical notification, and accent color of critical notification popups. |
 | `popups` | boolean | `true` | Show new notifications as popups below the bar. |
-| `timeout` | integer | `5` | How long a popup is shown, in seconds, unless the sending application asks for another duration. `0` keeps popups until they are clicked. |
+| `timeout` | integer (0..3600) | `5` | How long a popup is shown, in seconds, unless the sending application asks for another duration. `0` keeps popups until they are clicked. |
 
 The notification daemon implements `org.freedesktop.Notifications`. A bell with the number of
 unread notifications is shown to the right of the clock. Ignored (logged) if another notification
@@ -149,15 +163,15 @@ attribute (e.g. a laptop).
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `step` | integer | `5` | Brightness change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the brightness slider in the widget menu (wheel, left/right keys). |
+| `step` | integer (1..100) | `5` | Brightness change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the brightness slider in the widget menu (wheel, left/right keys). |
 | `show_percent` | boolean | `false` | Show the brightness percentage next to the sun icon. |
 
 ### `[audio]`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `step` | integer | `5` | Volume change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the volume sliders in the widget menu (wheel, left/right keys). |
-| `max_volume` | integer | `100` | Highest volume (in percent) that the widget sets, for the output and the input. |
+| `step` | integer (1..100) | `5` | Volume change (in percent) of each mouse wheel step when scrolling over the widget, and of each step of the volume sliders in the widget menu (wheel, left/right keys). |
+| `max_volume` | integer (1..150) | `100` | Highest volume (in percent) that the widget sets, for the output and the input. |
 | `show_percent` | boolean | `false` | Show the volume percentage next to the speaker icon. |
 | `cue` | boolean | `true` | Play a short audible cue when the output volume is changed from the widget. |
 | `tool` | string | *(auto)* | Command launched by the widget's "Sound Settings..." menu (e.g. `pavucontrol`). Supports arguments. If empty, a fallback list is tried (pavucontrol, pwvucontrol, etc). |
@@ -202,10 +216,10 @@ or `loginctl` (elogind), and are hidden if neither is installed.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `visible_rows` | int | 8 | Number of search result rows to display. |
-| `max_results` | int | 16 | Maximum number of search results. |
-| `icon_size` | int | 300 | Icon size in percent of the icon caption text height. |
-| `recent_apps` | int | 8 | Number of icons for the most frequently and recently launched applications (`0` hides the row). |
+| `visible_rows` | integer (1..100) | `8` | Number of search result rows to display. |
+| `max_results` | integer (1..999) | `16` | Maximum number of search results. |
+| `icon_size` | integer (10..1000) | `300` | Icon size in percent of the icon caption text height. |
+| `recent_apps` | integer (0..32) | `8` | Number of icons for the most frequently and recently launched applications (`0` hides the row). |
 
 Below the search results, the launcher shows the name of the selected search result or recent
 application, followed by the command that it runs and how it is packaged (if it is a Flatpak or

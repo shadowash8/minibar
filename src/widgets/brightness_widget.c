@@ -90,11 +90,6 @@ static int brightness_widget_level(int percent) {
   return 2;
 }
 
-static int brightness_widget_step(const brightness_widget_t* self) {
-  const int step = self->base.cfg->brightness_step;
-  return step < 1 ? 1 : step;
-}
-
 // The icons are made when they are first needed, and made again when the size of the bar changes.
 static const mask_t* brightness_widget_get_icon(brightness_widget_t* self,
                                                 int img_height,
@@ -263,7 +258,7 @@ static void brightness_widget_on_scroll(widget_t* base, int steps) {
   if (!state->available || !state->controllable) {
     return;
   }
-  (void)brightness_widget_set(self, state->percent + (steps * brightness_widget_step(self)));
+  (void)brightness_widget_set(self, state->percent + (steps * self->base.cfg->brightness_step));
 }
 
 static const menu_items_t* brightness_widget_get_menu_items(widget_t* base) {
@@ -292,7 +287,7 @@ static const menu_items_t* brightness_widget_get_menu_items(widget_t* base) {
                            state->percent,
                            MIN_BRIGHTNESS_SLIDER_PERC,
                            MAX_BRIGHTNESS_SLIDER_PERC,
-                           brightness_widget_step(self));
+                           self->base.cfg->brightness_step);
 
   return self->menu_items;
 }
@@ -342,7 +337,7 @@ bool brightness_widget_control(widget_t* widget, const control_t* control) {
   }
 
   // brightness_set_percent() keeps the brightness within the allowed range (at least 1 %).
-  const int step = brightness_widget_step(self);
+  const int step = self->base.cfg->brightness_step;
   int percent = state->percent;
   switch (control->op) {
     case CONTROL_OP_UP:

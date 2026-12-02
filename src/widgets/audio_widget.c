@@ -200,11 +200,6 @@ static void audio_widget_hold_device(audio_widget_t* self,
   self->quiet_until_ms[device] = now_ms + LOCAL_QUIET_MS;
 }
 
-static int audio_widget_max_volume(const audio_widget_t* self) {
-  int max_volume = self->base.cfg->audio_max_volume;
-  return max_volume < 1 ? 1 : max_volume;
-}
-
 static int audio_widget_device_volume(const audio_widget_t* self, audio_mixer_device_t device) {
   return device == AUDIO_MIXER_OUTPUT ? self->state.out_volume : self->state.in_volume;
 }
@@ -237,7 +232,7 @@ static void audio_widget_adjust_volume(audio_widget_t* self,
                                        int delta) {
   const int current = audio_widget_device_volume(self, device);
   int volume = current + delta;
-  int max_volume = audio_widget_max_volume(self);
+  int max_volume = self->base.cfg->audio_max_volume;
   if (volume < 0) {
     volume = 0;
   } else if (volume > max_volume) {
@@ -551,7 +546,7 @@ static const menu_items_t* audio_widget_get_menu_items(widget_t* base) {
                            NULL,
                            self->state.out_volume,
                            0,
-                           audio_widget_max_volume(self),
+                           self->base.cfg->audio_max_volume,
                            self->base.cfg->audio_step);
   menu_items_set_select_action(
       self->menu_items, self->menu_items->size - 1, audio_widget_action_select_output_volume);
@@ -571,7 +566,7 @@ static const menu_items_t* audio_widget_get_menu_items(widget_t* base) {
                              NULL,
                              self->state.in_volume,
                              0,
-                             audio_widget_max_volume(self),
+                             self->base.cfg->audio_max_volume,
                              self->base.cfg->audio_step);
   }
 
@@ -646,7 +641,7 @@ bool audio_widget_control(widget_t* widget, const control_t* control) {
 
   // All changes go through the same paths as the changes made in the menu, which keep the volume
   // within the allowed range.
-  const int step = self->base.cfg->audio_step < 1 ? 1 : self->base.cfg->audio_step;
+  const int step = self->base.cfg->audio_step;
   switch (control->op) {
     case CONTROL_OP_UP:
       audio_widget_adjust_volume(self, device, step);
