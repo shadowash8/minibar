@@ -61,6 +61,7 @@
 #include <widgets/network_widget.h>
 #include <widgets/notify_widget.h>
 #include <widgets/session_widget.h>
+#include <widgets/tray_widget.h>
 #include <widgets/workspace_widget.h>
 
 #define LOG_MODULE "bar"
@@ -80,6 +81,7 @@ enum bar_widget_t {
   BAR_AUDIO_WIDGET,
   BAR_BRIGHTNESS_WIDGET,
   BAR_NOTIFY_WIDGET,
+  BAR_TRAY_WIDGET,
   NUM_WIDGETS
 };
 
@@ -304,6 +306,7 @@ static void bar_refresh_menu_symbol_masks(bar_t* self) {
   self->menu_symbol_masks[MENU_SYMBOL_ON] = make_onoff_icon(w, h, true);
   self->menu_symbol_masks[MENU_SYMBOL_OFF] = make_onoff_icon(w, h, false);
   self->menu_symbol_masks[MENU_SYMBOL_CHECK] = make_check_icon(h, h);
+  self->menu_symbol_masks[MENU_SYMBOL_SUBMENU] = make_submenu_icon(h, h);
   self->menu_symbol_masks[MENU_SYMBOL_SEARCH] = make_search_icon(h, h);
   self->menu_symbol_masks[MENU_SYMBOL_LOCK] = make_lock_icon(h, h);
   self->menu_symbol_masks[MENU_SYMBOL_SUSPEND] = make_suspend_icon(h, h);
@@ -395,6 +398,7 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
       brightness_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   self->widgets[BAR_NOTIFY_WIDGET] =
       notify_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_CENTER, self->notifications);
+  self->widgets[BAR_TRAY_WIDGET] = tray_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_RIGHT);
   for (int k = 0; k < NUM_WIDGETS; ++k) {
     self->widgets[k]->dialog_factory = (dialog_factory_t){
         .open = &bar_open_dialog_via_factory,
@@ -849,9 +853,13 @@ void bar_open_menu(bar_t* self, widget_t* widget) {
 
   // Replace an open menu without closing it as a popup, so that the cover is kept.
   if (self->menu != NULL) {
+    widget_t* old_widget = menu_get_widget(self->menu);
     menu_destroy(self->menu);
     self->menu = NULL;
     self->menu_focused = false;
+    if (old_widget != NULL && old_widget->on_menu_closed != NULL) {
+      old_widget->on_menu_closed(old_widget);
+    }
   }
 
   bar_begin_popup(self, BAR_COVER_CLEAR);
@@ -867,14 +875,21 @@ void bar_open_menu(bar_t* self, widget_t* widget) {
                            (const mask_t* const*)self->menu_symbol_masks,
                            self->menu_icons);
   bar_end_popup(self);
+  if (self->menu != NULL && widget->on_menu_open != NULL) {
+    widget->on_menu_open(widget);
+  }
 }
 
 void bar_close_menu(bar_t* self) {
   if (self != NULL && self->menu != NULL) {
+    widget_t* widget = menu_get_widget(self->menu);
     menu_destroy(self->menu);
     self->menu = NULL;
     self->menu_focused = false;
     bar_end_popup(self);
+    if (widget != NULL && widget->on_menu_closed != NULL) {
+      widget->on_menu_closed(widget);
+    }
   }
 }
 
@@ -1225,8 +1240,8 @@ void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
   }
 
   // A widget-specific action takes precedence over opening that widget's menu.
-  if (button == MOUSE_BTN_LEFT && clicked != NULL && clicked->on_click != NULL &&
-      clicked->on_click(clicked, clicked->mouse_x, clicked->mouse_y)) {
+  if (clicked != NULL && clicked->on_click != NULL &&
+      clicked->on_click(clicked, button, clicked->mouse_x, clicked->mouse_y)) {
     return;
   }
 
@@ -1286,7 +1301,10 @@ void bar_key(bar_t* self, const key_event_t* event) {
       }
       break;
     case KEY_CODE_ESCAPE:
-      bar_close_menu(self);
+      // Escape closes a submenu, and otherwise the whole menu.
+      if (!menu_back(self->menu)) {
+        bar_close_menu(self);
+      }
       break;
     case KEY_CODE_DELETE:
       // Remove the focused element of the custom content (e.g. dismiss a notification).
@@ -1295,8 +1313,9 @@ void bar_key(bar_t* self, const key_event_t* event) {
       }
       break;
     case KEY_CODE_LEFT:
-      // A selected slider item takes the key, otherwise the custom content (e.g. the calendar).
-      if (!menu_key_adjust(self->menu, -1)) {
+      // A selected slider item takes the key, and in a submenu the key goes back to the parent.
+      // Otherwise the custom content handles it (e.g. the calendar).
+      if (!menu_key_adjust(self->menu, -1) && !menu_back(self->menu)) {
         menu_navigate(self->menu, MENU_CONTENT_NAV_PREV);
       }
       break;

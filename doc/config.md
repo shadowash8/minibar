@@ -175,6 +175,21 @@ The workspace indicator requires a compositor that supports `ext-workspace-v1` (
 | `format` | string | `%x %H:%M` | [`strftime(3)`](https://man7.org/linux/man-pages/man3/strftime.3.html) format string controlling how the date and time are displayed. |
 | `tool` | string | *(auto)* | Command launched by the "Calendar..." item of the calendar popup that opens when the clock is clicked (e.g. `foot -e calcurse`). Supports arguments. If empty, a fallback list is tried (gnome-calendar, merkuro-calendar, etc). |
 
+### `[tray]`
+
+The tray shows StatusNotifierItem applications (e.g. chat clients and media players) to the left of
+the notification bell. It implements `org.kde.StatusNotifierWatcher` when no other watcher is
+running, and otherwise registers as a host and shows the items of the existing watcher. Requires
+D-Bus support.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | boolean | `true` | Show the tray. Read at startup only. |
+
+Left-clicking an item activates it, middle-clicking it triggers the secondary action and
+right-clicking it opens its context menu (a DBusMenu, if the item provides one, or the item's own
+context menu otherwise). Scrolling sends a scroll event to the item.
+
 ### `[notifications]`
 
 | Key | Type | Default | Description |

@@ -49,6 +49,9 @@ void menu_items_destroy(menu_items_t* self) {
   if (self == NULL) {
     return;
   }
+  for (int i = 0; i < self->size; ++i) {
+    menu_items_destroy(self->items[i].submenu);
+  }
   free(self->items);
   free(self);
 }
@@ -56,6 +59,9 @@ void menu_items_destroy(menu_items_t* self) {
 void menu_items_clear(menu_items_t* self) {
   if (self == NULL) {
     return;
+  }
+  for (int i = 0; i < self->size; ++i) {
+    menu_items_destroy(self->items[i].submenu);
   }
   self->size = 0;
 }
@@ -106,6 +112,22 @@ void menu_items_append(menu_items_t* self,
       .symbol = symbol,
       .enabled = true,
       .behavior = MENU_ITEM_BEHAVIOR_CLOSE,
+  };
+  self->size++;
+}
+
+void menu_items_append_submenu(menu_items_t* self, const char* caption, menu_items_t* submenu) {
+  if (self == NULL || submenu == NULL || self->size >= self->capacity) {
+    menu_items_destroy(submenu);
+    return;
+  }
+  self->items[self->size] = (menu_item_t){
+      .type = MENU_ITEM_TEXT,
+      .caption = caption,
+      .symbol = MENU_SYMBOL_SUBMENU,
+      .enabled = true,
+      .behavior = MENU_ITEM_BEHAVIOR_STAY_OPEN,
+      .submenu = submenu,
   };
   self->size++;
 }

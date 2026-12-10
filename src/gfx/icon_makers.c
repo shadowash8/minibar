@@ -572,6 +572,42 @@ mask_t* make_check_icon(int width, int height) {
   return icon;
 }
 
+mask_t* make_submenu_icon(int width, int height) {
+  // Create the icon object.
+  mask_t* icon = mask_create(width, height);
+  if (icon == NULL) {
+    return NULL;
+  }
+
+  // Define shape parameters depending on the icon size. The icon is a chevron that points to the
+  // right.
+  const float v1_x = 0.35F * (float)width;
+  const float v1_y = 0.2F * (float)height;
+  const float v2_x = 0.65F * (float)width;
+  const float v2_y = 0.5F * (float)height;
+  const float v3_x = 0.35F * (float)width;
+  const float v3_y = 0.8F * (float)height;
+  const float thickness = 0.06F * (float)height;
+
+  // Evaluate the shape for each pixel of the icon.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dst = &icon->pixels[(ptrdiff_t)y * width];
+    for (int x = 0; x < width; ++x) {
+      // Calculate the minimum distance to the different shape parts.
+      const float d_upper = sdf_line(x, y, v1_x, v1_y, v2_x, v2_y);
+      const float d_lower = sdf_line(x, y, v2_x, v2_y, v3_x, v3_y);
+      const float d = fminf(d_upper, d_lower);
+
+      // Convert the distance to a gray scale value, based on the shape thickness.
+      const float c = clamp((thickness + 0.5F) - d);
+
+      *dst++ = (uint8_t)(255.0F * c);
+    }
+  }
+
+  return icon;
+}
+
 mask_t* make_search_icon(int width, int height) {
   // Create the icon object.
   mask_t* icon = mask_create(width, height);

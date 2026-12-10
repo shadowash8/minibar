@@ -159,6 +159,7 @@ static const config_key_t KEYS[] = {
     KEY_INT("workspace.scale", workspace_scale, 70, 10, 100),
     KEY_STR("clock.format", clock_format, "%x %H:%M", MAX_STR_LEN),
     KEY_STR("clock.tool", clock_tool, "", MAX_STR_LEN),
+    KEY_BOOL("tray.enabled", tray_enabled, true),
     KEY_BOOL("notifications.enabled", notifications_enabled, true),
     KEY_COLOR("notifications.color_critical", notifications_color_critical, 0xff8866ffU),
     KEY_BOOL("notifications.show_banners", notifications_show_banners, true),

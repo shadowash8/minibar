@@ -52,6 +52,7 @@ typedef enum {
   MENU_SYMBOL_SUSPEND,   ///< A suspend icon (circle with a pause symbol).
   MENU_SYMBOL_RESTART,   ///< A restart icon (circular arrow).
   MENU_SYMBOL_POWER,     ///< A power off icon.
+  MENU_SYMBOL_SUBMENU,   ///< A chevron that indicates a submenu.
   MENU_SYMBOL_COUNT,     ///< Number of symbols (including MENU_SYMBOL_NONE).
 } menu_symbol_t;
 
@@ -60,6 +61,9 @@ typedef enum {
   MENU_ITEM_BEHAVIOR_CLOSE = 0,  ///< Close the menu (default).
   MENU_ITEM_BEHAVIOR_STAY_OPEN,  ///< Keep the menu open (e.g. for toggles).
 } menu_item_behavior_t;
+
+struct menu_items_s;
+typedef struct menu_items_s menu_items_t;
 
 typedef struct {
   menu_item_type_t type;          ///< The kind of item.
@@ -72,6 +76,7 @@ typedef struct {
   menu_symbol_t symbol;           ///< Optional graphical symbol (to the right of the caption).
   bool enabled;                   ///< Whether the item is selectable (and drawn non-dimmed).
   menu_item_behavior_t behavior;  ///< What to do with the menu after the action has run.
+  menu_items_t* submenu;          ///< A submenu that is opened instead of an action (or NULL).
 
   // Slider items only.
   menu_slider_action_t slider_action;  ///< Callback invoked when the slider value changes.
@@ -81,11 +86,11 @@ typedef struct {
   int step;                            ///< Value change per wheel step or key press.
 } menu_item_t;
 
-typedef struct menu_items_s {
+struct menu_items_s {
   menu_item_t* items;  ///< An array of menu items.
   int capacity;        ///< Max number of menu items.
   int size;            ///< Actual number of menu items.
-} menu_items_t;
+};
 
 /// @brief Create a menu items instance.
 /// @param self The menu items instance.
@@ -146,6 +151,15 @@ void menu_items_append(menu_items_t* self,
                        menu_action_t action,
                        void* user_data,
                        menu_symbol_t symbol);
+
+/// @brief Append a submenu item to a menu items instance.
+///
+/// Clicking the item opens the submenu instead of invoking an action. The submenu is owned by this
+/// instance and is destroyed by menu_items_destroy() (and menu_items_clear()).
+/// @param self The menu items instance.
+/// @param caption The menu item caption.
+/// @param submenu The submenu items (ownership is transferred).
+void menu_items_append_submenu(menu_items_t* self, const char* caption, menu_items_t* submenu);
 
 /// @brief Append a slider menu item to a menu items instance.
 ///

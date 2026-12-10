@@ -43,6 +43,8 @@
 #define LOG_ENABLE_DBG 0
 #include <base/log.h>
 
+#define MENU_MAX_SUBMENU_DEPTH 8
+
 struct menu_s {
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
@@ -57,8 +59,12 @@ struct menu_s {
 
   text_renderer_t* txt;
   const config_t* cfg;
-  const menu_items_t* items;
+  const menu_items_t* root_items;  // The items that the widget reports.
+  const menu_items_t* items;       // The items that are currently shown.
   uint64_t items_hash;  // Hash of the applied menu items (see menu_items_hash()).
+  const menu_items_t* submenu_parents[MENU_MAX_SUBMENU_DEPTH];
+  int submenu_selections[MENU_MAX_SUBMENU_DEPTH];
+  int submenu_depth;
   const mask_t* const* symbol_masks;
   icon_cache_t* icons;
   widget_t* widget;
@@ -105,6 +111,9 @@ typedef struct {
   int menu_height;
 } menu_layout_t;
 
+static void menu_apply_layout(menu_t* self, bool recenter);
+static menu_activation_t menu_enter_submenu(menu_t* self, int index);
+
 //-------------------------------------------------------------------------------------------------
 // Layout computation.
 //-------------------------------------------------------------------------------------------------
@@ -125,7 +134,7 @@ static bool menu_item_is_selectable(const menu_item_t* item) {
   }
   switch (item->type) {
     case MENU_ITEM_TEXT:
-      return item->action != NULL;
+      return item->action != NULL || item->submenu != NULL;
     case MENU_ITEM_SLIDER:
       return item->slider_action != NULL;
     case MENU_ITEM_SEPARATOR:
@@ -154,7 +163,14 @@ static void menu_set_selected_index(menu_t* self, int index) {
 // Note: The action may destroy the menu (e.g. by opening a dialog), so do not touch `self` after
 // the action has been invoked.
 static menu_activation_t menu_activate_item(menu_t* self, const menu_item_t* item) {
-  if (item->type != MENU_ITEM_TEXT || item->action == NULL) {
+  if (item->type != MENU_ITEM_TEXT) {
+    return MENU_ACTIVATION_NONE;
+  }
+  if (item->submenu != NULL) {
+    const int index = (int)(item - self->items->items);
+    return menu_enter_submenu(self, index);
+  }
+  if (item->action == NULL) {
     return MENU_ACTIVATION_NONE;
   }
   const menu_item_behavior_t behavior = item->behavior;
@@ -182,10 +198,19 @@ static bool menu_item_has_icon(const menu_item_t* item) {
   return item->type == MENU_ITEM_TEXT && item->show_icon;
 }
 
+// The custom content is only shown on the top level (not in submenus).
+static int menu_content_width(const menu_t* self) {
+  return self->submenu_depth == 0 ? self->content_width : 0;
+}
+
+static int menu_content_height(const menu_t* self) {
+  return self->submenu_depth == 0 ? self->content_height : 0;
+}
+
 // Return the index of the menu item at the given y-coordinate (relative to the menu content), or
 // -1 if the position is outside the item area.
 static int menu_item_index_at_pos(const menu_t* self, int y) {
-  const int items_y = self->pad_y + self->content_height;
+  const int items_y = self->pad_y + menu_content_height(self);
   if (y < items_y) {
     return -1;
   }
@@ -232,6 +257,9 @@ static bool menu_set_slider_value(menu_t* self, menu_item_t* item, int value) {
 
 // Check whether the custom content has focusable elements.
 static bool menu_content_focusable(const menu_t* self) {
+  if (self->submenu_depth > 0) {
+    return false;
+  }
   const menu_content_t* content = self->widget->menu_content;
   return content != NULL && content->focus != NULL && content->activate != NULL;
 }
@@ -246,7 +274,7 @@ static void menu_blur_content(menu_t* self) {
 
 // Check if a position (relative to the menu content) is inside the custom content area.
 static bool menu_pos_in_content(const menu_t* self, int x, int y) {
-  if (self->widget->menu_content == NULL || !self->mouse_inside) {
+  if (self->submenu_depth > 0 || self->widget->menu_content == NULL || !self->mouse_inside) {
     return false;
   }
   return x >= self->pad_x && x < self->frame.width - self->pad_x && y >= self->pad_y &&
@@ -295,7 +323,7 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
     if (item->type == MENU_ITEM_SLIDER) {
       w = slider_min_width(slider);
     } else {
-      w = text_renderer_measure_string(txt, item->caption);
+      w = text_renderer_measure_string(txt, item->caption != NULL ? item->caption : "");
       if (has_icons) {
         w += icon_gap + icon_w;
       }
@@ -323,6 +351,78 @@ static menu_layout_t menu_compute_layout(text_renderer_t* txt,
   };
 }
 
+// Re-layout the current menu items and resize the menu surface if necessary.
+static void menu_apply_layout(menu_t* self, bool recenter) {
+  menu_layout_t layout = menu_compute_layout(self->txt,
+                                             self->slider,
+                                             self->items,
+                                             self->symbol_masks,
+                                             icon_cache_pixel_size(self->icons),
+                                             menu_content_width(self),
+                                             menu_content_height(self));
+  if (!popup_frame_set_content_size(&self->frame, layout.menu_width, layout.menu_height)) {
+    return;
+  }
+
+  int menu_x = self->x;
+  if (recenter) {
+    // Keep the menu centered on the widget, clamped to the output. The shadow may extend beyond
+    // the output edge.
+    menu_x = (self->widget->x1 + self->widget->x2 - self->frame.width) / 2;
+  }
+  if (menu_x < 0) {
+    menu_x = 0;
+  }
+  if (menu_x + self->frame.width > self->output_width) {
+    menu_x = self->output_width - self->frame.width;
+    if (menu_x < 0) {
+      menu_x = 0;
+    }
+  }
+
+  self->x = menu_x;
+  zwlr_layer_surface_v1_set_size(
+      self->layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
+  zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, 0, menu_x - self->frame.left);
+  self->resize_pending = true;
+}
+
+// Open the submenu of the item at the given index.
+static menu_activation_t menu_enter_submenu(menu_t* self, int index) {
+  if (index < 0 || index >= self->items->size || self->submenu_depth >= MENU_MAX_SUBMENU_DEPTH) {
+    return MENU_ACTIVATION_NONE;
+  }
+  const menu_item_t* item = &self->items->items[index];
+  if (item->submenu == NULL) {
+    return MENU_ACTIVATION_NONE;
+  }
+
+  menu_blur_content(self);
+  self->submenu_parents[self->submenu_depth] = self->items;
+  self->submenu_selections[self->submenu_depth] = self->selected_index;
+  ++self->submenu_depth;
+  self->items = item->submenu;
+  self->selected_index = -1;
+  self->keyboard_selection = false;
+  self->drag_index = -1;
+  menu_apply_layout(self, false);
+  return MENU_ACTIVATION_STAY_OPEN;
+}
+
+bool menu_back(menu_t* self) {
+  if (self == NULL || self->submenu_depth <= 0) {
+    return false;
+  }
+
+  --self->submenu_depth;
+  self->items = self->submenu_parents[self->submenu_depth];
+  self->selected_index = self->submenu_selections[self->submenu_depth];
+  self->keyboard_selection = false;
+  self->drag_index = -1;
+  menu_apply_layout(self, false);
+  return true;
+}
+
 // Compute a hash of the menu items (everything that the layout and rendering depend on).
 static uint64_t menu_items_hash(const menu_items_t* items) {
   uint64_t h = hash_combine_int(0, items->size);
@@ -335,6 +435,11 @@ static uint64_t menu_items_hash(const menu_items_t* items) {
     h = hash_combine_bool(h, item->enabled);
     h = hash_combine_int(h, item->symbol);
     h = hash_combine_bool(h, item->action != NULL);
+    if (item->submenu != NULL) {
+      h = hash_combine64(h, menu_items_hash(item->submenu));
+    } else {
+      h = hash_combine_int(h, 0);
+    }
     if (item->type == MENU_ITEM_SLIDER) {
       h = hash_combine_bool(h, item->slider_action != NULL);
       h = hash_combine_int(h, item->value);
@@ -359,16 +464,26 @@ static void menu_refresh_items(menu_t* self) {
   if (items == NULL) {
     return;
   }
-  const uint64_t hash = menu_items_hash(items);
-  if (items == self->items && hash == self->items_hash) {
+
+  // A new root menu replaces an open submenu.
+  const bool root_changed = items != self->root_items;
+  if (root_changed) {
+    self->root_items = items;
+    self->submenu_depth = 0;
+    self->items = items;
+    self->selected_index = -1;
+    self->keyboard_selection = false;
+  }
+
+  const uint64_t hash = menu_items_hash(self->root_items);
+  if (!root_changed && hash == self->items_hash) {
     return;
   }
-  self->items = items;
   self->items_hash = hash;
 
   // A slider drag ends if the dragged item is gone.
-  if (self->drag_index >= items->size ||
-      (self->drag_index >= 0 && items->items[self->drag_index].type != MENU_ITEM_SLIDER)) {
+  if (self->drag_index >= self->items->size ||
+      (self->drag_index >= 0 && self->items->items[self->drag_index].type != MENU_ITEM_SLIDER)) {
     self->drag_index = -1;
   }
 
@@ -379,39 +494,13 @@ static void menu_refresh_items(menu_t* self) {
     menu_set_selected_index(self, self->drag_index);
   } else if (self->mouse_inside && !self->keyboard_selection) {
     menu_set_selected_index(self, menu_item_index_at_pos(self, self->mouse_y));
-  } else if (self->selected_index >= items->size ||
+  } else if (self->selected_index >= self->items->size ||
              (self->selected_index >= 0 &&
-              !menu_item_is_selectable(&items->items[self->selected_index]))) {
+              !menu_item_is_selectable(&self->items->items[self->selected_index]))) {
     menu_set_selected_index(self, -1);
   }
 
-  menu_layout_t layout = menu_compute_layout(self->txt,
-                                             self->slider,
-                                             self->items,
-                                             self->symbol_masks,
-                                             icon_cache_pixel_size(self->icons),
-                                             self->content_width,
-                                             self->content_height);
-  if (popup_frame_set_content_size(&self->frame, layout.menu_width, layout.menu_height)) {
-    // Keep the menu centered on the widget, clamped to the output. The shadow may extend beyond
-    // the output edge.
-    int menu_x = (self->widget->x1 + self->widget->x2 - self->frame.width) / 2;
-    if (menu_x < 0) {
-      menu_x = 0;
-    }
-    if (menu_x + self->frame.width > self->output_width) {
-      menu_x = self->output_width - self->frame.width;
-      if (menu_x < 0) {
-        menu_x = 0;
-      }
-    }
-
-    self->x = menu_x;
-    zwlr_layer_surface_v1_set_size(
-        self->layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
-    zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, 0, menu_x - self->frame.left);
-    self->resize_pending = true;
-  }
+  menu_apply_layout(self, true);
 }
 
 // Compute a hash of everything that the menu rendering depends on.
@@ -422,10 +511,12 @@ static uint64_t menu_visual_hash(const menu_t* self) {
 
   // Menu items.
   h = hash_combine64(h, self->items_hash);
+  h = hash_combine64(h, menu_items_hash(self->items));
+  h = hash_combine_int(h, self->submenu_depth);
 
   // Custom content (if any), including its pointer hover state.
   const menu_content_t* content = self->widget->menu_content;
-  if (content != NULL) {
+  if (content != NULL && self->submenu_depth == 0) {
     int content_mouse_x = -1;
     int content_mouse_y = -1;
     if (menu_pos_in_content(self, self->mouse_x, self->mouse_y)) {
@@ -508,13 +599,13 @@ static void menu_render(menu_t* self) {
                                                  self->items,
                                                  self->symbol_masks,
                                                  icon_cache_pixel_size(self->icons),
-                                                 self->content_width,
-                                                 self->content_height);
+                                                 menu_content_width(self),
+                                                 menu_content_height(self));
       int text_y_base = (layout.item_height * 4 + layout.font_size * 3) / 8;
 
       // Draw the custom content (if any).
       const menu_content_t* content = self->widget->menu_content;
-      if (content != NULL) {
+      if (content != NULL && self->submenu_depth == 0) {
         int content_mouse_x = -1;
         int content_mouse_y = -1;
         if (menu_pos_in_content(self, self->mouse_x, self->mouse_y)) {
@@ -533,7 +624,7 @@ static void menu_render(menu_t* self) {
 
       // Draw menu items.
       for (int i = 0; i < self->items->size; i++) {
-        int y = layout.pad_y + self->content_height + (i * layout.item_height);
+        int y = layout.pad_y + menu_content_height(self) + (i * layout.item_height);
         menu_item_t* item = &self->items->items[i];
 
         // Highlight the selected item. The selection follows the pointer, and can also be moved
@@ -600,7 +691,7 @@ static void menu_render(menu_t* self) {
                               : layout.pad_x + layout.icon_w + layout.icon_gap;
           text_renderer_draw_string(self->txt,
                                     &view,
-                                    item->caption,
+                                    item->caption != NULL ? item->caption : "",
                                     caption_x,
                                     text_y_base + y,
                                     item_color,
@@ -740,6 +831,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .output_width = output_width,
       .txt = txt,
       .cfg = cfg,
+      .root_items = items,
       .items = items,
       .items_hash = menu_items_hash(items),
       .symbol_masks = symbol_masks,
@@ -1075,7 +1167,7 @@ bool menu_key_adjust(menu_t* self, int direction) {
 }
 
 void menu_navigate(menu_t* self, enum menu_content_nav_t nav) {
-  if (self == NULL || self->widget->menu_content == NULL) {
+  if (self == NULL || self->submenu_depth > 0 || self->widget->menu_content == NULL) {
     return;
   }
   self->widget->menu_content->navigate(self->widget, nav);

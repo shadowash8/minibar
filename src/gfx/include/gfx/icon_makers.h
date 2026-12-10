@@ -98,6 +98,14 @@ mask_t* make_onoff_icon(int width, int height, bool on);
 /// @returns an icon (or NULL on failure).
 mask_t* make_check_icon(int width, int height);
 
+/// @brief Create an icon for a menu item that opens a submenu.
+///
+/// The icon is a chevron that points to the right.
+/// @param width Width of the icon in pixels.
+/// @param height Height of the icon in pixels.
+/// @returns a new mask, or NULL on failure.
+mask_t* make_submenu_icon(int width, int height);
+
 /// @brief Make a search (looking glass) icon.
 /// @param width Width of the icon (pixels).
 /// @param height Height of the icon (pixels).

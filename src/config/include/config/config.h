@@ -74,6 +74,8 @@ typedef struct config_s {
   const char* clock_format;  ///< strftime format string for the clock ("clock.format").
   const char* clock_tool;    ///< Calendar tool command ("clock.tool").
 
+  bool tray_enabled;  ///< Show the status notifier tray ("tray.enabled").
+
   bool notifications_enabled;            ///< Act as notification daemon ("notifications.enabled").
   color_t notifications_color_critical;  ///< Bell color for unread critical notifications
                                          ///< ("notifications.color_critical").

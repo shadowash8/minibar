@@ -2,7 +2,7 @@
 # UI logic.
 #------------------------------------------------------------------------------
 
-minibar_ui_deps = [minibar_base_dep, minibar_gfx_dep, minibar_text_dep]
+minibar_ui_deps = [minibar_base_dep, minibar_gfx_dep, minibar_input_dep, minibar_text_dep]
 
 minibar_ui_inc = include_directories('include')
 

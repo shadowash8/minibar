@@ -23,6 +23,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <input/events.h>
 #include <ui/control.h>
 #include <ui/dialog_factory.h>
 #include <ui/launcher_factory.h>
@@ -199,15 +200,27 @@ struct widget_s {
   /// @param selected True when the widget becomes selected, false when it is deselected.
   void (*on_selected)(widget_t* self, bool selected);
 
-  /// @brief Handle a left-button click on the widget (optional, NULL if not implemented).
+  /// @brief Handle a mouse button click on the widget (optional, NULL if not implemented).
   ///
   /// Coordinates are relative to the widget's bounding box: x=0 at x1, and y=0 at the top of the
   /// bar.
   /// @param self Widget instance.
+  /// @param button The mouse button that was pressed.
   /// @param x Pointer x-coordinate relative to the widget.
   /// @param y Pointer y-coordinate relative to the top of the bar.
   /// @returns true if the click was consumed (no menu should be opened for the widget).
-  bool (*on_click)(widget_t* self, int x, int y);
+  bool (*on_click)(widget_t* self, enum mouse_button_t button, int x, int y);
+
+  /// @brief Called after the widget's menu has been opened (optional, NULL if not implemented).
+  ///
+  /// This is called after the menu items have been queried with get_menu_items(), so the widget can
+  /// safely update its item state until the menu is closed.
+  /// @param self Widget instance.
+  void (*on_menu_open)(widget_t* self);
+
+  /// @brief Called after the widget's menu has been closed (optional, NULL if not implemented).
+  /// @param self Widget instance.
+  void (*on_menu_closed)(widget_t* self);
 
   /// @brief Handle text typed while the widget's menu is open (optional, NULL if not implemented).
   /// @param self Widget instance.

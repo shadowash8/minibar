@@ -44,6 +44,14 @@ else
   performance_profile_sources = files('performance_profile_none.c')
 endif
 
+# Select the system tray backend. StatusNotifierItem is served over D-Bus.
+if dbus_dep.found()
+  systray_sources = files('systray_dbus.c')
+  minibar_system_deps += [dbus_dep]
+else
+  systray_sources = files('systray_none.c')
+endif
+
 # The network monitor. NetworkManager is controlled via D-Bus.
 network_sources = files('network.c', 'network_rtnetlink.c')
 if dbus_dep.found()
@@ -60,6 +68,7 @@ minibar_system_lib = static_library(
   dbus_sources,
   network_sources,
   performance_profile_sources,
+  systray_sources,
   files(
     'battery.c',
     'brightness.c',

@@ -167,6 +167,11 @@ menu_activation_t menu_key_delete(menu_t* self);
 /// should then be forwarded to the custom content with menu_navigate()).
 bool menu_key_adjust(menu_t* self, int direction);
 
+/// @brief Go back from an open submenu to its parent menu.
+/// @param self The menu instance.
+/// @returns true if a submenu was closed, false if the top-level menu is already shown.
+bool menu_back(menu_t* self);
+
 /// @brief Forward a navigation request to the custom content of the menu (if any).
 ///
 /// Used for keyboard navigation (e.g. changing the month of a calendar).
