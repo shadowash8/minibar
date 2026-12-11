@@ -114,11 +114,25 @@ The `command` and `autostart` plugins must be enabled (they are listed in `plugi
 section by default). With `autostart_wf_shell = false`, a wallpaper program such as `wf-background`
 has to be started with its own entry in `[autostart]` if it is wanted.
 
+### Nauka integration
+
+Add the following to `~/.config/nauka/nauka.conf`:
+
+```ini
+run minibar
+
+# Open the quick-launch dialog with Super+D, and the launch menu by tapping the Super key.
+keybind super d run "minibar --toggle launcher"
+keybind super l run "minibar --toggle launch-menu"
+```
+
+Remove other `exec-once` lines that start a bar (e.g. `waybar`).
+
 ### Workspace indicator support
 
 The optional workspace indicator (see `workspace.enabled` in the
 [configuration](config.md#workspace)) uses the `ext-workspace-v1` protocol, which is supported
-by recent versions of Hyprland, labwc, Sway and Wayfire (with ext-workspace plugin).
+by recent versions of Hyprland, labwc, Sway, Wayfire and Nauka (with ext-workspace plugin).
 
 Compositors with dynamic workspaces only report existing workspaces, so the number of rectangles
 changes as workspaces are created and removed.
@@ -217,6 +231,17 @@ bindel = , XF86MonBrightnessUp, exec, minibar --brightness up
 bindel = , XF86MonBrightnessDown, exec, minibar --brightness down
 ```
 
+In Nauka:
+
+```ini
+keybind _ XF86AudioRaiseVolume run "minibar --volume up"
+keybind _ XF86AudioLowerVolume run "minibar --volume down"
+keybind _ XF86AudioMute run "minibar --volume toggle-mute"
+keybind _ XF86AudioMicMute run "minibar --mic toggle-mute"
+keybind _ XF86MonBrightnessUp run "minibar --brightness up"
+keybind _ XF86MonBrightnessDown run "minibar --brightness down"
+```
+
 ## External tools used by minibar
 
 minibar does not depend on any external tools, but it uses the following tools and services when
@@ -228,13 +253,13 @@ out.
 Each of these menu items starts an external program. Unless a tool is given in the
 [configuration](config.md), minibar uses the first program in the list that is found in `$PATH`.
 
-| Menu item | Configuration key | Programs that are tried |
-|-----------|-------------------|-------------------------|
-| "Lock Screen" (session menu) | `session.lock_tool` | `swaylock`, `waylock` |
-| "Sound Settings..." (audio menu) | `audio.tool` | `pavucontrol`, `pwvucontrol`, `pavucontrol-qt`, `systemsettings kcm_pulseaudio` |
-| "Network Settings..." (network menu) | `network.tool` | `nm-connection-editor`, `lp-connection-editor`, `kdeconnect-settings`, `connman-gtk`, `xfce4-settings-manager`, `mate-network-properties`, `nm-tray` |
-| "Bluetooth Settings..." (bluetooth menu) | `bluetooth.tool` | `blueman-manager`, `blueberry`, `kcmshell6 kcm_bluetooth`, `overskride` |
-| "Calendar..." (clock menu) | `clock.tool` | `gnome-calendar`, `merkuro-calendar`, `korganizer`, `evolution -c calendar` |
+| Menu item                                | Configuration key   | Programs that are tried                                                                                                                              |
+| ---------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Lock Screen" (session menu)             | `session.lock_tool` | `swaylock`, `waylock`                                                                                                                                |
+| "Sound Settings..." (audio menu)         | `audio.tool`        | `pavucontrol`, `pwvucontrol`, `pavucontrol-qt`, `systemsettings kcm_pulseaudio`                                                                      |
+| "Network Settings..." (network menu)     | `network.tool`      | `nm-connection-editor`, `lp-connection-editor`, `kdeconnect-settings`, `connman-gtk`, `xfce4-settings-manager`, `mate-network-properties`, `nm-tray` |
+| "Bluetooth Settings..." (bluetooth menu) | `bluetooth.tool`    | `blueman-manager`, `blueberry`, `kcmshell6 kcm_bluetooth`, `overskride`                                                                              |
+| "Calendar..." (clock menu)               | `clock.tool`        | `gnome-calendar`, `merkuro-calendar`, `korganizer`, `evolution -c calendar`                                                                          |
 
 For example, to enable the "Lock Screen" item, install a Wayland screen lock tool such as
 `swaylock` or `waylock`, or configure the lock tool of your preference:
@@ -256,13 +281,13 @@ volume with command-line tools instead. One of the following sets is required:
 
 The following services are used over D-Bus (when minibar is built with D-Bus support):
 
-| Service | Used for |
-|---------|----------|
-| NetworkManager | The WiFi network list, network control and internet connectivity status. Without it, the network widget only shows the wired and WiFi connection status. |
-| BlueZ | The bluetooth widget. |
-| systemd-logind (or elogind) | "Suspend", "Restart..." and "Power Off..." in the session menu (they do nothing without it), as a fallback for "Log Out...", which normally asks the compositor to exit, and for changing the screen brightness in the brightness widget (without logind, the backlight's sysfs attribute is written instead, which requires write access to it). |
-| power-profiles-daemon (or another provider of `net.hadess.PowerProfiles`, such as TLP 1.9 or tuned-ppd) | The performance profile selection in the battery widget menu. |
-| polkit | The authentication agent, see [Polkit authentication](#polkit-authentication). |
+| Service                                                                                                 | Used for                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NetworkManager                                                                                          | The WiFi network list, network control and internet connectivity status. Without it, the network widget only shows the wired and WiFi connection status.                                                                                                                                                                                          |
+| BlueZ                                                                                                   | The bluetooth widget.                                                                                                                                                                                                                                                                                                                             |
+| systemd-logind (or elogind)                                                                             | "Suspend", "Restart..." and "Power Off..." in the session menu (they do nothing without it), as a fallback for "Log Out...", which normally asks the compositor to exit, and for changing the screen brightness in the brightness widget (without logind, the backlight's sysfs attribute is written instead, which requires write access to it). |
+| power-profiles-daemon (or another provider of `net.hadess.PowerProfiles`, such as TLP 1.9 or tuned-ppd) | The performance profile selection in the battery widget menu.                                                                                                                                                                                                                                                                                     |
+| polkit                                                                                                  | The authentication agent, see [Polkit authentication](#polkit-authentication).                                                                                                                                                                                                                                                                    |
 
 minibar also provides the desktop notification service itself, so a separate notification daemon
 (such as `mako` or `dunst`) is not needed. If another notification daemon is already running,
