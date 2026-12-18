@@ -65,6 +65,8 @@ typedef struct config_s {
   int popup_corner_radius;        ///< Popup corner radius in pixels, 0 for square corners
                                   ///< ("popup.corner_radius").
   int popup_shadow_size;  ///< Popup shadow size in pixels, 0 for none ("popup.shadow_size").
+  bool popup_detached;    ///< Float menus detached from the bar with rounded corners on all sides
+                          ///< and padding from the bar and display edges ("popup.detached").
 
   const char* launch_menu;  ///< Launch menu definition ("launch.menu").
 

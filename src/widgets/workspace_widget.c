@@ -29,6 +29,7 @@
 #include <config/config.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
+#include <input/events.h>
 #include <system/workspace.h>
 #include <ui/widget.h>
 
@@ -197,9 +198,9 @@ static void workspace_widget_on_scroll(widget_t* base, int steps) {
   workspace_activate(self->output, next);
 }
 
-static bool workspace_widget_on_click(widget_t* base, int x, int y) {
+static bool workspace_widget_on_click(widget_t* base, enum mouse_button_t button, int x, int y) {
   workspace_widget_t* self = (workspace_widget_t*)base;
-  if (self == NULL) {
+  if (self == NULL || button != MOUSE_BTN_LEFT) {
     return false;
   }
 

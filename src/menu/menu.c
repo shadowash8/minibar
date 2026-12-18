@@ -61,7 +61,7 @@ struct menu_s {
   const config_t* cfg;
   const menu_items_t* root_items;  // The items that the widget reports.
   const menu_items_t* items;       // The items that are currently shown.
-  uint64_t items_hash;  // Hash of the applied menu items (see menu_items_hash()).
+  uint64_t items_hash;             // Hash of the applied menu items (see menu_items_hash()).
   const menu_items_t* submenu_parents[MENU_MAX_SUBMENU_DEPTH];
   int submenu_selections[MENU_MAX_SUBMENU_DEPTH];
   int submenu_depth;
@@ -122,9 +122,48 @@ static int calc_menu_item_height(int font_size) {
   return font_size * 3 / 2;
 }
 
-// The two corners that face away from the bar are rounded. The sharp edge that attaches to the bar
-// has no shadow.
+// Padding between a detached menu and the bar / display edges. Returns 0 when menus are attached
+// flush to the bar.
+static int calc_menu_margin(const config_t* cfg, int item_height) {
+  return cfg->popup_detached ? (item_height / 2) : 0;
+}
+
+// Clamp the horizontal position of a menu to the output, keeping edge_margin pixels clear on both
+// sides when the output is wide enough. The shadow may still extend beyond the output edge.
+static int menu_clamp_x(int menu_x, int menu_width, int output_width, int edge_margin) {
+  const int max_x = output_width - menu_width - edge_margin;
+  if (max_x < edge_margin) {
+    menu_x = (output_width - menu_width) / 2;
+    return menu_x > 0 ? menu_x : 0;
+  }
+  if (menu_x < edge_margin) {
+    return edge_margin;
+  }
+  if (menu_x > max_x) {
+    return max_x;
+  }
+  return menu_x;
+}
+
+// Position the menu surface relative to the bar and the left edge of the output. The margins apply
+// to the surface, so they are offset by the shadow extents on the corresponding edges so that the
+// menu content sits at (self->x, margin) from the left edge and the bar.
+static void menu_apply_margin(menu_t* self, int margin) {
+  const int left_margin = self->x - self->frame.left;
+  if (self->cfg->bar_position == BAR_POSITION_BOTTOM) {
+    zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, margin - self->frame.bottom, left_margin);
+  } else {
+    zwlr_layer_surface_v1_set_margin(self->layer, margin - self->frame.top, 0, 0, left_margin);
+  }
+}
+
+// When detached, all four corners are rounded and the shadow wraps around the entire menu.
+// Otherwise, only the two corners that face away from the bar are rounded, and the sharp edge that
+// attaches to the bar has no shadow.
 static unsigned menu_corner_flags(const config_t* cfg) {
+  if (cfg->popup_detached) {
+    return GFX_CORNERS_ALL;
+  }
   return cfg->bar_position == BAR_POSITION_BOTTOM ? GFX_CORNERS_TOP : GFX_CORNERS_BOTTOM;
 }
 
@@ -364,26 +403,18 @@ static void menu_apply_layout(menu_t* self, bool recenter) {
     return;
   }
 
+  const int margin = calc_menu_margin(self->cfg, layout.item_height);
   int menu_x = self->x;
   if (recenter) {
-    // Keep the menu centered on the widget, clamped to the output. The shadow may extend beyond
-    // the output edge.
+    // Keep the menu centered on the widget, clamped to the output (with a margin when detached).
     menu_x = (self->widget->x1 + self->widget->x2 - self->frame.width) / 2;
   }
-  if (menu_x < 0) {
-    menu_x = 0;
-  }
-  if (menu_x + self->frame.width > self->output_width) {
-    menu_x = self->output_width - self->frame.width;
-    if (menu_x < 0) {
-      menu_x = 0;
-    }
-  }
+  menu_x = menu_clamp_x(menu_x, self->frame.width, self->output_width, margin);
 
   self->x = menu_x;
   zwlr_layer_surface_v1_set_size(
       self->layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
-  zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, 0, menu_x - self->frame.left);
+  menu_apply_margin(self, margin);
   self->resize_pending = true;
 }
 
@@ -701,7 +732,7 @@ static void menu_render(menu_t* self) {
         }
       }
 
-      // Round the two corners that face away from the bar, and draw the shadow.
+      // Round the corners and draw the shadow.
       popup_frame_finish(&self->frame, buf->img);
 
       wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
@@ -802,18 +833,10 @@ menu_t* menu_create(struct wl_compositor* compositor,
                                              content_width,
                                              content_height);
 
-  // Center the menu on the widget, clamped to the output. The shadow may extend beyond the output
-  // edge.
+  // Center the menu on the widget, clamped to the output (with a margin when detached).
+  const int margin = calc_menu_margin(cfg, layout.item_height);
   int menu_x = (widget->x1 + widget->x2 - layout.menu_width) / 2;
-  if (menu_x < 0) {
-    menu_x = 0;
-  }
-  if (menu_x + layout.menu_width > output_width) {
-    menu_x = output_width - layout.menu_width;
-    if (menu_x < 0) {
-      menu_x = 0;
-    }
-  }
+  menu_x = menu_clamp_x(menu_x, layout.menu_width, output_width, margin);
 
   menu_t* self = (menu_t*)malloc(sizeof(menu_t));
   if (self == NULL) {
@@ -859,12 +882,15 @@ menu_t* menu_create(struct wl_compositor* compositor,
   struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
       layer_shell, surf, output, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "minibar-menu");
 
+  self->surf = surf;
+  self->layer = layer;
+
   // Open the menu next to the bar (the compositor keeps it clear of the bar's exclusive zone).
   const uint32_t edge = cfg->bar_position == BAR_POSITION_BOTTOM
                             ? ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM
                             : ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP;
   zwlr_layer_surface_v1_set_anchor(layer, edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
-  zwlr_layer_surface_v1_set_margin(layer, 0, 0, 0, menu_x - self->frame.left);
+  menu_apply_margin(self, margin);
   zwlr_layer_surface_v1_set_size(
       layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
@@ -873,9 +899,6 @@ menu_t* menu_create(struct wl_compositor* compositor,
   // keyboard. Focus is released again when the menu surface is destroyed.
   zwlr_layer_surface_v1_set_keyboard_interactivity(
       layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
-
-  self->surf = surf;
-  self->layer = layer;
 
   zwlr_layer_surface_v1_add_listener(layer, &menu_layer_surface_listener, self);
   wl_surface_commit(surf);

@@ -103,6 +103,7 @@ static void test_defaults(void) {
     CHECK_EQ_INT(cfg->bar_shadow_size, 6);
     CHECK_EQ_UINTX(cfg->bar_color_fg, 0xeeeeeeffU);
     CHECK_EQ_UINTX(cfg->popup_color_bg_top, color_from_straight(0x22201cf8U));
+    CHECK_EQ_BOOL(cfg->popup_detached, false);
     CHECK_EQ_BOOL(cfg->workspace_enabled, false);
     CHECK_EQ_BOOL(cfg->osd_enabled, true);
     CHECK_EQ_STR(cfg->clock_tool, "");
@@ -122,6 +123,8 @@ static void test_types(void) {
         "height = 40\n"
         "position = bottom\n"
         "color_fg = 102030\n"
+        "[popup]\n"
+        "detached = true\n"
         "[workspace]\n"
         "enabled = yes\n"
         "[osd]\n"
@@ -135,6 +138,7 @@ static void test_types(void) {
     CHECK_EQ_INT(cfg->bar_height, 40);
     CHECK_EQ_INT((int)cfg->bar_position, (int)BAR_POSITION_BOTTOM);
     CHECK_EQ_UINTX(cfg->bar_color_fg, 0x102030ffU);
+    CHECK_EQ_BOOL(cfg->popup_detached, true);
     CHECK_EQ_BOOL(cfg->workspace_enabled, true);
     CHECK_EQ_BOOL(cfg->osd_enabled, false);
 

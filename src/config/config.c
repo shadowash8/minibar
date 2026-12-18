@@ -154,6 +154,7 @@ static const config_key_t KEYS[] = {
     KEY_COLOR("popup.color_cover", popup_color_cover, 0x00000080U),
     KEY_INT("popup.corner_radius", popup_corner_radius, 10, 0, 128),
     KEY_INT("popup.shadow_size", popup_shadow_size, 11, 0, 128),
+    KEY_BOOL("popup.detached", popup_detached, false),
     KEY_STR("launch.menu", launch_menu, DEFAULT_LAUNCH_MENU, MAX_MENU_LEN),
     KEY_BOOL("workspace.enabled", workspace_enabled, false),
     KEY_INT("workspace.scale", workspace_scale, 70, 10, 100),

@@ -152,6 +152,7 @@ launcher, notification banners and the on-screen display.
 | `color_cover` | color | `00000080` | Color of the semi-transparent layer that covers all outputs while a dialog (e.g. the authentication dialog or a session confirmation dialog) or the launcher is open, blocking mouse input to other windows. Use `00000000` to disable the dimming. Clicking the cover closes the launcher or a confirmation dialog, but not the authentication dialog. Menus use a fully transparent cover (that does not cover the bar), so that clicking outside of a menu closes it. |
 | `corner_radius` | integer (0..128) | `10` | Corner radius in pixels. `0` disables rounded corners. |
 | `shadow_size` | integer (0..128) | `11` | Size of the box shadow around popups, in pixels. `0` disables shadows. |
+| `detached` | boolean | `false` | Float popup menus detached from the bar with padding between the menu and the bar and display edges, and round all four corners. |
 
 ### `[launch]`
 
