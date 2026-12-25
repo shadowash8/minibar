@@ -49,6 +49,7 @@
 #include <base/time_utils.h>
 #include <base/wake.h>
 #include <config/config.h>
+#include <fractional-scale-v1.h>
 #include <input/events.h>
 #include <input/key_repeat.h>
 #include <input/keyboard.h>
@@ -75,6 +76,7 @@ static struct wl_registry* s_registry;
 static struct wl_compositor* s_compositor;
 static struct wl_shm* s_shm;
 static struct wp_viewporter* s_viewporter;
+static struct wp_fractional_scale_manager_v1* s_fractional_scale_mgr;
 static struct wp_alpha_modifier_v1* s_alpha_modifier;
 static struct zwlr_layer_shell_v1* s_layer_shell;
 static output_manager_t* s_output_mgr;
@@ -89,8 +91,8 @@ static struct wl_surface* s_cursor_surface;
 
 static bool s_have_argb8888 = false;
 
-static int s_last_mouse_x = 0;
-static int s_last_mouse_y = 0;
+static double s_last_mouse_x = 0.0;
+static double s_last_mouse_y = 0.0;
 
 // True while the pointer is over a cover surface (shown behind popups).
 static bool s_pointer_on_cover;
@@ -247,8 +249,8 @@ static void pointer_handle_enter(void* data,
   output_t* output = output_manager_output_for_surface(s_output_mgr, surface);
   if (output != NULL) {
     output_manager_set_focused(s_output_mgr, output);
-    s_last_mouse_x = (int)(wl_fixed_to_double(sx) + 0.5);
-    s_last_mouse_y = (int)(wl_fixed_to_double(sy) + 0.5);
+    s_last_mouse_x = wl_fixed_to_double(sx);
+    s_last_mouse_y = wl_fixed_to_double(sy);
     bar_t* bar = output_get_bar(output);
     if (bar != NULL) {
       bar_pointer_enter(bar);
@@ -263,20 +265,20 @@ static void pointer_handle_enter(void* data,
     return;
   }
 
-  const int x = (int)(wl_fixed_to_double(sx) + 0.5);
-  const int y = (int)(wl_fixed_to_double(sy) + 0.5);
+  s_last_mouse_x = wl_fixed_to_double(sx);
+  s_last_mouse_y = wl_fixed_to_double(sy);
 
   if (bar_has_menu(bar) && surface == bar_menu_surface(bar)) {
     bar_menu_set_focused(bar, true);
-    bar_menu_pointer_enter(bar, x, y);
+    bar_menu_pointer_enter(bar, s_last_mouse_x, s_last_mouse_y);
   } else if (bar_has_dialog(bar) && surface == bar_dialog_surface(bar)) {
     bar_dialog_set_focused(bar, true);
-    bar_dialog_pointer_enter(bar, x, y);
+    bar_dialog_pointer_enter(bar, s_last_mouse_x, s_last_mouse_y);
   } else if (bar_has_launcher(bar) && surface == bar_launcher_surface(bar)) {
     bar_launcher_set_focused(bar, true);
-    bar_launcher_pointer_enter(bar, x, y);
+    bar_launcher_pointer_enter(bar, s_last_mouse_x, s_last_mouse_y);
   } else if (bar_banners_own_surface(bar, surface)) {
-    bar_banners_pointer_enter(bar, surface, x, y);
+    bar_banners_pointer_enter(bar, surface, s_last_mouse_x, s_last_mouse_y);
   }
 }
 
@@ -336,8 +338,8 @@ static void pointer_handle_motion(void* data,
 
   LOG_DBG("pointer motion: %.1f, %.1f", wl_fixed_to_double(sx), wl_fixed_to_double(sy));
 
-  s_last_mouse_x = (int)(wl_fixed_to_double(sx) + 0.5);
-  s_last_mouse_y = (int)(wl_fixed_to_double(sy) + 0.5);
+  s_last_mouse_x = wl_fixed_to_double(sx);
+  s_last_mouse_y = wl_fixed_to_double(sy);
 
   bar_t* bar = get_active_bar();
   if (bar == NULL) {
@@ -831,6 +833,17 @@ static void handle_global(void* data,
 
     s_viewporter = wl_registry_bind(registry, name, &wp_viewporter_interface, required);
     output_manager_set_viewporter(s_output_mgr, s_viewporter);
+  }
+
+  else if (strcmp(interface, wp_fractional_scale_manager_v1_interface.name) == 0) {
+    const uint32_t required = 1;
+    if (!verify_iface_version(interface, version, required)) {
+      return;
+    }
+
+    s_fractional_scale_mgr =
+        wl_registry_bind(registry, name, &wp_fractional_scale_manager_v1_interface, required);
+    output_manager_set_fractional_scale_manager(s_output_mgr, s_fractional_scale_mgr);
   }
 
   else if (strcmp(interface, wl_output_interface.name) == 0) {
@@ -1432,6 +1445,9 @@ out:
   }
   if (s_layer_shell != NULL) {
     zwlr_layer_shell_v1_destroy(s_layer_shell);
+  }
+  if (s_fractional_scale_mgr != NULL) {
+    wp_fractional_scale_manager_v1_destroy(s_fractional_scale_mgr);
   }
   if (s_viewporter != NULL) {
     wp_viewporter_destroy(s_viewporter);

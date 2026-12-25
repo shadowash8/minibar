@@ -131,6 +131,13 @@ test_popup_frame = executable(
 )
 test('test popup frame', test_popup_frame)
 
+test_scale = executable(
+  'test_scale',
+  'test_scale.c',
+  dependencies: [minitest_dep, minibar_wayland_dep],
+)
+test('test scale', test_scale)
+
 test_image_loader = executable(
   'test_image_loader',
   'test_image_loader.c',

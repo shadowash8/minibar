@@ -26,6 +26,7 @@
 #include <gfx/box_shadow.h>
 #include <gfx/gfx.h>
 #include <gfx/image.h>
+#include <wayland/scale.h>
 
 static uint32_t get_pixel(const image_t* img, int x, int y) {
   const uint8_t* pixel = img->pixels + ((ptrdiff_t)y * img->byte_stride) + ((ptrdiff_t)x * 4);
@@ -131,6 +132,36 @@ TEST_MAIN("popup frame") {
     CHECK((get_pixel(img, 3, 14) & 0xffU) != 0U);
 
     image_destroy(img);
+    box_shadow_destroy(shadow);
+  }
+
+  TEST_CASE("aligned content size and logical surface size work at fractional scales") {
+    box_shadow_t* shadow = box_shadow_create();
+    // 11px logical shadow at 1.5x scale (180/120) -> 17px buffer shadow.
+    box_shadow_configure(shadow, 17, 15, 0x000000ffU);
+
+    popup_frame_t frame;
+    popup_frame_init(&frame, shadow, GFX_CORNERS_ALL);
+    popup_frame_set_scale(&frame, 180);
+
+    int logical_w = 0;
+    int logical_h = 0;
+    CHECK(popup_frame_set_content_size_aligned(&frame, 267, 167, &logical_w, &logical_h));
+    CHECK(frame.width >= 267);
+    CHECK(frame.height >= 167);
+    CHECK_EQ_INT(frame.surface_width, wayland_scale_to_buffer(logical_w, 180));
+    CHECK_EQ_INT(frame.surface_height, wayland_scale_to_buffer(logical_h, 180));
+
+    // Aligning again with the same size reports no change.
+    CHECK(!popup_frame_set_content_size_aligned(&frame, 267, 167, &logical_w, &logical_h));
+
+    // Setting a configured logical surface size scales back to buffer pixels.
+    popup_frame_set_logical_surface_size(&frame, 200, 120);
+    CHECK_EQ_INT(frame.surface_width, 300);
+    CHECK_EQ_INT(frame.surface_height, 180);
+    CHECK_EQ_INT(frame.width, 300 - 34);
+    CHECK_EQ_INT(frame.height, 180 - 34);
+
     box_shadow_destroy(shadow);
   }
 }

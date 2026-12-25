@@ -174,6 +174,7 @@ wayland_proto_src = []
 foreach protocol : [
     'external/alpha-modifier-v1.xml',
     'external/ext-workspace-v1.xml',
+    'external/fractional-scale-v1.xml',
     'external/wlr-layer-shell-unstable-v1.xml',
     'external/wlr-output-management-unstable-v1.xml',
     wayland_protocols_pkgdatadir + '/stable/viewporter/viewporter.xml',

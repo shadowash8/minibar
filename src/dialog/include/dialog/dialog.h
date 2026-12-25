@@ -38,6 +38,7 @@ struct wl_compositor;
 struct wl_output;
 struct wl_shm;
 struct wl_surface;
+struct wp_viewporter;
 struct zwlr_layer_shell_v1;
 
 /// @brief Opaque type for a dialog.
@@ -57,10 +58,12 @@ typedef void (*dialog_password_callback_t)(void* user_data, const char* text);
 /// @brief Create a new dialog.
 /// @param compositor The Wayland compositor.
 /// @param layer_shell The wlr-layer-shell protocol object.
+/// @param viewporter The viewporter global.
 /// @param output The output to show the dialog on.
 /// @param shm The Wayland SHM object.
-/// @param center_x X-coordinate for the center of the dialog.
-/// @param center_y Y-coordinate for the center of the dialog.
+/// @param center_x X-coordinate for the center of the dialog (logical).
+/// @param center_y Y-coordinate for the center of the dialog (logical).
+/// @param scale_120 Output scale factor in 1/120th units (120 = 1.0x).
 /// @param txt Text renderer for drawing the question and buttons.
 /// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
 /// lifetime of the object). May be NULL, in which case there is no shadow.
@@ -72,10 +75,12 @@ typedef void (*dialog_password_callback_t)(void* user_data, const char* text);
 /// @returns A new dialog, or NULL on failure.
 dialog_t* dialog_create(struct wl_compositor* compositor,
                         struct zwlr_layer_shell_v1* layer_shell,
+                        struct wp_viewporter* viewporter,
                         struct wl_output* output,
                         struct wl_shm* shm,
                         int center_x,
                         int center_y,
+                        int scale_120,
                         text_renderer_t* txt,
                         box_shadow_t* shadow,
                         const config_t* cfg,
@@ -91,10 +96,12 @@ dialog_t* dialog_create(struct wl_compositor* compositor,
 ///
 /// @param compositor The Wayland compositor.
 /// @param layer_shell The wlr-layer-shell protocol object.
+/// @param viewporter The viewporter global.
 /// @param output The output to show the dialog on.
 /// @param shm The Wayland SHM object.
-/// @param center_x X-coordinate for the center of the dialog.
-/// @param center_y Y-coordinate for the center of the dialog.
+/// @param center_x X-coordinate for the center of the dialog (logical).
+/// @param center_y Y-coordinate for the center of the dialog (logical).
+/// @param scale_120 Output scale factor in 1/120th units (120 = 1.0x).
 /// @param txt Text renderer for drawing the text and buttons.
 /// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
 /// lifetime of the object). May be NULL, in which case there is no shadow.
@@ -106,10 +113,12 @@ dialog_t* dialog_create(struct wl_compositor* compositor,
 /// @returns A new dialog, or NULL on failure.
 dialog_t* dialog_create_password(struct wl_compositor* compositor,
                                  struct zwlr_layer_shell_v1* layer_shell,
+                                 struct wp_viewporter* viewporter,
                                  struct wl_output* output,
                                  struct wl_shm* shm,
                                  int center_x,
                                  int center_y,
+                                 int scale_120,
                                  text_renderer_t* txt,
                                  box_shadow_t* shadow,
                                  const config_t* cfg,
@@ -126,10 +135,12 @@ dialog_t* dialog_create_password(struct wl_compositor* compositor,
 ///
 /// @param compositor The Wayland compositor.
 /// @param layer_shell The wlr-layer-shell protocol object.
+/// @param viewporter The viewporter global.
 /// @param output The output to show the dialog on.
 /// @param shm The Wayland SHM object.
-/// @param center_x X-coordinate for the center of the dialog.
-/// @param center_y Y-coordinate for the center of the dialog.
+/// @param center_x X-coordinate for the center of the dialog (logical).
+/// @param center_y Y-coordinate for the center of the dialog (logical).
+/// @param scale_120 Output scale factor in 1/120th units (120 = 1.0x).
 /// @param txt Text renderer for drawing the text and the button.
 /// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
 /// lifetime of the object). May be NULL, in which case there is no shadow.
@@ -137,10 +148,12 @@ dialog_t* dialog_create_password(struct wl_compositor* compositor,
 /// @returns A new dialog, or NULL on failure.
 dialog_t* dialog_create_about(struct wl_compositor* compositor,
                               struct zwlr_layer_shell_v1* layer_shell,
+                              struct wp_viewporter* viewporter,
                               struct wl_output* output,
                               struct wl_shm* shm,
                               int center_x,
                               int center_y,
+                              int scale_120,
                               text_renderer_t* txt,
                               box_shadow_t* shadow,
                               const config_t* cfg);
@@ -179,9 +192,9 @@ bool dialog_is_modal(const dialog_t* self);
 
 /// @brief Forward a pointer-enter event to the dialog.
 /// @param self The dialog instance.
-/// @param x Pointer x-coordinate relative to the dialog surface.
-/// @param y Pointer y-coordinate relative to the dialog surface.
-void dialog_pointer_enter(dialog_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the dialog surface (logical).
+/// @param y Pointer y-coordinate relative to the dialog surface (logical).
+void dialog_pointer_enter(dialog_t* self, double x, double y);
 
 /// @brief Forward a pointer-leave event to the dialog.
 /// @param self The dialog instance.
@@ -189,9 +202,9 @@ void dialog_pointer_leave(dialog_t* self);
 
 /// @brief Forward a pointer-move event to the dialog.
 /// @param self The dialog instance.
-/// @param x Pointer x-coordinate relative to the dialog surface.
-/// @param y Pointer y-coordinate relative to the dialog surface.
-void dialog_pointer_move(dialog_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the dialog surface (logical).
+/// @param y Pointer y-coordinate relative to the dialog surface (logical).
+void dialog_pointer_move(dialog_t* self, double x, double y);
 
 /// @brief Forward a pointer-click event to the dialog.
 ///

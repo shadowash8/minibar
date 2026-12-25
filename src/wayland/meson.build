@@ -14,6 +14,7 @@ minibar_wayland_lib = static_library(
   'minibar_wayland',
   files(
     'popup_frame.c',
+    'scale.c',
     'shm.c',
   ),
   include_directories: minibar_wayland_inc,

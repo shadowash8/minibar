@@ -39,6 +39,7 @@ struct wl_output;
 struct wl_shm;
 struct wl_surface;
 struct wp_alpha_modifier_v1;
+struct wp_viewporter;
 struct zwlr_layer_shell_v1;
 
 /// @brief Opaque type for the notification banners (popups) of a bar.
@@ -53,6 +54,7 @@ typedef struct banners_s banners_t;
 /// @brief Create the notification banners.
 /// @param compositor The Wayland compositor.
 /// @param layer_shell The layer shell.
+/// @param viewporter The viewporter global.
 /// @param shm The shared memory interface.
 /// @param cfg Application configuration.
 /// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
@@ -61,6 +63,7 @@ typedef struct banners_s banners_t;
 /// @returns The banners, or NULL on failure.
 banners_t* banners_create(struct wl_compositor* compositor,
                           struct zwlr_layer_shell_v1* layer_shell,
+                          struct wp_viewporter* viewporter,
                           struct wl_shm* shm,
                           const config_t* cfg,
                           box_shadow_t* shadow,
@@ -83,16 +86,18 @@ void banners_destroy(banners_t* self);
 /// out instead of being destroyed when their time is up.
 /// @param self The banners.
 /// @param output The output to show the banners on (NULL hides them).
-/// @param output_width The width of the output, in surface pixels.
+/// @param output_width The width of the output, in logical surface pixels.
 /// @param txt The text renderer.
 /// @param theme_generation Changes when the text renderer or the theme have changed (all banners
 /// are then laid out and drawn again).
+/// @param scale_120 Output scale factor in 1/120th units (120 = 1.0x).
 /// @param now_ms The current monotonic time in milliseconds (see time_now_ms()).
 void banners_update(banners_t* self,
                     struct wl_output* output,
                     int output_width,
                     text_renderer_t* txt,
                     uint32_t theme_generation,
+                    int scale_120,
                     uint64_t now_ms);
 
 /// @brief Check whether a surface belongs to one of the banners.
@@ -109,9 +114,9 @@ bool banners_has_pointer(const banners_t* self);
 /// @brief Handle the pointer entering a banner surface.
 /// @param self The banners.
 /// @param surface The banner surface.
-/// @param x The pointer x coordinate (surface local).
-/// @param y The pointer y coordinate (surface local).
-void banners_pointer_enter(banners_t* self, struct wl_surface* surface, int x, int y);
+/// @param x The pointer x coordinate (surface local, logical).
+/// @param y The pointer y coordinate (surface local, logical).
+void banners_pointer_enter(banners_t* self, struct wl_surface* surface, double x, double y);
 
 /// @brief Handle the pointer leaving a banner surface.
 /// @param self The banners.
@@ -119,9 +124,9 @@ void banners_pointer_leave(banners_t* self);
 
 /// @brief Handle pointer movement over a banner surface.
 /// @param self The banners.
-/// @param x The pointer x coordinate (surface local).
-/// @param y The pointer y coordinate (surface local).
-void banners_pointer_move(banners_t* self, int x, int y);
+/// @param x The pointer x coordinate (surface local, logical).
+/// @param y The pointer y coordinate (surface local, logical).
+void banners_pointer_move(banners_t* self, double x, double y);
 
 /// @brief Handle a pointer button over a banner surface.
 /// @param self The banners.

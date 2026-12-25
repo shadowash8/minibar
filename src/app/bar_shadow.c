@@ -29,6 +29,7 @@
 #include <base/color.h>
 #include <gfx/box_shadow.h>
 #include <gfx/image.h>
+#include <wayland/scale.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "bar_shadow"
@@ -47,7 +48,7 @@ struct bar_shadow_s {
   // The current parameters (the size is 0 until the first update).
   enum bar_position_t position;
   int size;
-  int scale;
+  int scale_120;
   color_t color;
 };
 
@@ -57,7 +58,10 @@ static void bar_shadow_draw(bar_shadow_t* self) {
     return;
   }
 
-  const int height = self->size * self->scale;
+  int height = wayland_scale_to_buffer(self->size, self->scale_120);
+  if (height < 1) {
+    height = 1;
+  }
   if (self->shm_pool == NULL) {
     self->shm_pool = shm_pool_create(self->shm, 1, height);
     if (self->shm_pool == NULL) {
@@ -167,25 +171,25 @@ void bar_shadow_destroy(bar_shadow_t* self) {
 void bar_shadow_update(bar_shadow_t* self,
                        enum bar_position_t position,
                        int size,
-                       int scale,
+                       int scale_120,
                        color_t color) {
   if (self == NULL || size <= 0) {
     return;
   }
-  if (scale < 1) {
-    scale = 1;
-  }
+  scale_120 = wayland_scale_normalize(scale_120);
 
+  const int old_height = wayland_scale_to_buffer(self->size, self->scale_120);
+  const int new_height = wayland_scale_to_buffer(size, scale_120);
   const bool placement_changed = (self->size != size || self->position != position);
-  const bool buffer_changed = (self->size * self->scale != size * scale);
-  const bool changed = placement_changed || self->scale != scale || self->color != color;
+  const bool buffer_changed = (old_height != new_height);
+  const bool changed = placement_changed || self->scale_120 != scale_120 || self->color != color;
   if (!changed) {
     return;
   }
 
   self->position = position;
   self->size = size;
-  self->scale = scale;
+  self->scale_120 = scale_120;
   self->color = color;
   if (buffer_changed) {
     // The pool holds buffers of one size.

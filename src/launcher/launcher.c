@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <viewporter.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
 #include <base/color.h>
@@ -43,6 +44,7 @@
 #include <ui/text_edit.h>
 #include <ui/text_field.h>
 #include <wayland/popup_frame.h>
+#include <wayland/scale.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "launcher"
@@ -96,7 +98,11 @@ struct launcher_s {
   icon_cache_t* icons;
 
   struct wl_surface* surf;
+  struct wp_viewport* viewport;
   struct zwlr_layer_surface_v1* layer;
+  int scale_120;
+  int logical_width;
+  int logical_height;
   bool configured;
   bool at_bottom;  // True if the launcher is anchored to the bottom edge.
   int margin;      // Distance from the anchored edge (when fully opened).
@@ -446,7 +452,8 @@ static void launcher_render(launcher_t* self);
 // so they include the shadow around the launcher content.
 static void launcher_apply_margin(launcher_t* self, int offset) {
   const int bar_side_shadow = self->at_bottom ? self->frame.bottom : self->frame.top;
-  const int margin = self->margin - bar_side_shadow - offset;
+  const int margin =
+      wayland_scale_to_logical(self->margin - bar_side_shadow - offset, self->scale_120);
   if (self->at_bottom) {
     zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, margin, 0);
   } else {
@@ -482,7 +489,9 @@ static void launcher_layer_surface_configure(void* data,
   zwlr_layer_surface_v1_ack_configure(surface, serial);
 
   // Only the launcher content takes pointer input, not the shadow.
-  popup_frame_set_surface_size(&self->frame, (int)w, (int)h);
+  self->logical_width = (int)w;
+  self->logical_height = (int)h;
+  popup_frame_set_logical_surface_size(&self->frame, (int)w, (int)h);
   popup_frame_set_input_region(&self->frame, self->compositor, self->surf, true);
 
   self->configured = true;
@@ -680,6 +689,9 @@ static void launcher_render(launcher_t* self) {
       // Only consume the input event once the frame has actually been drawn, so that it is
       // retried on the next frame if no buffer was available.
       self->got_input_event = false;
+      if (self->viewport != NULL && self->logical_width > 0 && self->logical_height > 0) {
+        wp_viewport_set_destination(self->viewport, self->logical_width, self->logical_height);
+      }
       wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
 
       // Render the launcher into the content area, then round its corners and draw the shadow.
@@ -707,21 +719,30 @@ static void launcher_render(launcher_t* self) {
 
 launcher_t* launcher_create(struct wl_compositor* compositor,
                             struct zwlr_layer_shell_v1* layer_shell,
+                            struct wp_viewporter* viewporter,
                             struct wl_output* output,
                             struct wl_shm* shm,
                             int output_width,
                             int output_height,
                             int bar_height,
+                            int scale_120,
                             text_renderer_t* txt,
                             box_shadow_t* shadow,
                             const config_t* cfg,
                             icon_theme_t* theme,
                             desktop_database_t* db,
                             const char* initial_query) {
-  if (compositor == NULL || layer_shell == NULL || shm == NULL || txt == NULL || cfg == NULL ||
-      db == NULL) {
+  if (compositor == NULL || layer_shell == NULL || viewporter == NULL || shm == NULL ||
+      txt == NULL || cfg == NULL || db == NULL) {
     return NULL;
   }
+
+  scale_120 = wayland_scale_normalize(scale_120);
+  const int buf_output_width = wayland_scale_to_buffer(output_width, scale_120);
+  const int buf_output_height = wayland_scale_to_buffer(output_height, scale_120);
+  const int buf_bar_height = wayland_scale_to_buffer(bar_height, scale_120);
+  const int min_width = wayland_scale_to_buffer(LAUNCHER_MIN_WIDTH, scale_120);
+  const int max_width = wayland_scale_to_buffer(LAUNCHER_MAX_WIDTH, scale_120);
 
   // Collect the most frequently/recently launched apps that are still installed.
   desktop_entry_t* recent[LAUNCHER_MAX_RECENT_APPS];
@@ -744,16 +765,16 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
 
   // The launcher is widened to fit the configured number of recent apps (up to the max width).
   const int font_size = text_renderer_font_size(txt);
-  int width = (output_width * LAUNCHER_WIDTH_PERC + 50) / 100;
-  width = clamp_int(width, LAUNCHER_MIN_WIDTH, LAUNCHER_MAX_WIDTH);
+  int width = (buf_output_width * LAUNCHER_WIDTH_PERC + 50) / 100;
+  width = clamp_int(width, min_width, max_width);
   const launcher_layout_t base_layout = compute_layout(font_size, width, cfg, 0);
   const int recent_width =
       (2 * base_layout.pad_x) + (cfg->launcher_recent_apps * base_layout.recent_cell);
   if (recent_width > width) {
-    width = recent_width < LAUNCHER_MAX_WIDTH ? recent_width : LAUNCHER_MAX_WIDTH;
+    width = recent_width < max_width ? recent_width : max_width;
   }
-  if (output_width > 0 && width > output_width) {
-    width = output_width;
+  if (buf_output_width > 0 && width > buf_output_width) {
+    width = buf_output_width;
   }
   if (width < 1) {
     width = 1;
@@ -761,8 +782,8 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
 
   const launcher_layout_t layout = compute_layout(font_size, width, cfg, recent_count);
   int height = layout.height;
-  if (output_height > bar_height) {
-    const int max_height = output_height - bar_height;
+  if (buf_output_height > buf_bar_height) {
+    const int max_height = buf_output_height - buf_bar_height;
     if (height > max_height) {
       height = max_height;
     }
@@ -785,13 +806,19 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
       .txt = txt,
       .cfg = cfg,
       .db = db,
+      .scale_120 = scale_120,
       .selected_index = -1,
       .history_path = history_path,
       .recent_count = recent_count,
       .recent_selected = -1,
   };
   popup_frame_init(&self->frame, shadow, GFX_CORNERS_ALL);
-  popup_frame_set_content_size(&self->frame, width, height);
+  popup_frame_set_scale(&self->frame, scale_120);
+  int logical_w = 0;
+  int logical_h = 0;
+  (void)popup_frame_set_content_size_aligned(&self->frame, width, height, &logical_w, &logical_h);
+  self->logical_width = logical_w;
+  self->logical_height = logical_h;
   for (int i = 0; i < recent_count; ++i) {
     self->recent[i] = recent[i];
   }
@@ -816,29 +843,33 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
     launcher_destroy(self);
     return NULL;
   }
+  self->surf = surf;
 
-  struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
-      layer_shell, surf, output, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "minibar-launcher");
-  if (layer == NULL) {
-    wl_surface_destroy(surf);
+  self->viewport = wp_viewporter_get_viewport(viewporter, surf);
+  if (self->viewport == NULL) {
     launcher_destroy(self);
     return NULL;
   }
 
-  self->surf = surf;
+  struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
+      layer_shell, surf, output, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "minibar-launcher");
+  if (layer == NULL) {
+    launcher_destroy(self);
+    return NULL;
+  }
+
   self->layer = layer;
 
   // Open the launcher at the same edge as the bar, at a distance from the bar. It slides into
   // place from the bar.
   self->at_bottom = cfg->bar_position == BAR_POSITION_BOTTOM;
-  self->margin = bar_height > 0 ? bar_height : 0;
+  self->margin = buf_bar_height > 0 ? buf_bar_height : 0;
   slide_init(&self->slide, 2 * font_size, LAUNCHER_SLIDE_MS);
   zwlr_layer_surface_v1_set_anchor(
       layer,
       self->at_bottom ? ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM : ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP);
   launcher_apply_margin(self, slide_offset(&self->slide));
-  zwlr_layer_surface_v1_set_size(
-      layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
+  zwlr_layer_surface_v1_set_size(layer, (uint32_t)logical_w, (uint32_t)logical_h);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
   zwlr_layer_surface_v1_set_keyboard_interactivity(
       layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
@@ -871,6 +902,10 @@ void launcher_destroy(launcher_t* self) {
     zwlr_layer_surface_v1_destroy(self->layer);
     self->layer = NULL;
   }
+  if (self->viewport != NULL) {
+    wp_viewport_destroy(self->viewport);
+    self->viewport = NULL;
+  }
   if (self->surf != NULL) {
     wl_surface_destroy(self->surf);
     self->surf = NULL;
@@ -889,7 +924,7 @@ struct wl_surface* launcher_get_surface(launcher_t* self) {
   return self != NULL ? self->surf : NULL;
 }
 
-void launcher_pointer_enter(launcher_t* self, int x, int y) {
+void launcher_pointer_enter(launcher_t* self, double x, double y) {
   launcher_pointer_move(self, x, y);
 }
 
@@ -897,16 +932,18 @@ void launcher_pointer_leave(launcher_t* self) {
   (void)self;
 }
 
-void launcher_pointer_move(launcher_t* self, int x, int y) {
+void launcher_pointer_move(launcher_t* self, double x, double y) {
   if (self == NULL) {
     return;
   }
 
-  popup_frame_to_content(&self->frame, &x, &y);
-  self->mouse_x = x;
-  self->mouse_y = y;
+  int bx = wayland_scale_double_to_buffer(x, self->scale_120);
+  int by = wayland_scale_double_to_buffer(y, self->scale_120);
+  popup_frame_to_content(&self->frame, &bx, &by);
+  self->mouse_x = bx;
+  self->mouse_y = by;
 
-  const int index = launcher_row_at_pos(self, x, y);
+  const int index = launcher_row_at_pos(self, bx, by);
   if (index >= 0) {
     launcher_select_recent(self, -1);
     if (index != self->selected_index) {
@@ -916,7 +953,7 @@ void launcher_pointer_move(launcher_t* self, int x, int y) {
     return;
   }
 
-  const int recent_index = launcher_recent_at_pos(self, x, y);
+  const int recent_index = launcher_recent_at_pos(self, bx, by);
   if (recent_index >= 0) {
     launcher_select_recent(self, recent_index);
   }

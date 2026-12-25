@@ -45,6 +45,7 @@ typedef struct {
   int height;            ///< Content height.
   int surface_width;     ///< Surface width (content and shadow).
   int surface_height;    ///< Surface height (content and shadow).
+  int scale_120;         ///< Surface scale factor in 1/120th units (120 = 1.0x).
 } popup_frame_t;
 
 /// @brief Initialize a popup frame with an empty content.
@@ -54,6 +55,11 @@ typedef struct {
 /// @param corners The rounded corners of the content (a combination of `gfx_corner_t` flags).
 /// The edges between two sharp corners get no shadow.
 void popup_frame_init(popup_frame_t* self, box_shadow_t* shadow, unsigned corners);
+
+/// @brief Set the surface scale factor used when mapping between buffer and logical coordinates.
+/// @param self The frame.
+/// @param scale_120 Scale factor in 1/120th units (120 = 1.0x).
+void popup_frame_set_scale(popup_frame_t* self, int scale_120);
 
 /// @brief Set the content size, and derive the surface size from it.
 ///
@@ -65,6 +71,24 @@ void popup_frame_init(popup_frame_t* self, box_shadow_t* shadow, unsigned corner
 /// @returns true if the content size or the surface size changed.
 bool popup_frame_set_content_size(popup_frame_t* self, int width, int height);
 
+/// @brief Set the minimum content size in buffer pixels, aligned to an integer logical surface
+/// size.
+///
+/// Chooses the smallest logical surface size whose scaled buffer size fits @p width and @p height
+/// plus the shadow extents, and sets the frame's surface and content buffer dimensions to match it.
+///
+/// @param self The frame.
+/// @param width Desired minimum content width in buffer pixels.
+/// @param height Desired minimum content height in buffer pixels.
+/// @param logical_width Receives the resulting logical surface width (may be NULL).
+/// @param logical_height Receives the resulting logical surface height (may be NULL).
+/// @returns true if the content size, surface size, or shadow extents changed.
+bool popup_frame_set_content_size_aligned(popup_frame_t* self,
+                                          int width,
+                                          int height,
+                                          int* logical_width,
+                                          int* logical_height);
+
 /// @brief Set the surface size (e.g. as configured by the compositor), and derive the content
 /// size from it.
 ///
@@ -74,6 +98,15 @@ bool popup_frame_set_content_size(popup_frame_t* self, int width, int height);
 /// @param width The surface width.
 /// @param height The surface height.
 void popup_frame_set_surface_size(popup_frame_t* self, int width, int height);
+
+/// @brief Set the logical surface size (as configured by the compositor), scaling it to buffer
+/// pixels and deriving the content buffer size from it.
+/// @param self The frame.
+/// @param logical_width The surface width in logical (surface-local) pixels.
+/// @param logical_height The surface height in logical (surface-local) pixels.
+void popup_frame_set_logical_surface_size(popup_frame_t* self,
+                                          int logical_width,
+                                          int logical_height);
 
 /// @brief Get a view of the content area of a surface image.
 /// @param self The frame.

@@ -24,6 +24,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <viewporter.h>
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
@@ -37,6 +38,7 @@
 #include <gfx/mask.h>
 #include <text/text_renderer.h>
 #include <wayland/popup_frame.h>
+#include <wayland/scale.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "osd"
@@ -53,6 +55,7 @@
 struct osd_s {
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
+  struct wp_viewporter* viewporter;
   struct wl_shm* shm;
   const config_t* cfg;
 
@@ -73,17 +76,21 @@ struct osd_s {
   text_renderer_t* txt;
   box_shadow_t* shadow;
   uint32_t theme_generation;
+  int scale_120;
   struct wl_surface* surf;
+  struct wp_viewport* viewport;
   struct zwlr_layer_surface_v1* layer;
   struct wl_callback* frame_callback;
   shm_pool_t* shm_pool;
   int pool_width;
   int pool_height;
-  popup_frame_t frame;  // The requested content size and the shadow around it.
-  int margin;           // Requested margin from the bottom edge.
+  popup_frame_t frame;  // The content buffer size and the shadow around it.
+  int logical_width;    // Requested logical surface width.
+  int logical_height;   // Requested logical surface height.
+  int margin;           // Requested margin from the bottom edge (buffer px).
   bool configured;
-  int configured_width;      // Surface width.
-  int configured_height;     // Surface height.
+  int configured_width;      // Configured logical surface width.
+  int configured_height;     // Configured logical surface height.
   uint64_t last_drawn_hash;  // Visual hash of the last drawn frame (0: never drawn).
 };
 
@@ -118,6 +125,7 @@ static void osd_layer_configure(void* data,
   self->configured = true;
   self->configured_width = (int)w;
   self->configured_height = (int)h;
+  popup_frame_set_logical_surface_size(&self->frame, (int)w, (int)h);
 
   // The acknowledgement is committed with the next buffer (see osd_render()).
   self->last_drawn_hash = 0;
@@ -149,6 +157,10 @@ static void osd_destroy_surface(osd_t* self) {
     zwlr_layer_surface_v1_destroy(self->layer);
     self->layer = NULL;
   }
+  if (self->viewport != NULL) {
+    wp_viewport_destroy(self->viewport);
+    self->viewport = NULL;
+  }
   if (self->surf != NULL) {
     wl_surface_destroy(self->surf);
     self->surf = NULL;
@@ -160,6 +172,11 @@ static void osd_destroy_surface(osd_t* self) {
 static bool osd_create_surface(osd_t* self) {
   self->surf = wl_compositor_create_surface(self->compositor);
   if (self->surf == NULL) {
+    return false;
+  }
+  self->viewport = wp_viewporter_get_viewport(self->viewporter, self->surf);
+  if (self->viewport == NULL) {
+    osd_destroy_surface(self);
     return false;
   }
 
@@ -193,6 +210,7 @@ static bool osd_create_surface(osd_t* self) {
 
   // The size and the position are set (and the surface is committed) by osd_place().
   popup_frame_init(&self->frame, self->shadow, GFX_CORNERS_ALL);
+  popup_frame_set_scale(&self->frame, self->scale_120);
   self->frame.width = -1;
   self->frame.height = -1;
   self->margin = -1;
@@ -202,15 +220,21 @@ static bool osd_create_surface(osd_t* self) {
 // Request the size and the position of the surface (if they have changed). The surface includes the
 // shadow, while the OSD content keeps the requested geometry.
 static void osd_place(osd_t* self, int width, int height, int margin) {
-  if (!popup_frame_set_content_size(&self->frame, width, height) && self->margin == margin) {
+  const int scale_120 = wayland_scale_normalize(self->scale_120);
+  popup_frame_set_scale(&self->frame, scale_120);
+  int logical_w = 0;
+  int logical_h = 0;
+  if (!popup_frame_set_content_size_aligned(&self->frame, width, height, &logical_w, &logical_h) &&
+      self->margin == margin) {
     return;
   }
   self->margin = margin;
-  zwlr_layer_surface_v1_set_size(
-      self->layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
+  self->logical_width = logical_w;
+  self->logical_height = logical_h;
+  zwlr_layer_surface_v1_set_size(self->layer, (uint32_t)logical_w, (uint32_t)logical_h);
 
   // Move the surface closer to the bar by the width of the shadow on that edge.
-  const int surface_margin = margin - self->frame.bottom;
+  const int surface_margin = wayland_scale_to_logical(margin - self->frame.bottom, scale_120);
   zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, surface_margin, 0);
   wl_surface_commit(self->surf);
 }
@@ -280,8 +304,8 @@ static void osd_start_fade(osd_t* self) {
 // when a new buffer is committed.
 static void osd_render(osd_t* self) {
   if (!self->configured || self->frame_callback != NULL ||
-      self->configured_width != self->frame.surface_width ||
-      self->configured_height != self->frame.surface_height) {
+      self->configured_width != self->logical_width ||
+      self->configured_height != self->logical_height) {
     return;
   }
   const uint64_t hash = osd_visual_hash(self);
@@ -359,6 +383,9 @@ static void osd_render(osd_t* self) {
 
   self->frame_callback = wl_surface_frame(self->surf);
   wl_callback_add_listener(self->frame_callback, &osd_frame_listener, self);
+  if (self->viewport != NULL && self->configured_width > 0 && self->configured_height > 0) {
+    wp_viewport_set_destination(self->viewport, self->configured_width, self->configured_height);
+  }
   wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
   wl_surface_damage_buffer(self->surf, 0, 0, buf_width, buf_height);
   wl_surface_commit(self->surf);
@@ -371,10 +398,12 @@ static void osd_render(osd_t* self) {
 
 osd_t* osd_create(struct wl_compositor* compositor,
                   struct zwlr_layer_shell_v1* layer_shell,
+                  struct wp_viewporter* viewporter,
                   struct wl_shm* shm,
                   const config_t* cfg,
                   box_shadow_t* shadow) {
-  if (compositor == NULL || layer_shell == NULL || shm == NULL || cfg == NULL) {
+  if (compositor == NULL || layer_shell == NULL || viewporter == NULL || shm == NULL ||
+      cfg == NULL) {
     return NULL;
   }
   osd_t* self = calloc(1, sizeof(osd_t));
@@ -383,9 +412,11 @@ osd_t* osd_create(struct wl_compositor* compositor,
   }
   self->compositor = compositor;
   self->layer_shell = layer_shell;
+  self->viewporter = viewporter;
   self->shm = shm;
   self->cfg = cfg;
   self->shadow = shadow;
+  self->scale_120 = WAYLAND_SCALE_UNIT;
   return self;
 }
 
@@ -439,10 +470,12 @@ void osd_update(osd_t* self,
                 struct wl_output* output,
                 text_renderer_t* txt,
                 uint32_t theme_generation,
+                int scale_120,
                 uint64_t now_ms) {
   if (self == NULL) {
     return;
   }
+  scale_120 = wayland_scale_normalize(scale_120);
 
   // Hide the OSD when its time is up (or when there is nowhere to show it). If the compositor
   // supports the alpha modifier, fade to fully transparent instead of destroying the surface.
@@ -465,6 +498,7 @@ void osd_update(osd_t* self,
   }
   self->txt = txt;
   self->theme_generation = theme_generation;
+  self->scale_120 = scale_120;
 
   if (self->surf == NULL && !osd_create_surface(self)) {
     self->shown = false;

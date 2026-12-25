@@ -23,6 +23,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <viewporter.h>
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
@@ -36,6 +37,7 @@
 #include <text/text_renderer.h>
 #include <ui/notify_card.h>
 #include <wayland/popup_frame.h>
+#include <wayland/scale.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "banner"
@@ -58,17 +60,22 @@ typedef struct {
   uint64_t deadline_ms;  // When the popup ends (0: never).
 
   struct wl_surface* surf;
+  struct wp_viewport* viewport;
   struct zwlr_layer_surface_v1* layer;
   struct wl_callback* frame_callback;
   shm_pool_t* shm_pool;
   int pool_width;
   int pool_height;
 
-  popup_frame_t frame;  // The requested (layout) content size and the shadow around it.
-  int margin;           // Requested margin from the bar edge of the output.
+  popup_frame_t frame;  // The content buffer size and the shadow around it.
+  int measured_width;   // Measured content width before viewport alignment.
+  int measured_height;  // Measured content height before viewport alignment.
+  int logical_width;    // Requested logical surface width.
+  int logical_height;   // Requested logical surface height.
+  int margin;           // Requested margin from the bar edge of the output (buffer px).
   bool configured;
-  int configured_width;      // Surface width.
-  int configured_height;     // Surface height.
+  int configured_width;      // Configured logical surface width.
+  int configured_height;     // Configured logical surface height.
   bool measured;             // true when the height is measured for the current revision.
   uint64_t last_drawn_hash;  // Visual hash of the last drawn frame (0: never drawn).
   struct wp_alpha_modifier_surface_v1* alpha_surface;
@@ -79,6 +86,7 @@ typedef struct {
 struct banners_s {
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
+  struct wp_viewporter* viewporter;
   struct wl_shm* shm;
   const config_t* cfg;
   notify_store_t* store;
@@ -87,6 +95,7 @@ struct banners_s {
   text_renderer_t* txt;
   box_shadow_t* shadow;
   uint32_t theme_generation;
+  int scale_120;
 
   struct wp_alpha_modifier_v1* alpha_modifier;
   banner_t* banners[MAX_BANNERS];  // Newest first.
@@ -185,6 +194,7 @@ static void banner_layer_configure(void* data,
   banner->configured = true;
   banner->configured_width = (int)w;
   banner->configured_height = (int)h;
+  popup_frame_set_logical_surface_size(&banner->frame, (int)w, (int)h);
   popup_frame_set_input_region(
       &banner->frame, banner->owner->compositor, banner->surf, !banner->fading);
 
@@ -221,6 +231,9 @@ static void banner_destroy(banner_t* banner) {
   if (banner->layer != NULL) {
     zwlr_layer_surface_v1_destroy(banner->layer);
   }
+  if (banner->viewport != NULL) {
+    wp_viewport_destroy(banner->viewport);
+  }
   if (banner->surf != NULL) {
     wl_surface_destroy(banner->surf);
   }
@@ -238,6 +251,11 @@ static banner_t* banner_create(banners_t* self, uint32_t id) {
   banner->surf = wl_compositor_create_surface(self->compositor);
   if (banner->surf == NULL) {
     free(banner);
+    return NULL;
+  }
+  banner->viewport = wp_viewporter_get_viewport(self->viewporter, banner->surf);
+  if (banner->viewport == NULL) {
+    banner_destroy(banner);
     return NULL;
   }
   if (self->alpha_modifier != NULL) {
@@ -268,6 +286,7 @@ static banner_t* banner_create(banners_t* self, uint32_t id) {
 
   // The size and the position are set (and the surface is committed) by the layout.
   popup_frame_init(&banner->frame, self->shadow, GFX_CORNERS_ALL);
+  popup_frame_set_scale(&banner->frame, self->scale_120);
   banner->frame.width = -1;
   banner->frame.height = -1;
   banner->margin = -1;
@@ -277,16 +296,23 @@ static banner_t* banner_create(banners_t* self, uint32_t id) {
 // Request the size and the position of a banner (if they have changed). The surface includes the
 // shadow, while the banner content keeps the requested geometry.
 static void banner_place(banner_t* banner, int width, int height, int margin) {
-  if (!popup_frame_set_content_size(&banner->frame, width, height) && banner->margin == margin) {
+  const int scale_120 = wayland_scale_normalize(banner->owner->scale_120);
+  popup_frame_set_scale(&banner->frame, scale_120);
+  int logical_w = 0;
+  int logical_h = 0;
+  if (!popup_frame_set_content_size_aligned(
+          &banner->frame, width, height, &logical_w, &logical_h) &&
+      banner->margin == margin) {
     return;
   }
   banner->margin = margin;
-  zwlr_layer_surface_v1_set_size(
-      banner->layer, (uint32_t)banner->frame.surface_width, (uint32_t)banner->frame.surface_height);
+  banner->logical_width = logical_w;
+  banner->logical_height = logical_h;
+  zwlr_layer_surface_v1_set_size(banner->layer, (uint32_t)logical_w, (uint32_t)logical_h);
 
   // Move the surface closer to the bar by the width of the shadow on that edge.
   const int bar_side_shadow = is_bottom(banner->owner) ? banner->frame.bottom : banner->frame.top;
-  const int surface_margin = margin - bar_side_shadow;
+  const int surface_margin = wayland_scale_to_logical(margin - bar_side_shadow, scale_120);
   if (is_bottom(banner->owner)) {
     zwlr_layer_surface_v1_set_margin(banner->layer, 0, 0, surface_margin, 0);
   } else {
@@ -309,8 +335,8 @@ static uint64_t banner_visual_hash(const banner_t* banner) {
 static void banner_render(banner_t* banner, const notify_entry_t* entry) {
   banners_t* self = banner->owner;
   if (!banner->configured || banner->frame_callback != NULL ||
-      banner->configured_width != banner->frame.surface_width ||
-      banner->configured_height != banner->frame.surface_height) {
+      banner->configured_width != banner->logical_width ||
+      banner->configured_height != banner->logical_height) {
     return;
   }
   const uint64_t hash = banner_visual_hash(banner);
@@ -360,6 +386,10 @@ static void banner_render(banner_t* banner, const notify_entry_t* entry) {
 
   banner->frame_callback = wl_surface_frame(banner->surf);
   wl_callback_add_listener(banner->frame_callback, &banner_frame_listener, banner);
+  if (banner->viewport != NULL && banner->configured_width > 0 && banner->configured_height > 0) {
+    wp_viewport_set_destination(
+        banner->viewport, banner->configured_width, banner->configured_height);
+  }
   wl_surface_attach(banner->surf, buf->wl_buf, 0, 0);
   wl_surface_damage_buffer(banner->surf, 0, 0, buf_width, buf_height);
   wl_surface_commit(banner->surf);
@@ -372,11 +402,13 @@ static void banner_render(banner_t* banner, const notify_entry_t* entry) {
 
 banners_t* banners_create(struct wl_compositor* compositor,
                           struct zwlr_layer_shell_v1* layer_shell,
+                          struct wp_viewporter* viewporter,
                           struct wl_shm* shm,
                           const config_t* cfg,
                           box_shadow_t* shadow,
                           notify_store_t* store) {
-  if (compositor == NULL || layer_shell == NULL || shm == NULL || cfg == NULL || store == NULL) {
+  if (compositor == NULL || layer_shell == NULL || viewporter == NULL || shm == NULL ||
+      cfg == NULL || store == NULL) {
     return NULL;
   }
   banners_t* self = calloc(1, sizeof(banners_t));
@@ -385,10 +417,12 @@ banners_t* banners_create(struct wl_compositor* compositor,
   }
   self->compositor = compositor;
   self->layer_shell = layer_shell;
+  self->viewporter = viewporter;
   self->shm = shm;
   self->cfg = cfg;
   self->shadow = shadow;
   self->store = store;
+  self->scale_120 = WAYLAND_SCALE_UNIT;
   return self;
 }
 
@@ -442,10 +476,12 @@ void banners_update(banners_t* self,
                     int output_width,
                     text_renderer_t* txt,
                     uint32_t theme_generation,
+                    int scale_120,
                     uint64_t now_ms) {
   if (self == NULL) {
     return;
   }
+  scale_120 = wayland_scale_normalize(scale_120);
 
   // The banners are recreated on a new output, and laid out again with a new theme.
   if (output != self->output) {
@@ -455,11 +491,14 @@ void banners_update(banners_t* self,
     self->count = 0;
     self->output = output;
   }
-  if (txt != self->txt || theme_generation != self->theme_generation) {
+  if (txt != self->txt || theme_generation != self->theme_generation ||
+      scale_120 != self->scale_120) {
     self->txt = txt;
     self->theme_generation = theme_generation;
+    self->scale_120 = scale_120;
     for (int k = 0; k < self->count; ++k) {
       self->banners[k]->measured = false;
+      self->banners[k]->last_drawn_hash = 0;
     }
   }
 
@@ -568,11 +607,12 @@ void banners_update(banners_t* self,
   }
 
   // Lay out the banners: stacked next to the bar, newest first, with a gap between them.
+  const int output_buf_width = wayland_scale_to_buffer(output_width, self->scale_120);
   const int font_size = text_renderer_font_size(txt);
   const int gap = font_size / 2;
   int width = font_size * BANNER_WIDTH_EM;
-  if (output_width > 0 && width > output_width - (2 * gap)) {
-    width = output_width - (2 * gap);
+  if (output_buf_width > 0 && width > output_buf_width - (2 * gap)) {
+    width = output_buf_width - (2 * gap);
   }
   int margin = gap;
   uint64_t next_deadline = 0;
@@ -583,9 +623,11 @@ void banners_update(banners_t* self,
       continue;
     }
     const notify_card_t card = make_card(entry);
-    int height = banner->frame.height;
-    if (!banner->measured || width != banner->frame.width) {
+    int height = banner->measured_height;
+    if (!banner->measured || width != banner->measured_width) {
       height = notify_card_measure(txt, &card, width, BANNER_BODY_LINES);
+      banner->measured_width = width;
+      banner->measured_height = height;
       banner->measured = true;
     }
     banner_place(banner, width, height, margin);
@@ -650,11 +692,13 @@ bool banners_has_pointer(const banners_t* self) {
   return self != NULL && self->hover_surface != NULL;
 }
 
-void banners_pointer_enter(banners_t* self, struct wl_surface* surface, int x, int y) {
+void banners_pointer_enter(banners_t* self, struct wl_surface* surface, double x, double y) {
   const banner_t* banner = banner_from_surface(self, surface);
   if (banner != NULL) {
     self->hover_surface = surface;
-    banners_set_mouse(self, banner, x, y);
+    const int bx = wayland_scale_double_to_buffer(x, self->scale_120);
+    const int by = wayland_scale_double_to_buffer(y, self->scale_120);
+    banners_set_mouse(self, banner, bx, by);
   }
 }
 
@@ -664,10 +708,12 @@ void banners_pointer_leave(banners_t* self) {
   }
 }
 
-void banners_pointer_move(banners_t* self, int x, int y) {
+void banners_pointer_move(banners_t* self, double x, double y) {
   const banner_t* banner = (self != NULL) ? banner_from_surface(self, self->hover_surface) : NULL;
   if (banner != NULL) {
-    banners_set_mouse(self, banner, x, y);
+    const int bx = wayland_scale_double_to_buffer(x, self->scale_120);
+    const int by = wayland_scale_double_to_buffer(y, self->scale_120);
+    banners_set_mouse(self, banner, bx, by);
   }
 }
 

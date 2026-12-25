@@ -41,6 +41,7 @@ struct wl_output;
 struct wl_shm;
 struct wl_surface;
 struct wp_alpha_modifier_v1;
+struct wp_viewporter;
 struct zwlr_layer_shell_v1;
 
 struct bar_s;
@@ -88,6 +89,7 @@ bool bar_reconfigure(bar_t* self);
 /// @param cfg Application configuration.
 /// @param compositor The Wayland compositor global.
 /// @param layer_shell The layer-shell global.
+/// @param viewporter The viewporter global.
 /// @param shm The SHM global.
 /// @param notifications The notification store shown by the bar (may be NULL; must outlive the
 ///                      bar).
@@ -95,6 +97,7 @@ bool bar_reconfigure(bar_t* self);
 bar_t* bar_create(const config_t* cfg,
                   struct wl_compositor* compositor,
                   struct zwlr_layer_shell_v1* layer_shell,
+                  struct wp_viewporter* viewporter,
                   struct wl_shm* shm,
                   struct notify_store_s* notifications);
 
@@ -134,11 +137,11 @@ void bar_update(bar_t* self);
 /// keeping the state of the widgets up to date). Cheap enough to be called often.
 ///
 /// @param self The bar instance.
-/// @param width Current output width in pixels.
-/// @param height Current output height in pixels.
-/// @param scale Current output scale factor.
+/// @param width Current bar buffer width in pixels.
+/// @param height Current bar buffer height in pixels.
+/// @param scale_120 Current output scale factor in 1/120th units (120 = 1.0x).
 /// @returns true if the visual state differs from the last drawn frame (a redraw is needed).
-bool bar_check_dirty(bar_t* self, int width, int height, int scale);
+bool bar_check_dirty(bar_t* self, int width, int height, int scale_120);
 
 /// @brief Draw the bar into an image. Only call after bar_check_dirty() returned true.
 /// @param self The bar instance.
@@ -155,9 +158,9 @@ void bar_pointer_leave(bar_t* self);
 
 /// @brief Called when the pointer moves over the bar surface.
 /// @param self The bar instance.
-/// @param x Pointer x-coordinate relative to the surface.
-/// @param y Pointer y-coordinate relative to the surface.
-void bar_pointer_move(bar_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the surface (logical).
+/// @param y Pointer y-coordinate relative to the surface (logical).
+void bar_pointer_move(bar_t* self, double x, double y);
 
 /// @brief Called when a mouse button is pressed or released over the bar surface.
 ///
@@ -170,9 +173,9 @@ void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
 
 /// @brief Called when the pointer scrolls (e.g. the mouse wheel) over the bar surface.
 /// @param self The bar instance.
-/// @param x Pointer x-coordinate relative to the surface.
+/// @param x Pointer x-coordinate relative to the surface (logical).
 /// @param steps The number of scroll steps (positive when scrolling up).
-void bar_pointer_scroll(bar_t* self, int x, int steps);
+void bar_pointer_scroll(bar_t* self, double x, int steps);
 
 /// @brief Called when a keyboard key is pressed.
 /// @param self The bar instance.
@@ -228,15 +231,15 @@ struct wl_surface* bar_menu_surface(bar_t* self);
 
 /// @brief Forward a pointer-enter event to the menu (also sets initial position).
 /// @param self The bar instance.
-/// @param x Pointer x-coordinate relative to the menu surface.
-/// @param y Pointer y-coordinate relative to the menu surface.
-void bar_menu_pointer_enter(bar_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the menu surface (logical).
+/// @param y Pointer y-coordinate relative to the menu surface (logical).
+void bar_menu_pointer_enter(bar_t* self, double x, double y);
 
 /// @brief Forward a pointer-move event to the menu (updates hover highlight).
 /// @param self The bar instance.
-/// @param x Pointer x-coordinate relative to the menu surface.
-/// @param y Pointer y-coordinate relative to the menu surface.
-void bar_menu_pointer_move(bar_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the menu surface (logical).
+/// @param y Pointer y-coordinate relative to the menu surface (logical).
+void bar_menu_pointer_move(bar_t* self, double x, double y);
 
 /// @brief Forward a pointer-leave event to the menu (clears the menu-focused flag).
 /// @param self The bar instance.
@@ -323,9 +326,9 @@ struct wl_surface* bar_dialog_surface(bar_t* self);
 
 /// @brief Forward a pointer-enter event to the dialog.
 /// @param self The bar instance.
-/// @param x Pointer x-coordinate relative to the dialog surface.
-/// @param y Pointer y-coordinate relative to the dialog surface.
-void bar_dialog_pointer_enter(bar_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the dialog surface (logical).
+/// @param y Pointer y-coordinate relative to the dialog surface (logical).
+void bar_dialog_pointer_enter(bar_t* self, double x, double y);
 
 /// @brief Forward a pointer-leave event to the dialog.
 /// @param self The bar instance.
@@ -333,9 +336,9 @@ void bar_dialog_pointer_leave(bar_t* self);
 
 /// @brief Forward a pointer-move event to the dialog.
 /// @param self The bar instance.
-/// @param x Pointer x-coordinate relative to the dialog surface.
-/// @param y Pointer y-coordinate relative to the dialog surface.
-void bar_dialog_pointer_move(bar_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the dialog surface (logical).
+/// @param y Pointer y-coordinate relative to the dialog surface (logical).
+void bar_dialog_pointer_move(bar_t* self, double x, double y);
 
 /// @brief Forward a pointer-button event to the dialog.
 /// @param self The bar instance.
@@ -366,9 +369,9 @@ bool bar_banners_have_pointer(bar_t* self);
 /// @brief Forward a pointer enter event to the notification banners.
 /// @param self The bar instance.
 /// @param surface The banner surface that the pointer entered.
-/// @param x The pointer x coordinate (surface local).
-/// @param y The pointer y coordinate (surface local).
-void bar_banners_pointer_enter(bar_t* self, struct wl_surface* surface, int x, int y);
+/// @param x The pointer x coordinate (surface local, logical).
+/// @param y The pointer y coordinate (surface local, logical).
+void bar_banners_pointer_enter(bar_t* self, struct wl_surface* surface, double x, double y);
 
 /// @brief Forward a pointer leave event to the notification banners.
 /// @param self The bar instance.
@@ -376,9 +379,9 @@ void bar_banners_pointer_leave(bar_t* self);
 
 /// @brief Forward a pointer motion event to the notification banners.
 /// @param self The bar instance.
-/// @param x The pointer x coordinate (surface local).
-/// @param y The pointer y coordinate (surface local).
-void bar_banners_pointer_move(bar_t* self, int x, int y);
+/// @param x The pointer x coordinate (surface local, logical).
+/// @param y The pointer y coordinate (surface local, logical).
+void bar_banners_pointer_move(bar_t* self, double x, double y);
 
 /// @brief Forward a pointer button event to the notification banners.
 /// @param self The bar instance.
@@ -411,9 +414,9 @@ struct wl_surface* bar_launcher_surface(bar_t* self);
 
 /// @brief Forward a pointer-enter event to the launcher.
 /// @param self The bar instance.
-/// @param x Pointer x-coordinate relative to the launcher surface.
-/// @param y Pointer y-coordinate relative to the launcher surface.
-void bar_launcher_pointer_enter(bar_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the launcher surface (logical).
+/// @param y Pointer y-coordinate relative to the launcher surface (logical).
+void bar_launcher_pointer_enter(bar_t* self, double x, double y);
 
 /// @brief Forward a pointer-leave event to the launcher.
 /// @param self The bar instance.
@@ -421,9 +424,9 @@ void bar_launcher_pointer_leave(bar_t* self);
 
 /// @brief Forward a pointer-move event to the launcher.
 /// @param self The bar instance.
-/// @param x Pointer x-coordinate relative to the launcher surface.
-/// @param y Pointer y-coordinate relative to the launcher surface.
-void bar_launcher_pointer_move(bar_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the launcher surface (logical).
+/// @param y Pointer y-coordinate relative to the launcher surface (logical).
+void bar_launcher_pointer_move(bar_t* self, double x, double y);
 
 /// @brief Forward a pointer-button event to the launcher.
 /// @param self The bar instance.

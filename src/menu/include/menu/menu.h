@@ -41,6 +41,7 @@ struct wl_compositor;
 struct wl_output;
 struct wl_shm;
 struct wl_surface;
+struct wp_viewporter;
 struct zwlr_layer_shell_v1;
 
 typedef struct menu_s menu_t;
@@ -58,10 +59,12 @@ typedef enum {
 ///
 /// @param compositor The Wayland compositor global.
 /// @param layer_shell The layer-shell global.
+/// @param viewporter The viewporter global.
 /// @param output The output to display the menu on.
 /// @param shm The SHM global.
 /// @param widget The widget that owns this menu.
 /// @param output_width Output width in logical pixels (used for clamping).
+/// @param scale_120 Output scale factor in 1/120th units (120 = 1.0x).
 /// @param txt Shared text renderer for menu text (larger font).
 /// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
 /// lifetime of the object). May be NULL, in which case there is no shadow.
@@ -73,10 +76,12 @@ typedef enum {
 /// @returns A pointer to the new menu, or NULL on failure.
 menu_t* menu_create(struct wl_compositor* compositor,
                     struct zwlr_layer_shell_v1* layer_shell,
+                    struct wp_viewporter* viewporter,
                     struct wl_output* output,
                     struct wl_shm* shm,
                     widget_t* widget,
                     int output_width,
+                    int scale_120,
                     text_renderer_t* txt,
                     box_shadow_t* shadow,
                     const config_t* cfg,
@@ -99,9 +104,9 @@ struct wl_surface* menu_get_surface(menu_t* self);
 
 /// @brief Called when the pointer enters the menu surface.
 /// @param self The menu instance.
-/// @param x Pointer x-coordinate relative to the menu surface.
-/// @param y Pointer y-coordinate relative to the menu surface.
-void menu_pointer_enter(menu_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the menu surface (logical).
+/// @param y Pointer y-coordinate relative to the menu surface (logical).
+void menu_pointer_enter(menu_t* self, double x, double y);
 
 /// @brief Called when the pointer leaves the menu surface.
 /// @param self The menu instance.
@@ -109,9 +114,9 @@ void menu_pointer_leave(menu_t* self);
 
 /// @brief Called when the pointer moves over the menu surface.
 /// @param self The menu instance.
-/// @param x Pointer x-coordinate relative to the menu surface.
-/// @param y Pointer y-coordinate relative to the menu surface.
-void menu_pointer_move(menu_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the menu surface (logical).
+/// @param y Pointer y-coordinate relative to the menu surface (logical).
+void menu_pointer_move(menu_t* self, double x, double y);
 
 /// @brief Called when a mouse button is pressed or released on the menu surface.
 /// @param self The menu instance.

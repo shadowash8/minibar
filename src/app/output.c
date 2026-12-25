@@ -26,7 +26,9 @@
 #include <string.h>
 
 #include <alpha-modifier-v1.h>
+#include <fractional-scale-v1.h>
 #include <tllist.h>
+#include <viewporter.h>
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 #include <wlr-output-management-unstable-v1.h>
@@ -34,6 +36,7 @@
 #include <bar/bar.h>
 #include <config/config.h>
 #include <dialog/cover.h>
+#include <wayland/scale.h>
 #include <wayland/shm.h>
 
 #include "bar_shadow.h"
@@ -46,6 +49,12 @@
 #define COVER_FADE_IN_MS 100  // Duration of the fade-in of the dim cover behind popups.
 #define COVER_FADE_OUT_MS 60  // Duration of the fade-out of the dim cover.
 
+typedef struct {
+  struct zwlr_output_head_v1* head;
+  char* name;
+  int scale_120;
+} wlr_head_t;
+
 struct output_s {
   output_manager_t* manager;
 
@@ -55,7 +64,10 @@ struct output_s {
   char* make;
   char* model;
 
-  int scale;
+  int wl_scale;
+  int head_scale_120;
+  int fractional_scale_120;
+  int scale_120;
   int width;
   int height;
 
@@ -63,6 +75,8 @@ struct output_s {
   int render_height;
 
   struct wl_surface* surf;
+  struct wp_viewport* viewport;
+  struct wp_fractional_scale_v1* fractional_scale;
   struct zwlr_layer_surface_v1* layer;
   enum bar_position_t position;  // The edge that the layer surface is anchored to.
   bool configured;
@@ -90,10 +104,12 @@ struct output_manager_s {
   struct zwlr_layer_shell_v1* layer_shell;
   struct wl_shm* shm;
   struct wp_viewporter* viewporter;
+  struct wp_fractional_scale_manager_v1* fractional_scale_mgr;
   struct wp_alpha_modifier_v1* alpha_modifier;
   struct zwlr_output_manager_v1* manager;
 
   tll(output_t) outputs;
+  tll(wlr_head_t) heads;
   output_t* focused_output;
   enum bar_cover_t cover;  // The kind of cover shown on all outputs.
 };
@@ -129,6 +145,32 @@ static const struct wl_callback_listener frame_listener = {
     .done = &frame_callback,
 };
 
+// Effective scale factor in 1/120th units: prefer per-surface fractional scale, then wlr head
+// scale, then wl_output integer scale.
+static int output_effective_scale_120(const output_t* output) {
+  if (output == NULL) {
+    return WAYLAND_SCALE_UNIT;
+  }
+  if (output->fractional_scale_120 > 0) {
+    return output->fractional_scale_120;
+  }
+  if (output->head_scale_120 > 0) {
+    return output->head_scale_120;
+  }
+  if (output->wl_scale > 0) {
+    return wayland_scale_from_integer(output->wl_scale);
+  }
+  return WAYLAND_SCALE_UNIT;
+}
+
+static void update_bar_output_geometry(output_t* output, int scale_120) {
+  if (output->bar == NULL || !output->configured) {
+    return;
+  }
+  const int logical_output_height = wayland_scale_to_logical(output->height, scale_120);
+  bar_set_output(output->bar, output->wl_output, output->render_width, logical_output_height);
+}
+
 // Draw the bar if its visual state has changed. The bar is drawn on demand: this is called when
 // something may have changed (see output_manager_tick()), and while the bar is being redrawn the
 // redraws are paced by the display refresh (frame callbacks). An idle bar is not woken up by the
@@ -139,12 +181,15 @@ static bool render(output_t* output) {
     return false;
   }
 
-  // Check whether the visual state of the bar has changed (or the dimensions differ) before
+  // Check whether the visual state of the bar has changed (or the dimensions/scale differ) before
   // acquiring a buffer. Skip the entire render if nothing needs repainting.
-  const int scale = output->scale;
-  const int buf_width = output->render_width * scale;
-  const int buf_height = output->render_height * scale;
-  if (output->bar == NULL || !bar_check_dirty(output->bar, buf_width, buf_height, scale)) {
+  const int scale_120 = output_effective_scale_120(output);
+  output->scale_120 = scale_120;
+  update_bar_output_geometry(output, scale_120);
+
+  const int buf_width = wayland_scale_to_buffer(output->render_width, scale_120);
+  const int buf_height = wayland_scale_to_buffer(output->render_height, scale_120);
+  if (output->bar == NULL || !bar_check_dirty(output->bar, buf_width, buf_height, scale_120)) {
     return false;
   }
 
@@ -167,7 +212,9 @@ static bool render(output_t* output) {
   output->frame_callback = wl_surface_frame(output->surf);
   wl_callback_add_listener(output->frame_callback, &frame_listener, output);
 
-  wl_surface_set_buffer_scale(output->surf, scale);
+  if (output->viewport != NULL && output->render_width > 0 && output->render_height > 0) {
+    wp_viewport_set_destination(output->viewport, output->render_width, output->render_height);
+  }
   wl_surface_attach(output->surf, buf->wl_buf, 0, 0);
 
   bar_draw(output->bar, buf->img);
@@ -189,10 +236,7 @@ static void layer_surface_configure(void* data,
   output->render_height = (int)h;
   output->configured = true;
 
-  if (output->bar != NULL) {
-    int logical_output_height = (output->height + output->scale / 2) / output->scale;
-    bar_set_output(output->bar, output->wl_output, (int)w, logical_output_height);
-  }
+  update_bar_output_geometry(output, output_effective_scale_120(output));
 
   if (!render(output)) {
     // Nothing was drawn, but the acknowledgement of the configure event must still be committed.
@@ -218,6 +262,14 @@ static void output_layer_destroy(output_t* output) {
     zwlr_layer_surface_v1_destroy(output->layer);
     output->layer = NULL;
   }
+  if (output->fractional_scale != NULL) {
+    wp_fractional_scale_v1_destroy(output->fractional_scale);
+    output->fractional_scale = NULL;
+  }
+  if (output->viewport != NULL) {
+    wp_viewport_destroy(output->viewport);
+    output->viewport = NULL;
+  }
   if (output->surf != NULL) {
     wl_surface_destroy(output->surf);
     output->surf = NULL;
@@ -227,6 +279,7 @@ static void output_layer_destroy(output_t* output) {
     output->bar = NULL;
   }
 
+  output->fractional_scale_120 = 0;
   output->configured = false;
 }
 
@@ -320,7 +373,7 @@ static void output_done(void* data, struct wl_output* wl_output) {
   output_t* output = data;
   const int width = output->width;
   const int height = output->height;
-  const int scale = output->scale;
+  const int scale = output->wl_scale;
 
   LOG_INFO("output: %s %s (%dx%d, scale=%d)", output->make, output->model, width, height, scale);
 }
@@ -328,7 +381,7 @@ static void output_done(void* data, struct wl_output* wl_output) {
 static void output_scale(void* data, struct wl_output* wl_output, int32_t factor) {
   (void)wl_output;
   output_t* output = data;
-  output->scale = factor;
+  output->wl_scale = factor;
 }
 
 static void output_name(void* data, struct wl_output* wl_output, const char* name) {
@@ -336,6 +389,17 @@ static void output_name(void* data, struct wl_output* wl_output, const char* nam
   output_t* output = data;
   free(output->wlr_name);
   output->wlr_name = name != NULL ? strdup(name) : NULL;
+  if (output->wlr_name != NULL && output->manager != NULL) {
+    tll_foreach(output->manager->heads, it) {
+      if (it->item.name != NULL && strcmp(it->item.name, output->wlr_name) == 0) {
+        output->head = it->item.head;
+        if (it->item.scale_120 > 0) {
+          output->head_scale_120 = it->item.scale_120;
+        }
+        break;
+      }
+    }
+  }
 }
 
 static void output_description(void* data, struct wl_output* wl_output, const char* description) {
@@ -424,8 +488,36 @@ static uint32_t bar_anchor(enum bar_position_t position) {
   return edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;
 }
 
+static void fractional_scale_preferred_scale(void* data,
+                                             struct wp_fractional_scale_v1* fractional_scale,
+                                             uint32_t scale) {
+  (void)fractional_scale;
+  output_t* output = data;
+  if (scale > 0) {
+    output->fractional_scale_120 = (int)scale;
+  }
+}
+
+static const struct wp_fractional_scale_v1_listener fractional_scale_listener = {
+    .preferred_scale = &fractional_scale_preferred_scale,
+};
+
+static void attach_fractional_scale(output_manager_t* self, output_t* output) {
+  if (self->fractional_scale_mgr == NULL || output->surf == NULL ||
+      output->fractional_scale != NULL) {
+    return;
+  }
+  output->fractional_scale =
+      wp_fractional_scale_manager_v1_get_fractional_scale(self->fractional_scale_mgr, output->surf);
+  if (output->fractional_scale != NULL) {
+    wp_fractional_scale_v1_add_listener(
+        output->fractional_scale, &fractional_scale_listener, output);
+  }
+}
+
 static void add_surface_to_output(output_manager_t* self, output_t* output) {
-  if (self->compositor == NULL || self->layer_shell == NULL || self->shm == NULL) {
+  if (self->compositor == NULL || self->layer_shell == NULL || self->shm == NULL ||
+      self->viewporter == NULL) {
     return;
   }
 
@@ -438,8 +530,12 @@ static void add_surface_to_output(output_manager_t* self, output_t* output) {
   }
 
   if (output->bar == NULL) {
-    output->bar =
-        bar_create(self->cfg, self->compositor, self->layer_shell, self->shm, self->notifications);
+    output->bar = bar_create(self->cfg,
+                             self->compositor,
+                             self->layer_shell,
+                             self->viewporter,
+                             self->shm,
+                             self->notifications);
     if (output->bar == NULL) {
       LOG_WARN("failed to create the bar");
       return;
@@ -455,6 +551,7 @@ static void add_surface_to_output(output_manager_t* self, output_t* output) {
   wl_surface_set_opaque_region(surf, opaque_region);
   wl_region_destroy(opaque_region);
 
+  struct wp_viewport* viewport = wp_viewporter_get_viewport(self->viewporter, surf);
   struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
       self->layer_shell, surf, output->wl_output, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "minibar");
 
@@ -465,17 +562,39 @@ static void add_surface_to_output(output_manager_t* self, output_t* output) {
   zwlr_layer_surface_v1_set_exclusive_zone(layer, bar_height);
 
   output->surf = surf;
+  output->viewport = viewport;
   output->layer = layer;
+  attach_fractional_scale(self, output);
 
   zwlr_layer_surface_v1_add_listener(layer, &layer_surface_listener, output);
   wl_surface_commit(surf);
 }
 
+static wlr_head_t* find_wlr_head(output_manager_t* self, struct zwlr_output_head_v1* head) {
+  tll_foreach(self->heads, it) {
+    if (it->item.head == head) {
+      return &it->item;
+    }
+  }
+  return NULL;
+}
+
 static void head_handle_name(void* data, struct zwlr_output_head_v1* head, const char* name) {
   output_manager_t* self = data;
+  wlr_head_t* entry = find_wlr_head(self, head);
+  if (entry != NULL) {
+    free(entry->name);
+    entry->name = name != NULL ? strdup(name) : NULL;
+  }
+  if (name == NULL) {
+    return;
+  }
   tll_foreach(self->outputs, it) {
     if (it->item.wlr_name != NULL && strcmp(it->item.wlr_name, name) == 0) {
       it->item.head = head;
+      if (entry != NULL && entry->scale_120 > 0) {
+        it->item.head_scale_120 = entry->scale_120;
+      }
       return;
     }
   }
@@ -486,6 +605,14 @@ static void head_handle_finished(void* data, struct zwlr_output_head_v1* head) {
   tll_foreach(self->outputs, it) {
     if (it->item.head == head) {
       it->item.head = NULL;
+      break;
+    }
+  }
+  tll_foreach(self->heads, it) {
+    if (it->item.head == head) {
+      zwlr_output_head_v1_destroy(it->item.head);
+      free(it->item.name);
+      tll_remove(self->heads, it);
       return;
     }
   }
@@ -548,9 +675,18 @@ static void head_handle_transform(void* data, struct zwlr_output_head_v1* head, 
 }
 
 static void head_handle_scale(void* data, struct zwlr_output_head_v1* head, wl_fixed_t scale) {
-  (void)data;
-  (void)head;
-  (void)scale;
+  output_manager_t* self = data;
+  const int scale_120 = wayland_scale_from_fixed(scale);
+  wlr_head_t* entry = find_wlr_head(self, head);
+  if (entry != NULL) {
+    entry->scale_120 = scale_120;
+  }
+  tll_foreach(self->outputs, it) {
+    if (it->item.head == head) {
+      it->item.head_scale_120 = scale_120;
+      return;
+    }
+  }
 }
 
 static void head_handle_make(void* data, struct zwlr_output_head_v1* head, const char* make) {
@@ -594,6 +730,7 @@ static void manager_handle_head(void* data,
                                 struct zwlr_output_head_v1* head) {
   (void)manager;
   output_manager_t* self = data;
+  tll_push_back(self->heads, ((wlr_head_t){.head = head}));
   zwlr_output_head_v1_add_listener(head, &head_listener, self);
 }
 
@@ -695,6 +832,12 @@ void output_manager_destroy(output_manager_t* self) {
   }
   tll_free(self->outputs);
 
+  tll_foreach(self->heads, it) {
+    zwlr_output_head_v1_destroy(it->item.head);
+    free(it->item.name);
+  }
+  tll_free(self->heads);
+
   if (self->manager != NULL) {
     zwlr_output_manager_v1_destroy(self->manager);
   }
@@ -724,6 +867,21 @@ void output_manager_set_globals(output_manager_t* self,
 
 void output_manager_set_viewporter(output_manager_t* self, struct wp_viewporter* viewporter) {
   self->viewporter = viewporter;
+
+  output_t* primary = get_primary_output(self);
+  if (primary != NULL) {
+    add_surface_to_output(self, primary);
+  }
+}
+
+void output_manager_set_fractional_scale_manager(
+    output_manager_t* self,
+    struct wp_fractional_scale_manager_v1* fractional_scale_mgr) {
+  self->fractional_scale_mgr = fractional_scale_mgr;
+
+  tll_foreach(self->outputs, it) {
+    attach_fractional_scale(self, &it->item);
+  }
 }
 
 void output_manager_set_alpha_modifier(output_manager_t* self,
@@ -752,6 +910,7 @@ void output_manager_handle_output(output_manager_t* self,
                     .manager = self,
                     .wl_output = wl_output,
                     .wl_name = name,
+                    .wl_scale = 1,
                 }));
 
   output_t* output = &tll_back(self->outputs);
@@ -830,8 +989,11 @@ static void update_bar_shadow(output_manager_t* self, output_t* output) {
     output->shadow = bar_shadow_create(
         self->compositor, self->layer_shell, self->viewporter, self->shm, output->wl_output);
   }
-  bar_shadow_update(
-      output->shadow, output->position, size, output->scale, self->cfg->main_color_shadow);
+  bar_shadow_update(output->shadow,
+                    output->position,
+                    size,
+                    output_effective_scale_120(output),
+                    self->cfg->main_color_shadow);
 }
 
 void output_manager_tick(output_manager_t* self) {
@@ -898,5 +1060,8 @@ int output_get_render_width(output_t* self) {
 }
 
 int output_get_scale(output_t* self) {
-  return self != NULL ? self->scale : 1;
+  if (self == NULL) {
+    return 1;
+  }
+  return (output_effective_scale_120(self) + (WAYLAND_SCALE_UNIT / 2)) / WAYLAND_SCALE_UNIT;
 }

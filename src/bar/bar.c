@@ -52,6 +52,7 @@
 #include <ui/launcher_factory.h>
 #include <ui/menu_items.h>
 #include <ui/widget.h>
+#include <wayland/scale.h>
 #include <widgets/audio_widget.h>
 #include <widgets/battery_widget.h>
 #include <widgets/bluetooth_widget.h>
@@ -103,6 +104,7 @@ struct bar_s {
   char* menu_icon_theme_name;  // The icon theme string the theme was created from.
   struct wl_compositor* compositor;
   struct zwlr_layer_shell_v1* layer_shell;
+  struct wp_viewporter* viewporter;
   struct wl_shm* shm;
   struct wp_alpha_modifier_v1* alpha_modifier;
   menu_t* menu;
@@ -113,17 +115,19 @@ struct bar_s {
   bar_cover_callback_t cover_callback;  // Shows/hides the cover behind popups (may be NULL).
   void* cover_context;                  // Context for cover_callback.
 
-  int unscaled_height;  // Unscaled bar height (from configuration).
-  int scale;            // The scale factor.
-  int width;            // Scaled bar width.
-  int height;           // Scaled bar height.
-  int font_size;        // Size of the bar font.
-  int menu_font_size;   // Size of the menu font (depends on the popup scale).
-  int output_width;     // Output width in logical pixels.
-  int output_height;    // Output height in logical pixels.
-  int mouse_x;
-  int mouse_y;
-  int selected_widget;  // Index of the selected (hovered) widget, or -1 if none.
+  int unscaled_height;     // Unscaled bar height (from configuration).
+  int scale_120;           // Output scale factor in 1/120th units (120 = 1.0x).
+  int width;               // Scaled bar width (buffer pixels).
+  int height;              // Scaled bar height (buffer pixels).
+  int font_size;           // Size of the bar font.
+  int menu_font_size;      // Size of the menu font (depends on the popup scale).
+  int output_width;        // Output width in logical pixels.
+  int output_height;       // Output height in logical pixels.
+  double logical_mouse_x;  // Last logical pointer x-coordinate on the bar surface.
+  double logical_mouse_y;  // Last logical pointer y-coordinate on the bar surface.
+  int mouse_x;             // Pointer x-coordinate in bar buffer pixels.
+  int mouse_y;             // Pointer y-coordinate in bar buffer pixels.
+  int selected_widget;     // Index of the selected (hovered) widget, or -1 if none.
 
   uint32_t theme_generation;  // Bumped when configuration-derived visuals may have changed.
   uint64_t pending_hash;      // Visual hash computed by the last bar_check_dirty().
@@ -163,10 +167,10 @@ static int bar_menu_font_size(const bar_t* self) {
 // Update the popup box shadow from the current configuration. The configured sizes are in logical
 // pixels, and follow the output scale (as the bar and the popup text do).
 static void bar_refresh_popup_shadow(bar_t* self) {
-  const int scale = self->scale > 0 ? self->scale : 1;
+  const int scale_120 = wayland_scale_normalize(self->scale_120);
   box_shadow_configure(self->popup_shadow,
-                       self->cfg->popup_shadow_size * scale,
-                       self->cfg->popup_corner_radius * scale,
+                       wayland_scale_to_buffer(self->cfg->popup_shadow_size, scale_120),
+                       wayland_scale_to_buffer(self->cfg->popup_corner_radius, scale_120),
                        self->cfg->main_color_shadow);
 }
 
@@ -210,10 +214,12 @@ static void bar_open_about_dialog(bar_t* self) {
   bar_begin_popup(self, BAR_COVER_DIM);
   self->dialog = dialog_create_about(self->compositor,
                                      self->layer_shell,
+                                     self->viewporter,
                                      self->output,
                                      self->shm,
                                      self->output_width / 2,
                                      self->output_height / 2,
+                                     wayland_scale_normalize(self->scale_120),
                                      self->popup_txt,
                                      self->popup_shadow,
                                      self->cfg);
@@ -244,10 +250,12 @@ static void bar_open_dialog_via_factory(dialog_factory_t* factory,
   bar_begin_popup(self, BAR_COVER_DIM);
   self->dialog = dialog_create(self->compositor,
                                self->layer_shell,
+                               self->viewporter,
                                self->output,
                                self->shm,
                                self->output_width / 2,
                                self->output_height / 2,
+                               wayland_scale_normalize(self->scale_120),
                                self->popup_txt,
                                self->popup_shadow,
                                self->cfg,
@@ -343,8 +351,8 @@ static bool bar_menu_icon_theme_changed(const bar_t* self) {
 // Recreate the text renderers and the widgets from the current configuration. Assumes
 // self->font_size has already been set.
 static void bar_recreate_text_and_widgets(bar_t* self) {
-  // The launcher borrows the launch widget's database, so close it before recreating the widgets.
-  bar_close_launcher(self);
+  // Popups borrow popup_txt and/or widget pointers, so close them before recreating.
+  bar_close_popups(self);
 
   // Create/recreate bar text renderer.
   text_renderer_destroy(self->txt);
@@ -441,7 +449,8 @@ static void bar_refresh_focus_masks(bar_t* self) {
   mask_destroy(self->focus_left_mask);
   mask_destroy(self->focus_right_mask);
 
-  int h = (self->unscaled_height * FOCUS_HEIGHT_PERC + 50) / 100;
+  const int bar_h = self->height > 0 ? self->height : self->unscaled_height;
+  int h = (bar_h * FOCUS_HEIGHT_PERC + 50) / 100;
   int w = (h + 1) >> 1;
   float r = (float)w;
   self->focus_left_mask = make_disc_icon(w, h, w, h / 2, r);
@@ -458,11 +467,14 @@ bool bar_reconfigure(bar_t* self) {
 
   notify_store_set_popups_enabled(self->notifications, self->cfg->notifications_show_banners);
 
-  // A changed bar height affects the focus indicator masks.
+  // A changed bar height affects the focus indicator masks (once configured, bar_check_dirty()
+  // refreshes them from the scaled buffer height).
   const bool height_changed = (self->unscaled_height != self->cfg->bar_height);
   if (height_changed) {
     self->unscaled_height = self->cfg->bar_height;
-    bar_refresh_focus_masks(self);
+    if (self->height <= 0) {
+      bar_refresh_focus_masks(self);
+    }
   }
 
   // A changed font (name or size) or popup scale requires new text renderers, which in turn
@@ -503,10 +515,11 @@ bool bar_reconfigure(bar_t* self) {
 bar_t* bar_create(const config_t* cfg,
                   struct wl_compositor* compositor,
                   struct zwlr_layer_shell_v1* layer_shell,
+                  struct wp_viewporter* viewporter,
                   struct wl_shm* shm,
                   struct notify_store_s* notifications) {
-  if (cfg == NULL) {
-    LOG_ERR("no configuration specified");
+  if (cfg == NULL || viewporter == NULL) {
+    LOG_ERR("no configuration or viewporter specified");
     return NULL;
   }
 
@@ -520,10 +533,11 @@ bar_t* bar_create(const config_t* cfg,
       .notifications = notifications,
       .compositor = compositor,
       .layer_shell = layer_shell,
+      .viewporter = viewporter,
       .shm = shm,
       .alpha_modifier = NULL,
       .unscaled_height = cfg->bar_height,
-      .scale = -1,
+      .scale_120 = -1,
       .width = -1,
       .height = -1,
       .font_size = -1,
@@ -539,13 +553,13 @@ bar_t* bar_create(const config_t* cfg,
   self->popup_shadow = box_shadow_create();
 
   // The on-screen display shows e.g. volume changes.
-  self->osd = osd_create(compositor, layer_shell, shm, cfg, self->popup_shadow);
+  self->osd = osd_create(compositor, layer_shell, viewporter, shm, cfg, self->popup_shadow);
 
   // Show new notifications as popups.
   if (notifications != NULL) {
     notify_store_set_popups_enabled(notifications, cfg->notifications_show_banners);
-    self->banners =
-        banners_create(compositor, layer_shell, shm, cfg, self->popup_shadow, notifications);
+    self->banners = banners_create(
+        compositor, layer_shell, viewporter, shm, cfg, self->popup_shadow, notifications);
   }
 
   return self;
@@ -725,7 +739,8 @@ void bar_update(bar_t* self) {
       widget->osd_request.pending = false;
     }
   }
-  osd_update(self->osd, self->output, self->popup_txt, self->theme_generation, now);
+  const int scale_120 = wayland_scale_normalize(self->scale_120);
+  osd_update(self->osd, self->output, self->popup_txt, self->theme_generation, scale_120, now);
 
   // Follow the notification popups (after the widgets, which may end them).
   banners_update(self->banners,
@@ -733,19 +748,32 @@ void bar_update(bar_t* self) {
                  self->output_width,
                  self->popup_txt,
                  self->theme_generation,
+                 scale_120,
                  now);
 }
 
-bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
+bool bar_check_dirty(bar_t* self, int width, int height, int scale_120) {
   if (self == NULL) {
     return false;
   }
 
-  // If dimensions have changed, refresh the font (which recreates the widgets).
-  if (self->width != width || self->height != height || self->scale != scale) {
+  scale_120 = wayland_scale_normalize(scale_120);
+
+  // If dimensions or scale have changed, refresh the font (which recreates the widgets).
+  if (self->width != width || self->height != height || self->scale_120 != scale_120) {
+    const bool height_changed = (self->height != height);
+    const bool scale_changed = (self->scale_120 != scale_120);
     self->width = width;
     self->height = height;
-    self->scale = scale;
+    self->scale_120 = scale_120;
+    if (height_changed) {
+      bar_refresh_focus_masks(self);
+    }
+    if (scale_changed) {
+      self->mouse_x = wayland_scale_double_to_buffer(self->logical_mouse_x, scale_120);
+      self->mouse_y = wayland_scale_double_to_buffer(self->logical_mouse_y, scale_120);
+      bar_refresh_popup_shadow(self);
+    }
     bar_refresh_font(self);
     bar_update(self);
   }
@@ -753,7 +781,7 @@ bool bar_check_dirty(bar_t* self, int width, int height, int scale) {
   // Compute the visual hash of the bar: everything that bar_draw() depends on.
   uint64_t h = hash_combine_int(0, self->width);
   h = hash_combine_int(h, self->height);
-  h = hash_combine_int(h, self->scale);
+  h = hash_combine_int(h, self->scale_120);
   h = hash_combine_int(h, self->theme_generation);
   h = hash_combine_int(h, self->focused ? bar_hovered_widget_index(self, self->mouse_x) : -1);
   for (int k = 0; k < NUM_WIDGETS; ++k) {
@@ -865,10 +893,12 @@ void bar_open_menu(bar_t* self, widget_t* widget) {
   bar_begin_popup(self, BAR_COVER_CLEAR);
   self->menu = menu_create(self->compositor,
                            self->layer_shell,
+                           self->viewporter,
                            self->output,
                            self->shm,
                            widget,
                            self->output_width,
+                           wayland_scale_normalize(self->scale_120),
                            self->popup_txt,
                            self->popup_shadow,
                            self->cfg,
@@ -910,14 +940,14 @@ struct wl_surface* bar_menu_surface(bar_t* self) {
   return menu_get_surface(self->menu);
 }
 
-void bar_menu_pointer_enter(bar_t* self, int x, int y) {
+void bar_menu_pointer_enter(bar_t* self, double x, double y) {
   if (self != NULL && self->menu != NULL) {
     menu_pointer_enter(self->menu, x, y);
     menu_pointer_move(self->menu, x, y);
   }
 }
 
-void bar_menu_pointer_move(bar_t* self, int x, int y) {
+void bar_menu_pointer_move(bar_t* self, double x, double y) {
   if (self != NULL && self->menu != NULL) {
     menu_pointer_move(self->menu, x, y);
   }
@@ -965,7 +995,7 @@ bool bar_banners_have_pointer(bar_t* self) {
   return self != NULL && banners_has_pointer(self->banners);
 }
 
-void bar_banners_pointer_enter(bar_t* self, struct wl_surface* surface, int x, int y) {
+void bar_banners_pointer_enter(bar_t* self, struct wl_surface* surface, double x, double y) {
   if (self != NULL) {
     banners_pointer_enter(self->banners, surface, x, y);
   }
@@ -977,7 +1007,7 @@ void bar_banners_pointer_leave(bar_t* self) {
   }
 }
 
-void bar_banners_pointer_move(bar_t* self, int x, int y) {
+void bar_banners_pointer_move(bar_t* self, double x, double y) {
   if (self != NULL) {
     banners_pointer_move(self->banners, x, y);
   }
@@ -1006,11 +1036,13 @@ void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* i
   bar_begin_popup(self, BAR_COVER_DIM);
   self->launcher = launcher_create(self->compositor,
                                    self->layer_shell,
+                                   self->viewporter,
                                    self->output,
                                    self->shm,
                                    self->output_width,
                                    self->output_height,
                                    self->unscaled_height,
+                                   wayland_scale_normalize(self->scale_120),
                                    self->popup_txt,
                                    self->popup_shadow,
                                    self->cfg,
@@ -1040,7 +1072,7 @@ struct wl_surface* bar_launcher_surface(bar_t* self) {
   return launcher_get_surface(self->launcher);
 }
 
-void bar_launcher_pointer_enter(bar_t* self, int x, int y) {
+void bar_launcher_pointer_enter(bar_t* self, double x, double y) {
   if (self != NULL && self->launcher != NULL) {
     launcher_pointer_enter(self->launcher, x, y);
   }
@@ -1055,7 +1087,7 @@ void bar_launcher_pointer_leave(bar_t* self) {
   }
 }
 
-void bar_launcher_pointer_move(bar_t* self, int x, int y) {
+void bar_launcher_pointer_move(bar_t* self, double x, double y) {
   if (self != NULL && self->launcher != NULL) {
     launcher_pointer_move(self->launcher, x, y);
   }
@@ -1112,10 +1144,12 @@ bool bar_open_password_dialog(bar_t* self,
   bar_begin_popup(self, BAR_COVER_DIM);
   self->dialog = dialog_create_password(self->compositor,
                                         self->layer_shell,
+                                        self->viewporter,
                                         self->output,
                                         self->shm,
                                         self->output_width / 2,
                                         self->output_height / 2,
+                                        wayland_scale_normalize(self->scale_120),
                                         self->popup_txt,
                                         self->popup_shadow,
                                         self->cfg,
@@ -1161,7 +1195,7 @@ struct wl_surface* bar_dialog_surface(bar_t* self) {
   return dialog_get_surface(self->dialog);
 }
 
-void bar_dialog_pointer_enter(bar_t* self, int x, int y) {
+void bar_dialog_pointer_enter(bar_t* self, double x, double y) {
   if (self != NULL && self->dialog != NULL) {
     dialog_pointer_enter(self->dialog, x, y);
     dialog_pointer_move(self->dialog, x, y);
@@ -1177,7 +1211,7 @@ void bar_dialog_pointer_leave(bar_t* self) {
   }
 }
 
-void bar_dialog_pointer_move(bar_t* self, int x, int y) {
+void bar_dialog_pointer_move(bar_t* self, double x, double y) {
   if (self != NULL && self->dialog != NULL) {
     dialog_pointer_move(self->dialog, x, y);
   }
@@ -1216,12 +1250,15 @@ void bar_pointer_leave(bar_t* self) {
   bar_update_widget_mouse(self);
 }
 
-void bar_pointer_move(bar_t* self, int x, int y) {
+void bar_pointer_move(bar_t* self, double x, double y) {
   if (self == NULL) {
     return;
   }
-  self->mouse_x = x;
-  self->mouse_y = y;
+  self->logical_mouse_x = x;
+  self->logical_mouse_y = y;
+  const int scale_120 = wayland_scale_normalize(self->scale_120);
+  self->mouse_x = wayland_scale_double_to_buffer(x, scale_120);
+  self->mouse_y = wayland_scale_double_to_buffer(y, scale_120);
   bar_update_widget_mouse(self);
 }
 
@@ -1251,13 +1288,15 @@ void bar_pointer_click(bar_t* self, enum mouse_button_t button, bool press) {
   }
 }
 
-void bar_pointer_scroll(bar_t* self, int x, int steps) {
+void bar_pointer_scroll(bar_t* self, double x, int steps) {
   if (self == NULL || steps == 0) {
     return;
   }
 
   // Forward the scroll event to the widget under the pointer (if it handles scrolling).
-  const int k = bar_widget_index_at_pos(self, x);
+  const int scale_120 = wayland_scale_normalize(self->scale_120);
+  const int bx = wayland_scale_double_to_buffer(x, scale_120);
+  const int k = bar_widget_index_at_pos(self, bx);
   if (k >= 0 && self->widgets[k]->on_scroll != NULL) {
     self->widgets[k]->on_scroll(self->widgets[k], steps);
   }

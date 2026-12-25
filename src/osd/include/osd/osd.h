@@ -36,6 +36,7 @@ struct wl_compositor;
 struct wl_output;
 struct wl_shm;
 struct wp_alpha_modifier_v1;
+struct wp_viewporter;
 struct zwlr_layer_shell_v1;
 
 /// @brief Opaque type for the on-screen display (OSD).
@@ -49,6 +50,7 @@ typedef struct osd_s osd_t;
 /// @brief Create the on-screen display (nothing is shown until osd_show() is called).
 /// @param compositor The Wayland compositor.
 /// @param layer_shell The layer shell.
+/// @param viewporter The viewporter global.
 /// @param shm The shared memory interface.
 /// @param cfg Application configuration.
 /// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
@@ -56,6 +58,7 @@ typedef struct osd_s osd_t;
 /// @returns The OSD, or NULL on failure.
 osd_t* osd_create(struct wl_compositor* compositor,
                   struct zwlr_layer_shell_v1* layer_shell,
+                  struct wp_viewporter* viewporter,
                   struct wl_shm* shm,
                   const config_t* cfg,
                   box_shadow_t* shadow);
@@ -89,11 +92,13 @@ void osd_show(osd_t* self, control_target_t target, int level, bool muted, uint6
 /// @param output The output to show the OSD on (NULL hides it).
 /// @param txt The text renderer.
 /// @param theme_generation Changes when the text renderer or the theme have changed.
+/// @param scale_120 Output scale factor in 1/120th units (120 = 1.0x).
 /// @param now_ms The current monotonic time in milliseconds (see time_now_ms()).
 void osd_update(osd_t* self,
                 struct wl_output* output,
                 text_renderer_t* txt,
                 uint32_t theme_generation,
+                int scale_120,
                 uint64_t now_ms);
 
 #endif  // MINIBAR_OSD_OSD_H_

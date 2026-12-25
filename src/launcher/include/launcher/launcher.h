@@ -39,6 +39,7 @@ struct wl_compositor;
 struct wl_output;
 struct wl_shm;
 struct wl_surface;
+struct wp_viewporter;
 struct zwlr_layer_shell_v1;
 
 /// @brief Opaque type for the application launcher overlay.
@@ -51,11 +52,13 @@ typedef struct launcher_s launcher_t;
 ///
 /// @param compositor The Wayland compositor global.
 /// @param layer_shell The layer-shell global.
+/// @param viewporter The viewporter global.
 /// @param output The output to display the launcher on.
 /// @param shm The SHM global.
 /// @param output_width Output width in logical pixels.
 /// @param output_height Output height in logical pixels.
 /// @param bar_height Bar height in logical pixels.
+/// @param scale_120 Output scale factor in 1/120th units (120 = 1.0x).
 /// @param txt Shared text renderer for menu text.
 /// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
 /// lifetime of the object). May be NULL, in which case there is no shadow.
@@ -66,11 +69,13 @@ typedef struct launcher_s launcher_t;
 /// @returns A new launcher, or NULL on failure.
 launcher_t* launcher_create(struct wl_compositor* compositor,
                             struct zwlr_layer_shell_v1* layer_shell,
+                            struct wp_viewporter* viewporter,
                             struct wl_output* output,
                             struct wl_shm* shm,
                             int output_width,
                             int output_height,
                             int bar_height,
+                            int scale_120,
                             text_renderer_t* txt,
                             box_shadow_t* shadow,
                             const config_t* cfg,
@@ -89,9 +94,9 @@ struct wl_surface* launcher_get_surface(launcher_t* self);
 
 /// @brief Called when the pointer enters the launcher surface.
 /// @param self The launcher instance.
-/// @param x Pointer x-coordinate relative to the launcher surface.
-/// @param y Pointer y-coordinate relative to the launcher surface.
-void launcher_pointer_enter(launcher_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the launcher surface (logical).
+/// @param y Pointer y-coordinate relative to the launcher surface (logical).
+void launcher_pointer_enter(launcher_t* self, double x, double y);
 
 /// @brief Called when the pointer leaves the launcher surface.
 /// @param self The launcher instance.
@@ -99,9 +104,9 @@ void launcher_pointer_leave(launcher_t* self);
 
 /// @brief Called when the pointer moves over the launcher surface.
 /// @param self The launcher instance.
-/// @param x Pointer x-coordinate relative to the launcher surface.
-/// @param y Pointer y-coordinate relative to the launcher surface.
-void launcher_pointer_move(launcher_t* self, int x, int y);
+/// @param x Pointer x-coordinate relative to the launcher surface (logical).
+/// @param y Pointer y-coordinate relative to the launcher surface (logical).
+void launcher_pointer_move(launcher_t* self, double x, double y);
 
 /// @brief Called when a mouse button is pressed or released on the launcher surface.
 /// @param self The launcher instance.

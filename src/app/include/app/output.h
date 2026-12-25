@@ -39,6 +39,7 @@ struct wl_output;
 struct wl_shm;
 struct wl_surface;
 struct wp_alpha_modifier_v1;
+struct wp_fractional_scale_manager_v1;
 struct wp_viewporter;
 struct zwlr_layer_shell_v1;
 struct zwlr_output_manager_v1;
@@ -72,10 +73,17 @@ void output_manager_set_globals(output_manager_t* self,
                                 struct zwlr_layer_shell_v1* layer_shell,
                                 struct wl_shm* shm);
 
-/// @brief Set the viewporter global, which is required for covering the outputs.
+/// @brief Set the viewporter global, which is required for covering outputs and scaling surfaces.
 /// @param self The output manager.
 /// @param viewporter The viewporter global.
 void output_manager_set_viewporter(output_manager_t* self, struct wp_viewporter* viewporter);
+
+/// @brief Set the fractional scale manager global, used to track per-surface fractional scales.
+/// @param self The output manager.
+/// @param fractional_scale_mgr The fractional scale manager global, or NULL if unsupported.
+void output_manager_set_fractional_scale_manager(
+    output_manager_t* self,
+    struct wp_fractional_scale_manager_v1* fractional_scale_mgr);
 
 /// @brief Set the alpha modifier global, which is used for surface fades.
 /// @param self The output manager.

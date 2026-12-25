@@ -22,6 +22,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <viewporter.h>
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
@@ -37,6 +38,7 @@
 #include <ui/slider.h>
 #include <ui/widget.h>
 #include <wayland/popup_frame.h>
+#include <wayland/scale.h>
 #include <wayland/shm.h>
 
 #define LOG_MODULE "menu"
@@ -75,7 +77,11 @@ struct menu_s {
   int content_height;  // Height of the custom content (0 if none).
 
   struct wl_surface* surf;
+  struct wp_viewport* viewport;
   struct zwlr_layer_surface_v1* layer;
+  int scale_120;
+  int logical_width;
+  int logical_height;
   bool configured;
   bool resize_pending;
   bool mapped;  // True once a buffer has been attached (frame callbacks are only sent then).
@@ -149,11 +155,14 @@ static int menu_clamp_x(int menu_x, int menu_width, int output_width, int edge_m
 // to the surface, so they are offset by the shadow extents on the corresponding edges so that the
 // menu content sits at (self->x, margin) from the left edge and the bar.
 static void menu_apply_margin(menu_t* self, int margin) {
-  const int left_margin = self->x - self->frame.left;
+  const int left_margin = wayland_scale_to_logical(self->x - self->frame.left, self->scale_120);
   if (self->cfg->bar_position == BAR_POSITION_BOTTOM) {
-    zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, margin - self->frame.bottom, left_margin);
+    const int bottom_margin =
+        wayland_scale_to_logical(margin - self->frame.bottom, self->scale_120);
+    zwlr_layer_surface_v1_set_margin(self->layer, 0, 0, bottom_margin, left_margin);
   } else {
-    zwlr_layer_surface_v1_set_margin(self->layer, margin - self->frame.top, 0, 0, left_margin);
+    const int top_margin = wayland_scale_to_logical(margin - self->frame.top, self->scale_120);
+    zwlr_layer_surface_v1_set_margin(self->layer, top_margin, 0, 0, left_margin);
   }
 }
 
@@ -399,7 +408,10 @@ static void menu_apply_layout(menu_t* self, bool recenter) {
                                              icon_cache_pixel_size(self->icons),
                                              menu_content_width(self),
                                              menu_content_height(self));
-  if (!popup_frame_set_content_size(&self->frame, layout.menu_width, layout.menu_height)) {
+  int logical_w = 0;
+  int logical_h = 0;
+  if (!popup_frame_set_content_size_aligned(
+          &self->frame, layout.menu_width, layout.menu_height, &logical_w, &logical_h)) {
     return;
   }
 
@@ -412,8 +424,9 @@ static void menu_apply_layout(menu_t* self, bool recenter) {
   menu_x = menu_clamp_x(menu_x, self->frame.width, self->output_width, margin);
 
   self->x = menu_x;
-  zwlr_layer_surface_v1_set_size(
-      self->layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
+  self->logical_width = logical_w;
+  self->logical_height = logical_h;
+  zwlr_layer_surface_v1_set_size(self->layer, (uint32_t)logical_w, (uint32_t)logical_h);
   menu_apply_margin(self, margin);
   self->resize_pending = true;
 }
@@ -615,6 +628,9 @@ static void menu_render(menu_t* self) {
 
     shm_buffer_t* buf = shm_pool_acquire(self->shm_pool, (uintptr_t)self);
     if (buf != NULL) {
+      if (self->viewport != NULL && self->logical_width > 0 && self->logical_height > 0) {
+        wp_viewport_set_destination(self->viewport, self->logical_width, self->logical_height);
+      }
       wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
 
       // Render the menu into the content area, inside the shadow.
@@ -766,7 +782,9 @@ static void menu_layer_surface_configure(void* data,
   zwlr_layer_surface_v1_ack_configure(surface, serial);
 
   // Only the menu content takes pointer input, not the shadow.
-  popup_frame_set_surface_size(&self->frame, (int)w, (int)h);
+  self->logical_width = (int)w;
+  self->logical_height = (int)h;
+  popup_frame_set_logical_surface_size(&self->frame, (int)w, (int)h);
   popup_frame_set_input_region(&self->frame, self->compositor, self->surf, true);
 
   self->configured = true;
@@ -792,17 +810,19 @@ static const struct zwlr_layer_surface_v1_listener menu_layer_surface_listener =
 
 menu_t* menu_create(struct wl_compositor* compositor,
                     struct zwlr_layer_shell_v1* layer_shell,
+                    struct wp_viewporter* viewporter,
                     struct wl_output* output,
                     struct wl_shm* shm,
                     widget_t* widget,
                     int output_width,
+                    int scale_120,
                     text_renderer_t* txt,
                     box_shadow_t* shadow,
                     const config_t* cfg,
                     const mask_t* const* symbol_masks,
                     icon_cache_t* icons) {
-  if (compositor == NULL || layer_shell == NULL || txt == NULL || cfg == NULL || widget == NULL ||
-      widget->get_menu_items == NULL) {
+  if (compositor == NULL || layer_shell == NULL || viewporter == NULL || txt == NULL ||
+      cfg == NULL || widget == NULL || widget->get_menu_items == NULL) {
     return NULL;
   }
 
@@ -810,6 +830,9 @@ menu_t* menu_create(struct wl_compositor* compositor,
   if (items == NULL) {
     return NULL;
   }
+
+  scale_120 = wayland_scale_normalize(scale_120);
+  const int output_buf_width = wayland_scale_to_buffer(output_width, scale_120);
 
   // Start the custom content (if any) from its initial state.
   int content_width = 0;
@@ -833,11 +856,6 @@ menu_t* menu_create(struct wl_compositor* compositor,
                                              content_width,
                                              content_height);
 
-  // Center the menu on the widget, clamped to the output (with a margin when detached).
-  const int margin = calc_menu_margin(cfg, layout.item_height);
-  int menu_x = (widget->x1 + widget->x2 - layout.menu_width) / 2;
-  menu_x = menu_clamp_x(menu_x, layout.menu_width, output_width, margin);
-
   menu_t* self = (menu_t*)malloc(sizeof(menu_t));
   if (self == NULL) {
     slider_destroy(slider);
@@ -849,9 +867,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .layer_shell = layer_shell,
       .output = output,
       .shm = shm,
-      .x = menu_x,
-      .y = 0,
-      .output_width = output_width,
+      .output_width = output_buf_width,
       .txt = txt,
       .cfg = cfg,
       .root_items = items,
@@ -865,13 +881,27 @@ menu_t* menu_create(struct wl_compositor* compositor,
       .pad_y = layout.pad_y,
       .content_width = content_width,
       .content_height = content_height,
+      .scale_120 = scale_120,
       .configured = false,
       .selected_index = -1,
       .drag_index = -1,
       .slider = slider,
   };
   popup_frame_init(&self->frame, shadow, menu_corner_flags(cfg));
-  popup_frame_set_content_size(&self->frame, layout.menu_width, layout.menu_height);
+  popup_frame_set_scale(&self->frame, scale_120);
+  int logical_w = 0;
+  int logical_h = 0;
+  (void)popup_frame_set_content_size_aligned(
+      &self->frame, layout.menu_width, layout.menu_height, &logical_w, &logical_h);
+  self->logical_width = logical_w;
+  self->logical_height = logical_h;
+
+  // Center the menu on the widget, clamped to the output (with a margin when detached).
+  const int margin = calc_menu_margin(cfg, layout.item_height);
+  int menu_x = (widget->x1 + widget->x2 - self->frame.width) / 2;
+  menu_x = menu_clamp_x(menu_x, self->frame.width, output_buf_width, margin);
+  self->x = menu_x;
+
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
   if (surf == NULL) {
     slider_destroy(self->slider);
@@ -879,10 +909,26 @@ menu_t* menu_create(struct wl_compositor* compositor,
     return NULL;
   }
 
+  struct wp_viewport* viewport = wp_viewporter_get_viewport(viewporter, surf);
+  if (viewport == NULL) {
+    wl_surface_destroy(surf);
+    slider_destroy(self->slider);
+    free(self);
+    return NULL;
+  }
+
   struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
       layer_shell, surf, output, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "minibar-menu");
+  if (layer == NULL) {
+    wp_viewport_destroy(viewport);
+    wl_surface_destroy(surf);
+    slider_destroy(self->slider);
+    free(self);
+    return NULL;
+  }
 
   self->surf = surf;
+  self->viewport = viewport;
   self->layer = layer;
 
   // Open the menu next to the bar (the compositor keeps it clear of the bar's exclusive zone).
@@ -891,8 +937,7 @@ menu_t* menu_create(struct wl_compositor* compositor,
                             : ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP;
   zwlr_layer_surface_v1_set_anchor(layer, edge | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
   menu_apply_margin(self, margin);
-  zwlr_layer_surface_v1_set_size(
-      layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
+  zwlr_layer_surface_v1_set_size(layer, (uint32_t)logical_w, (uint32_t)logical_h);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
 
   // Take keyboard focus while the menu is open, so that the menu can be navigated with the
@@ -925,6 +970,10 @@ void menu_destroy(menu_t* self) {
     zwlr_layer_surface_v1_destroy(self->layer);
     self->layer = NULL;
   }
+  if (self->viewport != NULL) {
+    wp_viewport_destroy(self->viewport);
+    self->viewport = NULL;
+  }
   if (self->surf != NULL) {
     wl_surface_destroy(self->surf);
     self->surf = NULL;
@@ -942,20 +991,22 @@ struct wl_surface* menu_get_surface(menu_t* self) {
   return self != NULL ? self->surf : NULL;
 }
 
-void menu_pointer_enter(menu_t* self, int x, int y) {
+void menu_pointer_enter(menu_t* self, double x, double y) {
   if (self == NULL) {
     return;
   }
-  popup_frame_to_content(&self->frame, &x, &y);
-  self->mouse_x = x;
-  self->mouse_y = y;
+  int bx = wayland_scale_double_to_buffer(x, self->scale_120);
+  int by = wayland_scale_double_to_buffer(y, self->scale_120);
+  popup_frame_to_content(&self->frame, &bx, &by);
+  self->mouse_x = bx;
+  self->mouse_y = by;
   self->mouse_inside = true;
   // A slider drag cannot survive the pointer leaving the menu (the button release went elsewhere).
   self->drag_index = -1;
   menu_blur_content(self);
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
-  menu_set_selected_index(self, menu_item_index_at_pos(self, y));
+  menu_set_selected_index(self, menu_item_index_at_pos(self, by));
   self->keyboard_selection = false;
 }
 
@@ -971,37 +1022,40 @@ void menu_pointer_leave(menu_t* self) {
   }
 }
 
-void menu_pointer_move(menu_t* self, int x, int y) {
+void menu_pointer_move(menu_t* self, double x, double y) {
   if (self == NULL) {
     return;
   }
-  popup_frame_to_content(&self->frame, &x, &y);
+  int bx = wayland_scale_double_to_buffer(x, self->scale_120);
+  int by = wayland_scale_double_to_buffer(y, self->scale_120);
+  popup_frame_to_content(&self->frame, &bx, &by);
 
   // While a slider is being dragged the pointer position sets its value (the pointer may leave
   // the slider, or even the menu, without ending the drag).
   if (self->drag_index >= 0) {
     self->keyboard_selection = false;
-    self->mouse_x = x;
-    self->mouse_y = y;
+    self->mouse_x = bx;
+    self->mouse_y = by;
     self->mouse_inside = true;
     menu_set_selected_index(self, self->drag_index);
     menu_item_t* item = &self->items->items[self->drag_index];
-    (void)menu_set_slider_value(self, item, menu_slider_value_at(self, item, x));
+    (void)menu_set_slider_value(self, item, menu_slider_value_at(self, item, bx));
     return;
   }
 
   // Only an actual pointer movement takes the selection back from the keyboard.
-  if (self->keyboard_selection && self->mouse_inside && x == self->mouse_x && y == self->mouse_y) {
+  if (self->keyboard_selection && self->mouse_inside && bx == self->mouse_x &&
+      by == self->mouse_y) {
     return;
   }
   self->keyboard_selection = false;
-  self->mouse_x = x;
-  self->mouse_y = y;
+  self->mouse_x = bx;
+  self->mouse_y = by;
   self->mouse_inside = true;
   menu_blur_content(self);
   // The item under the pointer becomes the selection, so that keyboard navigation continues from
   // the hovered position.
-  menu_set_selected_index(self, menu_item_index_at_pos(self, y));
+  menu_set_selected_index(self, menu_item_index_at_pos(self, by));
 }
 
 // Handle a left button press on a slider item: the knob moves to the pointer and a drag starts.

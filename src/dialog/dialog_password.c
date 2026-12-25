@@ -300,10 +300,12 @@ static const dialog_ops_t password_ops = {
 
 dialog_t* dialog_create_password(struct wl_compositor* compositor,
                                  struct zwlr_layer_shell_v1* layer_shell,
+                                 struct wp_viewporter* viewporter,
                                  struct wl_output* output,
                                  struct wl_shm* shm,
                                  int center_x,
                                  int center_y,
+                                 int scale_120,
                                  text_renderer_t* txt,
                                  box_shadow_t* shadow,
                                  const config_t* cfg,
@@ -311,8 +313,8 @@ dialog_t* dialog_create_password(struct wl_compositor* compositor,
                                  const char* username,
                                  dialog_password_callback_t callback,
                                  void* user_data) {
-  if (compositor == NULL || layer_shell == NULL || txt == NULL || cfg == NULL || message == NULL ||
-      username == NULL) {
+  if (compositor == NULL || layer_shell == NULL || viewporter == NULL || txt == NULL ||
+      cfg == NULL || message == NULL || username == NULL) {
     return NULL;
   }
 
@@ -362,10 +364,12 @@ dialog_t* dialog_create_password(struct wl_compositor* compositor,
                    &content,
                    compositor,
                    layer_shell,
+                   viewporter,
                    output,
                    shm,
                    center_x,
                    center_y,
+                   scale_120,
                    txt,
                    shadow,
                    cfg)) {

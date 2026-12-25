@@ -31,6 +31,7 @@
 #include <wayland/shm.h>
 
 struct wl_callback;
+struct wp_viewport;
 struct zwlr_layer_surface_v1;
 
 /// @brief The computed geometry of a dialog.
@@ -101,7 +102,11 @@ struct dialog_s {
   enum dialog_response_t btn2_response;
 
   struct wl_surface* surf;
+  struct wp_viewport* viewport;
   struct zwlr_layer_surface_v1* layer;
+  int scale_120;
+  int logical_width;
+  int logical_height;
   bool configured;
   slide_t slide;
 
@@ -124,10 +129,12 @@ struct dialog_s {
 /// @param content The content description.
 /// @param compositor The Wayland compositor.
 /// @param layer_shell The wlr-layer-shell protocol object.
+/// @param viewporter The viewporter global.
 /// @param output The output to show the dialog on.
 /// @param shm The Wayland SHM object.
-/// @param center_x X-coordinate for the center of the dialog.
-/// @param center_y Y-coordinate for the center of the dialog.
+/// @param center_x X-coordinate for the center of the dialog (logical).
+/// @param center_y Y-coordinate for the center of the dialog (logical).
+/// @param scale_120 Output scale factor in 1/120th units (120 = 1.0x).
 /// @param txt Text renderer for drawing the dialog.
 /// @param shadow Shared box shadow drawer (owned by the caller, must remain valid for the
 /// lifetime of the object). May be NULL, in which case there is no shadow.
@@ -138,10 +145,12 @@ bool dialog_init(dialog_t* self,
                  const dialog_content_t* content,
                  struct wl_compositor* compositor,
                  struct zwlr_layer_shell_v1* layer_shell,
+                 struct wp_viewporter* viewporter,
                  struct wl_output* output,
                  struct wl_shm* shm,
                  int center_x,
                  int center_y,
+                 int scale_120,
                  text_renderer_t* txt,
                  box_shadow_t* shadow,
                  const config_t* cfg);

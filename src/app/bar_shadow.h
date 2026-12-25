@@ -68,12 +68,12 @@ void bar_shadow_destroy(bar_shadow_t* self);
 /// @param self The bar shadow.
 /// @param position The edge of the output that the bar is placed at.
 /// @param size The shadow size in logical pixels (> 0).
-/// @param scale The output scale.
+/// @param scale_120 Output scale factor in 1/120th units (120 = 1.0x).
 /// @param color The shadow color.
 void bar_shadow_update(bar_shadow_t* self,
                        enum bar_position_t position,
                        int size,
-                       int scale,
+                       int scale_120,
                        color_t color);
 
 #endif  // MINIBAR_APP_BAR_SHADOW_H_

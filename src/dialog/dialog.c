@@ -24,6 +24,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include <viewporter.h>
 #include <wayland-client.h>
 #include <wlr-layer-shell-unstable-v1.h>
 
@@ -34,6 +35,7 @@
 #include <gfx/image.h>
 #include <input/events.h>
 #include <text/text_renderer.h>
+#include <wayland/scale.h>
 #include <wayland/shm.h>
 
 //-------------------------------------------------------------------------------------------------
@@ -53,7 +55,9 @@ static void dialog_apply_margin(dialog_t* self, int offset) {
   } else {
     margin -= offset;
   }
-  zwlr_layer_surface_v1_set_margin(self->layer, margin, 0, 0, self->x - self->frame.left);
+  const int top_margin = wayland_scale_to_logical(margin, self->scale_120);
+  const int left_margin = wayland_scale_to_logical(self->x - self->frame.left, self->scale_120);
+  zwlr_layer_surface_v1_set_margin(self->layer, top_margin, 0, 0, left_margin);
 }
 
 static void dialog_frame_callback(void* data, struct wl_callback* cb, uint32_t time) {
@@ -80,7 +84,9 @@ static void dialog_layer_surface_configure(void* data,
   zwlr_layer_surface_v1_ack_configure(surface, serial);
 
   // Only the dialog content takes pointer input, not the shadow.
-  popup_frame_set_surface_size(&self->frame, (int)w, (int)h);
+  self->logical_width = (int)w;
+  self->logical_height = (int)h;
+  popup_frame_set_logical_surface_size(&self->frame, (int)w, (int)h);
   popup_frame_set_input_region(&self->frame, self->compositor, self->surf, true);
 
   self->configured = true;
@@ -252,6 +258,9 @@ static void dialog_render(dialog_t* self) {
 
     shm_buffer_t* buf = shm_pool_acquire(self->shm_pool, (uintptr_t)self);
     if (buf != NULL) {
+      if (self->viewport != NULL && self->logical_width > 0 && self->logical_height > 0) {
+        wp_viewport_set_destination(self->viewport, self->logical_width, self->logical_height);
+      }
       wl_surface_attach(self->surf, buf->wl_buf, 0, 0);
 
       // Render the dialog into the content area, then round its corners and draw the shadow.
@@ -289,13 +298,15 @@ static bool dialog_activate_button(dialog_t* self, int button) {
   return false;
 }
 
-static void dialog_update_pointer(dialog_t* self, int x, int y) {
-  popup_frame_to_content(&self->frame, &x, &y);
-  self->mouse_x = x;
-  self->mouse_y = y;
+static void dialog_update_pointer(dialog_t* self, double x, double y) {
+  int bx = wayland_scale_double_to_buffer(x, self->scale_120);
+  int by = wayland_scale_double_to_buffer(y, self->scale_120);
+  popup_frame_to_content(&self->frame, &bx, &by);
+  self->mouse_x = bx;
+  self->mouse_y = by;
 
   // Only move the focus when a button is hovered, so that it is never lost.
-  const int button = dialog_button_at_pos(self, x, y);
+  const int button = dialog_button_at_pos(self, bx, by);
   if (button >= 0) {
     self->focused_button = button;
   }
@@ -343,22 +354,26 @@ bool dialog_init(dialog_t* self,
                  const dialog_content_t* content,
                  struct wl_compositor* compositor,
                  struct zwlr_layer_shell_v1* layer_shell,
+                 struct wp_viewporter* viewporter,
                  struct wl_output* output,
                  struct wl_shm* shm,
                  int center_x,
                  int center_y,
+                 int scale_120,
                  text_renderer_t* txt,
                  box_shadow_t* shadow,
                  const config_t* cfg) {
-  if (self == NULL) {
+  if (self == NULL || viewporter == NULL) {
     return false;
   }
 
+  scale_120 = wayland_scale_normalize(scale_120);
   self->ops = ops;
   self->compositor = compositor;
   self->layer_shell = layer_shell;
   self->output = output;
   self->shm = shm;
+  self->scale_120 = scale_120;
   self->txt = txt;
   self->cfg = cfg;
   self->content_w = content->content_w;
@@ -371,10 +386,18 @@ bool dialog_init(dialog_t* self,
 
   // Calculate the dialog geometry (requires the text renderer).
   dialog_layout_t layout = dialog_layout(self);
-  self->x = center_x - (layout.dialog_width / 2);
-  self->y = center_y - (layout.dialog_height / 2);
   popup_frame_init(&self->frame, shadow, GFX_CORNERS_ALL);
-  popup_frame_set_content_size(&self->frame, layout.dialog_width, layout.dialog_height);
+  popup_frame_set_scale(&self->frame, scale_120);
+  int logical_w = 0;
+  int logical_h = 0;
+  (void)popup_frame_set_content_size_aligned(
+      &self->frame, layout.dialog_width, layout.dialog_height, &logical_w, &logical_h);
+  self->logical_width = logical_w;
+  self->logical_height = logical_h;
+  const int buf_center_x = wayland_scale_to_buffer(center_x, scale_120);
+  const int buf_center_y = wayland_scale_to_buffer(center_y, scale_120);
+  self->x = buf_center_x - (self->frame.width / 2);
+  self->y = buf_center_y - (self->frame.height / 2);
   self->focused_button = 1;
 
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
@@ -383,9 +406,19 @@ bool dialog_init(dialog_t* self,
   }
   self->surf = surf;
 
+  struct wp_viewport* viewport = wp_viewporter_get_viewport(viewporter, surf);
+  if (viewport == NULL) {
+    wl_surface_destroy(surf);
+    self->surf = NULL;
+    return false;
+  }
+  self->viewport = viewport;
+
   struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
       layer_shell, surf, output, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "minibar-dialog");
   if (layer == NULL) {
+    wp_viewport_destroy(viewport);
+    self->viewport = NULL;
     wl_surface_destroy(surf);
     self->surf = NULL;
     return false;
@@ -398,8 +431,7 @@ bool dialog_init(dialog_t* self,
   zwlr_layer_surface_v1_set_anchor(
       layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
   dialog_apply_margin(self, slide_offset(&self->slide));
-  zwlr_layer_surface_v1_set_size(
-      layer, (uint32_t)self->frame.surface_width, (uint32_t)self->frame.surface_height);
+  zwlr_layer_surface_v1_set_size(layer, (uint32_t)logical_w, (uint32_t)logical_h);
   zwlr_layer_surface_v1_set_exclusive_zone(layer, 0);
 
   // Take keyboard focus so the dialog can be navigated with the keyboard.
@@ -460,6 +492,10 @@ void dialog_destroy(dialog_t* self) {
     zwlr_layer_surface_v1_destroy(self->layer);
     self->layer = NULL;
   }
+  if (self->viewport != NULL) {
+    wp_viewport_destroy(self->viewport);
+    self->viewport = NULL;
+  }
   if (self->surf != NULL) {
     wl_surface_destroy(self->surf);
     self->surf = NULL;
@@ -479,7 +515,7 @@ bool dialog_is_modal(const dialog_t* self) {
   return self != NULL && self->ops->modal;
 }
 
-void dialog_pointer_enter(dialog_t* self, int x, int y) {
+void dialog_pointer_enter(dialog_t* self, double x, double y) {
   if (self == NULL) {
     return;
   }
@@ -494,7 +530,7 @@ void dialog_pointer_leave(dialog_t* self) {
   (void)self;
 }
 
-void dialog_pointer_move(dialog_t* self, int x, int y) {
+void dialog_pointer_move(dialog_t* self, double x, double y) {
   if (self == NULL) {
     return;
   }
