@@ -107,6 +107,7 @@ static void test_defaults(void) {
     CHECK_EQ_BOOL(cfg->workspace_enabled, false);
     CHECK_EQ_BOOL(cfg->osd_enabled, true);
     CHECK_EQ_STR(cfg->clock_tool, "");
+    CHECK_EQ_STR(cfg->launch_icon, "");
     CHECK(strlen(cfg->launch_menu) > 0);
 
     config_destroy(cfg);
@@ -125,6 +126,8 @@ static void test_types(void) {
         "color_fg = 102030\n"
         "[popup]\n"
         "detached = true\n"
+        "[launch]\n"
+        "icon = ~/.config/minibar/arch.svg\n"
         "[workspace]\n"
         "enabled = yes\n"
         "[osd]\n"
@@ -139,6 +142,7 @@ static void test_types(void) {
     CHECK_EQ_INT((int)cfg->bar_position, (int)BAR_POSITION_BOTTOM);
     CHECK_EQ_UINTX(cfg->bar_color_fg, 0x102030ffU);
     CHECK_EQ_BOOL(cfg->popup_detached, true);
+    CHECK_EQ_STR(cfg->launch_icon, "~/.config/minibar/arch.svg");
     CHECK_EQ_BOOL(cfg->workspace_enabled, true);
     CHECK_EQ_BOOL(cfg->osd_enabled, false);
 

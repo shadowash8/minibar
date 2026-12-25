@@ -68,6 +68,7 @@ typedef struct config_s {
   bool popup_detached;    ///< Float menus detached from the bar with rounded corners on all sides
                           ///< and padding from the bar and display edges ("popup.detached").
 
+  const char* launch_icon;  ///< Custom launch widget icon name or file path ("launch.icon").
   const char* launch_menu;  ///< Launch menu definition ("launch.menu").
 
   bool workspace_enabled;  ///< Show the workspace indicator ("workspace.enabled").

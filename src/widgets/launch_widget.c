@@ -35,7 +35,9 @@
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
 #include <gfx/image.h>
+#include <gfx/image_loader.h>
 #include <gfx/mask.h>
+#include <icons/icon_theme.h>
 #include <system/sys_utils.h>
 #include <text/text_renderer.h>
 #include <ui/dialog_factory.h>
@@ -59,6 +61,9 @@ typedef struct {
 typedef struct {
   widget_t base;
   mask_t* mask;
+  image_t* icon;
+  int icon_size;
+  bool icon_loaded;
   menu_items_t* menu_items;
   desktop_database_t* db;
   throttle_t db_refresh;  // Throttles the desktop database refreshes.
@@ -206,21 +211,84 @@ static void launch_widget_action_about(widget_t* base, void* user_data) {
 // Graphics rendering logic.
 //-------------------------------------------------------------------------------------------------
 
+static void launch_widget_clear_icon(launch_widget_t* self) {
+  if (self == NULL) {
+    return;
+  }
+  image_destroy(self->icon);
+  self->icon = NULL;
+  mask_destroy(self->mask);
+  self->mask = NULL;
+  self->icon_size = 0;
+  self->icon_loaded = false;
+}
+
+static image_t* launch_widget_load_icon(const config_t* cfg, int icon_size) {
+  const char* spec = cfg->launch_icon;
+  if (spec == NULL || spec[0] == '\0') {
+    return NULL;
+  }
+
+  if (spec[0] == '/') {
+    return image_load_file(spec, icon_size, icon_size);
+  }
+
+  if (spec[0] == '~' && spec[1] == '/') {
+    const char* home = getenv("HOME");
+    if (home == NULL || home[0] == '\0') {
+      return NULL;
+    }
+    char path[2048];
+    const int len = snprintf(path, sizeof(path), "%s%s", home, spec + 1);
+    if (len < 0 || (size_t)len >= sizeof(path)) {
+      return NULL;
+    }
+    return image_load_file(path, icon_size, icon_size);
+  }
+
+  icon_theme_t* theme = icon_theme_create(cfg->main_icon_theme);
+  if (theme == NULL) {
+    return NULL;
+  }
+  char* path = icon_theme_find(theme, spec, icon_size);
+  icon_theme_unref(theme);
+  if (path == NULL) {
+    return NULL;
+  }
+  image_t* img = image_load_file(path, icon_size, icon_size);
+  free(path);
+  return img;
+}
+
 static void launch_widget_refresh_masks(launch_widget_t* self, int img_height) {
   if (self == NULL) {
     return;
   }
 
-  // Mask height, in pixels.
-  int mask_height = (img_height * MASK_HEIGHT_PERC + 50) / 100;
-
-  // Re-generate masks if necessary.
-  if (self->mask != NULL && self->mask->height != mask_height) {
-    mask_destroy(self->mask);
-    self->mask = NULL;
+  // Icon height, in pixels.
+  int icon_size = (img_height * MASK_HEIGHT_PERC + 50) / 100;
+  if (icon_size < 1) {
+    icon_size = 1;
   }
-  if (self->mask == NULL) {
-    self->mask = make_m_icon(mask_height, mask_height);
+
+  if (self->icon_loaded && self->icon_size == icon_size) {
+    return;
+  }
+
+  // Re-load the icon (or regenerate the default mask) when the size or config changed.
+  launch_widget_clear_icon(self);
+  self->icon_size = icon_size;
+  self->icon_loaded = true;
+
+  const char* spec = self->base.cfg->launch_icon;
+  if (spec != NULL && spec[0] != '\0') {
+    self->icon = launch_widget_load_icon(self->base.cfg, icon_size);
+    if (self->icon == NULL) {
+      LOG_WARN("failed to load launch icon '%s', using default", spec);
+    }
+  }
+  if (self->icon == NULL) {
+    self->mask = make_m_icon(icon_size, icon_size);
   }
 }
 
@@ -234,7 +302,7 @@ static void launch_widget_destroy(widget_t* base) {
     return;
   }
 
-  mask_destroy(self->mask);
+  launch_widget_clear_icon(self);
   menu_items_destroy(self->menu_items);
   launch_widget_clear_apps(self);
   if (self->db != NULL) {
@@ -266,7 +334,11 @@ static bool launch_widget_draw(widget_t* base, image_t* img, int x_pos) {
 
   self->base.x1 = x_pos;
 
-  if (self->mask != NULL) {
+  if (self->icon != NULL) {
+    int y_pos = (img->height - self->icon->height) / 2;
+    gfx_draw_image(img, x_pos, y_pos, self->icon);
+    x_pos += self->icon->width;
+  } else if (self->mask != NULL) {
     int y_pos = (img->height - self->mask->height) / 2;
     gfx_draw_mask(img, x_pos, y_pos, self->mask, self->base.cfg->bar_color_fg);
     x_pos += self->mask->width;
@@ -284,7 +356,8 @@ static void launch_widget_reconfigure(widget_t* base) {
     return;
   }
 
-  // Invalidate the cached menu so that it is re-parsed from the new configuration.
+  // Invalidate the cached icon and menu so they are reloaded from the new configuration.
+  launch_widget_clear_icon(self);
   menu_items_destroy(self->menu_items);
   self->menu_items = NULL;
   launch_widget_clear_apps(self);
@@ -539,6 +612,9 @@ widget_t* launch_widget_create(const config_t* cfg,
               .cluster = cluster,
           },
       .mask = NULL,
+      .icon = NULL,
+      .icon_size = 0,
+      .icon_loaded = false,
       .menu_items = NULL,
       .db = desktop_database_create(),
       .app_count = 0,

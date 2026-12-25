@@ -158,6 +158,7 @@ launcher, notification banners and the on-screen display.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `icon` | string | *(built-in)* | Custom icon for the launch widget: an icon theme name (e.g. `archlinux-logo`) or a path to a PNG or SVG file (absolute or starting with `~/`; SVG requires SVG support). Falls back to the built-in icon if empty or not found. |
 | `menu` | string | *(curated set)* | Comma-separated list of launch menu entries (see below). |
 
 ### `[workspace]`
