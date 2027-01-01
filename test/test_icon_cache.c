@@ -386,6 +386,8 @@ TEST_MAIN("icon cache") {
     if (cache != NULL) {
       CHECK(icon_cache_get(cache, "does-not-exist") == NULL);
       CHECK(icon_cache_get(cache, NULL) == NULL);
+      CHECK(icon_cache_try_get(cache, "does-not-exist") == NULL);
+      CHECK(icon_cache_try_get(cache, NULL) == NULL);
       icon_cache_destroy(cache);
     }
 

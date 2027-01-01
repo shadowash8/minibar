@@ -88,6 +88,12 @@ static inline bool str_equal_ignore_case(const char* a, const char* b) {
   return b[k] == 0;
 }
 
+/// @brief Compare two NUL-terminated strings lexicographically, ignoring ASCII case.
+/// @param a The first string (must not be NULL).
+/// @param b The second string (must not be NULL).
+/// @returns negative if @p a < @p b, 0 if equal (ignoring case for A-Z), positive if @p a > @p b.
+int str_compare_ignore_case(const char* a, const char* b);
+
 /// @brief Check if a string starts with a prefix.
 /// @param str The string (must not be NULL).
 /// @param prefix The prefix (must not be NULL).

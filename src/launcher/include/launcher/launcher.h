@@ -30,6 +30,8 @@ struct config_s;
 typedef struct config_s config_t;
 struct desktop_database_s;
 typedef struct desktop_database_s desktop_database_t;
+struct file_index_s;
+typedef struct file_index_s file_index_t;
 struct icon_theme_s;
 typedef struct icon_theme_s icon_theme_t;
 struct text_renderer_s;
@@ -42,7 +44,13 @@ struct wl_surface;
 struct wp_viewporter;
 struct zwlr_layer_shell_v1;
 
-/// @brief Opaque type for the application launcher overlay.
+/// @brief What the launcher searches and opens.
+enum launcher_mode_t {
+  LAUNCHER_MODE_APPS = 0,  ///< Installed desktop applications.
+  LAUNCHER_MODE_FILES,     ///< User files in the home directory.
+};
+
+/// @brief Opaque type for the application/file launcher overlay.
 typedef struct launcher_s launcher_t;
 
 /// @brief Create a new launcher overlay.
@@ -82,6 +90,46 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
                             icon_theme_t* theme,
                             desktop_database_t* db,
                             const char* initial_query);
+
+/// @brief Create a new home-file fuzzy search launcher overlay.
+///
+/// The launcher borrows @p files and never destroys it. The caller must keep @p files alive for
+/// the entire lifetime of the launcher.
+///
+/// @param compositor The Wayland compositor global.
+/// @param layer_shell The layer-shell global.
+/// @param viewporter The viewporter global.
+/// @param output The output to display the launcher on.
+/// @param shm The SHM global.
+/// @param output_width Output width in logical pixels.
+/// @param output_height Output height in logical pixels.
+/// @param bar_height Bar height in logical pixels.
+/// @param scale_120 Output scale factor in 1/120th units (120 = 1.0x).
+/// @param txt Shared text renderer for menu text.
+/// @param shadow Shared box shadow drawer (may be NULL).
+/// @param cfg Application configuration.
+/// @param theme Shared icon theme for file type icons.
+/// @param files Borrowed home file index.
+/// @returns A new launcher, or NULL on failure.
+launcher_t* launcher_create_files(struct wl_compositor* compositor,
+                                  struct zwlr_layer_shell_v1* layer_shell,
+                                  struct wp_viewporter* viewporter,
+                                  struct wl_output* output,
+                                  struct wl_shm* shm,
+                                  int output_width,
+                                  int output_height,
+                                  int bar_height,
+                                  int scale_120,
+                                  text_renderer_t* txt,
+                                  box_shadow_t* shadow,
+                                  const config_t* cfg,
+                                  icon_theme_t* theme,
+                                  file_index_t* files);
+
+/// @brief Get the mode of the launcher (apps or files).
+/// @param self The launcher instance (may be NULL).
+/// @returns the launcher mode (LAUNCHER_MODE_APPS if @p self is NULL).
+enum launcher_mode_t launcher_mode(const launcher_t* self);
 
 /// @brief Destroy a launcher and release all associated resources.
 /// @param self The launcher to destroy (may be NULL).

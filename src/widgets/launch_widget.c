@@ -32,6 +32,7 @@
 #include <config/config.h>
 #include <desktop/desktop_database.h>
 #include <desktop/desktop_entry.h>
+#include <desktop/file_index.h>
 #include <gfx/gfx.h>
 #include <gfx/icon_makers.h>
 #include <gfx/image.h>
@@ -66,6 +67,7 @@ typedef struct {
   bool icon_loaded;
   menu_items_t* menu_items;
   desktop_database_t* db;
+  file_index_t* files;
   throttle_t db_refresh;  // Throttles the desktop database refreshes.
   application_t apps[MAX_APPS];
   int app_count;
@@ -181,6 +183,11 @@ static void launch_widget_open_launcher(launch_widget_t* self, const char* initi
 static void launch_widget_action_search(widget_t* base, void* user_data) {
   (void)user_data;
   launch_widget_open_launcher((launch_widget_t*)base, NULL);
+}
+
+static void launch_widget_action_find_files(widget_t* base, void* user_data) {
+  (void)user_data;
+  launch_widget_open_files(base);
 }
 
 static bool launch_widget_on_text(widget_t* base, const char* text) {
@@ -307,6 +314,9 @@ static void launch_widget_destroy(widget_t* base) {
   launch_widget_clear_apps(self);
   if (self->db != NULL) {
     desktop_database_destroy(self->db);
+  }
+  if (self->files != NULL) {
+    file_index_release(self->files);
   }
 
   free(self);
@@ -551,21 +561,22 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
   }
 
   // Create the menu.
-  self->menu_items = menu_items_create(4 + self->app_count);
+  self->menu_items = menu_items_create(5 + self->app_count);
   if (self->menu_items != NULL) {
     // The launcher and about go at the top/bottom depending on top/bottom bar placement.
     const bool swap_order = (self->base.cfg->bar_position == BAR_POSITION_BOTTOM) ? true : false;
-    const char* top_item_caption = swap_order ? _("About...") : _("Launch...");
-    menu_action_t top_item_action =
-        swap_order ? launch_widget_action_about : launch_widget_action_search;
-    menu_symbol_t top_item_symbol = swap_order ? MENU_SYMBOL_NONE : MENU_SYMBOL_SEARCH;
-    const char* bottom_item_caption = swap_order ? _("Launch...") : _("About...");
-    menu_action_t bottom_item_action =
-        swap_order ? launch_widget_action_search : launch_widget_action_about;
-    menu_symbol_t bottom_item_symbol = swap_order ? MENU_SYMBOL_SEARCH : MENU_SYMBOL_NONE;
-
-    // Add the top menu item.
-    menu_items_append(self->menu_items, top_item_caption, top_item_action, NULL, top_item_symbol);
+    if (swap_order) {
+      menu_items_append(
+          self->menu_items, _("About..."), launch_widget_action_about, NULL, MENU_SYMBOL_NONE);
+    } else {
+      menu_items_append(
+          self->menu_items, _("Launch..."), launch_widget_action_search, NULL, MENU_SYMBOL_SEARCH);
+      menu_items_append(self->menu_items,
+                        _("Find Files..."),
+                        launch_widget_action_find_files,
+                        NULL,
+                        MENU_SYMBOL_SEARCH);
+    }
     menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
 
     // Add all the found applications to the menu.
@@ -576,12 +587,22 @@ static const menu_items_t* launch_widget_get_menu_items(widget_t* base) {
       menu_items_set_icon(self->menu_items, self->menu_items->size - 1, app->icon);
     }
 
-    // Add the bottom memu item.
+    // Add the bottom menu item.
     if (self->app_count > 0) {
       menu_items_append(self->menu_items, "-", NULL, NULL, MENU_SYMBOL_NONE);
     }
-    menu_items_append(
-        self->menu_items, bottom_item_caption, bottom_item_action, NULL, bottom_item_symbol);
+    if (swap_order) {
+      menu_items_append(self->menu_items,
+                        _("Find Files..."),
+                        launch_widget_action_find_files,
+                        NULL,
+                        MENU_SYMBOL_SEARCH);
+      menu_items_append(
+          self->menu_items, _("Launch..."), launch_widget_action_search, NULL, MENU_SYMBOL_SEARCH);
+    } else {
+      menu_items_append(
+          self->menu_items, _("About..."), launch_widget_action_about, NULL, MENU_SYMBOL_NONE);
+    }
   }
 
   return self->menu_items;
@@ -617,10 +638,13 @@ widget_t* launch_widget_create(const config_t* cfg,
       .icon_loaded = false,
       .menu_items = NULL,
       .db = desktop_database_create(),
+      .files = file_index_acquire(),
       .app_count = 0,
   };
   throttle_init(&self->db_refresh, DB_REFRESH_INTERVAL_MS);
-  if (self->db == NULL) {
+  if (self->db == NULL || self->files == NULL) {
+    desktop_database_destroy(self->db);
+    file_index_release(self->files);
     free(self);
     return NULL;
   }
@@ -632,4 +656,12 @@ widget_t* launch_widget_create(const config_t* cfg,
 
 void launch_widget_open_search(widget_t* widget) {
   launch_widget_open_launcher((launch_widget_t*)widget, NULL);
+}
+
+void launch_widget_open_files(widget_t* widget) {
+  launch_widget_t* self = (launch_widget_t*)widget;
+  if (self == NULL || self->base.launcher_factory.open_files == NULL) {
+    return;
+  }
+  self->base.launcher_factory.open_files(&self->base.launcher_factory, self->files);
 }

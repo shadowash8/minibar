@@ -107,6 +107,10 @@ msgstr "Acerca de..."
 msgid "Launch..."
 msgstr "Iniciar..."
 
+#: src/widgets/launch_widget.c:571 src/widgets/launch_widget.c:591
+msgid "Find Files..."
+msgstr "Buscar archivos..."
+
 #: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr "No hay notificaciones"
@@ -179,6 +183,10 @@ msgstr "Aceptar"
 #: src/launcher/launcher.c:567
 msgid "Search..."
 msgstr "Buscar..."
+
+#: src/launcher/launcher.c:695
+msgid "Search files..."
+msgstr "Buscar archivos..."
 
 #: src/launcher/launcher.c:598
 msgid "No matches"

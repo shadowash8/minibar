@@ -107,6 +107,10 @@ msgstr "אודות..."
 msgid "Launch..."
 msgstr "הפעלה..."
 
+#: src/widgets/launch_widget.c:571 src/widgets/launch_widget.c:591
+msgid "Find Files..."
+msgstr "חיפוש קבצים..."
+
 #: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr "אין התראות"
@@ -179,6 +183,10 @@ msgstr "אישור"
 #: src/launcher/launcher.c:567
 msgid "Search..."
 msgstr "חיפוש..."
+
+#: src/launcher/launcher.c:695
+msgid "Search files..."
+msgstr "חיפוש קבצים..."
 
 #: src/launcher/launcher.c:598
 msgid "No matches"

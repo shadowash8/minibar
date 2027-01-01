@@ -951,6 +951,7 @@ static const struct {
     {"battery-menu", BAR_ITEM_BATTERY_MENU},
     {"session-menu", BAR_ITEM_SESSION_MENU},
     {"launcher", BAR_ITEM_LAUNCHER},
+    {"file-launcher", BAR_ITEM_FILE_LAUNCHER},
 };
 
 #define IPC_TOGGLE_PREFIX "toggle:"

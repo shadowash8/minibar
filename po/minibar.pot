@@ -109,6 +109,10 @@ msgstr ""
 msgid "Launch..."
 msgstr ""
 
+#: src/widgets/launch_widget.c:571 src/widgets/launch_widget.c:591
+msgid "Find Files..."
+msgstr ""
+
 #: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr ""
@@ -180,6 +184,10 @@ msgstr ""
 
 #: src/launcher/launcher.c:567
 msgid "Search..."
+msgstr ""
+
+#: src/launcher/launcher.c:695
+msgid "Search files..."
 msgstr ""
 
 #: src/launcher/launcher.c:598

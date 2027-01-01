@@ -67,4 +67,13 @@ int icon_cache_pixel_size(const icon_cache_t* self);
 /// @returns A borrowed image owned by the cache, or NULL if no icon is available.
 const image_t* icon_cache_get(icon_cache_t* self, const char* icon);
 
+/// @brief Look up an icon without falling back to a generic executable icon.
+///
+/// The icon is loaded on first use and misses are cached.
+///
+/// @param self The icon cache.
+/// @param icon The icon name or file path (may be NULL).
+/// @returns A borrowed image owned by the cache, or NULL if @p icon is NULL, empty, or not found.
+const image_t* icon_cache_try_get(icon_cache_t* self, const char* icon);
+
 #endif  // MINIBAR_ICON_CACHE_H_

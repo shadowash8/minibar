@@ -35,4 +35,8 @@ widget_t* launch_widget_create(const config_t* cfg,
 /// @param widget A launch widget created by launch_widget_create() (may be NULL).
 void launch_widget_open_search(widget_t* widget);
 
+/// @brief Open the home-file fuzzy search launcher.
+/// @param widget A launch widget created by launch_widget_create() (may be NULL).
+void launch_widget_open_files(widget_t* widget);
+
 #endif  // MINIBAR_WIDGETS_LAUNCH_WIDGET_H_

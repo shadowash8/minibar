@@ -187,6 +187,13 @@ test_desktop_database = executable(
 )
 test('test desktop database', test_desktop_database)
 
+test_file_index = executable(
+  'test_file_index',
+  'test_file_index.c',
+  dependencies: [minitest_dep, minibar_desktop_dep],
+)
+test('test file index', test_file_index)
+
 test_throttle = executable(
   'test_throttle',
   'test_throttle.c',

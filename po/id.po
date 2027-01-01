@@ -107,6 +107,10 @@ msgstr "Tentang..."
 msgid "Launch..."
 msgstr "Jalankan..."
 
+#: src/widgets/launch_widget.c:571 src/widgets/launch_widget.c:591
+msgid "Find Files..."
+msgstr "Cari Berkas..."
+
 #: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr "Tidak ada notifikasi"
@@ -179,6 +183,10 @@ msgstr "OK"
 #: src/launcher/launcher.c:567
 msgid "Search..."
 msgstr "Cari..."
+
+#: src/launcher/launcher.c:695
+msgid "Search files..."
+msgstr "Cari berkas..."
 
 #: src/launcher/launcher.c:598
 msgid "No matches"

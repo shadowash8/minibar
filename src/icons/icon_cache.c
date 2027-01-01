@@ -211,3 +211,11 @@ const image_t* icon_cache_get(icon_cache_t* self, const char* icon) {
 
   return get_generic_icon(self);
 }
+
+const image_t* icon_cache_try_get(icon_cache_t* self, const char* icon) {
+  if (self == NULL || icon == NULL || icon[0] == 0) {
+    return NULL;
+  }
+
+  return get_icon(self, icon);
+}

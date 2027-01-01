@@ -153,6 +153,7 @@ item: if the item is open it is closed, otherwise it is opened ready for keyboar
 - `battery-menu`: the battery menu (only while there is a battery present).
 - `session-menu`: the session menu.
 - `launcher`: the quick-launch dialog.
+- `file-launcher`: the home-folder fuzzy file search dialog.
 
 If no instance is running, the command does nothing and minibar exits successfully.
 

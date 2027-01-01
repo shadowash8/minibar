@@ -107,6 +107,10 @@ msgstr "পরিচিতি..."
 msgid "Launch..."
 msgstr "চালু করুন..."
 
+#: src/widgets/launch_widget.c:571 src/widgets/launch_widget.c:591
+msgid "Find Files..."
+msgstr "ফাইল খুঁজুন..."
+
 #: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr "কোনো বিজ্ঞপ্তি নেই"
@@ -179,6 +183,10 @@ msgstr "ঠিক আছে"
 #: src/launcher/launcher.c:567
 msgid "Search..."
 msgstr "অনুসন্ধান..."
+
+#: src/launcher/launcher.c:695
+msgid "Search files..."
+msgstr "ফাইল অনুসন্ধান করুন..."
 
 #: src/launcher/launcher.c:598
 msgid "No matches"

@@ -494,22 +494,6 @@ static int desktop_database_query(const desktop_database_t* self,
   return count;
 }
 
-static int compare_strings_ignore_case(const char* a, const char* b) {
-  while (*a != '\0' && *b != '\0') {
-    const unsigned char ca = (unsigned char)to_lower(*a);
-    const unsigned char cb = (unsigned char)to_lower(*b);
-    if (ca != cb) {
-      return (ca < cb) ? -1 : 1;
-    }
-    ++a;
-    ++b;
-  }
-  if (*a != *b) {
-    return (*a == '\0') ? -1 : 1;
-  }
-  return 0;
-}
-
 static int compare_apps_alpha(const void* a, const void* b) {
   const desktop_entry_t* entry_a = *(const desktop_entry_t* const*)a;
   const desktop_entry_t* entry_b = *(const desktop_entry_t* const*)b;
@@ -519,7 +503,7 @@ static int compare_apps_alpha(const void* a, const void* b) {
   const char* name_a = desktop_entry_display_name(entry_a, buf_a, sizeof(buf_a));
   const char* name_b = desktop_entry_display_name(entry_b, buf_b, sizeof(buf_b));
 
-  const int cmp = compare_strings_ignore_case(name_a, name_b);
+  const int cmp = str_compare_ignore_case(name_a, name_b);
   if (cmp != 0) {
     return cmp;
   }

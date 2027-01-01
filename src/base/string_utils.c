@@ -116,6 +116,22 @@ void str_to_upper(char* str) {
   }
 }
 
+int str_compare_ignore_case(const char* a, const char* b) {
+  while (*a != '\0' && *b != '\0') {
+    const unsigned char ca = (unsigned char)to_lower(*a);
+    const unsigned char cb = (unsigned char)to_lower(*b);
+    if (ca != cb) {
+      return (ca < cb) ? -1 : 1;
+    }
+    ++a;
+    ++b;
+  }
+  if (*a != *b) {
+    return (*a == '\0') ? -1 : 1;
+  }
+  return 0;
+}
+
 char* str_next_list_item(char** cursor, char separator) {
   if (cursor == NULL) {
     return NULL;

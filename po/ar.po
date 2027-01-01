@@ -107,6 +107,10 @@ msgstr "حول..."
 msgid "Launch..."
 msgstr "تشغيل..."
 
+#: src/widgets/launch_widget.c:571 src/widgets/launch_widget.c:591
+msgid "Find Files..."
+msgstr "البحث عن ملفات..."
+
 #: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr "لا توجد إشعارات"
@@ -179,6 +183,10 @@ msgstr "موافق"
 #: src/launcher/launcher.c:567
 msgid "Search..."
 msgstr "بحث..."
+
+#: src/launcher/launcher.c:695
+msgid "Search files..."
+msgstr "بحث في الملفات..."
 
 #: src/launcher/launcher.c:598
 msgid "No matches"

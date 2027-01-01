@@ -551,4 +551,12 @@ TEST_MAIN("string utils") {
     CHECK(end == NULL);
     CHECK_EQ_BOOL(string_to_double("1", NULL, NULL), false);
   }
+
+  TEST_CASE("str_compare_ignore_case") {
+    CHECK_EQ_INT(str_compare_ignore_case("abc", "ABC"), 0);
+    CHECK(str_compare_ignore_case("abiword", "Alacritty") < 0);
+    CHECK(str_compare_ignore_case("Zed", "abiword") > 0);
+    CHECK(str_compare_ignore_case("app", "apple") < 0);
+    CHECK(str_compare_ignore_case("apple", "app") > 0);
+  }
 }

@@ -107,6 +107,10 @@ msgstr "Giới thiệu..."
 msgid "Launch..."
 msgstr "Khởi chạy..."
 
+#: src/widgets/launch_widget.c:571 src/widgets/launch_widget.c:591
+msgid "Find Files..."
+msgstr "Tìm tệp..."
+
 #: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr "Không có thông báo"
@@ -179,6 +183,10 @@ msgstr "OK"
 #: src/launcher/launcher.c:567
 msgid "Search..."
 msgstr "Tìm kiếm..."
+
+#: src/launcher/launcher.c:695
+msgid "Search files..."
+msgstr "Tìm kiếm tệp..."
 
 #: src/launcher/launcher.c:598
 msgid "No matches"

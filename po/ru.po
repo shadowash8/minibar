@@ -107,6 +107,10 @@ msgstr "О программе..."
 msgid "Launch..."
 msgstr "Запустить..."
 
+#: src/widgets/launch_widget.c:571 src/widgets/launch_widget.c:591
+msgid "Find Files..."
+msgstr "Найти файлы..."
+
 #: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr "Нет уведомлений"
@@ -179,6 +183,10 @@ msgstr "ОК"
 #: src/launcher/launcher.c:567
 msgid "Search..."
 msgstr "Поиск..."
+
+#: src/launcher/launcher.c:695
+msgid "Search files..."
+msgstr "Поиск файлов..."
 
 #: src/launcher/launcher.c:598
 msgid "No matches"

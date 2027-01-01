@@ -107,6 +107,10 @@ msgstr "परिचय..."
 msgid "Launch..."
 msgstr "लॉन्च करें..."
 
+#: src/widgets/launch_widget.c:571 src/widgets/launch_widget.c:591
+msgid "Find Files..."
+msgstr "फ़ाइलें ढूँढें..."
+
 #: src/widgets/notify_widget.c:273
 msgid "No notifications"
 msgstr "कोई सूचना नहीं"
@@ -179,6 +183,10 @@ msgstr "ठीक"
 #: src/launcher/launcher.c:567
 msgid "Search..."
 msgstr "खोजें..."
+
+#: src/launcher/launcher.c:695
+msgid "Search files..."
+msgstr "फ़ाइलें खोजें..."
 
 #: src/launcher/launcher.c:598
 msgid "No matches"

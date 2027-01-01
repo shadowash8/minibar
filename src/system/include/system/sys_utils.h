@@ -82,6 +82,17 @@ void sys_launch_program(const char* cmd, const char* work_dir, bool quiet);
 /// @param quiet If true, suppress stdout/stderr from the child process.
 void sys_launch_program_deferred(const char* cmd, const char* work_dir, bool quiet);
 
+/// @brief Open a file with the user's preferred application (`xdg-open`, or `gio open` fallback).
+/// @param path Absolute or relative path to the file (must not be NULL or empty).
+void sys_open_file(const char* path);
+
+/// @brief Queue opening a file to be run from the main loop (see base/deferred.h).
+///
+/// The path is copied and opened after pending UI changes (e.g. closing the launcher) reach the
+/// compositor. If queuing fails, the file is opened immediately instead.
+/// @param path Absolute or relative path to the file (must not be NULL or empty).
+void sys_open_file_deferred(const char* path);
+
 /// @brief Start a program with its standard output connected to a pipe (fork+exec).
 ///
 /// The child runs with LC_ALL=C (so that its output is not localized), with its standard error

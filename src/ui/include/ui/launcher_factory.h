@@ -21,6 +21,7 @@
 #define MINIBAR_LAUNCHER_FACTORY_H_
 
 struct desktop_database_s;
+struct file_index_s;
 
 /// @brief Callback interface used by widgets to open the launcher overlay.
 typedef struct launcher_factory_s {
@@ -31,6 +32,11 @@ typedef struct launcher_factory_s {
   void (*open)(struct launcher_factory_s* factory,
                struct desktop_database_s* db,
                const char* initial_query);
+
+  /// @brief Open the launcher in file-search mode using the given home file index.
+  /// @param factory The factory instance.
+  /// @param files The file index to query. It is borrowed by the launcher.
+  void (*open_files)(struct launcher_factory_s* factory, struct file_index_s* files);
 
   /// @brief Opaque pointer to the owning bar.
   void* context;

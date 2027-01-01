@@ -35,6 +35,7 @@ struct widget_s;
 typedef struct widget_s widget_t;
 
 struct desktop_database_s;
+struct file_index_s;
 struct notify_store_s;
 struct wl_compositor;
 struct wl_output;
@@ -66,6 +67,7 @@ enum bar_item_t {
   BAR_ITEM_BATTERY_MENU,     ///< The battery widget's menu.
   BAR_ITEM_SESSION_MENU,     ///< The session widget's menu.
   BAR_ITEM_LAUNCHER,         ///< The quick-launch dialog.
+  BAR_ITEM_FILE_LAUNCHER,    ///< The home-file search launcher.
 };
 
 /// @brief Callback for showing or hiding the screen cover behind popups.
@@ -397,6 +399,14 @@ void bar_banners_pointer_click(bar_t* self, enum mouse_button_t button, bool pre
 /// @param db The desktop database to query.
 /// @param initial_query Initial search text (may be NULL or empty).
 void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* initial_query);
+
+/// @brief Open the launcher overlay in home-file search mode.
+///
+/// Closes any open popup first, and shows the cover (see bar_set_cover_callback()). The file
+/// index is borrowed by the launcher and must remain valid until the launcher is closed.
+/// @param self The bar instance.
+/// @param files The file index to query.
+void bar_open_file_launcher(bar_t* self, struct file_index_s* files);
 
 /// @brief Close the launcher overlay, if any.
 /// @param self The bar instance.

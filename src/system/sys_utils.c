@@ -47,14 +47,20 @@
 
 typedef struct {
   char* cmd;
+  char* path;
   char* work_dir;
   bool quiet;
 } deferred_launch_t;
 
 static void deferred_launch_run(void* data) {
   deferred_launch_t* launch = data;
-  sys_launch_program(launch->cmd, launch->work_dir, launch->quiet);
+  if (launch->path != NULL) {
+    sys_open_file(launch->path);
+  } else {
+    sys_launch_program(launch->cmd, launch->work_dir, launch->quiet);
+  }
   free(launch->cmd);
+  free(launch->path);
   free(launch->work_dir);
   free(launch);
 }
@@ -71,6 +77,43 @@ static void change_to_work_dir(const char* work_dir) {
   if (chdir("/") != 0) {
     _exit(1);
   }
+}
+
+static bool launch_argv(char* const argv[], const char* work_dir, bool quiet) {
+  if (argv == NULL || argv[0] == NULL || argv[0][0] == 0) {
+    return false;
+  }
+
+  pid_t pid = fork();
+  if (pid == 0) {
+    // Child process: do not pass on our signal setup, and detach from our session (so that e.g.
+    // Ctrl+C in the terminal that started us does not terminate the program).
+    signal(SIGCHLD, SIG_DFL);
+    sigset_t mask;
+    sigemptyset(&mask);
+    sigprocmask(SIG_SETMASK, &mask, NULL);
+    (void)setsid();
+    change_to_work_dir(work_dir);
+
+    if (quiet) {
+      int fd = open("/dev/null", O_WRONLY);
+      if (fd >= 0) {
+        dup2(fd, STDOUT_FILENO);
+        dup2(fd, STDERR_FILENO);
+        close(fd);
+      }
+    }
+
+    execvp(argv[0], argv);
+    _exit(1);
+  }
+
+  if (pid < 0) {
+    LOG_ERRNO("fork");
+    return false;
+  }
+
+  return true;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -185,44 +228,16 @@ void sys_launch_program(const char* cmd, const char* work_dir, bool quiet) {
     return;
   }
 
-  pid_t pid = fork();
-  if (pid == 0) {
-    // Child process: do not pass on our signal setup, and detach from our session (so that e.g.
-    // Ctrl+C in the terminal that started us does not terminate the program).
-    signal(SIGCHLD, SIG_DFL);
-    sigset_t mask;
-    sigemptyset(&mask);
-    sigprocmask(SIG_SETMASK, &mask, NULL);
-    (void)setsid();
-    change_to_work_dir(work_dir);
+  char cmd_buf[512];
+  strncpy(cmd_buf, cmd, sizeof(cmd_buf) - 1);
+  cmd_buf[sizeof(cmd_buf) - 1] = 0;
 
-    if (quiet) {
-      int fd = open("/dev/null", O_WRONLY);
-      if (fd >= 0) {
-        dup2(fd, STDOUT_FILENO);
-        dup2(fd, STDERR_FILENO);
-        close(fd);
-      }
-    }
-
-    char cmd_buf[512];
-    strncpy(cmd_buf, cmd, sizeof(cmd_buf) - 1);
-    cmd_buf[sizeof(cmd_buf) - 1] = 0;
-
-    char* argv[MAX_SYS_ARGS];
-    int argc = sys_parse_command(cmd_buf, argv, MAX_SYS_ARGS);
-    if (argc > 0) {
-      execvp(argv[0], argv);
-    }
-    _exit(1);
+  char* argv[MAX_SYS_ARGS];
+  int argc = sys_parse_command(cmd_buf, argv, MAX_SYS_ARGS);
+  if (argc > 0 && launch_argv(argv, work_dir, quiet)) {
+    // Parent: nothing to do — SIGCHLD is ignored so children are auto-reaped.
+    LOG_INFO("launched \"%s\"", cmd);
   }
-
-  if (pid < 0) {
-    LOG_ERRNO("fork");
-  }
-
-  // Parent: nothing to do — SIGCHLD is ignored so children are auto-reaped.
-  LOG_INFO("launched \"%s\"", cmd);
 }
 
 void sys_launch_program_deferred(const char* cmd, const char* work_dir, bool quiet) {
@@ -238,6 +253,7 @@ void sys_launch_program_deferred(const char* cmd, const char* work_dir, bool qui
 
   *launch = (deferred_launch_t){
       .cmd = strdup(cmd),
+      .path = NULL,
       .work_dir = work_dir != NULL ? strdup(work_dir) : NULL,
       .quiet = quiet,
   };
@@ -250,6 +266,63 @@ void sys_launch_program_deferred(const char* cmd, const char* work_dir, bool qui
     // Out of memory: launch directly rather than dropping the request.
     LOG_WARN("failed to defer launch; launching immediately");
     sys_launch_program(cmd, work_dir, quiet);
+  }
+}
+
+void sys_open_file(const char* path) {
+  if (path == NULL || path[0] == 0) {
+    return;
+  }
+
+  // Copy to satisfy execvp()'s non-const argv signature without casting away const.
+  char* path_copy = strdup(path);
+  if (path_copy == NULL) {
+    return;
+  }
+
+  bool launched = false;
+  if (sys_find_on_path("xdg-open")) {
+    char opener[] = "xdg-open";
+    char* const argv[] = {opener, path_copy, NULL};
+    launched = launch_argv(argv, NULL, true);
+  } else if (sys_find_on_path("gio")) {
+    char opener[] = "gio";
+    char subcmd[] = "open";
+    char* const argv[] = {opener, subcmd, path_copy, NULL};
+    launched = launch_argv(argv, NULL, true);
+  } else {
+    LOG_WARN("no file opener found (xdg-open or gio)");
+  }
+
+  if (launched) {
+    LOG_INFO("opened \"%s\"", path);
+  }
+  free(path_copy);
+}
+
+void sys_open_file_deferred(const char* path) {
+  if (path == NULL || path[0] == 0) {
+    return;
+  }
+
+  deferred_launch_t* launch = malloc(sizeof(*launch));
+  if (launch == NULL) {
+    sys_open_file(path);
+    return;
+  }
+
+  *launch = (deferred_launch_t){
+      .cmd = NULL,
+      .path = strdup(path),
+      .work_dir = NULL,
+      .quiet = true,
+  };
+
+  if (launch->path == NULL || !deferred_post(&deferred_launch_run, launch)) {
+    free(launch->path);
+    free(launch);
+    LOG_WARN("failed to defer file open; opening immediately");
+    sys_open_file(path);
   }
 }
 

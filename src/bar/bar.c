@@ -283,6 +283,18 @@ static void bar_open_launcher_via_factory(launcher_factory_t* factory,
   bar_open_launcher(self, db, initial_query);
 }
 
+static void bar_open_file_launcher_via_factory(launcher_factory_t* factory,
+                                               struct file_index_s* files) {
+  if (factory == NULL) {
+    return;
+  }
+  bar_t* self = (bar_t*)factory->context;
+  if (self == NULL) {
+    return;
+  }
+  bar_open_file_launcher(self, files);
+}
+
 //-------------------------------------------------------------------------------------------------
 // Private functions.
 //-------------------------------------------------------------------------------------------------
@@ -387,6 +399,7 @@ static void bar_recreate_text_and_widgets(bar_t* self) {
       launch_widget_create(self->cfg, self->txt, WIDGET_CLUSTER_LEFT);
   self->widgets[BAR_LAUNCH_WIDGET]->launcher_factory = (launcher_factory_t){
       .open = &bar_open_launcher_via_factory,
+      .open_files = &bar_open_file_launcher_via_factory,
       .context = self,
   };
   self->widgets[BAR_WORKSPACE_WIDGET] = workspace_widget_create(self->cfg, WIDGET_CLUSTER_LEFT);
@@ -1023,8 +1036,16 @@ void bar_banners_pointer_click(bar_t* self, enum mouse_button_t button, bool pre
 // Launcher management.
 //-------------------------------------------------------------------------------------------------
 
-void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* initial_query) {
-  if (self == NULL || db == NULL) {
+static void bar_open_launcher_mode(bar_t* self,
+                                   enum launcher_mode_t mode,
+                                   struct desktop_database_s* db,
+                                   struct file_index_s* files,
+                                   const char* initial_query) {
+  if (self == NULL) {
+    return;
+  }
+  if ((mode == LAUNCHER_MODE_APPS && db == NULL) ||
+      (mode == LAUNCHER_MODE_FILES && files == NULL)) {
     return;
   }
 
@@ -1034,22 +1055,48 @@ void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* i
   }
 
   bar_begin_popup(self, BAR_COVER_DIM);
-  self->launcher = launcher_create(self->compositor,
-                                   self->layer_shell,
-                                   self->viewporter,
-                                   self->output,
-                                   self->shm,
-                                   self->output_width,
-                                   self->output_height,
-                                   self->unscaled_height,
-                                   wayland_scale_normalize(self->scale_120),
-                                   self->popup_txt,
-                                   self->popup_shadow,
-                                   self->cfg,
-                                   self->menu_icon_theme,
-                                   db,
-                                   initial_query);
+  const int scale_120 = wayland_scale_normalize(self->scale_120);
+  if (mode == LAUNCHER_MODE_FILES) {
+    self->launcher = launcher_create_files(self->compositor,
+                                           self->layer_shell,
+                                           self->viewporter,
+                                           self->output,
+                                           self->shm,
+                                           self->output_width,
+                                           self->output_height,
+                                           self->unscaled_height,
+                                           scale_120,
+                                           self->popup_txt,
+                                           self->popup_shadow,
+                                           self->cfg,
+                                           self->menu_icon_theme,
+                                           files);
+  } else {
+    self->launcher = launcher_create(self->compositor,
+                                     self->layer_shell,
+                                     self->viewporter,
+                                     self->output,
+                                     self->shm,
+                                     self->output_width,
+                                     self->output_height,
+                                     self->unscaled_height,
+                                     scale_120,
+                                     self->popup_txt,
+                                     self->popup_shadow,
+                                     self->cfg,
+                                     self->menu_icon_theme,
+                                     db,
+                                     initial_query);
+  }
   bar_end_popup(self);
+}
+
+void bar_open_launcher(bar_t* self, struct desktop_database_s* db, const char* initial_query) {
+  bar_open_launcher_mode(self, LAUNCHER_MODE_APPS, db, NULL, initial_query);
+}
+
+void bar_open_file_launcher(bar_t* self, struct file_index_s* files) {
+  bar_open_launcher_mode(self, LAUNCHER_MODE_FILES, NULL, files, NULL);
 }
 
 void bar_close_launcher(bar_t* self) {
@@ -1438,6 +1485,13 @@ void bar_open_item(bar_t* self, enum bar_item_t item) {
       }
       launch_widget_open_search(self->widgets[BAR_LAUNCH_WIDGET]);
       return;
+    case BAR_ITEM_FILE_LAUNCHER:
+      if (self->widgets[BAR_LAUNCH_WIDGET] == NULL) {
+        LOG_WARN("toggle: launch widget not available");
+        return;
+      }
+      launch_widget_open_files(self->widgets[BAR_LAUNCH_WIDGET]);
+      return;
   }
 
   if (widget == NULL) {
@@ -1503,7 +1557,13 @@ bool bar_close_item(bar_t* self, enum bar_item_t item) {
       widget = self->widgets[BAR_SESSION_WIDGET];
       break;
     case BAR_ITEM_LAUNCHER:
-      if (self->launcher == NULL) {
+      if (self->launcher == NULL || launcher_mode(self->launcher) != LAUNCHER_MODE_APPS) {
+        return false;
+      }
+      bar_close_launcher(self);
+      return true;
+    case BAR_ITEM_FILE_LAUNCHER:
+      if (self->launcher == NULL || launcher_mode(self->launcher) != LAUNCHER_MODE_FILES) {
         return false;
       }
       bar_close_launcher(self);
