@@ -90,6 +90,16 @@ char* desktop_entry_build_exec(const desktop_entry_t* self);
 /// @returns true if a command name was found.
 bool desktop_entry_command_name(const desktop_entry_t* self, char* buffer, size_t size);
 
+/// @brief Get the display name of a desktop entry.
+///
+/// Returns @c self->name if it is non-empty; otherwise extracts the command name into @p buffer
+/// with desktop_entry_command_name(), or returns "?" if neither is available.
+/// @param self The desktop entry object (may be NULL).
+/// @param[out] buffer Scratch buffer used when falling back to the command name.
+/// @param size Size of @p buffer in bytes.
+/// @returns a pointer to the display name (either @c self->name, @p buffer, or "?").
+const char* desktop_entry_display_name(const desktop_entry_t* self, char* buffer, size_t size);
+
 /// @brief Remove desktop-entry field codes from an Exec string.
 /// @param exec The raw Exec string (may be NULL).
 /// @returns a newly allocated string that the caller must free, or NULL on allocation failure or

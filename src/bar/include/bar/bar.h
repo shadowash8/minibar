@@ -435,6 +435,12 @@ void bar_launcher_pointer_move(bar_t* self, double x, double y);
 /// @return true if a result was launched (and the launcher should be closed).
 bool bar_launcher_pointer_click(bar_t* self, enum mouse_button_t button, bool press);
 
+/// @brief Forward a scroll event to the launcher.
+/// @param self The bar instance.
+/// @param steps The number of scroll steps: positive when scrolling up, negative when scrolling
+/// down.
+void bar_launcher_pointer_scroll(bar_t* self, int steps);
+
 /// @brief Set or clear the launcher-focused flag.
 /// @param self The bar instance.
 /// @param focused The new focus state.

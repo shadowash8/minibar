@@ -494,6 +494,50 @@ static int desktop_database_query(const desktop_database_t* self,
   return count;
 }
 
+static int compare_strings_ignore_case(const char* a, const char* b) {
+  while (*a != '\0' && *b != '\0') {
+    const unsigned char ca = (unsigned char)to_lower(*a);
+    const unsigned char cb = (unsigned char)to_lower(*b);
+    if (ca != cb) {
+      return (ca < cb) ? -1 : 1;
+    }
+    ++a;
+    ++b;
+  }
+  if (*a != *b) {
+    return (*a == '\0') ? -1 : 1;
+  }
+  return 0;
+}
+
+static int compare_apps_alpha(const void* a, const void* b) {
+  const desktop_entry_t* entry_a = *(const desktop_entry_t* const*)a;
+  const desktop_entry_t* entry_b = *(const desktop_entry_t* const*)b;
+
+  char buf_a[256];
+  char buf_b[256];
+  const char* name_a = desktop_entry_display_name(entry_a, buf_a, sizeof(buf_a));
+  const char* name_b = desktop_entry_display_name(entry_b, buf_b, sizeof(buf_b));
+
+  const int cmp = compare_strings_ignore_case(name_a, name_b);
+  if (cmp != 0) {
+    return cmp;
+  }
+
+  const int exact = strcmp(name_a, name_b);
+  if (exact != 0) {
+    return exact;
+  }
+
+  if (entry_a->id != NULL && entry_b->id != NULL) {
+    return strcmp(entry_a->id, entry_b->id);
+  }
+  if (entry_a->id != entry_b->id) {
+    return entry_a->id == NULL ? -1 : 1;
+  }
+  return 0;
+}
+
 //-------------------------------------------------------------------------------------------------
 // Public API.
 //-------------------------------------------------------------------------------------------------
@@ -562,4 +606,57 @@ int desktop_database_query_apps(const desktop_database_t* self,
   }
 
   return desktop_database_query(self, query, matches, max_matches, desktop_entry_is_application);
+}
+
+int desktop_database_app_count(const desktop_database_t* self) {
+  if (self == NULL) {
+    return 0;
+  }
+
+  int count = 0;
+  for (int i = 0; i < self->size; ++i) {
+    if (desktop_entry_is_application(self->entries[i])) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+int desktop_database_list_apps(const desktop_database_t* self,
+                               desktop_entry_t** apps,
+                               int max_apps) {
+  if (self == NULL || apps == NULL || max_apps <= 0) {
+    return 0;
+  }
+
+  const int total = desktop_database_app_count(self);
+  if (total == 0) {
+    return 0;
+  }
+
+  desktop_entry_t** buf = apps;
+  if (max_apps < total) {
+    buf = (desktop_entry_t**)malloc((size_t)total * sizeof(*buf));
+    if (buf == NULL) {
+      return 0;
+    }
+  }
+
+  int count = 0;
+  for (int i = 0; i < self->size; ++i) {
+    if (desktop_entry_is_application(self->entries[i])) {
+      buf[count++] = self->entries[i];
+    }
+  }
+
+  // NOLINTNEXTLINE(bugprone-sizeof-expression): The array holds pointers, which are sorted.
+  qsort((void*)buf, (size_t)count, sizeof(buf[0]), compare_apps_alpha);
+
+  if (buf != apps) {
+    memcpy((void*)apps, (const void*)buf, (size_t)max_apps * sizeof(*apps));
+    free((void*)buf);
+    return max_apps;
+  }
+
+  return count;
 }

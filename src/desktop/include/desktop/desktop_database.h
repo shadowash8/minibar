@@ -64,4 +64,24 @@ int desktop_database_query_apps(const desktop_database_t* self,
                                 desktop_entry_t** matches,
                                 int max_matches);
 
+/// @brief Get the number of desktop app entries in the database.
+/// @param self The desktop database object (may be NULL).
+/// @returns the number of entries that pass desktop_entry_is_application(), or 0 if @p self is
+/// NULL.
+int desktop_database_app_count(const desktop_database_t* self);
+
+/// @brief List desktop app entries in alphabetical order by display name.
+/// @param self The desktop database object.
+/// @param[out] apps An array of at least @p max_apps entries that will be populated with the
+/// application entries, sorted alphabetically (case-insensitive, with case-sensitive and desktop
+/// ID tiebreakers).
+/// @param max_apps The max number of entries that the @p apps array can hold.
+/// @returns the number of entries written to @p apps (between zero and @p max_apps, and never more
+/// than the number of application entries in the database), or 0 if any argument is invalid.
+/// @note The returned entries are owned by the database and stay valid until the next
+/// desktop_database_refresh() or desktop_database_destroy() call.
+int desktop_database_list_apps(const desktop_database_t* self,
+                               desktop_entry_t** apps,
+                               int max_apps);
+
 #endif  // MINIBAR_DESKTOP_DATABASE_H_

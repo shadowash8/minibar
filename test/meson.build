@@ -180,6 +180,13 @@ test_desktop_entry = executable(
 )
 test('test desktop entry', test_desktop_entry)
 
+test_desktop_database = executable(
+  'test_desktop_database',
+  'test_desktop_database.c',
+  dependencies: [minitest_dep, minibar_desktop_dep],
+)
+test('test desktop database', test_desktop_database)
+
 test_throttle = executable(
   'test_throttle',
   'test_throttle.c',

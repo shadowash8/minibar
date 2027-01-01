@@ -238,15 +238,27 @@ static void launcher_mark_dirty(launcher_t* self) {
   self->got_input_event = true;
 }
 
+static bool is_empty_query(const char* query) {
+  for (; *query != 0; ++query) {
+    if (!is_whitespace(*query)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static int launcher_visible_rows(const launcher_t* self) {
+  return self->result_count < self->cfg->launcher_visible_rows ? self->result_count
+                                                               : self->cfg->launcher_visible_rows;
+}
+
 static void launcher_update_scroll(launcher_t* self) {
   if (self->result_count <= 0 || self->selected_index < 0) {
     self->first_visible = 0;
     return;
   }
 
-  const int visible_rows = self->result_count < self->cfg->launcher_visible_rows
-                               ? self->result_count
-                               : self->cfg->launcher_visible_rows;
+  const int visible_rows = launcher_visible_rows(self);
 
   if (self->selected_index < self->first_visible) {
     self->first_visible = self->selected_index;
@@ -315,8 +327,7 @@ static void launcher_select_recent(launcher_t* self, int index) {
 }
 
 static void launcher_refresh_results(launcher_t* self) {
-  const char* query = text_edit_text(&self->edit);
-  if (query[0] == 0 || self->db == NULL) {
+  if (self->db == NULL) {
     self->result_count = 0;
     self->selected_index = -1;
     self->first_visible = 0;
@@ -325,8 +336,15 @@ static void launcher_refresh_results(launcher_t* self) {
     return;
   }
 
-  self->result_count =
-      desktop_database_query_apps(self->db, query, self->results, self->result_capacity);
+  const char* query = text_edit_text(&self->edit);
+  if (is_empty_query(query)) {
+    self->result_count = desktop_database_list_apps(self->db, self->results, self->result_capacity);
+  } else {
+    const int max_results = self->cfg->launcher_max_results < self->result_capacity
+                                ? self->cfg->launcher_max_results
+                                : self->result_capacity;
+    self->result_count = desktop_database_query_apps(self->db, query, self->results, max_results);
+  }
   self->selected_index = self->result_count > 0 ? 0 : -1;
   self->first_visible = 0;
   self->text_scroll = 0;
@@ -371,18 +389,6 @@ static bool launcher_activate_selected(launcher_t* self) {
   return launcher_launch_result(self, index);
 }
 
-static const char* result_display_name(const desktop_entry_t* entry, char* buffer, size_t size) {
-  if (entry->name != NULL && entry->name[0] != 0) {
-    return entry->name;
-  }
-
-  if (desktop_entry_command_name(entry, buffer, size)) {
-    return buffer;
-  }
-
-  return "?";
-}
-
 static bool is_word_separator(const char c) {
   // Note: The end of a string is never a separator.
   return c != 0 && (is_whitespace(c) || c == '-' || c == '_');
@@ -416,7 +422,7 @@ static bool is_command_similar_to_name(const char* a, const char* b) {
 // Snap)".
 static void launcher_format_label(const desktop_entry_t* entry, char* buffer, size_t size) {
   char name_buffer[128];
-  const char* name = result_display_name(entry, name_buffer, sizeof(name_buffer));
+  const char* name = desktop_entry_display_name(entry, name_buffer, sizeof(name_buffer));
 
   // Get the command name. Ignore the command if it is similar to the name.
   char command[128];
@@ -603,7 +609,7 @@ static void launcher_draw(launcher_t* self, image_t* img) {
   }
 
   // Results, or the "No matches" message.
-  if (query[0] != 0 && self->result_count == 0) {
+  if (!is_empty_query(query) && self->result_count == 0) {
     const int list_height = layout.visible_rows * layout.item_height;
     const int baseline = layout.list_y + ((list_height * 4 + font_size * 3) / 8);
     text_renderer_draw_string(self->txt,
@@ -646,7 +652,8 @@ static void launcher_draw(launcher_t* self, image_t* img) {
     }
 
     char name_buffer[256];
-    const char* name = result_display_name(self->results[index], name_buffer, sizeof(name_buffer));
+    const char* name =
+        desktop_entry_display_name(self->results[index], name_buffer, sizeof(name_buffer));
     const int row_baseline = (layout.item_height * 4 + font_size * 3) / 8;
     text_renderer_draw_string(self->txt,
                               img,
@@ -823,8 +830,10 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
     self->recent[i] = recent[i];
   }
 
-  // Allocate the results array.
-  const int result_capacity = cfg->launcher_max_results;
+  // Allocate the results array (large enough for either the full app list or max_results).
+  const int app_count = desktop_database_app_count(db);
+  const int result_capacity =
+      app_count > cfg->launcher_max_results ? app_count : cfg->launcher_max_results;
   self->results = (desktop_entry_t**)malloc(sizeof(desktop_entry_t*) * (size_t)result_capacity);
   if (self->results == NULL) {
     launcher_destroy(self);
@@ -834,9 +843,10 @@ launcher_t* launcher_create(struct wl_compositor* compositor,
 
   text_edit_init(&self->edit);
   self->icons = icon_cache_create_with_theme(layout.icon_size, theme);
-  if (initial_query != NULL && text_edit_insert(&self->edit, initial_query)) {
-    launcher_refresh_results(self);
+  if (initial_query != NULL) {
+    text_edit_insert(&self->edit, initial_query);
   }
+  launcher_refresh_results(self);
 
   struct wl_surface* surf = wl_compositor_create_surface(compositor);
   if (surf == NULL) {
@@ -979,6 +989,30 @@ bool launcher_pointer_click(launcher_t* self, enum mouse_button_t button, bool p
   launcher_select_recent(self, -1);
   launcher_mark_dirty(self);
   return launcher_launch_result(self, index);
+}
+
+void launcher_pointer_scroll(launcher_t* self, int steps) {
+  if (self == NULL || steps == 0 || self->result_count <= 0) {
+    return;
+  }
+
+  const int visible_rows = launcher_visible_rows(self);
+  const int max_first = self->result_count - visible_rows;
+  const int new_first = clamp_int(self->first_visible - steps, 0, max_first);
+  if (new_first == self->first_visible) {
+    return;
+  }
+
+  self->first_visible = new_first;
+  const int hover = launcher_row_at_pos(self, self->mouse_x, self->mouse_y);
+  if (hover >= 0) {
+    launcher_select_recent(self, -1);
+    self->selected_index = hover;
+  } else if (self->selected_index >= 0) {
+    self->selected_index = clamp_int(
+        self->selected_index, self->first_visible, self->first_visible + visible_rows - 1);
+  }
+  launcher_mark_dirty(self);
 }
 
 bool launcher_key(launcher_t* self, const key_event_t* event) {

@@ -405,6 +405,18 @@ bool desktop_entry_command_name(const desktop_entry_t* self, char* buffer, size_
   return false;
 }
 
+const char* desktop_entry_display_name(const desktop_entry_t* self, char* buffer, size_t size) {
+  if (self != NULL) {
+    if (self->name != NULL && self->name[0] != '\0') {
+      return self->name;
+    }
+    if (desktop_entry_command_name(self, buffer, size)) {
+      return buffer;
+    }
+  }
+  return "?";
+}
+
 char* desktop_entry_build_exec(const desktop_entry_t* self) {
   if (self == NULL || self->exec == NULL) {
     return NULL;

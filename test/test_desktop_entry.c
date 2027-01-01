@@ -129,7 +129,23 @@ static void test_source(void) {
   }
 }
 
+static void test_display_name(void) {
+  TEST_CASE("Display name") {
+    char buf[64];
+    const desktop_entry_t named = {.name = (char*)"Firefox", .exec = (char*)"firefox"};
+    CHECK_EQ_STR(desktop_entry_display_name(&named, buf, sizeof(buf)), "Firefox");
+
+    const desktop_entry_t fallback = {.name = (char*)"", .exec = (char*)"/usr/bin/my-tool %u"};
+    CHECK_EQ_STR(desktop_entry_display_name(&fallback, buf, sizeof(buf)), "my-tool");
+
+    const desktop_entry_t missing = {.name = NULL, .exec = NULL};
+    CHECK_EQ_STR(desktop_entry_display_name(&missing, buf, sizeof(buf)), "?");
+    CHECK_EQ_STR(desktop_entry_display_name(NULL, buf, sizeof(buf)), "?");
+  }
+}
+
 TEST_MAIN("desktop entry") {
   test_command_name();
   test_source();
+  test_display_name();
 }

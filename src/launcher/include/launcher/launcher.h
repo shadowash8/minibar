@@ -115,6 +115,12 @@ void launcher_pointer_move(launcher_t* self, double x, double y);
 /// @returns true if a result was launched and the launcher should be closed.
 bool launcher_pointer_click(launcher_t* self, enum mouse_button_t button, bool press);
 
+/// @brief Called when the pointer scrolls (e.g. the mouse wheel) over the launcher surface.
+/// @param self The launcher instance.
+/// @param steps The number of scroll steps: positive when scrolling up, negative when scrolling
+/// down.
+void launcher_pointer_scroll(launcher_t* self, int steps);
+
 /// @brief Called when a key is pressed while the launcher is open.
 /// @param self The launcher instance.
 /// @param event The translated key event.

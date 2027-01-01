@@ -1100,6 +1100,12 @@ bool bar_launcher_pointer_click(bar_t* self, enum mouse_button_t button, bool pr
   return false;
 }
 
+void bar_launcher_pointer_scroll(bar_t* self, int steps) {
+  if (self != NULL && self->launcher != NULL) {
+    launcher_pointer_scroll(self->launcher, steps);
+  }
+}
+
 void bar_launcher_set_focused(bar_t* self, bool focused) {
   if (self != NULL) {
     self->launcher_focused = focused;
